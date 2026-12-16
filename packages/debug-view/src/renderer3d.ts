@@ -4,11 +4,12 @@
 import * as THREE from 'three';
 import { content } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
-import { enemyModel, heroModel, heroRig, skeletonModel, walkMaterial, type HeroRig } from './models';
+import { enemyModel, heroModel, heroRig, summonModel, walkMaterial, type HeroRig } from './models';
+import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
-export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70 };
-const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a };
+export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
+const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 const mat = (color: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
@@ -23,7 +24,7 @@ export class Renderer3D {
   zoom = 1;
   private enemyMesh = new Map<string, THREE.InstancedMesh>();
   private enemyCount = new Map<string, number>();
-  private skeletons: THREE.InstancedMesh;
+  private skeletons: THREE.InstancedMesh; private summonMeshes: (THREE.InstancedMesh | null)[] = [];
   private clones: THREE.InstancedMesh | null = null;
   private shadows: THREE.InstancedMesh;
   private shots: THREE.InstancedMesh;
@@ -78,7 +79,8 @@ export class Renderer3D {
       const n = e.boss ? 8 : 400, im = new THREE.InstancedMesh(enemyModel(type, TYPE_COL[type] ?? 0xc04a3a), vc(), n);
       withWalk(im, n); im.count = 0; im.frustumCulled = false; this.enemyMesh.set(type, im); this.scene.add(im);
     }
-    this.skeletons = new THREE.InstancedMesh(skeletonModel(), vc(), 128); withWalk(this.skeletons, 128); this.skeletons.count = 0;
+    this.summonMeshes = SUMMON_TYPES.map(k => { if (k === 'clone') return null; const im = new THREE.InstancedMesh(summonModel(k), vc(), 64); withWalk(im, 64); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; });
+    this.skeletons = this.summonMeshes[0]!;
     this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), CAPACITY); this.shadows.count = 0;
     this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
     this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 256); this.orbs.count = 0;
@@ -87,7 +89,7 @@ export class Renderer3D {
     const fg = new THREE.PlaneGeometry(1, 0.1); fg.translate(0.5, 0, 0);
     this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }), CAPACITY); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
     this.parts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffffff }), 400); this.parts.count = 0;
-    for (const im of [this.skeletons, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) { im.frustumCulled = false; this.scene.add(im); }
+    for (const im of [this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) { im.frustumCulled = false; this.scene.add(im); }
 
     this.heroRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.45, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.8 }));
     this.bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: 0xf2e08a, transparent: true, opacity: 0.25, depthWrite: false }));
@@ -287,7 +289,7 @@ export class Renderer3D {
     if (cls !== this.heroCls) this.makeHero(cls);
 
     for (const k of this.enemyCount.keys()) this.enemyCount.set(k, 0);
-    let ns = 0, nh = 0, nsk = 0, ncl = 0;
+    let ns = 0, nh = 0, ncl = 0; const sc2 = this.summonMeshes.map(() => 0);
     const bar = (x: number, y: number, top: number, width: number, frac: number, color: number) => {
       this.m.compose(this.v.set(x, top, y), camQ, this.s.set(width, 1, 1)); this.hpBg.setMatrixAt(nh, this.m);
       this.m.compose(this.v.set(x, top, y).add(new THREE.Vector3(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
@@ -327,8 +329,9 @@ export class Renderer3D {
         if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d);
       } else if (k === KIND.summon) {
         const clone = w.type[i] === 1;
-        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : 0.95) * pop));
-        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (!clone) { this.walkAttr.get(this.skeletons)?.setXY(nsk, i * 1.7, moving ? 1 : 0); this.skeletons.setMatrixAt(nsk++, this.m); }
+        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
+        const sm = this.summonMeshes[w.type[i]];
+        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXY(n2, i * 1.7, moving ? 1 : 0); sm.setMatrixAt(n2, this.m); }
         if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a);
       }
     }
@@ -405,10 +408,10 @@ export class Renderer3D {
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
-    this.skeletons.count = nsk; if (this.clones) this.clones.count = ncl;
+    this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
     this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.parts.count = npar;
     for (const a of this.walkAttr.values()) a.needsUpdate = true;
-    for (const im of [...this.enemyMesh.values(), this.skeletons, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
+    for (const im of [...this.enemyMesh.values(), ...this.summonMeshes, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
       if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);

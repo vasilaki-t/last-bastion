@@ -48,6 +48,7 @@ export type GameEvent =
   | { t: 'sold'; item: string; gold: number }
   | { t: 'used'; item: string }
   | { t: 'upgraded'; item: string; level: number }
+  | { t: 'chain'; from: number; x: number; y: number }
   | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
   | { t: 'gameOver'; won: boolean; wave: number };
 
@@ -57,6 +58,8 @@ interface Zone { x: number; y: number; r: number; pulses: number; tick: number; 
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number> }
 const DASH_SPEED = 35;
+/** Summoned unit kinds (index stored in world.type for rendering). */
+export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[] }
 interface Spawn { at: number; type: number; gate: number; elite: boolean }
@@ -97,6 +100,8 @@ export class Game {
   itemCds: Record<string, number> = {};
   // 07-B hero effects
   stealthT = 0; empowerT = 0; empowerMult = 1; shield = 0; shieldT = 0; invulnT = 0; invulnBastion = false;
+  /** Timed self-buff (07-D): extra attack speed, damage multiplier, move speed, armor, lifesteal. */
+  buff = { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0 };
   private summonLife = new Float32Array(CAPACITY);
   private vuln = new Float32Array(CAPACITY); private vulnT = new Float32Array(CAPACITY);
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
@@ -335,6 +340,7 @@ export class Game {
       const fury = this.furyT > 0 ? this.furyBuff() : null;
       if (fury) { dmg *= 1 + fury.damageMult; w.atkCd[id] = w.atkInt[id] / (1 + fury.attackSpeed); }
       if (this.empowerT > 0) { dmg *= this.empowerMult; this.empowerT = 0; }
+      if (this.buff.t > 0) { dmg *= 1 + this.buff.damage; w.atkCd[id] = w.atkCd[id] / (1 + this.buff.attackSpeed); }
       this.stealthT = 0; // attacking reveals the hero
       if (this.rng() < this.stats.crit) { dmg *= this.stats.critMult; crit = true; }
       bounces = this.stats.ricochetBounces; share = this.stats.ricochetShare;
@@ -357,15 +363,16 @@ export class Game {
     const w = this.w;
     if (!w.alive[t]) return 0;
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
-    let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0);
+    let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0) + (t === this.heroId && this.buff.t > 0 ? this.buff.armor : 0);
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
     w.hp[t] -= dealt;
     this.events.push({ t: 'damage', target: t, amount: dealt, crit, source });
-    if (!skill && source === this.heroId && this.stats.lifesteal > 0 && w.alive[source])
-      w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * this.stats.lifesteal);
+    const ls = this.stats.lifesteal + (this.buff.t > 0 ? this.buff.lifesteal : 0);
+    if (!skill && source === this.heroId && ls > 0 && w.alive[source])
+      w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);
     if (w.hp[t] <= 0) this.die(t);
     return dealt;
   }
@@ -432,6 +439,8 @@ export class Game {
     for (const k of ['Q', 'W', 'E', 'R'] as SkillKey[]) if (this.cds[k] > 0) this.cds[k] -= this.dt;
     for (const k in this.itemCds) if (this.itemCds[k] > 0) this.itemCds[k] -= this.dt;
     for (const k of ['stealthT', 'empowerT', 'shieldT', 'invulnT'] as const) if (this[k] > 0) this[k] -= this.dt;
+    if (this.buff.t > 0) this.buff.t -= this.dt;
+    const runSpeed = w.speed[h] + (this.buff.t > 0 ? this.buff.move : 0);
     if (this.dash) { this.dashStep(); return; }
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
 
@@ -439,11 +448,11 @@ export class Game {
     const l = Math.hypot(dx, dy);
     if (l > 0) {
       if (l > 1) { dx /= l; dy /= l; }
-      const hs = w.speed[h] * (w.slowT[h] > 0 ? 1 - w.slow[h] : 1);
+      const hs = runSpeed * (w.slowT[h] > 0 ? 1 - w.slow[h] : 1);
       w.x[h] += dx * hs * this.dt; w.y[h] += dy * hs * this.dt; moving = true;
       const fl = Math.hypot(dx, dy); this.facing = { x: dx / fl, y: dy / fl };
     } else if (this.heroMoveTo) {
-      if (this.moveToward(h, this.heroMoveTo.x, this.heroMoveTo.y, w.speed[h]) < 0.2) this.heroMoveTo = null; else moving = true;
+      if (this.moveToward(h, this.heroMoveTo.x, this.heroMoveTo.y, runSpeed) < 0.2) this.heroMoveTo = null; else moving = true;
     }
     // GDD §5: standing hero chases enemies within range + 6 m; a moving hero only hits what is already in range.
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
@@ -455,7 +464,7 @@ export class Game {
     }
     if (t < 0) return;
     if (w.gap(h, t) <= w.range[h]) { if (w.atkCd[h] <= 0) this.attack(h, t); }
-    else if (!moving) this.moveToward(h, w.x[t], w.y[t], w.speed[h]);
+    else if (!moving) this.moveToward(h, w.x[t], w.y[t], runSpeed);
   }
 
   private enemyUpdate(id: number) {
@@ -642,15 +651,36 @@ export class Game {
           const n = this.lv(e.count, ctx), life = this.lv(e.duration, ctx);
           for (let i = 0; i < n; i++) {
             const id = w.spawn(), ang = (i / n) * Math.PI * 2;
-            w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = e.unit === 'clone' ? 1 : 0;
-            w.x[id] = w.x[h] + Math.cos(ang) * 1.5; w.y[id] = w.y[h] + Math.sin(ang) * 1.5;
-            const clone = e.unit === 'clone';
-            w.r[id] = clone ? w.r[h] : 0.55; w.speed[id] = clone ? w.speed[h] : 4.5;
-            w.range[id] = clone ? w.range[h] : 1.5; w.atkInt[id] = clone ? w.atkInt[h] : 1.1; w.projSpeed[id] = clone ? w.projSpeed[h] : 0;
+            const unit = e.unit ?? 'skeleton', clone = unit === 'clone';
+            w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf(unit);
+            const sx = e.atPoint ? ctx.x : w.x[h], sy = e.atPoint ? ctx.y : w.y[h];
+            w.x[id] = sx + Math.cos(ang) * 1.5; w.y[id] = sy + Math.sin(ang) * 1.5;
+            w.r[id] = clone ? w.r[h] : e.radius ?? 0.55; w.speed[id] = clone ? w.speed[h] : e.speed ?? 4.5;
+            w.range[id] = clone ? w.range[h] : e.range ?? 1.5; w.atkInt[id] = clone ? w.atkInt[h] : e.tick ?? 1.1;
+            w.projSpeed[id] = clone ? w.projSpeed[h] : (e.range ?? 1.5) > 3 ? 20 : 0;
             w.maxHp[id] = w.hp[id] = clone ? w.maxHp[h] * (e.hpShare ?? 0.5) : this.lv(e.hp, ctx) * sp;
             w.dmg[id] = clone ? w.dmg[h] * this.lv(e.dmgShare, ctx) : this.lv(e.dmg, ctx) * sp;
-            w.armor[id] = clone ? w.armor[h] : 2;
+            w.armor[id] = clone ? w.armor[h] : this.lv(e.armor, ctx) || 2;
             this.summonLife[id] = life;
+          }
+          break;
+        }
+        case 'buff': {
+          const b = this.buff, d = this.lv(e.duration, ctx);
+          b.t = Math.max(b.t, d); b.attackSpeed = this.lv(e.attackSpeed, ctx); b.damage = this.lv(e.damageMult, ctx);
+          b.move = this.lv(e.move, ctx); b.armor = this.lv(e.armor, ctx); b.lifesteal = this.lv(e.lifesteal, ctx);
+          break;
+        }
+        case 'chain': { // lightning that jumps from enemy to enemy, losing 12% per jump
+          let t = this.nearest(h, e.range ?? 10, TEAM.enemies), d = this.lv(e.amount, ctx) * sp;
+          const hitSet = new Set<number>(), n = this.lv(e.count, ctx);
+          for (let k = 0; k < n && t >= 0; k++) {
+            hitSet.add(t); const tx = w.x[t], ty = w.y[t];
+            this.events.push({ t: 'chain', from: k === 0 ? h : -1, x: tx, y: ty });
+            this.damage(t, d, h, false, true); d *= 0.88;
+            let best = -1, bd = e.radius ?? 6;
+            this.forEnemiesIn(tx, ty, e.radius ?? 6, j => { if (hitSet.has(j)) return; const dd = Math.hypot(w.x[j] - tx, w.y[j] - ty); if (dd < bd) { bd = dd; best = j; } });
+            t = best;
           }
           break;
         }

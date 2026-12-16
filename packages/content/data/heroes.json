@@ -2692,5 +2692,2710 @@
       "bastion_aegis",
       "titan_plate"
     ]
+  },
+  "berserk": {
+    "name": "Гримхольд",
+    "primary": "str",
+    "base": {
+      "str": 25,
+      "agi": 15,
+      "int": 11
+    },
+    "growth": {
+      "str": 2.0,
+      "agi": 0.9,
+      "int": 0.5
+    },
+    "baseHp": 210,
+    "baseMana": 110,
+    "baseDamage": 26,
+    "attackInterval": 1.3,
+    "range": 1.8,
+    "moveSpeed": 5.6,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "Q",
+      "E",
+      "W"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "berserk_spin",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          98,
+          140,
+          182,
+          224,
+          266,
+          308,
+          350,
+          392,
+          434,
+          476
+        ],
+        "avgTargets": 4,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 3,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 3,
+            "duration": 2,
+            "tick": 0.25,
+            "amount": "damage",
+            "perSecond": true,
+            "followCaster": true
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "berserk_blood",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16
+        ],
+        "mana": [
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 3,
+        "effects": [
+          {
+            "type": "buff",
+            "duration": 6,
+            "lifesteal": [
+              0.3,
+              0.34,
+              0.38,
+              0.42,
+              0.46,
+              0.5,
+              0.54,
+              0.58,
+              0.62,
+              0.66
+            ]
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "berserk_leap",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          11.0,
+          10.6,
+          10.2,
+          9.8,
+          9.4,
+          9.0,
+          8.6,
+          8.2,
+          7.8,
+          7.4
+        ],
+        "mana": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "damage": [
+          60,
+          95,
+          130,
+          165,
+          200,
+          235,
+          270,
+          305,
+          340,
+          375
+        ],
+        "avgTargets": 3,
+        "target": "direction",
+        "botUse": "target",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "dash",
+            "distance": 8,
+            "amount": 0
+          },
+          {
+            "type": "delayed",
+            "delay": 0.25,
+            "effects": [
+              {
+                "type": "damage_area",
+                "radius": 3,
+                "amount": "damage"
+              },
+              {
+                "type": "slow_area",
+                "radius": 3,
+                "amount": 0.45,
+                "duration": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "berserk_frenzy",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "mana": [
+          120,
+          150,
+          180,
+          210,
+          240
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 4,
+        "effects": [
+          {
+            "type": "buff",
+            "duration": 8,
+            "attackSpeed": [
+              0.6,
+              0.75,
+              0.9,
+              1.05,
+              1.2
+            ],
+            "damageMult": [
+              0.3,
+              0.4,
+              0.5,
+              0.6,
+              0.7
+            ],
+            "move": 1
+          }
+        ]
+      }
+    ],
+    "botGoals": [
+      "tempest_boots",
+      "vampire_maw",
+      "titan_plate",
+      "storm_herald",
+      "bastion_aegis"
+    ],
+    "cleave": {
+      "radius": 2.5,
+      "share": 0.5
+    },
+    "talents": [
+      [
+        {
+          "name": "+15 силы",
+          "mods": {
+            "str": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Вихрь секир +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Жажда крови −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 силы",
+          "mods": {
+            "str": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Неистовство −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Прыжок +30%",
+          "ability": {
+            "key": "E",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 силы",
+          "mods": {
+            "str": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Вихрь секир −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Неистовство +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+60 силы",
+          "mods": {
+            "str": 60
+          }
+        },
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        }
+      ]
+    ]
+  },
+  "shaman": {
+    "name": "Сайра",
+    "primary": "int",
+    "base": {
+      "str": 15,
+      "agi": 14,
+      "int": 25
+    },
+    "growth": {
+      "str": 0.9,
+      "agi": 0.6,
+      "int": 2.0
+    },
+    "baseHp": 210,
+    "baseMana": 110,
+    "baseDamage": 18,
+    "attackInterval": 1.4,
+    "range": 8,
+    "moveSpeed": 5.0,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "Q",
+      "E",
+      "W"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "shaman_chain",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          90,
+          128,
+          166,
+          204,
+          242,
+          280,
+          318,
+          356,
+          394,
+          432
+        ],
+        "avgTargets": 4,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "chain",
+            "range": 10,
+            "radius": 6,
+            "count": [
+              4,
+              4,
+              5,
+              5,
+              6,
+              6,
+              7,
+              7,
+              8,
+              9
+            ],
+            "amount": "damage"
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "shaman_totem",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18
+        ],
+        "mana": [
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "defend",
+        "botRadius": 0,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 6,
+            "duration": 10,
+            "tick": 0.5,
+            "amount": 0,
+            "heal": [
+              20,
+              28,
+              36,
+              44,
+              52,
+              60,
+              68,
+              76,
+              84,
+              92
+            ],
+            "atCaster": true
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "shaman_wolves",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22
+        ],
+        "mana": [
+          90,
+          90,
+          90,
+          90,
+          90,
+          90,
+          90,
+          90,
+          90,
+          90
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "wolf",
+            "count": [
+              2,
+              2,
+              2,
+              3,
+              3,
+              3,
+              3,
+              4,
+              4,
+              4
+            ],
+            "duration": 20,
+            "hp": [
+              220,
+              310,
+              400,
+              490,
+              580,
+              670,
+              760,
+              850,
+              940,
+              1030
+            ],
+            "dmg": [
+              18,
+              26,
+              34,
+              42,
+              50,
+              58,
+              66,
+              74,
+              82,
+              90
+            ],
+            "speed": 6.5,
+            "radius": 0.6
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "shaman_storm",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "mana": [
+          170,
+          210,
+          250,
+          290,
+          330
+        ],
+        "damage": [
+          110,
+          180,
+          250,
+          320,
+          390
+        ],
+        "avgTargets": 6,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 6,
+            "duration": 6,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true
+          }
+        ],
+        "range": 12
+      }
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "bastion_aegis",
+      "titan_plate"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Цепная молния +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Тотем исцеления −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 интеллекта",
+          "mods": {
+            "int": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Грозовой шторм −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Духи-волки +30%",
+          "ability": {
+            "key": "E",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 интеллекта",
+          "mods": {
+            "int": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Цепная молния −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Грозовой шторм +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+60 интеллекта",
+          "mods": {
+            "int": 60
+          }
+        },
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        }
+      ]
+    ]
+  },
+  "engineer": {
+    "name": "Брок",
+    "primary": "int",
+    "base": {
+      "str": 17,
+      "agi": 15,
+      "int": 22
+    },
+    "growth": {
+      "str": 1.0,
+      "agi": 0.8,
+      "int": 1.7
+    },
+    "baseHp": 210,
+    "baseMana": 110,
+    "baseDamage": 20,
+    "attackInterval": 1.4,
+    "range": 7,
+    "moveSpeed": 5.0,
+    "baseArmor": 3,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "engineer_turret",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 1,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "turret",
+            "count": [
+              1,
+              1,
+              2,
+              2,
+              2,
+              2,
+              3,
+              3,
+              3,
+              3
+            ],
+            "duration": 25,
+            "hp": [
+              300,
+              410,
+              520,
+              630,
+              740,
+              850,
+              960,
+              1070,
+              1180,
+              1290
+            ],
+            "dmg": [
+              38.4,
+              54.4,
+              70.4,
+              86.4,
+              102.4,
+              118.4,
+              134.4,
+              150.4,
+              166.4,
+              182.4
+            ],
+            "range": 9,
+            "speed": 0,
+            "radius": 0.8,
+            "tick": 0.9
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "engineer_mines",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          154,
+          217,
+          280,
+          343,
+          406,
+          469,
+          532,
+          595,
+          658,
+          721
+        ],
+        "avgTargets": 4,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "delayed",
+            "delay": 0.8,
+            "effects": [
+              {
+                "type": "damage_area",
+                "radius": 3.5,
+                "amount": "damage"
+              },
+              {
+                "type": "stun_area",
+                "radius": 3.5,
+                "duration": 0.6
+              }
+            ]
+          }
+        ],
+        "range": 10
+      },
+      {
+        "key": "E",
+        "id": "engineer_repair",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "defend",
+        "botRadius": 0,
+        "effects": [
+          {
+            "type": "heal_bastion",
+            "amount": [
+              400,
+              550,
+              700,
+              850,
+              1000,
+              1150,
+              1300,
+              1450,
+              1600,
+              1750
+            ]
+          },
+          {
+            "type": "heal_self",
+            "amount": [
+              120,
+              165,
+              210,
+              255,
+              300,
+              345,
+              390,
+              435,
+              480,
+              525
+            ]
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "engineer_golem",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "mana": [
+          160,
+          200,
+          240,
+          280,
+          320
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 3,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "golem",
+            "count": 1,
+            "duration": 30,
+            "hp": [
+              1500,
+              2200,
+              2900,
+              3600,
+              4300
+            ],
+            "dmg": [
+              80,
+              120,
+              160,
+              200,
+              240
+            ],
+            "speed": 4,
+            "radius": 1.4,
+            "armor": 10,
+            "tick": 1.3
+          }
+        ]
+      }
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "titan_plate",
+      "bastion_aegis"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Турель +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Мины −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 интеллекта",
+          "mods": {
+            "int": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Механический голем −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ремонт +30%",
+          "ability": {
+            "key": "E",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 интеллекта",
+          "mods": {
+            "int": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Турель −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Механический голем +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+60 интеллекта",
+          "mods": {
+            "int": 60
+          }
+        },
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        }
+      ]
+    ]
+  },
+  "druid": {
+    "name": "Эльвин",
+    "primary": "int",
+    "base": {
+      "str": 17,
+      "agi": 14,
+      "int": 23
+    },
+    "growth": {
+      "str": 1.1,
+      "agi": 0.6,
+      "int": 1.8
+    },
+    "baseHp": 210,
+    "baseMana": 110,
+    "baseDamage": 19,
+    "attackInterval": 1.5,
+    "range": 7,
+    "moveSpeed": 5.1,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "druid_roots",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11
+        ],
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          60,
+          90,
+          120,
+          150,
+          180,
+          210,
+          240,
+          270,
+          300,
+          330
+        ],
+        "avgTargets": 4,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "stun_area",
+            "radius": 3.5,
+            "duration": [
+              1.2,
+              1.32,
+              1.44,
+              1.56,
+              1.68,
+              1.8,
+              1.92,
+              2.04,
+              2.16,
+              2.28
+            ]
+          },
+          {
+            "type": "damage_area",
+            "radius": 3.5,
+            "amount": "damage"
+          }
+        ],
+        "range": 10
+      },
+      {
+        "key": "W",
+        "id": "druid_swarm",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          13,
+          13,
+          13,
+          13,
+          13,
+          13,
+          13,
+          13,
+          13,
+          13
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          45,
+          65,
+          85,
+          105,
+          125,
+          145,
+          165,
+          185,
+          205,
+          225
+        ],
+        "avgTargets": 4,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 4,
+            "duration": 5,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true
+          }
+        ],
+        "range": 10
+      },
+      {
+        "key": "E",
+        "id": "druid_bear",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25
+        ],
+        "mana": [
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 4,
+        "effects": [
+          {
+            "type": "buff",
+            "duration": 10,
+            "armor": [
+              10,
+              12,
+              14,
+              16,
+              18,
+              20,
+              22,
+              24,
+              26,
+              28
+            ],
+            "damageMult": [
+              0.3,
+              0.35,
+              0.4,
+              0.45,
+              0.5,
+              0.55,
+              0.6,
+              0.65,
+              0.7,
+              0.75
+            ],
+            "lifesteal": 0.1
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "druid_treant",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "mana": [
+          160,
+          200,
+          240,
+          280,
+          320
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 3,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "treant",
+            "count": 2,
+            "duration": 30,
+            "hp": [
+              1000,
+              1450,
+              1900,
+              2350,
+              2800
+            ],
+            "dmg": [
+              55,
+              80,
+              105,
+              130,
+              155
+            ],
+            "speed": 3.5,
+            "radius": 1.1,
+            "armor": 8,
+            "tick": 1.4
+          }
+        ]
+      }
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "titan_plate",
+      "eternity_staff",
+      "bastion_aegis"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Корни +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Рой ос −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 интеллекта",
+          "mods": {
+            "int": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Древесные стражи −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Облик медведя +30%",
+          "ability": {
+            "key": "E",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 интеллекта",
+          "mods": {
+            "int": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Корни −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Древесные стражи +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+60 интеллекта",
+          "mods": {
+            "int": 60
+          }
+        },
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        }
+      ]
+    ]
+  },
+  "huntress": {
+    "name": "Кайра",
+    "primary": "agi",
+    "base": {
+      "str": 17,
+      "agi": 24,
+      "int": 14
+    },
+    "growth": {
+      "str": 0.9,
+      "agi": 2.0,
+      "int": 0.6
+    },
+    "baseHp": 210,
+    "baseMana": 110,
+    "baseDamage": 22,
+    "attackInterval": 1.25,
+    "range": 8,
+    "moveSpeed": 5.4,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "E",
+      "Q",
+      "W"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "huntress_beast",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 1,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "beast",
+            "count": 1,
+            "duration": 45,
+            "hp": [
+              400,
+              550,
+              700,
+              850,
+              1000,
+              1150,
+              1300,
+              1450,
+              1600,
+              1750
+            ],
+            "dmg": [
+              30,
+              43,
+              56,
+              69,
+              82,
+              95,
+              108,
+              121,
+              134,
+              147
+            ],
+            "speed": 6,
+            "radius": 0.8,
+            "armor": 4,
+            "tick": 0.9
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "huntress_net",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 5,
+        "effects": [
+          {
+            "type": "slow_area",
+            "radius": 4,
+            "amount": 0.7,
+            "duration": 3
+          },
+          {
+            "type": "stun_area",
+            "radius": 4,
+            "duration": 0.6
+          }
+        ],
+        "range": 10
+      },
+      {
+        "key": "E",
+        "id": "huntress_mark",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "mana": [
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 9,
+        "effects": [
+          {
+            "type": "mark",
+            "range": 9,
+            "amount": [
+              0.25,
+              0.28,
+              0.31,
+              0.34,
+              0.37,
+              0.4,
+              0.43,
+              0.46,
+              0.49,
+              0.52
+            ],
+            "duration": 8
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "huntress_pack",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "mana": [
+          150,
+          180,
+          210,
+          240,
+          270
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 4,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "wolf",
+            "count": [
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "duration": 15,
+            "hp": [
+              350,
+              500,
+              650,
+              800,
+              950
+            ],
+            "dmg": [
+              30,
+              42,
+              54,
+              66,
+              78
+            ],
+            "speed": 6.5,
+            "radius": 0.6
+          }
+        ]
+      }
+    ],
+    "botGoals": [
+      "tempest_boots",
+      "storm_herald",
+      "vampire_maw",
+      "shadow_veil",
+      "titan_plate"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 ловкости",
+          "mods": {
+            "agi": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ручной зверь +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ловчая сеть −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 ловкости",
+          "mods": {
+            "agi": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Стая −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Метка добычи +30%",
+          "ability": {
+            "key": "E",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 ловкости",
+          "mods": {
+            "agi": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ручной зверь −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Стая +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+60 ловкости",
+          "mods": {
+            "agi": 60
+          }
+        },
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        }
+      ]
+    ]
+  },
+  "chronist": {
+    "name": "Эон",
+    "primary": "int",
+    "base": {
+      "str": 15,
+      "agi": 14,
+      "int": 25
+    },
+    "growth": {
+      "str": 0.9,
+      "agi": 0.6,
+      "int": 2.0
+    },
+    "baseHp": 210,
+    "baseMana": 110,
+    "baseDamage": 18,
+    "attackInterval": 1.5,
+    "range": 8,
+    "moveSpeed": 5.0,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "Q",
+      "E",
+      "W"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "chrono_slow",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          112,
+          163,
+          214,
+          266,
+          317,
+          368,
+          419,
+          470,
+          522,
+          573
+        ],
+        "avgTargets": 5,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "slow_area",
+            "radius": 6,
+            "amount": 0.55,
+            "duration": [
+              3.0,
+              3.2,
+              3.4,
+              3.6,
+              3.8,
+              4.0,
+              4.2,
+              4.4,
+              4.6,
+              4.8
+            ]
+          },
+          {
+            "type": "damage_area",
+            "radius": 6,
+            "amount": "damage"
+          }
+        ],
+        "range": 11
+      },
+      {
+        "key": "W",
+        "id": "chrono_rewind",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "escape",
+        "botRadius": 4,
+        "effects": [
+          {
+            "type": "heal_self",
+            "amount": [
+              200,
+              280,
+              360,
+              440,
+              520,
+              600,
+              680,
+              760,
+              840,
+              920
+            ]
+          },
+          {
+            "type": "shield",
+            "amount": [
+              150,
+              210,
+              270,
+              330,
+              390,
+              450,
+              510,
+              570,
+              630,
+              690
+            ],
+            "duration": 5
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "chrono_haste",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "buff",
+            "duration": 6,
+            "attackSpeed": [
+              0.3,
+              0.35,
+              0.4,
+              0.45,
+              0.5,
+              0.55,
+              0.6,
+              0.65,
+              0.7,
+              0.75
+            ],
+            "move": 1.5,
+            "damageMult": 0.2
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "chrono_stop",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          65,
+          65,
+          65,
+          65,
+          65
+        ],
+        "mana": [
+          180,
+          220,
+          260,
+          300,
+          340
+        ],
+        "damage": [
+          375,
+          645,
+          915,
+          1185,
+          1455
+        ],
+        "avgTargets": 8,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "stun_area",
+            "radius": 9,
+            "duration": [
+              2.0,
+              2.5,
+              3.0,
+              3.5,
+              4.0
+            ]
+          },
+          {
+            "type": "damage_area",
+            "radius": 9,
+            "amount": "damage"
+          }
+        ]
+      }
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "bastion_aegis",
+      "titan_plate"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Замедление времени +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Откат −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 интеллекта",
+          "mods": {
+            "int": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Остановка времени −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ускорение +30%",
+          "ability": {
+            "key": "E",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 интеллекта",
+          "mods": {
+            "int": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Замедление времени −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Остановка времени +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+60 интеллекта",
+          "mods": {
+            "int": 60
+          }
+        },
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        }
+      ]
+    ]
   }
 }

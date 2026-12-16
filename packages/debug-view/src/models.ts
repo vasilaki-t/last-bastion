@@ -91,6 +91,9 @@ export function heroRig(cls: string, color: number): HeroRig {
     warrior: [at(new THREE.ConeGeometry(0.42, 0.35, 6), 0, 2.15, 0), steel], archer: [at(new THREE.ConeGeometry(0.46, 0.6, 6), 0, 2.25, -0.05), dark],
     mage: [at(new THREE.ConeGeometry(0.46, 1.1, 6), 0, 2.55, 0), dark], assassin: [at(new THREE.ConeGeometry(0.44, 0.55, 6), 0, 2.2, -0.05), 0x2a2a3a],
     paladin: [at(new THREE.ConeGeometry(0.42, 0.4, 6), 0, 2.2, 0), gold], necromancer: [at(new THREE.ConeGeometry(0.46, 0.7, 6), 0, 2.3, -0.05), 0x1a1a1a],
+    berserk: [at(new THREE.ConeGeometry(0.42, 0.3, 6), 0, 2.15, 0), 0x8a8f9a], shaman: [at(cyl(0.42, 0.42, 0.12, 8), 0, 2.15, 0), 0x2aa8a0],
+    engineer: [at(cyl(0.44, 0.44, 0.18, 8), 0, 2.12, 0), 0x6a4a2a], druid: [at(new THREE.ConeGeometry(0.45, 0.5, 6), 0, 2.2, -0.05), 0x3a6a2a],
+    huntress: [at(new THREE.ConeGeometry(0.46, 0.6, 6), 0, 2.25, -0.05), 0x6a4a2a], chronist: [at(cyl(0.3, 0.45, 0.9, 6), 0, 2.5, 0), 0x2a2a6a],
   };
   const torso = build([[at(cyl(0.42, 0.55, 1.0, 7), 0, 1.15, 0), color], [at(new THREE.IcosahedronGeometry(0.38, 0), 0, 1.92, 0), skin],
     [at(new THREE.BoxGeometry(0.95, 1.0, 0.06), 0, 1.15, -0.42), dark], hats[cls] ?? hats.warrior]);
@@ -100,11 +103,18 @@ export function heroRig(cls: string, color: number): HeroRig {
     assassin: [[at(new THREE.BoxGeometry(0.06, 0.06, 0.65), 0, -0.55, 0.35), steel]],
     paladin: [[at(cyl(0.04, 0.04, 1.1, 4), 0, -0.5, 0.3), wood], [at(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0, 0.05, 0.3), steel]],
     necromancer: [[at(cyl(0.04, 0.04, 2.1, 4), 0, -0.4, 0.15), 0x2a2a2a], [at(rotZ(new THREE.ConeGeometry(0.07, 0.8, 4), Math.PI / 2), -0.3, 0.6, 0.15), 0xc0c8c0]],
+    berserk: [[at(cyl(0.04, 0.04, 1.0, 4), 0, -0.6, 0.3), wood], [at(new THREE.BoxGeometry(0.06, 0.45, 0.4), 0, -0.2, 0.45), steel]],
+    shaman: [[at(cyl(0.04, 0.04, 2.0, 4), 0, -0.4, 0.15), wood], [at(new THREE.OctahedronGeometry(0.22, 0), 0, 0.65, 0.15), 0x7affff]],
+    engineer: [[at(new THREE.BoxGeometry(0.1, 0.1, 0.8), 0, -0.65, 0.3), steel], [at(new THREE.TorusGeometry(0.14, 0.05, 4, 8), 0, -0.65, 0.72), steel]],
+    druid: [[at(cyl(0.05, 0.06, 2.0, 5), 0, -0.4, 0.15), 0x7a5a2a], [at(new THREE.IcosahedronGeometry(0.2, 0), 0, 0.65, 0.15), 0x7ae07a]],
+    huntress: [[at(cyl(0.035, 0.035, 2.2, 4), 0, -0.3, 0.2), wood], [at(new THREE.ConeGeometry(0.09, 0.35, 4), 0, 0.9, 0.2), steel]],
+    chronist: [[at(cyl(0.04, 0.04, 2.0, 4), 0, -0.4, 0.15), gold], [at(new THREE.ConeGeometry(0.16, 0.25, 6), 0, 0.55, 0.15), 0x9ae0ff], [at(new THREE.ConeGeometry(0.16, 0.25, 6).rotateX(Math.PI), 0, 0.78, 0.15), 0x9ae0ff]],
   };
   const offhand: Record<string, Part[]> = {
     warrior: [[at(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 8).rotateZ(Math.PI / 2), -0.1, -0.5, 0.15), 0x8a6a2a]],
     paladin: [[at(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 8).rotateZ(Math.PI / 2), -0.1, -0.5, 0.15), gold]],
     assassin: [[at(new THREE.BoxGeometry(0.06, 0.06, 0.65), 0, -0.55, 0.35), steel]],
+    berserk: [[at(cyl(0.04, 0.04, 1.0, 4), 0, -0.6, 0.3), wood], [at(new THREE.BoxGeometry(0.06, 0.45, 0.4), 0, -0.2, 0.45), steel]],
   };
   const arm = (side: number, extra: Part[]) => {
     const pivot = new THREE.Group(); pivot.position.set(0.52 * side, 1.55, 0);
@@ -150,4 +160,25 @@ export function walkMaterial(opts: THREE.MeshLambertMaterialParameters, time: { 
         }`);
   };
   return m;
+}
+
+/** Summoned unit models by kind (index = core SUMMON_TYPES). */
+export function summonModel(kind: string): THREE.BufferGeometry {
+  switch (kind) {
+    case 'wolf': case 'beast': {
+      const c = kind === 'wolf' ? 0x9fd8ff : 0x8a5a3a, d = new THREE.Color(c).multiplyScalar(0.7).getHex();
+      return build([[at(rotX(cyl(0.4, 0.45, 1.4), Math.PI / 2), 0, 0.75, 0), c], [at(new THREE.ConeGeometry(0.33, 0.7, 5).rotateX(Math.PI / 2), 0, 0.95, 0.9), d],
+        [at(new THREE.ConeGeometry(0.12, 0.35, 4), -0.16, 1.25, 0.7), d], [at(new THREE.ConeGeometry(0.12, 0.35, 4), 0.16, 1.25, 0.7), d],
+        ...[[-0.25, 0.45], [0.25, 0.45], [-0.25, -0.45], [0.25, -0.45]].map(([x, z]) => [at(cyl(0.09, 0.07, 0.55, 4), x, 0.27, z), d] as Part)]);
+    }
+    case 'turret': return build([[at(cyl(0.7, 0.85, 0.6, 6), 0, 0.3, 0), 0x6a6a6a], [at(cyl(0.45, 0.5, 0.6, 6), 0, 0.9, 0), 0x8a8f9a],
+      [at(rotX(cyl(0.12, 0.12, 1.2, 6), Math.PI / 2), 0, 1.0, 0.6), 0x3a3a3a], [at(new THREE.BoxGeometry(0.3, 0.2, 0.3), 0, 1.3, 0), 0xf2c14e]]);
+    case 'golem': return build([[at(cyl(0.22, 0.2, 0.55, 5), -0.35, 0.27, 0), 0x5a5a62], [at(cyl(0.22, 0.2, 0.55, 5), 0.35, 0.27, 0), 0x5a5a62],
+      [at(new THREE.BoxGeometry(1.1, 1.0, 0.8), 0, 1.05, 0), 0x8a8f9a], [at(new THREE.BoxGeometry(0.5, 0.4, 0.45), 0, 1.75, 0.05), 0x6a6f7a],
+      [at(new THREE.BoxGeometry(0.3, 0.9, 0.3), -0.75, 1.0, 0.1), 0x5a5a62], [at(new THREE.BoxGeometry(0.3, 0.9, 0.3), 0.75, 1.0, 0.1), 0x5a5a62], [at(new THREE.BoxGeometry(0.3, 0.08, 0.05), 0, 1.8, 0.3), 0xff8a3a]]);
+    case 'treant': return build([[at(cyl(0.2, 0.25, 0.55, 5), -0.3, 0.27, 0), 0x6a4a2a], [at(cyl(0.2, 0.25, 0.55, 5), 0.3, 0.27, 0), 0x6a4a2a],
+      [at(cyl(0.45, 0.55, 1.2, 6), 0, 1.1, 0), 0x7a5a32], [at(new THREE.IcosahedronGeometry(0.75, 0), 0, 2.05, 0), 0x3a8a3a],
+      [at(rotZ(cyl(0.1, 0.12, 0.8, 4), 0.9), -0.65, 1.3, 0), 0x6a4a2a], [at(rotZ(cyl(0.1, 0.12, 0.8, 4), -0.9), 0.65, 1.3, 0), 0x6a4a2a]]);
+    default: return skeletonModel();
+  }
 }

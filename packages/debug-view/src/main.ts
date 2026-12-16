@@ -14,6 +14,7 @@ let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean }[] = [];
 const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
+let bolts: { x1: number; y1: number; x2: number; y2: number; t: number }[] = []; let boltFrom = { x: 0, y: 0 };
 let joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 const keys: Record<string, boolean> = {};
 let dpr = 1, W = 0, H = 0;
@@ -29,7 +30,10 @@ function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.di
 const ROLE: Record<string, [string, string]> = {
   warrior: ['Воин', 'Ближний бой, рассечение, оглушения, рывок в толпу.'], archer: ['Лучник', 'Дальний бой, рикошеты и ливень стрел.'],
   mage: ['Маг', 'Огненные шары, ледяная нова, метеор.'], assassin: ['Ассасин', 'Удар в спину, метка смерти, невидимость, клоны.'],
-  paladin: ['Паладин', 'Щит веры, освящённая земля, неуязвимость Бастиона.'], necromancer: ['Некромант', 'Армия скелетов, проклятие, костяное копьё.'] };
+  paladin: ['Паладин', 'Щит веры, освящённая земля, неуязвимость Бастиона.'], necromancer: ['Некромант', 'Армия скелетов, проклятие, костяное копьё.'],
+  berserk: ['Берсерк', 'Вихрь секир, вампиризм, прыжок, неистовство.'], shaman: ['Шаманка бурь', 'Цепная молния, тотем лечения, духи-волки, шторм.'],
+  engineer: ['Инженер', 'Турели, мины, ремонт Бастиона, механический голем.'], druid: ['Друид', 'Корни, рой ос, облик медведя, древесные стражи.'],
+  huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews = heroPreviews();
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
   `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<small>${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em></span></button>`).join('');
@@ -57,7 +61,8 @@ const ICON: Record<string, string> = {
 };
 const ABIL_ICON: Record<string, string> = { warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
   mage_fireball: 'fire', mage_nova: 'frost', mage_blink: 'blink', mage_meteor: 'meteor', assassin_backstab: 'dagger', assassin_mark: 'eye', assassin_shadowstep: 'smoke', assassin_clones: 'clones',
-  paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army' };
+  paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army',
+  berserk_spin: 'burst', berserk_blood: 'fire', berserk_leap: 'dash', berserk_frenzy: 'counter', shaman_chain: 'bounce', shaman_totem: 'sun', shaman_wolves: 'army', shaman_storm: 'rain', engineer_turret: 'crown', engineer_mines: 'burst', engineer_repair: 'shield', engineer_golem: 'army', druid_roots: 'curse', druid_swarm: 'smoke', druid_bear: 'shield', druid_treant: 'army', huntress_beast: 'eye', huntress_net: 'frost', huntress_mark: 'eye', huntress_pack: 'army', chrono_slow: 'frost', chrono_rewind: 'roll', chrono_haste: 'dash', chrono_stop: 'aura' };
 function buildSkills() {
   const g = game!;
   $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}"><svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
@@ -66,7 +71,7 @@ function buildSkills() {
   $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) $('sk' + k).addEventListener('pointerdown', e => { e.preventDefault(); if ((e.target as HTMLElement).classList.contains('up')) game?.push({ t: 'learn', key: k }); else cast(k); });
 }
-const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых' };
+const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
 let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
@@ -127,6 +132,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
     else if (e.t === 'talentPicked') tip('Талант выбран');
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
+    else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : '#ff7a3a' }); if (['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'gameOver') {
@@ -148,6 +154,7 @@ function frame(now: number) {
   }
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
+  for (const b of bolts) b.t -= dt; bolts = bolts.filter(b => b.t > 0);
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = '0';
   if (view3d && game && r3d) { r3d.render(game, dt); drawOverlay(); } else draw();
@@ -167,6 +174,13 @@ function drawOverlay() {
   for (const r of rings) {
     const p0 = r3d.project(r.x, r.y), p1 = r3d.project(r.x + r.r, r.y);
     c.globalAlpha = r.t * 2; c.strokeStyle = r.c; c.lineWidth = 3; c.beginPath(); c.ellipse(p0.x, p0.y, Math.hypot(p1.x - p0.x, p1.y - p0.y), Math.hypot(p1.x - p0.x, p1.y - p0.y) * 0.6, 0, 0, 7); c.stroke();
+  }
+  c.globalAlpha = 1;
+  for (const bl of bolts) {
+    const a = r3d.project(bl.x1, bl.y1, 1.4), b = r3d.project(bl.x2, bl.y2, 1.2);
+    c.globalAlpha = bl.t * 4; c.lineWidth = 3; c.strokeStyle = '#bff8ff'; c.beginPath(); c.moveTo(a.x, a.y);
+    for (let k = 1; k < 6; k++) c.lineTo(a.x + (b.x - a.x) * k / 6 + (Math.random() - 0.5) * 14, a.y + (b.y - a.y) * k / 6 + (Math.random() - 0.5) * 14);
+    c.lineTo(b.x, b.y); c.stroke();
   }
   c.globalAlpha = 1;
   // Edge arrows for bosses and enemies close to the Bastion that are off screen.
