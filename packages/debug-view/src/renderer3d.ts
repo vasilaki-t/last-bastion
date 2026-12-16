@@ -36,7 +36,7 @@ export class Renderer3D {
   private hpBg: THREE.InstancedMesh;
   private hpFg: THREE.InstancedMesh;
   private parts: THREE.InstancedMesh;
-  private hero: THREE.Group | null = null; private rig: HeroRig | null = null; private heroCls = ''; private walk = 0; private swing = 0;
+  private hero: THREE.Group | null = null; private rig: HeroRig | null = null; private heroCls = ''; private walk = 0; private swing = 0; private castT = 0; private atkT = 0;
   private spikes: { mesh: THREE.Mesh; t: number }[] = []; private markIcon: THREE.Mesh;
   private heroRing: THREE.Mesh;
   private bubble: THREE.Mesh;
@@ -331,7 +331,7 @@ export class Renderer3D {
   onEvents(ev: GameEvent[], g: Game) {
     const w = g.w, cls = this.heroCls;
     for (const e of ev) {
-      if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
+      if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (e.source === g.heroId) this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
       else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 8); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
@@ -341,7 +341,7 @@ export class Renderer3D {
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : 0xff7a3a);
       else if (e.t === 'cast') {
         const a = g.ability(e.key);
-        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.swing = 0.3; }
+        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.castT = 0.45; }
       }
     }
   }
@@ -384,7 +384,7 @@ export class Renderer3D {
       const bob = moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0, pop = this.flash[i] > 0 ? 1.12 : 1;
       const tilt = moving ? Math.sin(this.time * 11 + i * 1.7) * 0.06 : 0;
       if (k !== KIND.hero && !this.sun.castShadow) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
-      this.q.setFromEuler(this.eu.set(0, this.angle[i], tilt, 'YXZ'));
+      this.q.setFromEuler(this.eu.set(lungeOff * 0.7, this.angle[i], tilt, 'YXZ')); // lean into the blow
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
         const sc = r * (boss ? 1.15 : 1.1) * pop;
@@ -421,11 +421,22 @@ export class Renderer3D {
       hero.rotation.y = ang;
       const r = this.rig!;
       r.legL.rotation.x = leg; r.legR.rotation.x = -leg;
-      r.armL.rotation.x = -leg * 0.6;
-      // Weapon arm: swing on attacks and casts, otherwise sway with the stride.
-      if (this.lunge[h] > 0) this.swing = Math.max(this.swing, 0.18);
-      this.swing = Math.max(0, this.swing - dt);
-      r.armR.rotation.x = this.swing > 0 ? -1.6 * Math.sin((this.swing / 0.3) * Math.PI) : leg * 0.6;
+      // Attack: melee = wind-up, fast slash and a body twist; ranged = raise the weapon and recoil.
+      // Cast: both arms up. Idle: slow breathing sway.
+      const ranged = (content.heroes[cls]?.range ?? 2) > 3;
+      this.atkT = Math.max(0, this.atkT - dt); this.castT = Math.max(0, this.castT - dt);
+      const breathe = moving ? 0 : Math.sin(this.time * 2.2) * 0.06;
+      let armR = leg * 0.6 + breathe, armL = -leg * 0.6 - breathe, twist = 0, armRz = 0;
+      if (this.atkT > 0) {
+        const k = 1 - this.atkT / (ranged ? 0.35 : 0.32);
+        if (ranged) { armR = -1.35 - (k > 0.55 ? Math.sin((k - 0.55) / 0.45 * Math.PI) * 0.35 : 0); armL = -0.5; }
+        else { armR = k < 0.35 ? 0.7 * (k / 0.35) : 0.7 - 2.6 * Math.min(1, (k - 0.35) / 0.25); twist = k < 0.35 ? 0.3 * (k / 0.35) : 0.3 - 0.75 * Math.min(1, (k - 0.35) / 0.25); armRz = -0.3 * Math.sin(k * Math.PI); armL = -0.7; }
+        twist *= 1 - Math.max(0, (k - 0.75) / 0.25);
+      }
+      if (this.castT > 0) { const k = Math.sin((1 - this.castT / 0.45) * Math.PI); armR = -2.5 * k + armR * (1 - k); armL = -2.5 * k + armL * (1 - k); armRz = 0.25 * k; }
+      r.armR.rotation.x = armR; r.armL.rotation.x = armL; r.armR.rotation.z = armRz; r.armL.rotation.z = this.castT > 0 ? -armRz : 0;
+      hero.rotation.y = ang + twist;
+      if (!moving) hero.position.y += Math.max(0, breathe) * 0.15 + (this.castT > 0 ? Math.sin((1 - this.castT / 0.45) * Math.PI) * 0.18 : 0);
       for (const m of r.mats) (m as THREE.MeshLambertMaterial).opacity = g.stealthT > 0 ? 0.35 : 1;
       // Death mark above the assassin's marked enemy.
       const marked = g.markedEnemy();
