@@ -3,6 +3,7 @@
 import { content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
+import { describeAbility } from './abilityText';
 import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
@@ -44,6 +45,7 @@ $('heroes').addEventListener('click', e => {
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   game = new Game((Math.random() * 1e9) | 0, b.dataset.h!, undefined, { difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked }); float = [];
   $('start').hidden = true; $('end').hidden = true; buildSkills();
+  if (matchMedia('(pointer: coarse)').matches) setTimeout(() => tip('Совет: удерживайте кнопку умения или предмет — покажется описание. Два пальца — приближение.', 5), 1500);
 });
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 $('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; };
@@ -70,12 +72,29 @@ function buildSkills() {
   const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   $('pInit').textContent = g.hero.def.name[0];
-  for (const k of KEYS) $('sk' + k).addEventListener('pointerdown', e => { e.preventDefault(); if ((e.target as HTMLElement).classList.contains('up')) game?.push({ t: 'learn', key: k }); else cast(k); });
+  for (const k of KEYS) {
+    const btn = $('sk' + k);
+    let hold: { id: number; timer: number; shown: boolean } | null = null;
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if ((e.target as HTMLElement).classList.contains('up')) { game?.push({ t: 'learn', key: k }); return; }
+      if (e.pointerType === 'mouse') { cast(k); return; }
+      // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
+      const h = { id: e.pointerId, timer: 0, shown: false };
+      h.timer = window.setTimeout(() => { h.shown = true; showAbilityInfo(k); }, 450); hold = h;
+    });
+    const end = (e: PointerEvent, ok: boolean) => { if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer); if (ok && !hold.shown) cast(k); hold = null; };
+    btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
+    btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown) { clearTimeout(hold.timer); cast(k); hold = null; } });
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1); });
+  }
 }
 const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
-let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
+let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
+function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; tip(`${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`, 4.5); }
 $('wave').onclick = () => game?.push({ t: 'callWave' });
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
@@ -341,8 +360,16 @@ $('inv').addEventListener('pointerdown', e => {
   if (t.dataset.sell) { g.push({ t: 'sell', slot: +t.dataset.sell }); return; }
   if (t.dataset.bp) { g.push({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
   if (t.dataset.from) { g.push({ t: 'fromBackpack', slot: +t.dataset.from }); return; }
-  const s = t.closest('.slot') as HTMLElement | null; if (s && g.hero.items[+s.dataset.i!]) g.push({ t: 'use', slot: +s.dataset.i! });
+  const s = t.closest('.slot') as HTMLElement | null; if (!s || !g.hero.items[+s.dataset.i!]) return;
+  const slot = +s.dataset.i!;
+  if (e.pointerType === 'mouse') { g.push({ t: 'use', slot }); return; }
+  // Touch: tap uses the item, a long press shows what it does.
+  const id = g.hero.items[slot], timer = window.setTimeout(() => { invHold = null; const it = g.item(id)!, lv = g.hero.itemLevels[id] ?? 1; tip(`${it.name}${lv > 1 ? ` (ур. ${lv})` : ''}: ${it.consumable ? 'расходник' : modsText(it.mods as Record<string, number>)}${it.active ? '. Нажмите, чтобы применить' : ''}`, 4.5); }, 450);
+  invHold = { id: e.pointerId, slot, timer };
 });
+let invHold: { id: number; slot: number; timer: number } | null = null;
+addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); game?.push({ t: 'use', slot: invHold.slot }); invHold = null; } });
+addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); invHold = null; } });
 addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyM'].indexOf(e.code); if (n >= 0) game.push({ t: 'use', slot: n }); });
 
 let growKey = '';
