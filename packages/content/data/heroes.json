@@ -45,7 +45,35 @@
           210,
           260
         ],
-        "avgTargets": 4
+        "avgTargets": 4,
+        "target": "self",
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "botUse": "aoe",
+        "botRadius": 3.5,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 3.5,
+            "amount": "damage"
+          },
+          {
+            "type": "stun_area",
+            "radius": 3.5,
+            "duration": [
+              1.0,
+              1.25,
+              1.5,
+              1.75,
+              2.0
+            ]
+          }
+        ]
       },
       {
         "key": "W",
@@ -58,6 +86,21 @@
           0.1,
           0.14,
           0.18
+        ],
+        "stunChance": [
+          0.1,
+          0.15,
+          0.2,
+          0.25,
+          0.3
+        ],
+        "stunDuration": 0.6,
+        "bonusVsStunned": [
+          0.1,
+          0.15,
+          0.2,
+          0.25,
+          0.3
         ]
       },
       {
@@ -79,7 +122,25 @@
           170,
           210
         ],
-        "avgTargets": 3
+        "avgTargets": 3,
+        "target": "direction",
+        "mana": [
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "botUse": "target",
+        "botRadius": 7,
+        "effects": [
+          {
+            "type": "dash",
+            "distance": 7,
+            "amount": "damage",
+            "width": 1.5
+          }
+        ]
       },
       {
         "key": "R",
@@ -96,7 +157,32 @@
           660,
           1020
         ],
-        "avgTargets": 8
+        "avgTargets": 8,
+        "target": "self",
+        "mana": [
+          150,
+          200,
+          250
+        ],
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 6,
+            "duration": 2,
+            "tick": 0.67,
+            "amount": [
+              120,
+              220,
+              340
+            ],
+            "perTick": true,
+            "slow": 0.4,
+            "slowDuration": 1,
+            "followCaster": true
+          }
+        ]
       }
     ]
   },
@@ -146,7 +232,35 @@
           135,
           165
         ],
-        "avgTargets": 4
+        "avgTargets": 4,
+        "target": "direction",
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "projectiles",
+            "count": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "spread": 50,
+            "speed": 24,
+            "range": 11,
+            "amount": "damage",
+            "pierce": true,
+            "hitRadius": 0.6
+          }
+        ]
       },
       {
         "key": "W",
@@ -201,7 +315,40 @@
           0,
           0
         ],
-        "avgTargets": 0
+        "avgTargets": 0,
+        "target": "away",
+        "mana": [
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "botUse": "escape",
+        "botRadius": 3,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 3,
+            "duration": 3,
+            "tick": 0.25,
+            "amount": 0,
+            "slow": [
+              0.3,
+              0.38,
+              0.45,
+              0.52,
+              0.6
+            ],
+            "slowDuration": 0.5,
+            "atCaster": true
+          },
+          {
+            "type": "dash",
+            "distance": 6,
+            "amount": 0
+          }
+        ]
       },
       {
         "key": "R",
@@ -218,7 +365,32 @@
           720,
           1080
         ],
-        "avgTargets": 6
+        "avgTargets": 6,
+        "target": "cluster",
+        "range": 12,
+        "mana": [
+          160,
+          160,
+          160
+        ],
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 6,
+            "duration": 6,
+            "tick": 0.5,
+            "amount": [
+              70,
+              120,
+              180
+            ],
+            "perSecond": true,
+            "slow": 0.35,
+            "slowDuration": 0.6
+          }
+        ]
       }
     ]
   },
@@ -268,7 +440,29 @@
           230,
           280
         ],
-        "avgTargets": 3
+        "avgTargets": 3,
+        "target": "direction",
+        "mana": [
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "projectiles",
+            "count": 1,
+            "spread": 0,
+            "speed": 18,
+            "range": 12,
+            "amount": "damage",
+            "explodeRadius": 3,
+            "hitRadius": 0.8
+          }
+        ]
       },
       {
         "key": "W",
@@ -289,7 +483,36 @@
           155,
           190
         ],
-        "avgTargets": 5
+        "avgTargets": 5,
+        "target": "self",
+        "mana": [
+          80,
+          80,
+          80,
+          80,
+          80
+        ],
+        "botUse": "aoe",
+        "botRadius": 5,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 5,
+            "amount": "damage"
+          },
+          {
+            "type": "slow_area",
+            "radius": 5,
+            "amount": 0.5,
+            "duration": [
+              2.5,
+              2.75,
+              3.0,
+              3.25,
+              3.5
+            ]
+          }
+        ]
       },
       {
         "key": "E",
@@ -310,7 +533,29 @@
           0,
           0
         ],
-        "avgTargets": 0
+        "avgTargets": 0,
+        "target": "direction",
+        "mana": [
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "botUse": "escape",
+        "botRadius": 3,
+        "effects": [
+          {
+            "type": "blink",
+            "distance": [
+              7,
+              7.5,
+              8,
+              8.5,
+              9
+            ]
+          }
+        ]
       },
       {
         "key": "R",
@@ -327,7 +572,34 @@
           700,
           1050
         ],
-        "avgTargets": 8
+        "avgTargets": 8,
+        "target": "cluster",
+        "range": 12,
+        "mana": [
+          180,
+          240,
+          300
+        ],
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "delayed",
+            "delay": 1,
+            "effects": [
+              {
+                "type": "damage_area",
+                "radius": 6,
+                "amount": "damage"
+              },
+              {
+                "type": "stun_area",
+                "radius": 6,
+                "duration": 1
+              }
+            ]
+          }
+        ]
       }
     ]
   }

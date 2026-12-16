@@ -5,11 +5,13 @@ import * as E from '@lb/economy';
 export interface HeroState {
   def: HeroDef; level: number; xp: number; points: number;
   skills: Record<string, number>; statBuys: Record<StatKey, number>; items: string[];
+  /** Bots and simulators spend skill points automatically; a player learns with the «+» button. */
+  autoLearn: boolean;
 }
 
-export function newHero(def: HeroDef, c: Content = defaultContent): HeroState {
-  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [] };
-  spendSkillPoints(h, c);
+export function newHero(def: HeroDef, c: Content = defaultContent, autoLearn = true): HeroState {
+  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], autoLearn };
+  if (autoLearn) spendSkillPoints(h, c);
   return h;
 }
 
@@ -28,6 +30,12 @@ export function spendSkillPoints(h: HeroState, c: Content = defaultContent) {
     h.skills[key] = (h.skills[key] ?? 0) + 1; h.points--;
   }
 }
+/** Spends one skill point on `key` if allowed (GDD §4.3). */
+export function learn(h: HeroState, key: string, c: Content = defaultContent): boolean {
+  if (h.points < 1 || !canLearn(h, key, c)) return false;
+  h.skills[key] = (h.skills[key] ?? 0) + 1; h.points--;
+  return true;
+}
 export function addXp(h: HeroState, xp: number, c: Content = defaultContent): number {
   let ups = 0;
   if (h.level >= c.stats.maxLevel) return 0;
@@ -35,13 +43,13 @@ export function addXp(h: HeroState, xp: number, c: Content = defaultContent): nu
   while (h.level < c.stats.maxLevel && h.xp >= E.xpToNext(h.level, c.economy)) {
     h.xp -= E.xpToNext(h.level, c.economy); h.level++; h.points++; ups++;
   }
-  spendSkillPoints(h, c);
+  if (h.autoLearn) spendSkillPoints(h, c);
   return ups;
 }
 
 export interface Stats {
   str: number; agi: number; int: number; hp: number; damage: number; interval: number; attackSpeed: number;
-  armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number;
+  armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number; maxMana: number; manaRegen: number;
   bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
 }
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
@@ -73,6 +81,8 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     critMult,
     lifesteal: m.lifesteal,
     hpRegen: st.baseHpRegen + str * st.perStr.hpRegen + m.hpRegen,
+    maxMana: d.baseMana + int * st.perInt.mana,
+    manaRegen: st.baseManaRegen + int * st.perInt.manaRegen + m.manaRegen,
     spellPower: 1 + int * st.perInt.spellPower + m.spellPower,
     cdr: m.cdr,
     bastionArmorAura: m.bastionArmorAura,

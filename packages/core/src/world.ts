@@ -27,6 +27,8 @@ export class World {
   speed = new Float32Array(CAPACITY);
   projSpeed = new Float32Array(CAPACITY);
   stun = new Float32Array(CAPACITY);
+  slow = new Float32Array(CAPACITY); // 0..1 speed reduction
+  slowT = new Float32Array(CAPACITY);
   target = new Int32Array(CAPACITY).fill(-1);
   targetGen = new Uint32Array(CAPACITY);
   gate = new Int8Array(CAPACITY);
@@ -39,7 +41,7 @@ export class World {
     if (id >= CAPACITY) throw new Error('world capacity exceeded');
     this.gen[id]++;
     this.alive[id] = 1;
-    this.flags[id] = 0; this.stun[id] = 0; this.atkCd[id] = 0; this.projSpeed[id] = 0;
+    this.flags[id] = 0; this.stun[id] = 0; this.slow[id] = 0; this.slowT[id] = 0; this.atkCd[id] = 0; this.projSpeed[id] = 0;
     this.target[id] = -1; this.wp[id] = 0; this.gate[id] = -1; this.gold[id] = 0; this.xp[id] = 0;
     return id;
   }
@@ -62,7 +64,7 @@ export class Grid {
   private cols: number;
   constructor(private size: number, private cell: number) {
     this.cols = Math.ceil(size / cell);
-    this.head = new Int32Array(this.cols * this.cols);
+    this.head = new Int32Array(this.cols * this.cols).fill(-1); // empty until the first rebuild
   }
   private cellOf(v: number) { return Math.min(this.cols - 1, Math.max(0, Math.floor((v + this.size / 2) / this.cell))); }
   rebuild(w: World) {

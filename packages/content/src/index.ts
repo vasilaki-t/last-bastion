@@ -19,6 +19,18 @@ export interface Ability {
   cooldown?: number[]; damage?: number[]; avgTargets?: number;
   attackDpsMult?: number[]; critChance?: number[]; critMult?: number[];
   ricochetBounces?: number[]; ricochetShare?: number[];
+  stunChance?: number[]; stunDuration?: number; bonusVsStunned?: number[];
+  target?: 'self' | 'direction' | 'away' | 'cluster'; range?: number; mana?: number[];
+  botUse?: 'aoe' | 'target' | 'escape'; botRadius?: number; effects?: EffectDef[];
+}
+/** A value that is fixed, per ability level, or the ability's own `damage` array. */
+export type LevelValue = number | number[] | 'damage';
+export interface EffectDef {
+  type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed';
+  radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;
+  count?: LevelValue; spread?: number; speed?: number; range?: number; pierce?: boolean; hitRadius?: number; explodeRadius?: number;
+  tick?: number; perTick?: boolean; perSecond?: boolean; slow?: LevelValue; slowDuration?: number; followCaster?: boolean; atCaster?: boolean;
+  delay?: number; effects?: EffectDef[];
 }
 export interface HeroDef {
   name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
