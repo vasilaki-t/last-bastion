@@ -226,6 +226,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : '#ff7a3a' }); if (['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'gameOver') {
+      persist(); // drop the save of a finished run right away
       let best = 0; try { const k = 'lb_best_' + (g.endless ? 'endless_' : '') + g.diff.name; best = Math.max(+(localStorage.getItem(k) ?? 0), e.wave); localStorage.setItem(k, String(best)); } catch { /* storage may be blocked */ }
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
@@ -352,7 +353,7 @@ function draw() {
 const SHOP_NAME: Record<string, string> = { xp_altar: 'Алтарь опыта', training: 'Тренировочный круг', forge: 'Кузница', arcane: 'Лавка мага', bastion: 'Бастион' };
 const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' } as const;
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
-let shopKey = '';
+let shopKey = '', shopClosed: string | null = null;
 function modsText(m: Record<string, number> = {}) {
   const n: Record<string, string> = { damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони' };
   return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${v < 1 && k !== 'critMultSet' ? '+' + Math.round(v * 100) + '%' : '+' + v}`).join(', ');
@@ -368,7 +369,8 @@ function renderShop() {
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
     return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : '—'}</u>`; }).join('')}</div>`;
-  if (!sh) { el.hidden = true; return; }
+  if (sh !== shopClosed) shopClosed = null; // leaving the shop re-arms it
+  if (!sh || sh === shopClosed) { el.hidden = true; return; }
   el.hidden = false;
   let rows = '';
   const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
@@ -389,11 +391,12 @@ function renderShop() {
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => btn('stat:' + st, `+2 ${STAT_NAME[st]}<em>куплено ${g.hero.statBuys[st]}</em>`, g.statPrice(st))).join('');
   if (sh === 'bastion') rows = (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('');
-  el.innerHTML = `<h3>${SHOP_NAME[sh]}</h3><div class="rows">${rows}</div>`;
+  el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${rows}</div>`;
 }
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v] = b.dataset.act!.split(':');
+  if (a === 'close') { shopClosed = game.nearShop() ?? null; shopKey = ''; renderShop(); return; }
   if (a === 'buy') game.push({ t: 'buy', item: v });
   if (a === 'tome') game.push({ t: 'buyTome' });
   if (a === 'stat') game.push({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int' });
