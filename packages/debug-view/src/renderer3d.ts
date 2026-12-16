@@ -481,8 +481,8 @@ export function heroPreviews(size = 160): Record<string, string> {
   try {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     r.setSize(size, size, false);
-    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-    cam.position.set(2.6, 2.6, 4.2); cam.lookAt(0, 1.2, 0);
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(27, 1, 0.1, 50);
+    cam.position.set(2.7, 2.8, 4.9); cam.lookAt(0, 1.6, 0);
     scene.add(new THREE.HemisphereLight(0xfff4dc, 0x3a5a2a, 1.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(3, 6, 4); scene.add(sun);
     for (const cls of Object.keys(content.heroes)) {
