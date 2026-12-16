@@ -25,15 +25,24 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 #heroes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}#heroes button{flex:1;min-width:130px;min-height:60px;font-size:17px;font-weight:600}
 #heroes small{display:block;font-weight:400;font-size:12px;color:#c9c2ab}
 .legend{font-size:12px;color:#c9c2ab}
+#inv{position:fixed;left:8px;bottom:12px;display:grid;grid-template-columns:repeat(3,58px);gap:5px}
+.slot{position:relative;height:48px;border:1px solid rgba(242,193,78,.35);border-radius:8px;background:rgba(10,14,10,.75);font-size:10px;line-height:1.1;padding:3px;overflow:hidden;cursor:pointer}
+.slot b{position:absolute;right:3px;bottom:2px;color:#f2c14e}.slot i{position:absolute;right:0;top:0;width:20px;height:20px;background:#7a2a20;color:#fff;font-style:normal;text-align:center;line-height:20px;border-radius:0 7px 0 7px}
+#shop{position:fixed;left:8px;right:184px;bottom:180px;max-height:46vh;overflow:auto;background:rgba(16,22,12,.94);border:1px solid rgba(242,193,78,.45);border-radius:12px;padding:8px;touch-action:pan-y}
+#shop h3{margin:0 0 6px;color:#f2c14e;font-size:15px}.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#shop button{text-align:left;display:flex;flex-direction:column;gap:2px;min-height:48px;font-size:13px}#shop button:disabled{opacity:.45}
+#shop em{font-style:normal;font-size:11px;color:#c9c2ab}#shop small{color:#f2c14e;font-size:12px}
+@media(max-width:600px){#shop{right:8px;bottom:250px;max-height:36vh}}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="top"><div class="bar" id="info"></div><div class="bar" id="hero"></div>
 <div id="ctl"><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
 <div id="skills"></div><div id="tip"></div>
+<div id="inv"></div><div id="shop" hidden></div>
 <div class="ov" id="start"><div class="card">
 <h1>Отладочный просмотр ядра</h1>
-<p>Это не графика игры, а проверка механик этапов 1–2: настоящее ядро работает в браузере, мир нарисован кругами сверху. Магазинов и предметов ещё нет (часть 2), особых способностей врагов тоже (часть 3).</p>
-<p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна.<br>Кнопка ×1/×2/×4 ускоряет время.</p>
+<p>Это не графика игры, а проверка механик этапов 1–2: настоящее ядро работает в браузере, мир нарисован кругами сверху. Магазины работают: подойдите к квадрату на площади (Опыт, Статы, Кузница, Лавка) или к Бастиону — откроется панель покупок. Особых способностей врагов ещё нет (часть 3).</p>
+<p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p>
 <div id="heroes"></div></div></div>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><p id="endS"></p><button id="again">Ещё раз</button></div></div>
 <script>/*BUNDLE*/</script>

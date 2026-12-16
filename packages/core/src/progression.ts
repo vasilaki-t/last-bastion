@@ -4,13 +4,14 @@ import * as E from '@lb/economy';
 
 export interface HeroState {
   def: HeroDef; level: number; xp: number; points: number;
-  skills: Record<string, number>; statBuys: Record<StatKey, number>; items: string[];
+  /** Inventory, max 6 slots (GDD §7). A consumable takes one slot; its count lives in `stacks`. */
+  skills: Record<string, number>; statBuys: Record<StatKey, number>; items: string[]; stacks: Record<string, number>;
   /** Bots and simulators spend skill points automatically; a player learns with the «+» button. */
   autoLearn: boolean;
 }
 
 export function newHero(def: HeroDef, c: Content = defaultContent, autoLearn = true): HeroState {
-  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], autoLearn };
+  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], stacks: {}, autoLearn };
   if (autoLearn) spendSkillPoints(h, c);
   return h;
 }
@@ -49,7 +50,7 @@ export function addXp(h: HeroState, xp: number, c: Content = defaultContent): nu
 
 export interface Stats {
   str: number; agi: number; int: number; hp: number; damage: number; interval: number; attackSpeed: number;
-  armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number; maxMana: number; manaRegen: number;
+  armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number; maxMana: number; manaRegen: number; moveSpeed: number;
   bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
 }
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
@@ -82,6 +83,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     lifesteal: m.lifesteal,
     hpRegen: st.baseHpRegen + str * st.perStr.hpRegen + m.hpRegen,
     maxMana: d.baseMana + int * st.perInt.mana,
+    moveSpeed: Math.min(st.moveSpeedCap, d.moveSpeed + m.moveSpeed),
     manaRegen: st.baseManaRegen + int * st.perInt.manaRegen + m.manaRegen,
     spellPower: 1 + int * st.perInt.spellPower + m.spellPower,
     cdr: m.cdr,
