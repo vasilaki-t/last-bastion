@@ -184,6 +184,22 @@
           }
         ]
       }
+    ],
+    "botBuild": [
+      "leather_armor",
+      "iron_sword",
+      "vampire_fang",
+      "bloodthirst",
+      "chainmail",
+      "ring_regen",
+      "guardian_armor",
+      "boots",
+      "gloves_agility",
+      "wind_boots",
+      "battle_axe",
+      "predator_claws",
+      "reaper_blade",
+      "belt_strength"
     ]
   },
   "archer": {
@@ -392,6 +408,21 @@
           }
         ]
       }
+    ],
+    "botBuild": [
+      "gloves_agility",
+      "boots",
+      "wind_boots",
+      "iron_sword",
+      "vampire_fang",
+      "bloodthirst",
+      "battle_axe",
+      "predator_claws",
+      "reaper_blade",
+      "chainmail",
+      "ring_regen",
+      "guardian_armor",
+      "belt_strength"
     ]
   },
   "mage": {
@@ -601,6 +632,20 @@
           }
         ]
       }
+    ],
+    "botBuild": [
+      "robe_wisdom",
+      "mana_stone",
+      "storm_staff",
+      "boots",
+      "leather_armor",
+      "ring_regen",
+      "chainmail",
+      "guardian_armor",
+      "vampire_fang",
+      "iron_sword",
+      "bloodthirst",
+      "belt_strength"
     ]
   }
 }

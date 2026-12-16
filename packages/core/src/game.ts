@@ -5,7 +5,8 @@ import { content as defaultContent, type Ability, type Content, type EffectDef, 
 import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
-import { FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
+import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
+import type { EnemyAbility } from '@lb/content';
 
 export type Command =
   | { t: 'move'; dx: number; dy: number } // joystick / WASD vector; (0, 0) stops
@@ -41,6 +42,7 @@ export type GameEvent =
   | { t: 'buyFailed'; what: string; reason: BuyFail }
   | { t: 'sold'; item: string; gold: number }
   | { t: 'used'; item: string }
+  | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
   | { t: 'gameOver'; won: boolean; wave: number };
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
@@ -86,6 +88,11 @@ export class Game {
   bastionLevels: Record<'hp' | 'armor' | 'dps', number> = { hp: 0, armor: 0, dps: 0 };
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
   furyT = 0; // Scroll of fury buff
+  private heroDots: { dps: number; t: number }[] = [];
+  /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
+  private ext: ({ t: number[]; fired: boolean[]; aura: number } | undefined)[] = [];
+  private auraSpd = new Float32Array(CAPACITY);
+  private auraArm = new Float32Array(CAPACITY);
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
   facing = { x: 0, y: -1 };
   private dash: Dash | null = null;
@@ -132,6 +139,7 @@ export class Game {
     this.applyCommands();
     this.waves();
     this.heroUpdate();
+    this.eliteAuras();
     for (let i = 0; i < this.w.n; i++) {
       if (!this.w.alive[i]) continue;
       if (this.w.kind[i] === KIND.enemy) this.enemyUpdate(i);
@@ -239,6 +247,16 @@ export class Game {
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
     w.gold[id] = boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec);
     w.xp[id] = boss ? boss.xp : E.killXp(wave, s.elite, ec);
+    const ab = d.abilities ?? [];
+    this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
+      aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1 };
+  }
+  /** Spawns a unit next to (x, y) that continues along the same road (boss summons). */
+  private spawnBeside(type: string, x: number, y: number, gate: number, wp: number, elite: boolean) {
+    const t = this.enemyTypes.indexOf(type);
+    this.spawnEnemy({ at: 0, type: t, gate, elite });
+    const id = this.lastSpawned, a = this.rng() * Math.PI * 2;
+    this.w.x[id] = x + Math.cos(a) * 2.5; this.w.y[id] = y + Math.sin(a) * 2.5; this.w.wp[id] = wp;
   }
 
   /** Read-only view of transient shapes for debug drawing (projectiles, skill missiles, zones). */
@@ -303,7 +321,9 @@ export class Game {
   damage(t: number, raw: number, source: number, crit = false, skill = false): number {
     const w = this.w;
     if (!w.alive[t]) return 0;
-    const dealt = raw * (1 - E.armorReduction(w.armor[t], this.c.economy));
+    let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] : 0);
+    if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
+    const dealt = raw * (1 - E.armorReduction(armor, this.c.economy));
     w.hp[t] -= dealt;
     this.events.push({ t: 'damage', target: t, amount: dealt, crit, source });
     if (!skill && source === this.heroId && this.stats.lifesteal > 0 && w.alive[source])
@@ -316,6 +336,8 @@ export class Game {
     w.hp[id] = 0;
     this.events.push({ t: 'death', id, kind: w.kind[id], type: w.kind[id] === KIND.enemy ? this.enemyTypes[w.type[id]] : '', x: w.x[id], y: w.y[id] });
     if (w.kind[id] === KIND.enemy) {
+      const boom = this.enemyDef(id).abilities?.find(a => a.type === 'explode');
+      if (boom && boom.type === 'explode') this.explode(id, boom, true);
       this.kills++;
       this.gold += w.gold[id];
       this.events.push({ t: 'gold', amount: w.gold[id], reason: w.flags[id] & FLAG.boss ? 'boss' : 'kill', x: w.x[id], y: w.y[id] });
@@ -363,6 +385,10 @@ export class Game {
     for (const o of this.hots) { const k = Math.min(this.dt, o.t) ; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + o.hp * k); this.mana = Math.min(this.stats.maxMana, this.mana + o.mana * k); o.t -= this.dt; }
     this.hots = this.hots.filter(o => o.t > 1e-9);
     if (this.furyT > 0) this.furyT -= this.dt;
+    if (w.slowT[h] > 0) w.slowT[h] -= this.dt;
+    for (const d of this.heroDots) { this.damage(h, d.dps * Math.min(this.dt, d.t), -1); d.t -= this.dt; }
+    this.heroDots = this.heroDots.filter(d => d.t > 1e-9);
+    if (!w.alive[h]) return;
     for (const k of ['Q', 'W', 'E', 'R'] as SkillKey[]) if (this.cds[k] > 0) this.cds[k] -= this.dt;
     if (this.dash) { this.dashStep(); return; }
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
@@ -371,7 +397,8 @@ export class Game {
     const l = Math.hypot(dx, dy);
     if (l > 0) {
       if (l > 1) { dx /= l; dy /= l; }
-      w.x[h] += dx * w.speed[h] * this.dt; w.y[h] += dy * w.speed[h] * this.dt; moving = true;
+      const hs = w.speed[h] * (w.slowT[h] > 0 ? 1 - w.slow[h] : 1);
+      w.x[h] += dx * hs * this.dt; w.y[h] += dy * hs * this.dt; moving = true;
       const fl = Math.hypot(dx, dy); this.facing = { x: dx / fl, y: dy / fl };
     } else if (this.heroMoveTo) {
       if (this.moveToward(h, this.heroMoveTo.x, this.heroMoveTo.y, w.speed[h]) < 0.2) this.heroMoveTo = null; else moving = true;
@@ -394,7 +421,12 @@ export class Game {
     w.atkCd[id] -= this.dt;
     if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
     if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
-    const sp = w.speed[id] * (w.slowT[id] > 0 ? 1 - w.slow[id] : 1);
+    const def = this.enemyDef(id);
+    if (def.abilities) { this.enemyAbilities(id, def.abilities); if (!w.alive[id]) return; }
+    let slow = w.slowT[id] > 0 ? w.slow[id] : 0;
+    if (slow < (def.slowResist ?? 0)) slow = 0;
+    slow *= def.slowMult ?? 1;
+    const sp = w.speed[id] * (1 - slow) * (1 + this.auraSpd[id]);
     const buildingsOnly = (w.flags[id] & FLAG.buildingsOnly) !== 0;
     let t = w.validTarget(id);
     if (t >= 0 && t !== b && w.gap(id, t) > c.combat.enemyAggroRadius + 3) t = -1; // lost the hero
@@ -588,6 +620,86 @@ export class Game {
     for (const d of this.delayed) d.t -= this.dt;
     const due = this.delayed.filter(d => d.t <= 0); this.delayed = this.delayed.filter(d => d.t > 0);
     for (const d of due) this.runEffects(d.effects, d.ctx);
+  }
+
+  // ---------- enemy abilities (spec 02 §2–3) ----------
+  private enemyDef(id: number) { return this.c.enemies[this.enemyTypes[this.w.type[id]]]; }
+  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m; }
+  private eliteAuras() {
+    const w = this.w, c = this.c.combat;
+    this.auraSpd.fill(0, 0, w.n); this.auraArm.fill(0, 0, w.n);
+    for (let i = 0; i < w.n; i++) {
+      const e = this.ext[i];
+      if (!w.alive[i] || w.kind[i] !== KIND.enemy || !e || e.aura < 0) continue;
+      const a = c.eliteAuras[e.aura] as { speed?: number; armor?: number; regen?: number };
+      this.grid.query(w.x[i], w.y[i], c.eliteAuraRadius + 3, j => {
+        if (!w.alive[j] || w.kind[j] !== KIND.enemy || w.dist(i, j) > c.eliteAuraRadius) return;
+        if (a.speed) this.auraSpd[j] = Math.max(this.auraSpd[j], a.speed);
+        if (a.armor) this.auraArm[j] = Math.max(this.auraArm[j], a.armor);
+        if (a.regen) w.hp[j] = Math.min(w.maxHp[j], w.hp[j] + w.maxHp[j] * a.regen * this.dt);
+      });
+    }
+  }
+  private defendersIn(x: number, y: number, r: number, fn: (id: number) => void) {
+    const w = this.w;
+    this.grid.query(x, y, r + 6, j => { if (w.alive[j] && w.team[j] === TEAM.defenders && Math.hypot(w.x[j] - x, w.y[j] - y) - w.r[j] <= r) fn(j); });
+  }
+  private explode(id: number, a: Extract<EnemyAbility, { type: 'explode' }>, killed: boolean) {
+    const w = this.w, dmg = a.damage * E.dmgMult(Math.max(1, this.wave), this.c.economy) * this.abilityScale();
+    this.events.push({ t: 'enemyAbility', id, ability: 'explode', x: w.x[id], y: w.y[id], r: a.radius });
+    this.defendersIn(w.x[id], w.y[id], a.radius, j => {
+      if (w.kind[j] === KIND.bastion) this.damage(j, dmg, id);
+      else if (w.kind[j] === KIND.hero && killed) this.damage(j, dmg * a.onDeathHeroShare, id);
+    });
+  }
+  private enemyAbilities(id: number, list: EnemyAbility[]) {
+    const w = this.w, h = this.heroId, e = this.ext[id]!, scale = this.abilityScale(), x = w.x[id], y = w.y[id];
+    const heroIn = (r: number) => w.alive[h] && w.gap(id, h) <= r;
+    list.forEach((a, k) => {
+      if ('every' in a) { e.t[k] -= this.dt; if (e.t[k] > 0) return; }
+      const fire = (r: number) => { if ('every' in a) e.t[k] = a.every; this.events.push({ t: 'enemyAbility', id, ability: a.type, x, y, r }); };
+      switch (a.type) {
+        case 'heal_allies': {
+          let any = false;
+          this.grid.query(x, y, a.radius + 3, j => { if (w.alive[j] && w.kind[j] === KIND.enemy && w.dist(id, j) <= a.radius && w.hp[j] < w.maxHp[j]) { w.hp[j] = Math.min(w.maxHp[j], w.hp[j] + w.maxHp[j] * a.share * scale); any = true; } });
+          if (any) fire(a.radius); break;
+        }
+        case 'fireball': {
+          const t = heroIn(a.range) ? h : w.gap(id, this.bastionId) <= a.range ? this.bastionId : -1;
+          if (t < 0) break;
+          const tx = w.x[t], ty = w.y[t], d = a.damage * E.dmgMult(Math.max(1, this.wave), this.c.economy) * scale;
+          fire(a.radius); this.defendersIn(tx, ty, a.radius, j => this.damage(j, d, id));
+          break;
+        }
+        case 'explode':
+          if (w.gap(id, this.bastionId) <= a.radius) { this.explode(id, a, false); w.remove(id); }
+          break;
+        case 'stomp':
+          if (!heroIn(a.radius)) break;
+          fire(a.radius); this.damage(h, w.dmg[id] * a.damageMult, id); if (w.alive[h]) w.stun[h] = Math.max(w.stun[h], a.stun);
+          break;
+        case 'summon':
+          fire(3); for (let i = 0; i < a.count; i++) this.spawnBeside(a.unit, x, y, w.gate[id], w.wp[id], false);
+          break;
+        case 'spit':
+          if (!heroIn(a.range)) break;
+          fire(1); w.slow[h] = Math.max(w.slowT[h] > 0 ? w.slow[h] : 0, a.slow); w.slowT[h] = Math.max(w.slowT[h], a.duration);
+          this.heroDots.push({ dps: a.dps * E.dmgMult(Math.max(1, this.wave), this.c.economy) * scale, t: a.duration });
+          break;
+        case 'fire_ring':
+          if (!heroIn(a.radius) && w.gap(id, this.bastionId) > a.radius) break;
+          fire(a.radius); { const d = w.dmg[id] * a.damageMult; this.defendersIn(x, y, a.radius, j => this.damage(j, d, id)); }
+          break;
+        case 'summon_at_hp':
+          if (e.fired[k] || w.hp[id] > w.maxHp[id] * a.hp) break;
+          e.fired[k] = true; fire(4); for (let i = 0; i < a.count; i++) this.spawnBeside(a.unit, x, y, w.gate[id], w.wp[id], !!a.elite);
+          break;
+        case 'enrage':
+          if (e.fired[k] || w.hp[id] > w.maxHp[id] * a.hp) break;
+          e.fired[k] = true; w.atkInt[id] /= 1 + a.attackSpeed; fire(2);
+          break;
+      }
+    });
   }
 
   // ---------- shops and inventory (GDD §7, spec 02 §4–5) ----------

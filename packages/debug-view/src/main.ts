@@ -9,6 +9,7 @@ const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 const TYPE_COL: Record<string, string> = { raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = 1;
 let float: { x: number; y: number; s: string; c: string; t: number }[] = [];
+let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 const keys: Record<string, boolean> = {};
 let dpr = 1, W = 0, H = 0;
@@ -81,6 +82,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь полон (6 ячеек)', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if (e.t === 'bought') tip(`Куплено за ${e.cost}`);
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
+    else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : '#ff7a3a' }); if (['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'gameOver') { $('endT').textContent = e.won ? 'Победа!' : 'Бастион пал'; $('endS').textContent = `Волна ${e.wave}, уровень ${g.hero.level}, убито ${g.kills}`; $('end').hidden = false; }
   }
@@ -93,6 +95,7 @@ function frame(now: number) {
     while (acc >= game.dt) { acc -= game.dt; game.step(); handle(game.events); game.events.length = 0; }
   }
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
+  for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
   draw(); hud();
   requestAnimationFrame(frame);
@@ -136,6 +139,7 @@ function draw() {
   }
   c.fillStyle = '#fff'; for (const p of sh.projectiles) { c.beginPath(); c.arc(p.x, p.y, 0.18, 0, 7); c.fill(); }
   c.fillStyle = '#ffb050'; for (const p of sh.missiles) { c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
+  for (const r of rings) { c.globalAlpha = r.t * 2; c.strokeStyle = r.c; c.lineWidth = 0.25; c.beginPath(); c.arc(r.x, r.y, r.r, 0, 7); c.stroke(); } c.globalAlpha = 1;
   c.font = 'bold 0.9px sans-serif';
   for (const f of float) { c.globalAlpha = Math.min(1, f.t * 2); c.fillStyle = f.c; c.fillText(f.s, f.x, f.y); } c.globalAlpha = 1;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);

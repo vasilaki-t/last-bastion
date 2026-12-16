@@ -36,6 +36,8 @@ export interface HeroDef {
   name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
   baseHp: number; baseMana: number; baseDamage: number; attackInterval: number; range: number;
   moveSpeed: number; baseArmor: number; skillOrder: Ability['key'][]; abilities: Ability[];
+  /** Item build order used by simulator bots. */
+  botBuild?: string[];
 }
 export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int' | 'hpRegen' | 'manaRegen' | 'moveSpeed'
   | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura', number>>;
@@ -58,7 +60,18 @@ export const strategies = strategiesJson as StrategyDef[];
 export interface EnemyDef {
   name: string; hpMult: number; dmgMult: number; armor: number; speed: number; range: number; attackInterval: number;
   radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number;
+  slowResist?: number; slowMult?: number; skillArmorPierce?: number; abilities?: EnemyAbility[];
 }
+export type EnemyAbility =
+  | { type: 'heal_allies'; every: number; radius: number; share: number }
+  | { type: 'fireball'; every: number; range: number; radius: number; damage: number }
+  | { type: 'explode'; radius: number; damage: number; onDeathHeroShare: number }
+  | { type: 'stomp'; every: number; radius: number; stun: number; damageMult: number }
+  | { type: 'summon'; every: number; unit: string; count: number }
+  | { type: 'spit'; every: number; range: number; slow: number; dps: number; duration: number }
+  | { type: 'fire_ring'; every: number; radius: number; damageMult: number }
+  | { type: 'summon_at_hp'; hp: number; unit: string; count: number; elite?: boolean }
+  | { type: 'enrage'; hp: number; attackSpeed: number };
 export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
 export const enemies = enemiesJson as Record<string, EnemyDef>;

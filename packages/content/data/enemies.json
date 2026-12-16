@@ -1,12 +1,212 @@
 {
-  "raider":   { "name": "Налётчик",   "hpMult": 1.0,  "dmgMult": 1.0,  "armor": 0, "speed": 3.0, "range": 1.5, "attackInterval": 1.2, "radius": 0.6, "rewardMult": 1.0, "fromWave": 1,  "weight": 10 },
-  "hound":    { "name": "Гончая",     "hpMult": 0.58, "dmgMult": 0.67, "armor": 0, "speed": 5.5, "range": 1.2, "attackInterval": 0.7, "radius": 0.5, "rewardMult": 0.7, "fromWave": 2,  "weight": 4 },
-  "crossbow": { "name": "Арбалетчик", "hpMult": 0.75, "dmgMult": 1.17, "armor": 0, "speed": 2.8, "range": 7,   "attackInterval": 1.5, "radius": 0.55, "rewardMult": 1.2, "fromWave": 3,  "weight": 4, "projectileSpeed": 18 },
-  "plate":    { "name": "Латник",     "hpMult": 1.83, "dmgMult": 1.17, "armor": 8, "speed": 2.4, "range": 1.5, "attackInterval": 1.4, "radius": 0.8, "rewardMult": 1.6, "fromWave": 4,  "weight": 3 },
-  "healer":   { "name": "Знахарь",    "hpMult": 0.92, "dmgMult": 0.67, "armor": 0, "speed": 2.6, "range": 6,   "attackInterval": 1.6, "radius": 0.55, "rewardMult": 1.5, "fromWave": 6,  "weight": 2, "projectileSpeed": 16 },
-  "warlock":  { "name": "Колдун",     "hpMult": 0.83, "dmgMult": 0.83, "armor": 0, "speed": 2.6, "range": 7,   "attackInterval": 1.6, "radius": 0.55, "rewardMult": 1.5, "fromWave": 8,  "weight": 2, "projectileSpeed": 16 },
-  "bomber":   { "name": "Подрывник",  "hpMult": 0.75, "dmgMult": 1.0,  "armor": 0, "speed": 3.4, "range": 1.5, "attackInterval": 1.0, "radius": 0.55, "rewardMult": 1.3, "fromWave": 12, "weight": 2, "buildingsOnly": true },
-  "guardian":   { "name": "Каменный страж",   "boss": 10, "hpMult": 1, "dmgMult": 10, "armor": 8, "speed": 2.0, "range": 2.5, "attackInterval": 2.0, "radius": 2.0, "rewardMult": 0, "fromWave": 99, "weight": 0 },
-  "swarm_queen":{ "name": "Королева роя",     "boss": 20, "hpMult": 1, "dmgMult": 10, "armor": 8, "speed": 2.2, "range": 2.5, "attackInterval": 1.6, "radius": 2.0, "rewardMult": 0, "fromWave": 99, "weight": 0 },
-  "rift_lord":  { "name": "Владыка разлома",  "boss": 30, "hpMult": 1, "dmgMult": 10, "armor": 10, "speed": 1.8, "range": 3.0, "attackInterval": 1.8, "radius": 2.4, "rewardMult": 0, "fromWave": 99, "weight": 0 }
+  "raider": {
+    "name": "Налётчик",
+    "hpMult": 1.0,
+    "dmgMult": 1.0,
+    "armor": 0,
+    "speed": 3.0,
+    "range": 1.5,
+    "attackInterval": 1.2,
+    "radius": 0.6,
+    "rewardMult": 1.0,
+    "fromWave": 1,
+    "weight": 10
+  },
+  "hound": {
+    "name": "Гончая",
+    "hpMult": 0.58,
+    "dmgMult": 0.67,
+    "armor": 0,
+    "speed": 5.5,
+    "range": 1.2,
+    "attackInterval": 0.7,
+    "radius": 0.5,
+    "rewardMult": 0.7,
+    "fromWave": 2,
+    "weight": 4,
+    "slowResist": 0.3
+  },
+  "crossbow": {
+    "name": "Арбалетчик",
+    "hpMult": 0.75,
+    "dmgMult": 1.17,
+    "armor": 0,
+    "speed": 2.8,
+    "range": 7,
+    "attackInterval": 1.5,
+    "radius": 0.55,
+    "rewardMult": 1.2,
+    "fromWave": 3,
+    "weight": 4,
+    "projectileSpeed": 18
+  },
+  "plate": {
+    "name": "Латник",
+    "hpMult": 1.83,
+    "dmgMult": 1.17,
+    "armor": 8,
+    "speed": 2.4,
+    "range": 1.5,
+    "attackInterval": 1.4,
+    "radius": 0.8,
+    "rewardMult": 1.6,
+    "fromWave": 4,
+    "weight": 3,
+    "skillArmorPierce": 0.5
+  },
+  "healer": {
+    "name": "Знахарь",
+    "hpMult": 0.92,
+    "dmgMult": 0.67,
+    "armor": 0,
+    "speed": 2.6,
+    "range": 6,
+    "attackInterval": 1.6,
+    "radius": 0.55,
+    "rewardMult": 1.5,
+    "fromWave": 6,
+    "weight": 2,
+    "projectileSpeed": 16,
+    "abilities": [
+      {
+        "type": "heal_allies",
+        "every": 4,
+        "radius": 6,
+        "share": 0.08
+      }
+    ]
+  },
+  "warlock": {
+    "name": "Колдун",
+    "hpMult": 0.83,
+    "dmgMult": 0.83,
+    "armor": 0,
+    "speed": 2.6,
+    "range": 7,
+    "attackInterval": 1.6,
+    "radius": 0.55,
+    "rewardMult": 1.5,
+    "fromWave": 8,
+    "weight": 2,
+    "projectileSpeed": 16,
+    "abilities": [
+      {
+        "type": "fireball",
+        "every": 6,
+        "range": 7,
+        "radius": 2.5,
+        "damage": 30
+      }
+    ]
+  },
+  "bomber": {
+    "name": "Подрывник",
+    "hpMult": 0.75,
+    "dmgMult": 1.0,
+    "armor": 0,
+    "speed": 3.4,
+    "range": 1.5,
+    "attackInterval": 1.0,
+    "radius": 0.55,
+    "rewardMult": 1.3,
+    "fromWave": 12,
+    "weight": 2,
+    "buildingsOnly": true,
+    "abilities": [
+      {
+        "type": "explode",
+        "radius": 3,
+        "onDeathHeroShare": 0.3,
+        "damage": 200
+      }
+    ]
+  },
+  "guardian": {
+    "name": "Каменный страж",
+    "boss": 10,
+    "hpMult": 1,
+    "dmgMult": 10,
+    "armor": 8,
+    "speed": 2.0,
+    "range": 2.5,
+    "attackInterval": 2.0,
+    "radius": 2.0,
+    "rewardMult": 0,
+    "fromWave": 99,
+    "weight": 0,
+    "slowMult": 0.5,
+    "abilities": [
+      {
+        "type": "stomp",
+        "every": 8,
+        "radius": 5,
+        "stun": 1.5,
+        "damageMult": 0.5
+      }
+    ]
+  },
+  "swarm_queen": {
+    "name": "Королева роя",
+    "boss": 20,
+    "hpMult": 1,
+    "dmgMult": 10,
+    "armor": 8,
+    "speed": 2.2,
+    "range": 2.5,
+    "attackInterval": 1.6,
+    "radius": 2.0,
+    "rewardMult": 0,
+    "fromWave": 99,
+    "weight": 0,
+    "abilities": [
+      {
+        "type": "summon",
+        "every": 10,
+        "unit": "hound",
+        "count": 6
+      },
+      {
+        "type": "spit",
+        "every": 7,
+        "range": 8,
+        "slow": 0.4,
+        "dps": 40,
+        "duration": 4
+      }
+    ]
+  },
+  "rift_lord": {
+    "name": "Владыка разлома",
+    "boss": 30,
+    "hpMult": 1,
+    "dmgMult": 10,
+    "armor": 10,
+    "speed": 1.8,
+    "range": 3.0,
+    "attackInterval": 1.8,
+    "radius": 2.4,
+    "rewardMult": 0,
+    "fromWave": 99,
+    "weight": 0,
+    "abilities": [
+      {
+        "type": "fire_ring",
+        "every": 6,
+        "radius": 7,
+        "damageMult": 0.6
+      },
+      {
+        "type": "summon_at_hp",
+        "hp": 0.5,
+        "unit": "raider",
+        "count": 6,
+        "elite": true
+      },
+      {
+        "type": "enrage",
+        "hp": 0.25,
+        "attackSpeed": 0.5
+      }
+    ]
+  }
 }

@@ -1,8 +1,63 @@
-// Simple headless player for the combat simulator: keeps the hero on the enemy closest to the Bastion
-// and uses abilities according to each ability's `botUse` hint in the hero config.
-import { Game, KIND, TEAM, type Command, type SkillKey } from '@lb/core';
+// Headless player for the combat simulator. Fights near the Bastion, uses abilities by their `botUse` hint,
+// drinks potions, and spends gold like a strategy from strategies.json: it keeps spending in proportion to
+// the strategy weights (xp / stats / items / bastion), walking to the shop that sells the next purchase.
+import { content, type Content, type StrategyDef } from '@lb/content';
+import { Game, KIND, TEAM, type Command, type ShopId, type SkillKey } from '@lb/core';
 
-export function botCommands(g: Game): Command[] {
+type Cat = 'xp' | 'stats' | 'items' | 'bastion';
+interface Plan { cat: Cat; shop: ShopId; cmd: Command; price: number }
+export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number }
+
+export function newBot(strat: StrategyDef, seed = 1): Bot {
+  let s = seed >>> 0 || 1;
+  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
+}
+
+function shopPos(g: Game, id: ShopId) {
+  if (id === 'bastion') return { x: 0, y: g.c.map.bastion.radius + 1.5 };
+  const s = g.c.map.shops.find(x => x.id === id)!; return { x: s.x, y: s.y };
+}
+/** Owned directly or as a component of an owned recipe item. */
+function owns(g: Game, id: string): boolean {
+  return g.hero.items.includes(id) || g.hero.items.some(x => g.item(x)?.recipe?.components.includes(id) ?? false);
+}
+function nextPurchase(g: Game, cat: Cat): Plan | null {
+  const h = g.hero, w = g.w;
+  if (cat === 'xp') {
+    if (g.tomesThisWave >= g.c.economy.shops.tome.maxPerWave || h.level >= g.c.stats.maxLevel) return null;
+    return { cat, shop: 'xp_altar', cmd: { t: 'buyTome' }, price: g.tomePrice() };
+  }
+  if (cat === 'stats') { const st = h.def.primary; return { cat, shop: 'training', cmd: { t: 'buyStat', stat: st }, price: g.statPrice(st) }; }
+  if (cat === 'bastion') {
+    if (w.hp[g.bastionId] < w.maxHp[g.bastionId] * 0.6) return { cat, shop: 'bastion', cmd: { t: 'bastion', upgrade: 'repair' }, price: g.bastionPrice('repair')! };
+    const u = (['armor', 'hp', 'dps'] as const).filter(k => g.bastionLevels[k] < 5).sort((a, b) => g.bastionLevels[a] - g.bastionLevels[b])[0];
+    return u ? { cat, shop: 'bastion', cmd: { t: 'bastion', upgrade: u }, price: g.bastionPrice(u)! } : null;
+  }
+  for (const id of h.def.botBuild ?? []) {
+    if (owns(g, id)) continue;
+    const it = g.item(id)!;
+    if (it.recipe && !it.recipe.components.every(c => h.items.includes(c))) continue;
+    if (h.items.length >= 6) return null;
+    return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: id }, price: g.itemPrice(it) };
+  }
+  return null;
+}
+function choosePlan(g: Game, bot: Bot): Plan | null {
+  const wts = bot.strat.weights;
+  if (bot.strat.random) {
+    const cats: Cat[] = ['xp', 'stats', 'items', 'bastion'];
+    const p = nextPurchase(g, cats[Math.floor(bot.rand() * 4)]);
+    return p && p.price <= g.gold ? p : null;
+  }
+  if (!wts) return null;
+  if (bot.strat.shopEvery && (g.wave - 1) % bot.strat.shopEvery !== 0) return null;
+  // Repairs first when the strategy invests in the Bastion and it is hurt.
+  const cats = (Object.keys(wts) as Cat[]).filter(c => wts[c] > 0).sort((a, b) => bot.spent[a] / wts[a] - bot.spent[b] / wts[b]);
+  for (const c of cats) { const p = nextPurchase(g, c); if (p) return p.price <= g.gold ? p : null; }
+  return null;
+}
+
+export function botCommands(g: Game, bot?: Bot): Command[] {
   if (g.tick % 10 !== 0) return [];
   const w = g.w, h = g.heroId, b = g.bastionId, out: Command[] = [];
   if (!w.alive[h]) return out;
@@ -21,22 +76,36 @@ export function botCommands(g: Game): Command[] {
     else if (a.botUse === 'target' && near(r) >= 1) out.push({ t: 'cast', key });
     else if (a.botUse === 'escape' && w.hp[h] < w.maxHp[h] * 0.35 && near(r) >= 1) out.push({ t: 'cast', key });
   }
+  if (w.hp[h] < w.maxHp[h] * 0.4) { const s = g.hero.items.indexOf('potion_health'); if (s >= 0) out.push({ t: 'use', slot: s }); }
+
+  // Shopping: only while no enemy is close to the Bastion.
+  if (bot) {
+    const safe = bd > 18;
+    if (!bot.plan && safe) bot.plan = choosePlan(g, bot);
+    if (bot.plan && (!safe || g.gold < bot.plan.price)) bot.plan = null;
+    if (bot.plan) {
+      if (g.nearShop() === bot.plan.shop) {
+        out.push(bot.plan.cmd); bot.spent[bot.plan.cat] += bot.plan.price; bot.plan = null;
+      } else { const p = shopPos(g, bot.plan.shop); out.push({ t: 'moveTo', x: p.x, y: p.y }); return out; }
+    }
+  }
   if (best < 0) out.push({ t: 'moveTo', x: g.c.map.fountain.x, y: g.c.map.fountain.y });
   else out.push(w.gap(h, best) > w.range[h] + 4 ? { t: 'moveTo', x: w.x[best], y: w.y[best] } : { t: 'move', dx: 0, dy: 0 });
   return out;
 }
-/** Backwards-compatible single command (first one). */
 export const botCommand = (g: Game): Command | null => botCommands(g)[0] ?? null;
 
-/** Plays a whole game headless; returns the outcome. */
-export function playHeadless(seed: number, hero: string, maxTicks = 200_000) {
-  const g = new Game(seed, hero, undefined, { autoLearn: true });
+/** Plays a whole game headless with a strategy (default: no purchases). */
+export function playHeadless(seed: number, hero: string, strategy = 'none', maxTicks = 200_000, c: Content = content) {
+  const g = new Game(seed, hero, c, { autoLearn: true });
+  const strat = c.strategies.find(s => s.id === strategy)!;
+  const bot = newBot(strat, seed);
   let casts = 0;
   while (g.state === 'playing' && g.tick < maxTicks) {
-    for (const c of botCommands(g)) g.push(c);
+    for (const c of botCommands(g, bot)) g.push(c);
     g.step();
     for (const e of g.events) if (e.t === 'cast') casts++;
     g.events.length = 0;
   }
-  return { state: g.state, wave: g.wave, level: g.hero.level, kills: g.kills, ticks: g.tick, bastionHp: g.w.hp[g.bastionId], casts };
+  return { state: g.state, wave: g.wave, level: g.hero.level, kills: g.kills, ticks: g.tick, bastionHp: g.w.hp[g.bastionId], casts, spent: bot.spent, items: [...g.hero.items] };
 }
