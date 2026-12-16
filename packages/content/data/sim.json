@@ -1,5 +1,7 @@
 {
   "skillUptime": 0.8,
+  "targetsDensityExp": 0.6,
+  "targetsCapMult": 3,
   "leakExponent": 1.5,
   "leakedGoldShare": 0.5,
   "bastionLeakWindow": 45,

@@ -16,6 +16,13 @@ describe('ECO-2 wave strength', () => {
   });
 });
 
+describe('GDD-6 special waves', () => {
+  it('elite on 5/15/25, boss on 10/20/30', () => {
+    expect([5, 10, 15, 20, 25, 30].map(w => E.isElite(w))).toEqual([true, false, true, false, true, false]);
+    expect([5, 10, 20].map(w => E.isBossWave(w))).toEqual([false, true, true]);
+  });
+});
+
 describe('ECO-3 income', () => {
   it('kill gold grows and elite doubles it', () => {
     expect(E.killGold(1)).toBe(6);

@@ -92,11 +92,14 @@ export function heroPower(h: HeroState, w: number, c: Content = defaultContent) 
   const s = heroStats(h, c);
   const enemyArmor = c.waves.enemyBase.avgArmor + E.armorBonus(w, c.economy);
   const atk = s.damage * (1 + s.attackSpeed) / s.interval * (1 + s.crit * (s.critMult - 1)) * (1 - E.armorReduction(enemyArmor, c.economy));
+  // AoE hits more targets when waves are denser (spec 03 §5, «средн. целей»).
+  const density = Math.min(c.sim.targetsCapMult, (E.enemyCount(w, c.economy) / E.enemyCount(1, c.economy)) ** c.sim.targetsDensityExp);
   let skill = 0;
   for (const a of h.def.abilities) {
     const lv = h.skills[a.key] ?? 0;
     if (!lv || !a.damage || !a.cooldown) continue;
-    skill += a.damage[lv - 1]! * s.spellPower * (a.avgTargets ?? 1) / (a.cooldown[lv - 1]! * (1 - s.cdr));
+    const targets = (a.avgTargets ?? 1) > 1 ? (a.avgTargets ?? 1) * density : (a.avgTargets ?? 1);
+    skill += a.damage[lv - 1]! * s.spellPower * targets / (a.cooldown[lv - 1]! * (1 - s.cdr));
   }
   skill *= c.sim.skillUptime;
   const dps = atk + skill;

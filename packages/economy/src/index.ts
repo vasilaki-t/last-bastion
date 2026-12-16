@@ -2,12 +2,15 @@
 // every coefficient comes from the EconomyConfig passed in.
 import { economy as defaultConfig, type EconomyConfig } from '@lb/content';
 
-export const isElite = (w: number, c: EconomyConfig = defaultConfig) => w % c.enemies.eliteEvery === 0;
+/** GDD-6: every 5th wave is special; boss waves (every 10th) bring a boss + normal escort, others are elite. */
+export const isSpecial = (w: number, c: EconomyConfig = defaultConfig) => w % c.enemies.eliteEvery === 0;
+export const isBossWave = (w: number, c: EconomyConfig = defaultConfig) => w % c.enemies.bossEvery === 0;
+export const isElite = (w: number, c: EconomyConfig = defaultConfig) => isSpecial(w, c) && !isBossWave(w, c);
 
 /** ECO-2.1: enemies in wave w; elite/boss waves have fewer, stronger enemies. */
 export function enemyCount(w: number, c: EconomyConfig = defaultConfig): number {
   const n = c.enemies.baseCount + c.enemies.perWave * w;
-  return isElite(w, c) ? Math.round(n * c.enemies.eliteCountMult) : n;
+  return isSpecial(w, c) ? Math.round(n * c.enemies.eliteCountMult) : n;
 }
 /** ECO-2.2 */
 export const hpMult = (w: number, c: EconomyConfig = defaultConfig) => c.enemies.hpGrowth ** (w - 1);

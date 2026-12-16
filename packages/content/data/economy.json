@@ -1,7 +1,7 @@
 {
   "waveInterval": 45,
   "waveCount": 30,
-  "enemies": { "baseCount": 8, "perWave": 2, "eliteEvery": 5, "eliteCountMult": 0.6,
+  "enemies": { "baseCount": 8, "perWave": 2, "eliteEvery": 5, "bossEvery": 10, "eliteCountMult": 0.6,
                "eliteHpMult": 2.5, "eliteDmgMult": 1.5,
                "hpGrowth": 1.12, "dmgGrowth": 1.08, "armorEveryWaves": 3 },
   "gold": { "killBase": 6, "killGrowth": 1.065, "eliteKillMult": 2,
