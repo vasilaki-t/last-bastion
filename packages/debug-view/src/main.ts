@@ -18,7 +18,7 @@ addEventListener('resize', resize); resize();
 
 // ---------- start ----------
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
-  `<button data-h="${id}">${h.name}<small>${{ warrior: 'Воин', archer: 'Лучник', mage: 'Маг' }[id] ?? id}</small></button>`).join('');
+  `<button data-h="${id}">${h.name}<small>${{ warrior: 'Воин', archer: 'Лучник', mage: 'Маг', assassin: 'Ассасин', paladin: 'Паладин', necromancer: 'Некромант' }[id] ?? id}</small></button>`).join('');
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   game = new Game((Math.random() * 1e9) | 0, b.dataset.h!); float = [];
@@ -31,7 +31,7 @@ function buildSkills() {
   $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk" id="sk${k}" title="${a.id}"><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
   for (const k of KEYS) $('sk' + k).addEventListener('pointerdown', e => { e.preventDefault(); if ((e.target as HTMLElement).classList.contains('up')) game?.push({ t: 'learn', key: k }); else cast(k); });
 }
-const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор' };
+const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых' };
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
 let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
 $('wave').onclick = () => game?.push({ t: 'callWave' });
@@ -128,8 +128,12 @@ function draw() {
     let col = '#4a8ad0';
     if (k === KIND.enemy) col = TYPE_COL[g.enemyTypes[w.type[i]]] ?? '#d04a3a';
     if (k === KIND.hero) col = '#5ab0ff';
+    if (k === KIND.summon) col = w.type[i] === 1 ? 'rgba(90,176,255,.55)' : '#cfd6c4';
+    if (k === KIND.hero && g.stealthT > 0) c.globalAlpha = 0.35;
     if (k === KIND.bastion) col = '#c9a84a';
-    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.globalAlpha = 1;
+    if (k === KIND.hero && g.shieldT > 0 && g.shield > 0) { c.strokeStyle = '#f2e08a'; c.lineWidth = 0.18; c.beginPath(); c.arc(x, y, r + 0.35, 0, 7); c.stroke(); }
+    if ((k === KIND.hero || k === KIND.bastion) && g.invulnT > 0 && (k === KIND.hero || g.invulnBastion)) { c.strokeStyle = '#fff6c0'; c.lineWidth = 0.3; c.beginPath(); c.arc(x, y, r + 0.6, 0, 7); c.stroke(); }
     if (w.flags[i] & FLAG.elite) { c.strokeStyle = '#f2c14e'; c.lineWidth = 0.15; c.stroke(); }
     if (w.stun[i] > 0) { c.fillStyle = '#ffe96a'; c.fillText('★', x, y - r - 0.6); }
     if (w.slowT[i] > 0) { c.strokeStyle = '#9fd8ff'; c.lineWidth = 0.12; c.beginPath(); c.arc(x, y, r + 0.2, 0, 7); c.stroke(); }

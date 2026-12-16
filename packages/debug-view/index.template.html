@@ -19,10 +19,10 @@ button{font:inherit;color:inherit;background:#2b3a26;border:1px solid rgba(242,1
 .up{display:none;position:absolute;right:-6px;top:-8px;width:26px;height:26px;border-radius:50%;background:#3ec25a;color:#06200c;font-weight:700;line-height:26px}
 .sk.off{opacity:.45}
 #tip{position:fixed;left:50%;transform:translateX(-50%);top:30%;background:rgba(10,14,10,.85);border-radius:10px;padding:6px 12px;transition:opacity .4s;opacity:0;pointer-events:none;max-width:90vw;text-align:center}
-.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.6);padding:16px}.ov[hidden]{display:none}
+.ov{position:fixed;inset:0;display:flex;overflow:auto;touch-action:pan-y;background:rgba(0,0,0,.6);padding:16px}.ov[hidden]{display:none}.ov .card{margin:auto}
 .card{background:#16200f;border:1px solid rgba(242,193,78,.4);border-radius:16px;padding:20px;max-width:560px}
 h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
-#heroes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}#heroes button{flex:1;min-width:130px;min-height:60px;font-size:17px;font-weight:600}
+#heroes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:12px}#heroes button{min-height:56px;font-size:16px;font-weight:600}
 #heroes small{display:block;font-weight:400;font-size:12px;color:#c9c2ab}
 .legend{font-size:12px;color:#c9c2ab}
 #inv{position:fixed;left:8px;bottom:12px;display:grid;grid-template-columns:repeat(3,58px);gap:5px}
@@ -46,9 +46,10 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 <div id="inv"></div><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card">
 <h1>Последний бастион — ранняя версия</h1>
-<p>Защитите Бастион в центре карты от 30 волн, которые идут с четырёх сторон: качайте героя, изучайте умения, покупайте предметы и улучшайте Бастион. Графики пока нет — настоящая игровая логика работает в браузере, мир нарисован кругами сверху. Магазины работают: подойдите к квадрату на площади (Опыт, Статы, Кузница, Лавка) или к Бастиону — откроется панель покупок. Враги со способностями: зелёные знахари лечат, фиолетовые колдуны кидают огонь, жёлтые подрывники взрываются у Бастиона; боссы на 10, 20, 30 волне.</p>
-<p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина, ↓ — в рюкзак. На каждом 10-м уровне — выбор таланта; лишние очки можно вложить в +2 к характеристике.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p>
-<div id="heroes"></div></div></div>
+<p>Защитите Бастион в центре карты от 30 волн, которые идут с четырёх сторон: качайте героя, изучайте умения, покупайте предметы и улучшайте Бастион. Выберите героя:</p>
+<div id="heroes"></div>
+<p class="legend">Графики пока нет — настоящая игровая логика работает в браузере, мир нарисован кругами сверху. Магазины работают: подойдите к квадрату на площади (Опыт, Статы, Кузница, Лавка) или к Бастиону — откроется панель покупок. Враги со способностями: зелёные знахари лечат, фиолетовые колдуны кидают огонь, жёлтые подрывники взрываются у Бастиона; боссы на 10, 20, 30 волне.</p>
+<p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина, ↓ — в рюкзак. На каждом 10-м уровне — выбор таланта; лишние очки можно вложить в +2 к характеристике.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p></div></div>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><p id="endS"></p><button id="again">Ещё раз</button></div></div>
 <script>/*BUNDLE*/</script>
 </body></html>
