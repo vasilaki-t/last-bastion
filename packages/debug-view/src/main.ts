@@ -49,7 +49,7 @@ $('heroes').addEventListener('click', e => {
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
-  if (matchMedia('(pointer: coarse)').matches) setTimeout(() => tip('Совет: удерживайте кнопку умения или предмет — покажется описание. Два пальца — приближение.', 5), 1500);
+  tut.step = tutDone() ? -1 : 0; tut.casts = 0; tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId];
 });
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 $('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; clearSave(); showResume(); };
@@ -204,6 +204,7 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'gold') run.gold += e.amount;
     if (e.t === 'heroDied') { run.deaths++; vib([90, 50, 90]); }
     if (e.t === 'levelUp') vib(35);
+    if (e.t === 'cast') tut.casts++;
     if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) vib(20, 1500);
     if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) {
       // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
@@ -472,6 +473,25 @@ mm.addEventListener('pointerdown', e => {
   game.push({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
 });
 
+// ---------- first-run tutorial: a few steps, each cleared by doing it ----------
+const touch = matchMedia('(pointer: coarse)').matches;
+const tut = { step: -1, casts: 0, x0: 0, y0: 0, shown: '' };
+function tutDone() { try { return localStorage.getItem('lb_tut') === '1'; } catch { return false; } }
+const TUT: { text: string; done: (g: Game) => boolean }[] = [
+  { text: touch ? 'Ведите пальцем по левой половине экрана — это джойстик. Тап справа — идти туда или атаковать.' : 'Двигайтесь: WASD/стрелки или клик по земле. Клик по врагу — атаковать.', done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 3 },
+  { text: 'Изучите умение: нажмите зелёный «+» над кнопкой 1.' + (touch ? ' Удержание кнопки покажет описание.' : ''), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
+  { text: 'Нажмите «Волна!» — враги пойдут из порталов по дорогам к Бастиону.', done: g => g.wave >= 1 },
+  { text: 'Встретьте врагов и примените умение (кнопка 1–4). Герой атакует сам, когда враги рядом.', done: () => tut.casts > 0 },
+  { text: 'За золото покупайте предметы в домиках вокруг площади и улучшайте Бастион — подойдите к ним.' + (touch ? ' Два пальца — приближение.' : ''), done: g => g.hero.items.length > 0 || Object.values(g.bastionLevels).some(v => v > 0) || g.wave >= 3 },
+];
+function tutorial() {
+  const g = game, el = $('tut');
+  if (!g || tut.step < 0 || g.state !== 'playing') { if (!el.hidden) el.hidden = true; return; }
+  while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++;
+  if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip('Обучение пройдено. Удачи — 50 волн впереди!', 3); return; }
+  const t = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text}`;
+  if (t !== tut.shown) { tut.shown = t; el.innerHTML = t + '<button id="tutSkip">Пропустить</button>'; el.hidden = false; $('tutSkip').onclick = () => { tut.step = TUT.length; }; }
+}
 let bossKey = '';
 function bossHud() {
   const g = game, w = g?.w;
@@ -486,7 +506,7 @@ function bossHud() {
   $('bossHp').style.width = (hp / w!.maxHp[b] * 100).toFixed(1) + '%';
 }
 function hud() {
-  bossHud();
+  bossHud(); tutorial();
   const g = game; if (!g) return;
   renderShop(); renderGrow(); minimap();
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
