@@ -1,15 +1,18 @@
-// Low-poly 3D renderer (spec 01 §11, spec 04 §5): reads the core's world arrays each frame and draws
-// the map, the Bastion, units (instanced), projectiles, zones and HP bars. The game logic never sees it.
+// Low-poly 3D renderer (spec 01 §11, spec 04 §5): reads the core's world arrays and events each frame and
+// draws the map, the Bastion, units (one InstancedMesh per model), projectiles, ability effects and HP bars.
+// The game logic never sees it.
 import * as THREE from 'three';
 import { content } from '@lb/content';
-import { FLAG, Game, KIND } from '@lb/core';
+import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
+import { enemyModel, heroModel, skeletonModel } from './models';
 
-const MAX = 1024;
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
-const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x9ac0a0 };
+export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70 };
+const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 const mat = (color: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
+const UP = new THREE.Vector3(0, 1, 0);
 
 export class Renderer3D {
   readonly canvas: HTMLCanvasElement;
@@ -18,18 +21,28 @@ export class Renderer3D {
   private camera: THREE.OrthographicCamera;
   private target = new THREE.Vector3();
   zoom = 1;
-  private enemies: THREE.InstancedMesh;
-  private bosses: THREE.InstancedMesh;
-  private allies: THREE.InstancedMesh;
+  private enemyMesh = new Map<string, THREE.InstancedMesh>();
+  private enemyCount = new Map<string, number>();
+  private skeletons: THREE.InstancedMesh;
+  private clones: THREE.InstancedMesh | null = null;
   private shadows: THREE.InstancedMesh;
   private shots: THREE.InstancedMesh;
+  private orbs: THREE.InstancedMesh;
   private hpBg: THREE.InstancedMesh;
   private hpFg: THREE.InstancedMesh;
-  private hero: THREE.Group;
-  private heroBody: THREE.Mesh;
+  private parts: THREE.InstancedMesh;
+  private hero: THREE.Mesh | null = null; private heroCls = '';
   private heroRing: THREE.Mesh;
+  private bubble: THREE.Mesh;
   private zones: THREE.Mesh[] = [];
+  private rings: { mesh: THREE.Mesh; t: number; T: number; r: number }[] = [];
+  private pillar: THREE.Mesh; private pillarT = 0;
+  private meteors: THREE.Mesh[] = [];
   private bastion: THREE.Group;
+  // per-unit animation state (indexed by entity id)
+  private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
+  private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
+  private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color }[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private time = 0;
 
@@ -47,39 +60,40 @@ export class Renderer3D {
     this.buildMap();
     this.bastion = this.buildBastion(); this.scene.add(this.bastion);
 
-    const blob = new THREE.IcosahedronGeometry(1, 0);
-    this.enemies = new THREE.InstancedMesh(blob, mat(0xffffff), MAX); this.enemies.count = 0;
-    this.bosses = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mat(0xffffff), 16); this.bosses.count = 0;
-    const ally = new THREE.CylinderGeometry(0.6, 0.8, 1.6, 6); ally.translate(0, 0.8, 0);
-    this.allies = new THREE.InstancedMesh(ally, mat(0xffffff, { transparent: true, opacity: 0.85 }), 128); this.allies.count = 0;
-    this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), MAX); this.shadows.count = 0;
-    this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.25, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
+    const vc = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    for (const [type, e] of Object.entries(content.enemies)) {
+      const im = new THREE.InstancedMesh(enemyModel(type, TYPE_COL[type] ?? 0xc04a3a), vc(), e.boss ? 8 : 400);
+      im.count = 0; im.frustumCulled = false; this.enemyMesh.set(type, im); this.scene.add(im);
+    }
+    this.skeletons = new THREE.InstancedMesh(skeletonModel(), vc(), 128); this.skeletons.count = 0;
+    this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), CAPACITY); this.shadows.count = 0;
+    this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
+    this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 256); this.orbs.count = 0;
     const bar = new THREE.PlaneGeometry(1, 0.14);
-    this.hpBg = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0x111111, depthTest: false, transparent: true }), MAX); this.hpBg.count = 0; this.hpBg.renderOrder = 10;
+    this.hpBg = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0x111111, depthTest: false, transparent: true }), CAPACITY); this.hpBg.count = 0; this.hpBg.renderOrder = 10;
     const fg = new THREE.PlaneGeometry(1, 0.1); fg.translate(0.5, 0, 0);
-    this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }), MAX); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
-    for (const im of [this.enemies, this.bosses, this.allies, this.shadows, this.shots, this.hpBg, this.hpFg]) { im.frustumCulled = false; this.scene.add(im); }
+    this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }), CAPACITY); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
+    this.parts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffffff }), 400); this.parts.count = 0;
+    for (const im of [this.skeletons, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) { im.frustumCulled = false; this.scene.add(im); }
 
-    this.hero = new THREE.Group();
-    this.heroBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 1.5, 7).translate(0, 0.75, 0), mat(0xffffff));
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0).translate(0, 1.85, 0), mat(0xf0d0b0));
-    const weapon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.3).translate(0.65, 1.0, 0.45), mat(0xdfe7ee));
-    this.heroRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.15, 24).rotateX(-Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.8 }));
-    this.hero.add(this.heroBody, head, weapon, this.heroRing);
-    this.hero.scale.setScalar(1.3);
-    this.scene.add(this.hero);
+    this.heroRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.45, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.8 }));
+    this.bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: 0xf2e08a, transparent: true, opacity: 0.25, depthWrite: false }));
+    this.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 14, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    this.scene.add(this.heroRing, this.bubble, this.pillar);
     for (let i = 0; i < 12; i++) {
       const z = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.22, depthWrite: false }));
       z.visible = false; this.zones.push(z); this.scene.add(z);
+      const met = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), mat(0x7a3a1a, { emissive: 0xff5a1a }));
+      met.visible = false; this.meteors.push(met); this.scene.add(met);
     }
     this.resize();
   }
 
   private buildMap() {
-    const m = content.map, half = m.size / 2;
+    const m = content.map, r = rng(7);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(m.size + 80, m.size + 80, 40, 40).rotateX(-Math.PI / 2), mat(0x5c9a48));
-    const pos = ground.geometry.attributes.position, r = rng(7);
-    for (let i = 0; i < pos.count; i++) pos.setY(i, (r() - 0.5) * 0.35); // gentle low-poly bumps
+    const pos = ground.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, (r() - 0.5) * 0.35);
     ground.geometry.computeVertexNormals();
     this.scene.add(ground);
     const dirt = mat(0xb89a68);
@@ -108,7 +122,6 @@ export class Renderer3D {
       house.add(new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.2, 4).rotateY(Math.PI / 4).translate(0, 3.7, 0), mat(shopCol[s.id] ?? 0x888888)));
       house.position.set(s.x * 1.25, 0, s.y * 1.25); this.scene.add(house);
     }
-    // Trees and rocks away from roads, plaza and gates.
     const near = (x: number, y: number) => {
       if (Math.hypot(x, y) < m.plazaRadius + 4) return true;
       for (const g of m.gates) for (let i = 0; i < g.road.length - 1; i++) {
@@ -119,21 +132,20 @@ export class Renderer3D {
       return false;
     };
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 5).translate(0, 0.7, 0), mat(0x6a4a2a), 900);
-    const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 3.6, 6).translate(0, 3.0, 0), mat(0x2f6a35), 900);
+    const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 3.6, 6).translate(0, 3.0, 0), mat(0xffffff), 900);
     const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 120);
     let n = 0, k = 0;
     for (let i = 0; i < 4000 && n < 900; i++) {
       const x = (r() - 0.5) * (m.size + 60), y = (r() - 0.5) * (m.size + 60);
       if (near(x, y)) continue;
       const sc = 0.7 + r() * 0.8;
-      this.m.compose(this.v.set(x, 0, y), this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6), this.s.set(sc, sc * (0.8 + r() * 0.5), sc));
+      this.m.compose(this.v.set(x, 0, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.8 + r() * 0.5), sc));
       trunks.setMatrixAt(n, this.m); crowns.setMatrixAt(n, this.m);
-      crowns.setColorAt(n, this.col.setHSL(0.3 + r() * 0.08, 0.45, 0.25 + r() * 0.12)); n++;
+      crowns.setColorAt(n, this.col.setHSL(0.3 + r() * 0.07, 0.55, 0.17 + r() * 0.08)); n++;
       if (k < 120 && r() < 0.12) { this.m.compose(this.v.set(x + 2, 0.3, y + 1), this.q.identity(), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
     }
     trunks.count = crowns.count = n; rocks.count = k;
     this.scene.add(trunks, crowns, rocks);
-    void half;
   }
   private buildBastion() {
     const g = new THREE.Group(), stone = mat(0xbdb6a8), roof = mat(0x2f5aa8), r = content.map.bastion.radius;
@@ -146,7 +158,7 @@ export class Renderer3D {
       g.add(new THREE.Mesh(new THREE.ConeGeometry(1.2, 1.8, 6).translate(x, 5.4, z), roof));
     }
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
-    flag.position.set(0, 10.5, 0); g.add(flag);
+    flag.position.set(0, 10.5, 0); flag.name = 'flag'; g.add(flag);
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5).translate(0, 10, 0), mat(0x4a3a2a)));
     return g;
   }
@@ -159,15 +171,48 @@ export class Renderer3D {
     Object.assign(this.camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
     this.camera.updateProjectionMatrix();
   }
-  /** Screen point → ground point (core coordinates). */
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
     const ndc = new THREE.Vector3((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1, 0).unproject(this.camera);
     const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
     const t = -ndc.y / dir.y;
     return { x: ndc.x + dir.x * t, y: ndc.z + dir.z * t };
   }
-  /** Core point at height h → screen pixels (for overlay text). */
   project(x: number, y: number, h = 0) { const p = new THREE.Vector3(x, h, y).project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, on: p.z < 1 }; }
+
+  private ring(x: number, y: number, r: number, color: number, T = 0.45) {
+    let slot = this.rings.find(o => o.t <= 0);
+    if (!slot) {
+      if (this.rings.length >= 24) return;
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      this.scene.add(mesh); slot = { mesh, t: 0, T, r }; this.rings.push(slot);
+    }
+    slot.t = slot.T = T; slot.r = r; slot.mesh.position.set(x, 0.3, y); (slot.mesh.material as THREE.MeshBasicMaterial).color.setHex(color); slot.mesh.visible = true;
+  }
+  private burst(x: number, y: number, color: number, n: number) {
+    for (let i = 0; i < n && this.pv.length < 400; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4;
+      this.pv.push({ x, y: 1, z: y, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 4, vz: Math.sin(a) * sp, t: 0.5 + Math.random() * 0.3, c: new THREE.Color(color) });
+    }
+  }
+  /** Feed this tick's core events: attack lunges, hit flashes, death bursts, cast rings, level-up pillar. */
+  onEvents(ev: GameEvent[], g: Game) {
+    const w = g.w, cls = this.heroCls;
+    for (const e of ev) {
+      if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
+      else if (e.t === 'damage') this.flash[e.target] = 0.12;
+      else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
+      else if (e.t === 'levelUp') this.pillarT = 1;
+      else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : 0xff7a3a);
+      else if (e.t === 'cast') {
+        const a = g.ability(e.key), col = CAST_COL[cls] ?? 0xffffff;
+        for (const ef of a?.effects ?? []) {
+          if (ef.type === 'damage_area' || ef.type === 'stun_area' || ef.type === 'slow_area' || ef.type === 'curse' || ef.type === 'zone')
+            this.ring(a!.target === 'self' ? w.x[g.heroId] : e.x, a!.target === 'self' ? w.y[g.heroId] : e.y, ef.radius ?? 3, col);
+          if (ef.type === 'blink' || ef.type === 'summon' || ef.type === 'stealth') this.burst(w.x[g.heroId], w.y[g.heroId], col, 12);
+        }
+      }
+    }
+  }
 
   render(g: Game, dt: number) {
     this.time += dt;
@@ -177,8 +222,11 @@ export class Renderer3D {
     this.camera.position.set(this.target.x + 40, 46, this.target.z + 40);
     this.camera.lookAt(this.target);
     const camQ = this.camera.quaternion;
+    const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
+    if (cls !== this.heroCls) this.makeHero(cls);
 
-    let ne = 0, nb = 0, na = 0, ns = 0, nh = 0;
+    for (const k of this.enemyCount.keys()) this.enemyCount.set(k, 0);
+    let ns = 0, nh = 0, nsk = 0, ncl = 0;
     const bar = (x: number, y: number, top: number, width: number, frac: number, color: number) => {
       this.m.compose(this.v.set(x, top, y), camQ, this.s.set(width, 1, 1)); this.hpBg.setMatrixAt(nh, this.m);
       this.m.compose(this.v.set(x, top, y).add(new THREE.Vector3(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
@@ -188,50 +236,95 @@ export class Renderer3D {
       if (!w.alive[i]) continue;
       const k = w.kind[i], x = w.x[i], y = w.y[i], r = w.r[i];
       if (k === KIND.bastion) { bar(x, y, 12.5, 8, w.hp[i] / w.maxHp[i], 0xf2c14e); continue; }
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.lunge[i] = 0; this.flash[i] = 0; }
+      // Face the direction of movement (attacks set the angle from events).
+      const mdx = x - this.px[i], mdy = y - this.py[i];
+      if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
+      this.px[i] = x; this.py[i] = y;
+      if (this.lunge[i] > 0) this.lunge[i] -= dt;
+      if (this.flash[i] > 0) this.flash[i] -= dt;
+      const lungeOff = this.lunge[i] > 0 ? Math.sin((0.18 - this.lunge[i]) / 0.18 * Math.PI) * 0.45 : 0;
+      const ox = Math.sin(this.angle[i]) * lungeOff, oz = Math.cos(this.angle[i]) * lungeOff;
+      const bob = Math.abs(Math.sin(this.time * 8 + i)) * 0.12, pop = this.flash[i] > 0 ? 1.12 : 1;
       if (k !== KIND.hero) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
-      const bob = Math.abs(Math.sin(this.time * 8 + i)) * 0.15;
+      this.q.setFromAxisAngle(UP, this.angle[i]);
       if (k === KIND.enemy) {
-        const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]];
-        const sc = r * (boss ? 1.1 : 1.15);
-        this.m.compose(this.v.set(x, sc + bob, y), this.q.setFromAxisAngle(this.v.clone().set(0, 1, 0), i), this.s.set(sc, sc * 1.15, sc));
-        this.col.setHex(TYPE_COL[type] ?? 0xc04a3a);
-        if (w.stun[i] > 0) this.col.lerp(new THREE.Color(0xffff88), 0.5);
-        if (w.slowT[i] > 0) this.col.lerp(new THREE.Color(0x9fd8ff), 0.4);
-        if (w.flags[i] & FLAG.elite) this.col.lerp(new THREE.Color(0xffd040), 0.25);
-        if (boss) { this.bosses.setMatrixAt(nb, this.m); this.bosses.setColorAt(nb++, this.col); }
-        else { this.enemies.setMatrixAt(ne, this.m); this.enemies.setColorAt(ne++, this.col); }
-        if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.4 + 0.6, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d);
+        const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
+        const sc = r * (boss ? 1.15 : 1.1) * pop;
+        const n = this.enemyCount.get(type) ?? 0;
+        if (n >= im.instanceMatrix.count) continue;
+        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc, sc, sc));
+        im.setMatrixAt(n, this.m);
+        this.col.setHex(0xffffff);
+        if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
+        if (w.slowT[i] > 0) this.col.setHex(0xa8dcff);
+        if (w.stun[i] > 0) this.col.setHex(0xfff27a);
+        im.setColorAt(n, this.col);
+        this.enemyCount.set(type, n + 1);
+        if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d);
       } else if (k === KIND.summon) {
-        this.m.compose(this.v.set(x, bob, y), this.q.identity(), this.s.set(r * 0.9, r * 1.1, r * 0.9));
-        this.allies.setMatrixAt(na, this.m); this.allies.setColorAt(na++, this.col.setHex(w.type[i] === 1 ? HERO_COL[g.hero.def === content.heroes.assassin ? 'assassin' : 'warrior'] : 0xe8e8d8));
-        if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.2, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a);
+        const clone = w.type[i] === 1;
+        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : 0.95) * pop));
+        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (!clone) this.skeletons.setMatrixAt(nsk++, this.m);
+        if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a);
       }
     }
-    // Hero
-    this.hero.visible = w.alive[h] === 1;
-    if (this.hero.visible) {
-      this.hero.position.set(w.x[h], Math.abs(Math.sin(this.time * 9)) * 0.12, w.y[h]);
-      this.hero.rotation.y = -Math.atan2(g.facing.y, g.facing.x) + Math.PI / 2;
-      const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
-      (this.heroBody.material as THREE.MeshLambertMaterial).color.setHex(HERO_COL[cls] ?? 0x5ab0ff);
-      for (const o of this.hero.children) { const mm = (o as THREE.Mesh).material as THREE.Material; mm.transparent = true; mm.opacity = g.stealthT > 0 ? 0.35 : 1; }
-      (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(g.invulnT > 0 ? 0xffffff : g.shieldT > 0 && g.shield > 0 ? 0xf2e08a : 0xf2c14e);
-      bar(w.x[h], w.y[h], 3.0, 2.2, w.hp[h] / w.maxHp[h], 0x5ccf6a);
+    // Hero, its ring, shield bubble and the level-up pillar.
+    const alive = w.alive[h] === 1, hero = this.hero!;
+    hero.visible = this.heroRing.visible = alive;
+    if (alive) {
+      const lunge = this.lunge[h] > 0 ? Math.sin((0.18 - this.lunge[h]) / 0.18 * Math.PI) * 0.5 : 0;
+      const ang = -Math.atan2(g.facing.y, g.facing.x) + Math.PI / 2;
+      hero.position.set(w.x[h] + Math.sin(ang) * lunge, Math.abs(Math.sin(this.time * 9)) * 0.1, w.y[h] + Math.cos(ang) * lunge);
+      hero.rotation.y = ang;
+      (hero.material as THREE.MeshLambertMaterial).opacity = g.stealthT > 0 ? 0.35 : 1;
+      this.heroRing.position.set(w.x[h], 0.06, w.y[h]);
+      (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
+      bar(w.x[h], w.y[h], 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a);
+      if (this.lunge[h] > 0) this.lunge[h] -= dt;
     }
-    // Projectiles and missiles
+    const shielded = alive && ((g.shieldT > 0 && g.shield > 0) || g.invulnT > 0);
+    this.bubble.visible = shielded;
+    if (shielded) { this.bubble.position.set(w.x[h], 1.3, w.y[h]); this.bubble.rotation.y += dt; (this.bubble.material as THREE.MeshBasicMaterial).color.setHex(g.invulnT > 0 ? 0xffffff : 0xf2e08a); }
+    if (this.pillarT > 0) { this.pillarT -= dt; this.pillar.position.set(w.x[h], 7, w.y[h]); (this.pillar.material as THREE.MeshBasicMaterial).opacity = Math.max(0, this.pillarT) * 0.45; }
+    this.pillar.visible = this.pillarT > 0;
+    // Projectiles: small shards for attacks, glowing orbs for ability missiles.
     const sh = g.debugShapes();
-    let np = 0;
-    for (const p of [...sh.projectiles, ...sh.missiles]) { if (np >= 512) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.set(1, 1, 1)); this.shots.setMatrixAt(np++, this.m); }
-    // Zones and delayed strikes
-    const zs = [...sh.zones.map(z => ({ ...z, c: 0x9fe0ff })), ...sh.delayed.map(d => ({ x: d.x, y: d.y, r: 6, c: 0xff7a3a }))];
-    this.zones.forEach((z, i) => { const d = zs[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(d.c); } });
-    // Bastion flash under invulnerability
+    let np = 0, no = 0;
+    for (const p of sh.projectiles) { if (np >= 512) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
+    for (const p of sh.missiles) { if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
+    // Zones; delayed strikes fall from the sky as meteors.
+    this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(this.time * 6) * 0.05; } });
+    this.meteors.forEach((mt, i) => { const d = sh.delayed[i]; mt.visible = !!d; if (d) { mt.position.set(d.x + d.t * 6, 0.8 + d.t * 26, d.y + d.t * 6); mt.rotation.x += dt * 4; } });
+    // Rings and particles.
+    for (const o of this.rings) { if (o.t <= 0) { o.mesh.visible = false; continue; } o.t -= dt; const k = 1 - o.t / o.T; o.mesh.scale.setScalar(Math.max(0.3, o.r * (0.3 + 0.7 * k))); (o.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k); }
+    let npar = 0;
+    this.pv = this.pv.filter(p => (p.t -= dt) > 0);
+    for (const p of this.pv) {
+      p.vy -= 18 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt;
+      this.m.compose(this.v.set(p.x, p.y, p.z), this.q.setFromAxisAngle(UP, p.t * 9), this.s.setScalar(Math.min(1, p.t * 2.5)));
+      this.parts.setMatrixAt(npar, this.m); this.parts.setColorAt(npar++, p.c);
+    }
+    const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
-    this.enemies.count = ne; this.bosses.count = nb; this.allies.count = na; this.shadows.count = ns; this.shots.count = np; this.hpBg.count = nh; this.hpFg.count = nh;
-    for (const im of [this.enemies, this.bosses, this.allies, this.shadows, this.shots, this.hpBg, this.hpFg]) {
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
+    this.skeletons.count = nsk; if (this.clones) this.clones.count = ncl;
+    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.parts.count = npar;
+    for (const im of [...this.enemyMesh.values(), this.skeletons, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
+      if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);
+  }
+  private makeHero(cls: string) {
+    this.heroCls = cls;
+    if (this.hero) this.scene.remove(this.hero);
+    if (this.clones) this.scene.remove(this.clones);
+    const geo = heroModel(cls, HERO_COL[cls] ?? 0x5ab0ff);
+    this.hero = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }));
+    this.hero.scale.setScalar(1.3);
+    this.clones = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.55 }), 16);
+    this.clones.count = 0; this.clones.frustumCulled = false;
+    this.scene.add(this.hero, this.clones);
   }
 }

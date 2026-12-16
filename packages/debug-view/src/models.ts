@@ -1,0 +1,82 @@
+// Procedural low-poly models: each is a few primitives merged into one geometry with baked vertex colours,
+// so a whole enemy type is one InstancedMesh (one draw call). Original designs, no external assets.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+type Part = [THREE.BufferGeometry, number];
+function paint(g: THREE.BufferGeometry, color: number) {
+  const geo = g.index ? g.toNonIndexed() : g;
+  const c = new THREE.Color(color), n = geo.attributes.position.count, arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'color'].includes(k)) geo.deleteAttribute(k);
+  return geo;
+}
+export function build(parts: Part[]): THREE.BufferGeometry {
+  const g = mergeGeometries(parts.map(([geo, col]) => paint(geo, col)))!;
+  g.computeVertexNormals();
+  return g;
+}
+const cyl = (rt: number, rb: number, h: number, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);
+const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
+const rotX = (g: THREE.BufferGeometry, a: number) => g.rotateX(a);
+const rotZ = (g: THREE.BufferGeometry, a: number) => g.rotateZ(a);
+
+/** Unit-size enemy models (about 1 m radius); +Z is forward. */
+export function enemyModel(type: string, color: number): THREE.BufferGeometry {
+  const dark = new THREE.Color(color).multiplyScalar(0.6).getHex(), bone = 0xe8dcc0, iron = 0x7a7f88, wood = 0x6a4a2a;
+  const body: Part[] = [[at(cyl(0.55, 0.75, 1.3), 0, 0.65, 0), color], [at(new THREE.IcosahedronGeometry(0.48, 0), 0, 1.6, 0.05), dark]];
+  const eyes: Part[] = [[at(new THREE.BoxGeometry(0.12, 0.08, 0.05), -0.16, 1.68, 0.44), 0xffe24a], [at(new THREE.BoxGeometry(0.12, 0.08, 0.05), 0.16, 1.68, 0.44), 0xffe24a]];
+  switch (type) {
+    case 'hound': return build([[at(rotX(cyl(0.4, 0.45, 1.5), Math.PI / 2), 0, 0.6, 0), color], [at(new THREE.ConeGeometry(0.35, 0.7, 5).rotateX(Math.PI / 2), 0, 0.85, 0.95), dark],
+      [at(new THREE.ConeGeometry(0.12, 0.35, 4), -0.18, 1.15, 0.75), dark], [at(new THREE.ConeGeometry(0.12, 0.35, 4), 0.18, 1.15, 0.75), dark],
+      ...[[-0.3, 0.5], [0.3, 0.5], [-0.3, -0.5], [0.3, -0.5]].map(([x, z]) => [at(cyl(0.09, 0.07, 0.55, 4), x, 0.27, z), dark] as Part)]);
+    case 'crossbow': return build([...body, ...eyes, [at(new THREE.BoxGeometry(1.3, 0.1, 0.1), 0, 1.05, 0.55), wood], [at(new THREE.BoxGeometry(0.1, 0.1, 0.8), 0, 1.05, 0.5), iron]]);
+    case 'plate': return build([...body, ...eyes, [at(new THREE.BoxGeometry(1.0, 1.3, 0.15), 0, 0.9, 0.7), iron], [at(new THREE.ConeGeometry(0.5, 0.4, 6), 0, 2.0, 0.05), iron]]);
+    case 'healer': return build([[at(new THREE.ConeGeometry(0.75, 1.6, 6), 0, 0.8, 0), color], [at(new THREE.IcosahedronGeometry(0.42, 0), 0, 1.75, 0), bone],
+      [at(cyl(0.05, 0.05, 2.0, 4), 0.6, 1.0, 0.2), wood], [at(new THREE.OctahedronGeometry(0.22, 0), 0.6, 2.1, 0.2), 0x7dff9a]]);
+    case 'warlock': return build([[at(new THREE.ConeGeometry(0.75, 1.6, 6), 0, 0.8, 0), color], [at(new THREE.IcosahedronGeometry(0.42, 0), 0, 1.75, 0), dark],
+      [at(new THREE.ConeGeometry(0.45, 0.9, 6), 0, 2.4, 0), 0x2a1a4a], [at(new THREE.OctahedronGeometry(0.2, 0), 0.55, 1.2, 0.5), 0xff8a3a]]);
+    case 'bomber': return build([...body, ...eyes, [at(rotZ(cyl(0.4, 0.4, 0.8, 8), Math.PI / 2), 0, 1.1, -0.55), wood], [at(cyl(0.03, 0.03, 0.4, 4), 0, 1.6, -0.55), 0xff5a2a]]);
+    case 'guardian': return build([[at(new THREE.DodecahedronGeometry(0.9, 0), 0, 1.0, 0), color], [at(new THREE.DodecahedronGeometry(0.5, 0), 0, 2.1, 0.1), dark],
+      [at(new THREE.DodecahedronGeometry(0.45, 0), -1.0, 1.2, 0), dark], [at(new THREE.DodecahedronGeometry(0.45, 0), 1.0, 1.2, 0), dark], [at(new THREE.BoxGeometry(0.5, 0.15, 0.1), 0, 2.15, 0.55), 0xff9a3a]]);
+    case 'swarm_queen': return build([[at(new THREE.SphereGeometry(0.8, 7, 5), 0, 1.0, -0.4), color], [at(new THREE.SphereGeometry(0.5, 7, 5), 0, 1.3, 0.5), dark],
+      [at(rotZ(new THREE.PlaneGeometry(1.6, 0.8), 0.4), -0.9, 1.8, 0), 0xe0c8ff], [at(rotZ(new THREE.PlaneGeometry(1.6, 0.8), -0.4), 0.9, 1.8, 0), 0xe0c8ff],
+      [at(new THREE.ConeGeometry(0.25, 0.5, 5), 0, 1.95, 0.5), 0xf2c14e]]);
+    case 'rift_lord': case 'void_herald': return build([[at(cyl(0.6, 0.95, 1.8, 7), 0, 0.9, 0), color], [at(new THREE.IcosahedronGeometry(0.55, 0), 0, 2.15, 0), dark],
+      [at(rotZ(new THREE.ConeGeometry(0.15, 0.9, 5), 0.6), -0.45, 2.6, 0), bone], [at(rotZ(new THREE.ConeGeometry(0.15, 0.9, 5), -0.6), 0.45, 2.6, 0), bone],
+      [at(new THREE.OctahedronGeometry(0.35, 0), 0, 1.3, 0.75), type === 'void_herald' ? 0x9a6aff : 0xff4a8a]]);
+    case 'frost_titan': return build([[at(new THREE.DodecahedronGeometry(1.0, 0), 0, 1.1, 0), color], [at(new THREE.ConeGeometry(0.4, 1.0, 5), 0, 2.5, 0), 0xe8f8ff],
+      [at(new THREE.ConeGeometry(0.3, 0.8, 5), -0.8, 2.0, 0), 0xe8f8ff], [at(new THREE.ConeGeometry(0.3, 0.8, 5), 0.8, 2.0, 0), 0xe8f8ff]]);
+    default: return build([...body, ...eyes, [at(rotZ(new THREE.ConeGeometry(0.1, 0.4, 4), 0.5), -0.3, 2.0, 0), bone], [at(rotZ(new THREE.ConeGeometry(0.1, 0.4, 4), -0.5), 0.3, 2.0, 0), bone],
+      [at(new THREE.BoxGeometry(0.1, 0.1, 0.9), 0.6, 0.9, 0.45), iron]]); // raider: horns + blade
+  }
+}
+
+/** Hero models: body colour per class plus a recognisable weapon set. */
+export function heroModel(cls: string, color: number): THREE.BufferGeometry {
+  const skin = 0xf0d0b0, steel = 0xdfe7ee, gold = 0xf2c14e, wood = 0x6a4a2a, dark = new THREE.Color(color).multiplyScalar(0.55).getHex();
+  const base: Part[] = [[at(cyl(0.5, 0.7, 1.4, 7), 0, 0.7, 0), color], [at(new THREE.IcosahedronGeometry(0.42, 0), 0, 1.75, 0), skin],
+    [at(new THREE.BoxGeometry(1.1, 1.1, 0.08), 0, 1.05, -0.45), dark]]; // cape
+  switch (cls) {
+    case 'archer': return build([...base, [at(new THREE.ConeGeometry(0.5, 0.6, 6), 0, 2.15, -0.05), dark],
+      [at(new THREE.TorusGeometry(0.75, 0.05, 4, 10, Math.PI), 0.6, 1.1, 0.4).rotateY(0), wood]]);
+    case 'mage': return build([...base, [at(new THREE.ConeGeometry(0.5, 1.1, 6), 0, 2.45, 0), dark], [at(cyl(0.05, 0.05, 2.2, 4), 0.7, 1.1, 0.2), wood],
+      [at(new THREE.OctahedronGeometry(0.25, 0), 0.7, 2.3, 0.2), 0x8fc0ff]]);
+    case 'assassin': return build([...base, [at(new THREE.ConeGeometry(0.48, 0.55, 6), 0, 2.1, -0.05), 0x2a2a3a],
+      [at(new THREE.BoxGeometry(0.06, 0.06, 0.7), -0.55, 0.95, 0.4), steel], [at(new THREE.BoxGeometry(0.06, 0.06, 0.7), 0.55, 0.95, 0.4), steel]]);
+    case 'paladin': return build([...base, [at(new THREE.ConeGeometry(0.46, 0.4, 6), 0, 2.1, 0), gold],
+      [at(cyl(0.05, 0.05, 1.2, 4), 0.65, 1.0, 0.35), wood], [at(new THREE.BoxGeometry(0.45, 0.35, 0.35), 0.65, 1.6, 0.35), steel],
+      [at(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 8).rotateX(Math.PI / 2), -0.65, 1.0, 0.35), gold]]);
+    case 'necromancer': return build([...base, [at(new THREE.ConeGeometry(0.5, 0.7, 6), 0, 2.2, -0.05), 0x1a1a1a], [at(cyl(0.05, 0.05, 2.3, 4), 0.7, 1.1, 0.2), 0x2a2a2a],
+      [at(rotZ(new THREE.ConeGeometry(0.08, 0.9, 4), Math.PI / 2), 0.35, 2.25, 0.2), 0xc0c8c0]]);
+    default: return build([...base, [at(new THREE.ConeGeometry(0.46, 0.35, 6), 0, 2.05, 0), steel], [at(new THREE.BoxGeometry(0.1, 0.1, 1.3), 0.65, 1.0, 0.55), steel],
+      [at(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 8).rotateX(Math.PI / 2), -0.65, 1.0, 0.3), 0x8a6a2a]]); // warrior: sword + shield
+  }
+}
+export function skeletonModel(): THREE.BufferGeometry {
+  const bone = 0xe8e2d0;
+  return build([[at(cyl(0.25, 0.35, 1.1, 5), 0, 0.55, 0), bone], [at(new THREE.IcosahedronGeometry(0.38, 0), 0, 1.45, 0), bone],
+    [at(new THREE.BoxGeometry(0.1, 0.08, 0.05), -0.13, 1.5, 0.34), 0x2a2a2a], [at(new THREE.BoxGeometry(0.1, 0.08, 0.05), 0.13, 1.5, 0.34), 0x2a2a2a],
+    [at(new THREE.BoxGeometry(0.08, 0.08, 0.9), 0.45, 0.8, 0.4), 0x9a9a9a]]);
+}

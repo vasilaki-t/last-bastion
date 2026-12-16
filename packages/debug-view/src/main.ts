@@ -2,6 +2,7 @@
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { content } from '@lb/content';
 import { Renderer3D } from './renderer3d';
+import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -27,6 +28,7 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
   `<button data-h="${id}">${h.name}<small>${{ warrior: 'Воин', archer: 'Лучник', mage: 'Маг', assassin: 'Ассасин', paladin: 'Паладин', necromancer: 'Некромант' }[id] ?? id}</small></button>`).join('');
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+  unlockAudio();
   game = new Game((Math.random() * 1e9) | 0, b.dataset.h!, undefined, { difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked }); float = [];
   $('start').hidden = true; $('end').hidden = true; buildSkills();
 });
@@ -45,6 +47,7 @@ $('wave').onclick = () => game?.push({ t: 'callWave' });
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 $('zin').onclick = () => { zoom = Math.min(2.5, zoom * 1.25); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }; $('zout').onclick = () => { zoom = Math.max(0.3, zoom / 1.25); if (r3d) { r3d.zoom = zoom; r3d.resize(); } };
 $('view').onclick = () => setView(!view3d);
+$('snd').onclick = () => { setMuted(!isMuted()); $('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук'; };
 setView(view3d);
 
 // ---------- input ----------
@@ -103,7 +106,7 @@ function frame(now: number) {
   if (game && game.state === 'playing') {
     pushMove();
     acc += dt * speed;
-    while (acc >= game.dt) { acc -= game.dt; game.step(); handle(game.events); game.events.length = 0; }
+    while (acc >= game.dt) { acc -= game.dt; game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; }
   }
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
