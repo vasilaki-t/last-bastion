@@ -8,7 +8,7 @@ describe('ECO-2 wave strength', () => {
   });
   it('hp and damage multipliers', () => {
     expect(E.hpMult(1)).toBe(1);
-    expect(E.hpMult(30)).toBeCloseTo(4.598, 2); // v1.4: 1.054^29
+    expect(E.hpMult(30)).toBeCloseTo(3.685, 2); // v1.5: 1.046^29
     expect(E.dmgMult(30)).toBeCloseTo(2.712, 2); // v1.1: 1.035^29
   });
   it('armor bonus every 3 waves', () => {
@@ -26,8 +26,8 @@ describe('GDD-6 special waves', () => {
 describe('ECO-3 income', () => {
   it('kill gold grows and elite doubles it', () => {
     expect(E.killGold(1)).toBe(14);
-    expect(E.killGold(30)).toBe(204);
-    expect(E.killGold(10, 1, true)).toBe(64); // 13.9·1.097^9·2, rounded after the multiplier
+    expect(E.killGold(30)).toBe(99);
+    expect(E.killGold(10, 1, true)).toBe(51); // 13.9·1.07^9·2, rounded after the multiplier
   });
   it('wave bonus, early call, bosses', () => {
     expect(E.waveBonus(10)).toBe(89);

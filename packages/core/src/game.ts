@@ -112,9 +112,13 @@ export class Game {
   private zones: Zone[] = [];
   private delayed: Delayed[] = [];
 
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean } = {}) {
+  readonly endless: boolean;
+  readonly diff: import('@lb/content').DifficultyDef;
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string } = {}) {
     this.c = c;
     this.dt = 1 / c.combat.tickRate;
+    this.endless = !!opts.endless;
+    this.diff = c.difficulty[opts.difficulty ?? 'normal'] ?? c.difficulty.normal;
     this.rng = makeRng(seed);
     this.grid = new Grid(c.map.size, c.combat.gridCell);
     this.enemyTypes = Object.keys(c.enemies);
@@ -126,7 +130,7 @@ export class Game {
     const b = this.bastionId = w.spawn();
     w.kind[b] = KIND.bastion; w.team[b] = TEAM.defenders;
     w.x[b] = m.bastion.x; w.y[b] = m.bastion.y; w.r[b] = m.bastion.radius;
-    w.maxHp[b] = w.hp[b] = c.bastion.hp; w.armor[b] = c.bastion.armor;
+    w.maxHp[b] = w.hp[b] = c.bastion.hp * (this.diff.bastionHp ?? 1); w.armor[b] = c.bastion.armor;
     w.atkInt[b] = m.bastion.attackInterval; w.dmg[b] = c.bastion.dps * m.bastion.attackInterval;
     w.range[b] = m.bastion.attackRange; w.speed[b] = 0;
 
@@ -185,7 +189,7 @@ export class Game {
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.focus = -1; } }
       else if (c.t === 'moveTo') { this.heroMoveTo = { x: c.x, y: c.y }; this.focus = -1; }
       else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }
-      else if (c.t === 'callWave' && this.wave < this.c.economy.waveCount) {
+      else if (c.t === 'callWave' && (this.endless || this.wave < this.c.economy.waveCount)) {
         const bonus = E.earlyCallBonus(this.nextWaveIn, this.c.economy);
         if (bonus) { this.gold += bonus; this.events.push({ t: 'gold', amount: bonus, reason: 'earlyCall' }); }
         this.nextWaveIn = 0;
@@ -209,7 +213,7 @@ export class Game {
   // ---------- waves (GDD §6) ----------
   private waves() {
     const c = this.c;
-    if (this.wave < c.economy.waveCount) {
+    if (this.endless || this.wave < c.economy.waveCount) {
       this.nextWaveIn -= this.dt;
       if (this.nextWaveIn <= 0) this.startWave();
     }
@@ -228,12 +232,13 @@ export class Game {
     }
     const w = ++this.wave;
     this.tomesThisWave = 0;
-    this.nextWaveIn = w < ec.waveCount ? ec.waveInterval : Infinity;
+    this.nextWaveIn = w < ec.waveCount || this.endless ? this.diff.waveInterval : Infinity;
     const dirs = [...c.waves.directions].reverse().find(d => w >= d.fromWave)!;
     const open = c.map.gateOrder.slice(0, dirs.count).map(id => c.map.gates.findIndex(g => g.id === id));
     const pool = this.enemyTypes.map((id, i) => ({ i, d: c.enemies[id] })).filter(e => !e.d.boss && e.d.fromWave <= w);
     const total = pool.reduce((a, e) => a + e.d.weight, 0);
-    const elite = E.isElite(w, ec), perGate = new Map<number, number>();
+    const ee = this.diff.extraEliteEvery;
+    const elite = E.isElite(w, ec) || (!!ee && w % ee === 0 && !E.isBossWave(w, ec)), perGate = new Map<number, number>();
     const pushSpawn = (type: number) => {
       const gate = open[Math.floor(this.rng() * open.length)];
       const k = perGate.get(gate) ?? 0; perGate.set(gate, k + 1);
@@ -244,7 +249,10 @@ export class Game {
       for (const e of pool) { r -= e.d.weight; if (r <= 0) { pick = e; break; } }
       pushSpawn(pick.i);
     }
-    const bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === w);
+    // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
+    const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
+    const bw = w <= last ? w : E.isBossWave(w, ec) ? bossWaves[((w / ec.enemies.bossEvery) - 1) % bossWaves.length] : -1;
+    const bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
     if (bossType >= 0) pushSpawn(bossType);
     this.queue.sort((a, b) => a.at - b.at);
     this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined });
@@ -258,11 +266,14 @@ export class Game {
     w.x[id] = road[0][0] + (this.rng() - 0.5) * 2; w.y[id] = road[0][1] + (this.rng() - 0.5) * 2;
     w.r[id] = d.radius; w.speed[id] = d.speed; w.range[id] = d.range; w.atkInt[id] = d.attackInterval; w.projSpeed[id] = d.projectileSpeed ?? 0;
     const eliteHp = s.elite ? ec.enemies.eliteHpMult : 1, eliteDmg = s.elite ? ec.enemies.eliteDmgMult : 1;
-    w.maxHp[id] = w.hp[id] = boss ? boss.hp : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp;
-    w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg;
+    // Beyond the campaign (endless mode) enemies grow faster; difficulty scales HP and damage.
+    const over = Math.max(0, wave - ec.waveCount), dh = this.diff.enemyHp * ec.endless.extraHpGrowth ** over, dd = this.diff.enemyDmg * ec.endless.extraDmgGrowth ** over;
+    const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(d.boss!, ec) : 1;
+    w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
+    w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
     w.armor[id] = d.armor + E.armorBonus(wave, ec);
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
-    w.gold[id] = boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec);
+    w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold);
     w.xp[id] = boss ? boss.xp : E.killXp(wave, s.elite, ec);
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
@@ -920,7 +931,7 @@ export class Game {
 
   private checkEnd() {
     if (this.state !== 'playing') return;
-    if (this.wave >= this.c.economy.waveCount && !this.queue.length && this.enemyCountAlive() === 0) {
+    if (!this.endless && this.wave >= this.c.economy.waveCount && !this.queue.length && this.enemyCountAlive() === 0) {
       this.state = 'won';
       this.events.push({ t: 'gameOver', won: true, wave: this.wave });
     }

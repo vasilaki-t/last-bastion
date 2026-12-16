@@ -9,6 +9,7 @@ import strategiesJson from '../data/strategies.json';
 import mapJson from '../data/map.json';
 import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
+import difficultyJson from '../data/difficulty.json';
 
 export type EconomyConfig = typeof economyJson;
 export const economy: EconomyConfig = economyJson;
@@ -91,13 +92,15 @@ export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;
+export interface DifficultyDef { name: string; enemyHp: number; enemyDmg: number; gold: number; waveInterval: number; extraEliteEvery?: number; bastionHp?: number }
+export const difficulty = difficultyJson as Record<string, DifficultyDef>;
 
 export interface Content {
   economy: EconomyConfig; heroes: Record<string, HeroDef>; stats: typeof statsJson; items: ItemDef[];
   bastion: typeof bastionJson; waves: typeof wavesJson; sim: typeof simJson; strategies: StrategyDef[];
-  map: MapDef; enemies: Record<string, EnemyDef>; combat: typeof combatJson;
+  map: MapDef; enemies: Record<string, EnemyDef>; combat: typeof combatJson; difficulty: Record<string, DifficultyDef>;
 }
-export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies, map, enemies, combat };
+export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies, map, enemies, combat, difficulty };
 
 /** Content checks that run in tests and CI (spec 04 §7, «Схемы»). */
 export function validateContent(c: Content = content): string[] {

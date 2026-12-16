@@ -1,6 +1,6 @@
 {
   "waveInterval": 45,
-  "waveCount": 30,
+  "waveCount": 50,
   "enemies": {
     "baseCount": 8,
     "perWave": 2,
@@ -9,13 +9,13 @@
     "eliteCountMult": 0.6,
     "eliteHpMult": 2,
     "eliteDmgMult": 1.5,
-    "hpGrowth": 1.054,
+    "hpGrowth": 1.046,
     "dmgGrowth": 1.035,
     "armorEveryWaves": 3
   },
   "gold": {
     "killBase": 13.9,
-    "killGrowth": 1.097,
+    "killGrowth": 1.07,
     "eliteKillMult": 2,
     "waveBonusBase": 39,
     "waveBonusPerWave": 5,
@@ -26,7 +26,9 @@
     "bosses": {
       "10": 600,
       "20": 1500,
-      "30": 3000
+      "30": 3000,
+      "40": 4500,
+      "50": 7000
     }
   },
   "xp": {
@@ -61,5 +63,9 @@
   },
   "armor": {
     "factor": 0.06
+  },
+  "endless": {
+    "extraHpGrowth": 1.08,
+    "extraDmgGrowth": 1.05
   }
 }

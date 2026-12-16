@@ -25,6 +25,7 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 #heroes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:12px}#heroes button{min-height:56px;font-size:16px;font-weight:600}
 #heroes small{display:block;font-weight:400;font-size:12px;color:#c9c2ab}
 .legend{font-size:12px;color:#c9c2ab}
+.opts{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.opts select{font:inherit;min-height:40px;border-radius:8px;background:#2b3a26;color:#f3ecd8;border:1px solid rgba(242,193,78,.4);padding:4px 8px}.opts input{width:20px;height:20px;vertical-align:middle}
 #inv{position:fixed;left:8px;bottom:12px;display:grid;grid-template-columns:repeat(3,58px);gap:5px}
 .slot{position:relative;height:48px;border:1px solid rgba(242,193,78,.35);border-radius:8px;background:rgba(10,14,10,.75);font-size:10px;line-height:1.1;padding:3px;overflow:hidden;cursor:pointer}
 .slot b{position:absolute;right:3px;bottom:2px;color:#f2c14e}.slot i{position:absolute;right:0;top:0;width:20px;height:20px;background:#7a2a20;color:#fff;font-style:normal;text-align:center;line-height:20px;border-radius:0 7px 0 7px}
@@ -46,9 +47,10 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 <div id="inv"></div><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card">
 <h1>Последний бастион — ранняя версия</h1>
-<p>Защитите Бастион в центре карты от 30 волн, которые идут с четырёх сторон: качайте героя, изучайте умения, покупайте предметы и улучшайте Бастион. Выберите героя:</p>
+<p>Защитите Бастион в центре карты от 50 волн, которые идут с четырёх сторон: качайте героя, изучайте умения, покупайте предметы и улучшайте Бастион. Выберите героя:</p>
+<div class="opts"><label>Сложность <select id="diff"></select></label><label><input type="checkbox" id="endless"> Бесконечный режим</label></div>
 <div id="heroes"></div>
-<p class="legend">Графики пока нет — настоящая игровая логика работает в браузере, мир нарисован кругами сверху. Магазины работают: подойдите к квадрату на площади (Опыт, Статы, Кузница, Лавка) или к Бастиону — откроется панель покупок. Враги со способностями: зелёные знахари лечат, фиолетовые колдуны кидают огонь, жёлтые подрывники взрываются у Бастиона; боссы на 10, 20, 30 волне.</p>
+<p class="legend">Графики пока нет — настоящая игровая логика работает в браузере, мир нарисован кругами сверху. Магазины работают: подойдите к квадрату на площади (Опыт, Статы, Кузница, Лавка) или к Бастиону — откроется панель покупок. Враги со способностями: зелёные знахари лечат, фиолетовые колдуны кидают огонь, жёлтые подрывники взрываются у Бастиона; боссы каждые 10 волн.</p>
 <p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина, ↓ — в рюкзак. На каждом 10-м уровне — выбор таланта; лишние очки можно вложить в +2 к характеристике.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p></div></div>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><p id="endS"></p><button id="again">Ещё раз</button></div></div>
 <script>/*BUNDLE*/</script>

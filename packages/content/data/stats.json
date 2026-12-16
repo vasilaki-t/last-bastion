@@ -9,7 +9,7 @@
   },
   "perInt": {
     "mana": 14,
-    "manaRegen": 0.05,
+    "manaRegen": 0.1,
     "spellPower": 0.008
   },
   "primaryDamagePerPoint": 1,
@@ -17,7 +17,7 @@
   "critCap": 0.6,
   "moveSpeedCap": 8.7,
   "baseHpRegen": 1,
-  "baseManaRegen": 0.5,
+  "baseManaRegen": 5,
   "ultimateLevels": [
     6,
     20,

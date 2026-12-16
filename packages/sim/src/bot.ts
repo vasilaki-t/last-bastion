@@ -40,6 +40,11 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
     if (h.items.length >= 6) return null;
     return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: id }, price: g.itemPrice(it) };
   }
+  // Build done: upgrade owned upgradable items (spec 07 §2).
+  for (const id of h.items) {
+    const it = g.item(id)!, lv = h.itemLevels[id] ?? 1;
+    if (it.levels && lv < it.levels.max) return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: id }, price: it.levels.upgradeCost[lv - 1] };
+  }
   return null;
 }
 function choosePlan(g: Game, bot: Bot): Plan | null {
@@ -74,8 +79,13 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
   for (const key of ['R', 'Q', 'W', 'E'] as SkillKey[]) {
     const a = g.ability(key);
     if (!a?.effects || !g.canCast(key)) continue;
+    // Keep mana for the ultimate when it is learned and almost ready.
+    const ult = g.ability('R');
+    if (key !== 'R' && ult?.effects && (g.hero.skills.R ?? 0) > 0 && g.cds.R < 5 && g.mana - g.manaCost(key) < g.manaCost('R')) continue;
     const r = a.botRadius ?? 5;
-    if (a.botUse === 'aoe' && (near(r) >= 3 || (a.target === 'cluster' && near(12) >= 3))) out.push({ t: 'cast', key });
+    // Like a player: an area ability goes off on 2+ enemies, or on one when mana is plentiful.
+    const manaRich = g.mana > g.manaCost(key) * 2.5;
+    if (a.botUse === 'aoe' && (near(r) >= 2 || (manaRich && near(r) >= 1) || (a.target === 'cluster' && near(12) >= 2))) out.push({ t: 'cast', key });
     else if (a.botUse === 'target' && near(r) >= 1) out.push({ t: 'cast', key });
     else if (a.botUse === 'escape' && w.hp[h] < w.maxHp[h] * 0.35 && near(r) >= 1) out.push({ t: 'cast', key });
     else if (a.botUse === 'defend' && (w.hp[b] < w.maxHp[b] * 0.5 || (w.hp[h] < w.maxHp[h] * 0.3 && near(5) >= 1))) out.push({ t: 'cast', key });
@@ -84,9 +94,11 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
 
   // Shopping: only while no enemy is close to the Bastion.
   if (bot) {
+    // Shop when the Bastion is not under attack, or anyway when gold piles up (a player would run to the shop).
+    const rich = (p: Plan | null) => !!p && g.gold > 1500 + 3 * p.price;
     const safe = bd > 18;
-    if (!bot.plan && safe) bot.plan = choosePlan(g, bot);
-    if (bot.plan && (!safe || g.gold < bot.plan.price)) bot.plan = null;
+    if (!bot.plan) { const p = choosePlan(g, bot); if (p && (safe || rich(p))) bot.plan = p; }
+    if (bot.plan && ((!safe && !rich(bot.plan) && g.gold < 1500 + bot.plan.price) || g.gold < bot.plan.price)) bot.plan = null;
     if (bot.plan) {
       if (g.nearShop() === bot.plan.shop) {
         out.push(bot.plan.cmd); bot.spent[bot.plan.cat] += bot.plan.price; bot.plan = null;

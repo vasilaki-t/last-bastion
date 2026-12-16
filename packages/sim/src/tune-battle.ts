@@ -25,13 +25,15 @@ export function evaluate(c: Content, seeds: number) {
     for (const hero of Object.keys(c.heroes)) for (let i = 0; i < seeds; i++) { const r = playHeadless(100 + i, hero, id, 200_000, c); res[id].push({ hero, won: r.state === 'won', wave: r.wave, level: r.level }); }
   }
   const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-  const lost = (id: string) => med(res[id].map(x => (x.won ? 31 : x.wave)));
+  const lost = (id: string) => med(res[id].map(x => (x.won ? c.economy.waveCount + 1 : x.wave)));
   const win = (rs: { won: boolean }[]) => rs.filter(x => x.won).length / rs.length;
   const out = (x: number, lo: number, hi: number) => (x < lo ? lo - x : x > hi ? x - hi : 0);
   const mixedWin = win(MIXED.flatMap(id => res[id]));
   const heroWin = Object.keys(c.heroes).map(h => win(MIXED.flatMap(id => res[id].filter(x => x.hero === h))));
-  const d = out(lost('none'), 12, 16) / 4 + PURE.reduce((a, id) => a + out(lost(id), 18, 27) / 4 + Math.max(0, win(res[id]) - 0.45), 0)
-    + out(mixedWin, 0.6, 0.9) * 5 + MIXED.reduce((a, id) => a + Math.max(0, 31 - lost(id)), 0) / MIXED.length / 10
+  // Targets of spec 03 §6 were set for 30 waves; spec 09 scales them with the campaign length.
+  const k = c.economy.waveCount / 30, W1 = c.economy.waveCount + 1;
+  const d = out(lost('none'), 12 * k, 16 * k) / 4 + PURE.reduce((a, id) => a + out(lost(id), 18 * k, 27 * k) / 4 + Math.max(0, win(res[id]) - 0.45), 0)
+    + out(mixedWin, 0.6, 0.9) * 5 + MIXED.reduce((a, id) => a + Math.max(0, W1 - lost(id)), 0) / MIXED.length / 10
     + Math.max(0, Math.max(...heroWin) - Math.min(...heroWin) - 0.1) * 2;
   return { d, summary: { lvlBalanced: med(res.balanced.map(x => x.level)), lvlXpOnly: med(res.xp_only.map(x => x.level)), none: lost('none'), pure: PURE.map(lost), mixedWin: Math.round(mixedWin * 100), heroWin: heroWin.map(x => Math.round(x * 100)) } };
 }

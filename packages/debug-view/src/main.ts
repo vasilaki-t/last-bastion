@@ -21,9 +21,10 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
   `<button data-h="${id}">${h.name}<small>${{ warrior: 'Воин', archer: 'Лучник', mage: 'Маг', assassin: 'Ассасин', paladin: 'Паладин', necromancer: 'Некромант' }[id] ?? id}</small></button>`).join('');
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  game = new Game((Math.random() * 1e9) | 0, b.dataset.h!); float = [];
+  game = new Game((Math.random() * 1e9) | 0, b.dataset.h!, undefined, { difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked }); float = [];
   $('start').hidden = true; $('end').hidden = true; buildSkills();
 });
+$('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 $('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; };
 
 function buildSkills() {
@@ -86,7 +87,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : '#ff7a3a' }); if (['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
-    else if (e.t === 'gameOver') { $('endT').textContent = e.won ? 'Победа!' : 'Бастион пал'; $('endS').textContent = `Волна ${e.wave}, уровень ${g.hero.level}, убито ${g.kills}`; $('end').hidden = false; }
+    else if (e.t === 'gameOver') { let best = 0; try { const k = 'lb_best_' + (g.endless ? 'endless_' : '') + g.diff.name; best = Math.max(+(localStorage.getItem(k) ?? 0), e.wave); localStorage.setItem(k, String(best)); } catch { /* storage may be blocked */ } $('endT').textContent = e.won ? 'Победа!' : 'Бастион пал'; $('endS').textContent = `Волна ${e.wave}, уровень ${g.hero.level}, убито ${g.kills}. Рекорд (${g.diff.name}${g.endless ? ', бесконечный' : ''}): волна ${best}`; $('end').hidden = false; }
   }
 }
 function frame(now: number) {
@@ -228,7 +229,7 @@ function hud() {
   const g = game; if (!g) return;
   renderShop(); renderGrow();
   const w = g.w, h = g.heroId;
-  $('info').textContent = `Волна ${g.wave}/${content.economy.waveCount} · ${g.wave < content.economy.waveCount ? 'след. через ' + Math.ceil(g.nextWaveIn) + ' с' : 'последняя'} · Золото ${Math.floor(g.gold)} · Бастион ${Math.ceil(w.hp[g.bastionId])} · Врагов ${g.enemyCountAlive()}`;
+  $('info').textContent = `${g.diff.name}${g.endless ? ' · бесконечный' : ''} · Волна ${g.wave}${g.endless ? '' : '/' + content.economy.waveCount} · ${g.endless || g.wave < content.economy.waveCount ? 'след. через ' + Math.ceil(g.nextWaveIn) + ' с' : 'последняя'} · Золото ${Math.floor(g.gold)} · Бастион ${Math.ceil(w.hp[g.bastionId])} · Врагов ${g.enemyCountAlive()}`;
   $('hero').textContent = `Ур. ${g.hero.level} · ОЗ ${Math.ceil(w.hp[h])}/${Math.ceil(w.maxHp[h])} · Мана ${Math.floor(g.mana)} · Очки умений ${g.hero.points}${w.alive[h] ? '' : ' · возрождение ' + Math.ceil(g.respawnIn) + ' с'}`;
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;

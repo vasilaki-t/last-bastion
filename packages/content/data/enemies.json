@@ -208,5 +208,77 @@
         "attackSpeed": 0.5
       }
     ]
+  },
+  "frost_titan": {
+    "name": "Ледяной титан",
+    "boss": 40,
+    "hpMult": 1,
+    "dmgMult": 10,
+    "armor": 12,
+    "speed": 1.8,
+    "range": 3,
+    "attackInterval": 2.0,
+    "radius": 2.6,
+    "rewardMult": 0,
+    "fromWave": 999,
+    "weight": 0,
+    "slowMult": 0.5,
+    "abilities": [
+      {
+        "type": "stomp",
+        "every": 8,
+        "radius": 6,
+        "stun": 1.5,
+        "damageMult": 0.5
+      },
+      {
+        "type": "summon",
+        "every": 12,
+        "unit": "plate",
+        "count": 4
+      }
+    ]
+  },
+  "void_herald": {
+    "name": "Вестник пустоты",
+    "boss": 50,
+    "hpMult": 1,
+    "dmgMult": 10,
+    "armor": 14,
+    "speed": 1.8,
+    "range": 3.5,
+    "attackInterval": 1.6,
+    "radius": 2.8,
+    "rewardMult": 0,
+    "fromWave": 999,
+    "weight": 0,
+    "abilities": [
+      {
+        "type": "fire_ring",
+        "every": 6,
+        "radius": 8,
+        "damageMult": 0.6
+      },
+      {
+        "type": "spit",
+        "every": 7,
+        "range": 9,
+        "slow": 0.4,
+        "dps": 60,
+        "duration": 4
+      },
+      {
+        "type": "summon_at_hp",
+        "hp": 0.5,
+        "unit": "plate",
+        "count": 6,
+        "elite": true
+      },
+      {
+        "type": "enrage",
+        "hp": 0.25,
+        "attackSpeed": 0.5
+      }
+    ]
   }
 }
