@@ -1,7 +1,7 @@
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { content } from '@lb/content';
-import { HERO_COL, Renderer3D } from './renderer3d';
+import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
@@ -10,7 +10,7 @@ const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 const TYPE_COL: Record<string, string> = { raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = 1;
-let float: { x: number; y: number; s: string; c: string; t: number }[] = [];
+let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean }[] = [];
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 const keys: Record<string, boolean> = {};
@@ -24,8 +24,13 @@ addEventListener('resize', () => r3d?.resize());
 function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.display = view3d ? 'block' : 'none'; cv.classList.toggle('overlay', view3d); $('view').textContent = view3d ? 'Схема' : '3D'; }
 
 // ---------- start ----------
+const ROLE: Record<string, [string, string]> = {
+  warrior: ['Воин', 'Ближний бой, рассечение, оглушения, рывок в толпу.'], archer: ['Лучник', 'Дальний бой, рикошеты и ливень стрел.'],
+  mage: ['Маг', 'Огненные шары, ледяная нова, метеор.'], assassin: ['Ассасин', 'Удар в спину, метка смерти, невидимость, клоны.'],
+  paladin: ['Паладин', 'Щит веры, освящённая земля, неуязвимость Бастиона.'], necromancer: ['Некромант', 'Армия скелетов, проклятие, костяное копьё.'] };
+const previews = heroPreviews();
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
-  `<button data-h="${id}">${h.name}<small>${{ warrior: 'Воин', archer: 'Лучник', mage: 'Маг', assassin: 'Ассасин', paladin: 'Паладин', necromancer: 'Некромант' }[id] ?? id}</small></button>`).join('');
+  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<small>${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em></span></button>`).join('');
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
@@ -105,7 +110,7 @@ function pushMove() {
 function handle(ev: GameEvent[]) {
   const g = game!;
   for (const e of ev) {
-    if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) float.push({ x: g.w.x[e.target], y: g.w.y[e.target] - 1, s: String(Math.round(e.amount)), c: e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff', t: 0.8 });
+    if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) float.push({ x: g.w.x[e.target], y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff', t: e.crit ? 1.1 : 0.8, big: e.crit });
     else if (e.t === 'gold' && e.x !== undefined) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
     else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
     else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
@@ -144,7 +149,7 @@ function drawOverlay() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
   if (!game || !r3d) return;
   c.textAlign = 'center'; c.font = 'bold 15px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)';
-  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
+  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); c.font = f.big ? 'bold 24px system-ui,sans-serif' : 'bold 15px system-ui,sans-serif'; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
   c.globalAlpha = 1;
   for (const r of rings) {
     const p0 = r3d.project(r.x, r.y), p1 = r3d.project(r.x + r.r, r.y);

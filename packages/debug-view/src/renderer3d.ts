@@ -53,6 +53,8 @@ export class Renderer3D {
   // auto quality: lower the render resolution while frames are slow
   private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(2, devicePixelRatio || 1);
   quality = 'высокое';
+  private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
+  private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
   private shakeT = 0; private portals: THREE.Mesh[] = []; private water: THREE.Mesh | null = null;
   shake(v: number) { this.shakeT = Math.max(this.shakeT, v); }
 
@@ -65,8 +67,8 @@ export class Renderer3D {
     this.scene.background = new THREE.Color(0x9fc7e6);
     this.scene.fog = new THREE.Fog(0x9fc7e6, 70, 140);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-    this.scene.add(new THREE.HemisphereLight(0xfff4dc, 0x3a5a2a, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(30, 60, 20); this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight(0xfff4dc, 0x3a5a2a, 1.1); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.4); this.sun.position.set(30, 60, 20); this.scene.add(this.sun);
     this.buildMap();
     this.bastion = this.buildBastion(); this.scene.add(this.bastion);
 
@@ -164,6 +166,20 @@ export class Renderer3D {
     }
     trunks.count = crowns.count = n; rocks.count = k;
     this.scene.add(trunks, crowns, rocks);
+    // Grass tufts and flowers (instanced, decoration only).
+    const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 3).translate(0, 0.3, 0), mat(0xffffff), 1800);
+    const flowers = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).translate(0, 0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 300);
+    let nt = 0, nf = 0;
+    for (let i = 0; i < 6000 && nt < 1800; i++) {
+      const x = (r() - 0.5) * (m.size + 40), y = (r() - 0.5) * (m.size + 40);
+      if (Math.hypot(x, y) < m.plazaRadius + 1) continue;
+      const sc = 0.6 + r() * 0.9;
+      this.m.compose(this.v.set(x, 0, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc, sc));
+      tufts.setMatrixAt(nt, this.m); tufts.setColorAt(nt++, this.col.setHSL(0.26 + r() * 0.08, 0.5, 0.28 + r() * 0.12));
+      if (nf < 300 && r() < 0.06) { this.m.compose(this.v.set(x + 0.3, 0, y), this.q.identity(), this.s.setScalar(1)); flowers.setMatrixAt(nf, this.m); flowers.setColorAt(nf++, this.col.setHex([0xffe066, 0xff8ab0, 0xffffff, 0xb08aff][Math.floor(r() * 4)])); }
+    }
+    tufts.count = nt; flowers.count = nf;
+    this.scene.add(tufts, flowers);
   }
   private buildBastion() {
     const g = new THREE.Group(), stone = mat(0xbdb6a8), roof = mat(0x2f5aa8), r = content.map.bastion.radius;
@@ -377,6 +393,13 @@ export class Renderer3D {
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
     this.autoQuality(dt);
     for (const p of this.portals) p.rotateZ(dt * 2.2);
+    // Mood: evening comes with later waves; the sky reddens while a boss is alive.
+    let bossAlive = false; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && w.flags[i] & FLAG.boss) { bossAlive = true; break; }
+    const dusk = Math.min(1, Math.max(0, (g.wave - 10) / (content.economy.waveCount - 10)));
+    const want = this.skyDay.clone().lerp(this.skyDusk, dusk * 0.7); if (bossAlive) want.lerp(this.skyBoss, 0.6);
+    this.sky.lerp(want, Math.min(1, dt * 1.5));
+    (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
+    this.hemi.color.copy(this.sky).lerp(new THREE.Color(0xfff4dc), 0.6); this.sun.intensity = 1.4 - dusk * 0.4 - (bossAlive ? 0.25 : 0);
     if (this.water) (this.water.material as THREE.MeshLambertMaterial).opacity = 0.65 + Math.sin(this.time * 2) * 0.08;
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
@@ -413,4 +436,24 @@ export class Renderer3D {
     this.clones.count = 0; this.clones.frustumCulled = false;
     this.scene.add(this.hero, this.clones);
   }
+}
+
+/** Renders a still of each hero model into data URLs for the start screen (one short-lived WebGL context). */
+export function heroPreviews(size = 160): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setSize(size, size, false);
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+    cam.position.set(2.6, 2.6, 4.2); cam.lookAt(0, 1.2, 0);
+    scene.add(new THREE.HemisphereLight(0xfff4dc, 0x3a5a2a, 1.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(3, 6, 4); scene.add(sun);
+    for (const cls of Object.keys(content.heroes)) {
+      const rig = heroRig(cls, HERO_COL[cls] ?? 0x5ab0ff);
+      rig.root.rotation.y = 0.5; rig.armR.rotation.x = -0.5; rig.legL.rotation.x = 0.3; rig.legR.rotation.x = -0.3;
+      scene.add(rig.root); r.render(scene, cam); out[cls] = r.domElement.toDataURL(); scene.remove(rig.root);
+    }
+    r.dispose(); r.forceContextLoss();
+  } catch { /* previews are optional */ }
+  return out;
 }

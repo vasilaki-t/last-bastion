@@ -3,8 +3,20 @@ import type { Game, GameEvent } from '@lb/core';
 
 let ctx: AudioContext | null = null, muted = false;
 const last: Record<string, number> = {};
-export function unlockAudio() { try { ctx ??= new AudioContext(); void ctx.resume(); } catch { ctx = null; } }
-export function setMuted(m: boolean) { muted = m; }
+let ambient: GainNode | null = null;
+export function unlockAudio() { try { ctx ??= new AudioContext(); void ctx.resume(); startAmbient(); } catch { ctx = null; } }
+/** Quiet wind (filtered noise) and an occasional bird. */
+function startAmbient() {
+  if (!ctx || ambient) return;
+  const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  let last = 0; for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+  ambient = ctx.createGain(); ambient.gain.value = muted ? 0 : 0.05;
+  src.connect(lp).connect(ambient).connect(ctx.destination); src.start();
+  setInterval(() => { if (!muted && Math.random() < 0.5) { const f = 2200 + Math.random() * 1200; tone(f, 0.08, 'sine', 0.02, 600); setTimeout(() => tone(f * 1.2, 0.07, 'sine', 0.015, -400), 120); } }, 4000);
+}
+export function setMuted(m: boolean) { muted = m; if (ambient) ambient.gain.value = m ? 0 : 0.05; }
 export function isMuted() { return muted; }
 function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.08, slide = 0) {
   if (!ctx || muted) return;
