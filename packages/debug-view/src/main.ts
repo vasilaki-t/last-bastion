@@ -469,7 +469,21 @@ mm.addEventListener('pointerdown', e => {
   game.push({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
 });
 
+let bossKey = '';
+function bossHud() {
+  const g = game, w = g?.w;
+  let b = -1;
+  if (g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && (w.flags[i] & FLAG.boss) && (b < 0 || w.maxHp[i] > w.maxHp[b])) b = i;
+  const el = $('bossBar');
+  if (b < 0) { if (!el.hidden) el.hidden = true; bossKey = ''; return; }
+  el.hidden = false;
+  const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), k = name + Math.ceil(hp);
+  if (k === bossKey) return; bossKey = k;
+  $('bossName').textContent = `${name} — ${Math.ceil(hp).toLocaleString('ru')} / ${Math.round(w!.maxHp[b]).toLocaleString('ru')}`;
+  $('bossHp').style.width = (hp / w!.maxHp[b] * 100).toFixed(1) + '%';
+}
 function hud() {
+  bossHud();
   const g = game; if (!g) return;
   renderShop(); renderGrow(); minimap();
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';

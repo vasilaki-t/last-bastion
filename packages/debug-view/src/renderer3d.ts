@@ -332,6 +332,7 @@ export class Renderer3D {
       else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
+      else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = content.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : 0xff7a3a);
       else if (e.t === 'cast') {
@@ -361,11 +362,12 @@ export class Renderer3D {
       this.m.compose(this.v.set(x, top, y).add(new THREE.Vector3(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
       this.hpFg.setMatrixAt(nh, this.m); this.hpFg.setColorAt(nh, this.col.setHex(color)); nh++;
     };
+    let spawnFx = 0;
     for (let i = 0; i < w.n; i++) {
       if (!w.alive[i]) continue;
       const k = w.kind[i], x = w.x[i], y = w.y[i], r = w.r[i];
       if (k === KIND.bastion) { bar(x, y, 12.5, 8, w.hp[i] / w.maxHp[i], 0xf2c14e); continue; }
-      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.lunge[i] = 0; this.flash[i] = 0; }
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.lunge[i] = 0; this.flash[i] = 0; if (k === KIND.enemy && spawnFx++ < 4 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
       // Face the direction of movement (attacks set the angle from events).
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
@@ -475,7 +477,9 @@ export class Renderer3D {
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
-    for (const [im, ol] of this.outlines) ol.count = im.count;
+    const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
+    for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
+    this.heroOutline.visible = ol2;
     this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
     this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.parts.count = npar;
     for (const a of this.walkAttr.values()) a.needsUpdate = true;
