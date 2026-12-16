@@ -1,6 +1,7 @@
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { content } from '@lb/content';
+import { Renderer3D } from './renderer3d';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -15,6 +16,11 @@ const keys: Record<string, boolean> = {};
 let dpr = 1, W = 0, H = 0;
 function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; }
 addEventListener('resize', resize); resize();
+// 3D view by default; the top-down scheme stays available for checking mechanics.
+let r3d: Renderer3D | null = null, view3d = true;
+try { r3d = new Renderer3D(document.body); } catch { view3d = false; }
+addEventListener('resize', () => r3d?.resize());
+function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.display = view3d ? 'block' : 'none'; cv.classList.toggle('overlay', view3d); $('view').textContent = view3d ? 'Схема' : '3D'; }
 
 // ---------- start ----------
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
@@ -37,10 +43,12 @@ function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability
 let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
 $('wave').onclick = () => game?.push({ t: 'callWave' });
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
-$('zin').onclick = () => { zoom = Math.min(2.5, zoom * 1.25); }; $('zout').onclick = () => { zoom = Math.max(0.3, zoom / 1.25); };
+$('zin').onclick = () => { zoom = Math.min(2.5, zoom * 1.25); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }; $('zout').onclick = () => { zoom = Math.max(0.3, zoom / 1.25); if (r3d) { r3d.zoom = zoom; r3d.resize(); } };
+$('view').onclick = () => setView(!view3d);
+setView(view3d);
 
 // ---------- input ----------
-const toWorld = (sx: number, sy: number) => { const s = scale(), h = game!.heroId, w = game!.w; return { x: w.x[h] + (sx - W / 2) / s, y: w.y[h] + (sy - H / 2) / s }; };
+const toWorld = (sx: number, sy: number) => { if (view3d && r3d) return r3d.screenToWorld(sx, sy); const s = scale(), h = game!.heroId, w = game!.w; return { x: w.x[h] + (sx - W / 2) / s, y: w.y[h] + (sy - H / 2) / s }; };
 cv.addEventListener('pointerdown', e => {
   if (!game) return;
   if (e.pointerType === 'touch' && e.clientX < W * 0.45) { if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; return; }
@@ -100,12 +108,27 @@ function frame(now: number) {
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
-  draw(); hud();
+  if (view3d && game && r3d) { r3d.render(game, dt); drawOverlay(); } else draw();
+  hud();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 const scale = () => Math.min(W, H) / 40 * zoom; // ~40 m across the short side
+/** In 3D mode the 2D canvas only carries floating numbers, ability rings and the joystick. */
+function drawOverlay() {
+  const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  if (!game || !r3d) return;
+  c.textAlign = 'center'; c.font = 'bold 15px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)';
+  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
+  c.globalAlpha = 1;
+  for (const r of rings) {
+    const p0 = r3d.project(r.x, r.y), p1 = r3d.project(r.x + r.r, r.y);
+    c.globalAlpha = r.t * 2; c.strokeStyle = r.c; c.lineWidth = 3; c.beginPath(); c.ellipse(p0.x, p0.y, Math.hypot(p1.x - p0.x, p1.y - p0.y), Math.hypot(p1.x - p0.x, p1.y - p0.y) * 0.6, 0, 0, 7); c.stroke();
+  }
+  c.globalAlpha = 1;
+  if (joy) { c.strokeStyle = 'rgba(242,193,78,.7)'; c.lineWidth = 2; c.beginPath(); c.arc(joy.ox, joy.oy, 50, 0, 7); c.stroke(); c.fillStyle = 'rgba(242,193,78,.6)'; c.beginPath(); c.arc(joy.x, joy.y, 20, 0, 7); c.fill(); }
+}
 function draw() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a18'; c.fillRect(0, 0, W, H);
   if (!game) return;
@@ -211,12 +234,13 @@ addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX',
 let growKey = '';
 function renderGrow() {
   const g = game!, h = g.hero, tiers = (h.def.talents ?? []).map((_, i) => i).filter(i => canPickTalent(h, i, g.c));
-  const key = h.points + '|' + tiers.join(',') + '|' + h.level;
+  const key = h.points + '|' + tiers.join(',') + '|' + h.level + '|' + JSON.stringify(h.skills);
   if (key === growKey) return; growKey = key;
   const t = tiers[0];
   let html = '';
   if (t !== undefined) html += `<b>Талант ${g.c.stats.talentLevels[t]} ур.</b>` + h.def.talents![t].map((x, k) => `<button data-tal="${t}:${k}">${x.name}</button>`).join('');
-  if (h.points > 0) html += `<b>Очко → +2</b>` + (['str', 'agi', 'int'] as const).map(st => `<button data-pt="${st}">${STAT_NAME[st]}</button>`).join('');
+  const nothingToLearn = KEYS.every(k => !canLearn(h, k));
+  if (h.points > 0 && nothingToLearn) html += `<b>Очко → +2</b>` + (['str', 'agi', 'int'] as const).map(st => `<button data-pt="${st}">${STAT_NAME[st]}</button>`).join('');
   $('grow').innerHTML = html; $('grow').hidden = !html;
 }
 $('grow').addEventListener('click', e => {

@@ -1,2 +1,13 @@
-{ "name": "@lb/debug-view", "private": true, "type": "module",
-  "dependencies": { "@lb/core": "workspace:*", "@lb/content": "workspace:*" } }
+{
+  "name": "@lb/debug-view",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lb/content": "workspace:*",
+    "@lb/core": "workspace:*",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0"
+  }
+}

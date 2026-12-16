@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Последний бастион — отладочный просмотр</title>
+<title>Последний бастион — ранняя версия</title>
 <meta name="claude:search" content="Отладочный просмотр ядра игры «Последний бастион» в жанре защиты с прокачкой героя. Настоящая игровая логика работает в браузере, мир нарисован сверху простыми кругами: герой, враги, Бастион, дороги к четырём вратам. Можно выбрать героя, двигаться джойстиком или клавиатурой, применять и изучать умения, вызывать волны. Нужен для проверки механик до появления 3D-графики.">
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#1d2a18;color:#f3ecd8;font:14px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{position:fixed;inset:0;width:100%;height:100%}
+canvas{position:fixed;inset:0;width:100%;height:100%}canvas.overlay{pointer-events:auto;background:transparent}#gl{z-index:0}#cv{z-index:1}#top,#skills,#inv,#shop,#grow,#tip,.ov{z-index:2}
 #top{position:fixed;top:8px;left:8px;right:8px;display:grid;gap:4px;pointer-events:none}
 .bar{background:rgba(10,14,10,.8);border:1px solid rgba(242,193,78,.35);border-radius:10px;padding:5px 10px}
 #ctl{display:flex;gap:6px;justify-content:flex-end;pointer-events:auto}
@@ -36,13 +36,13 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 @media(max-width:600px){#shop{right:8px;bottom:250px;max-height:36vh}}
 .slot.act{border-color:#7ab8ff}.slot i.bp{background:#2a4a6a}
 .pack{grid-column:1/-1;font-size:10px;color:#c9c2ab;display:flex;gap:4px;align-items:center}.pack u{text-decoration:none;border:1px dashed rgba(242,193,78,.35);border-radius:6px;padding:2px 4px;cursor:pointer;flex:1;overflow:hidden;white-space:nowrap}
-#grow{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(50% - 40px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;max-width:94vw;background:rgba(16,22,12,.92);border:1px solid rgba(62,194,90,.6);border-radius:12px;padding:6px 8px}
+#grow{position:fixed;right:8px;bottom:180px;max-width:min(360px,94vw);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;background:rgba(16,22,12,.92);border:1px solid rgba(62,194,90,.6);border-radius:12px;padding:6px 8px}
 #grow[hidden],#shop[hidden]{display:none}
 #grow b{color:#3ec25a;font-size:12px;width:100%;text-align:center}#grow button{min-height:36px;font-size:12px}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="top"><div class="bar" id="info"></div><div class="bar" id="hero"></div>
-<div id="ctl"><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
+<div id="ctl"><button id="view">Схема</button><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
 <div id="skills"></div><div id="tip"></div>
 <div id="inv"></div><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card">
