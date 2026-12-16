@@ -111,6 +111,8 @@ export function validateContent(c: Content = content): string[] {
     if (!it.recipe && it.price == null) errs.push(`${it.id}: no price and no recipe`);
     for (const comp of it.recipe?.components ?? []) if (!ids.has(comp)) errs.push(`${it.id}: unknown component ${comp}`);
     if (it.levels && it.levels.upgradeCost.length !== it.levels.max - 1) errs.push(`${it.id}: upgradeCost needs max-1 values`);
+    // Recipe trees go up in tiers: a component is always of a lower tier than the item it builds (spec 07 §2).
+    for (const comp of it.recipe?.components ?? []) { const ct = c.items.find(x => x.id === comp)?.tier ?? 1; if (ct >= (it.tier ?? 2)) errs.push(`${it.id}: component ${comp} is not of a lower tier`); }
   }
   for (const [id, h] of Object.entries(c.heroes)) {
     if (h.abilities.length !== 4) errs.push(`${id}: needs 4 abilities`);

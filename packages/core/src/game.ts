@@ -882,6 +882,10 @@ export class Game {
     if (act.target === 'direction') { const e = this.nearest(h, 12, TEAM.enemies); if (e >= 0) { const l = Math.hypot(w.x[e] - w.x[h], w.y[e] - w.y[h]) || 1; dx = (w.x[e] - w.x[h]) / l; dy = (w.y[e] - w.y[h]) / l; } }
     this.events.push({ t: 'used', item: id });
     this.runEffects(act.effects, { a: { ...a, key: 'ITEM' as never }, level: 1, x: t.x, y: t.y, dx, dy });
+    if (it.consumable) { // e.g. the fire bomb: active effect, then one charge is used up
+      const h = this.hero, slot = h.items.indexOf(id);
+      if (--h.stacks[id] <= 0 && slot >= 0) { h.items.splice(slot, 1); delete h.stacks[id]; }
+    }
     return true;
   }
   use(slot: number): boolean {

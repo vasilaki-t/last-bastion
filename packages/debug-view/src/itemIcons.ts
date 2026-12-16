@@ -30,9 +30,14 @@ const ITEM_ICON: Record<string, string> = {
   ring_regen: 'ring', mana_stone: 'gem', boots: 'boots', predator_claws: 'claws', vampire_fang: 'fang', reaper_blade: 'reaper', guardian_armor: 'shield',
   storm_staff: 'staff', bloodthirst: 'drop', wind_boots: 'wing', potion_health: 'potion', potion_mana: 'potion', scroll_fury: 'scroll',
   wanderer_feather: 'feather', duelist_blade: 'duel', garrison_horn: 'horn', frost_orb: 'orb', bastion_crown: 'crown',
+  dagger: 'fang', hood: 'robe', tunic: 'armor', amulet_vigor: 'ring', spell_tome: 'scroll', crystal_shard: 'gem', quiver: 'claws', iron_ring: 'ring',
+  wind_blade: 'sword', night_cloak: 'robe', giant_belt: 'belt', sage_amulet: 'ring', tome_power: 'scroll', warden_bracers: 'gloves', blood_dagger: 'drop',
+  pilgrim_boots: 'boots', thorn_shield: 'shield', predator_fang: 'fang', spark_wand: 'staff', garrison_banner: 'shield', snare_net: 'duel', life_orb: 'orb',
+  storm_herald: 'reaper', titan_plate: 'mail', sage_crown: 'crown', vampire_maw: 'drop', shadow_veil: 'feather', eternity_staff: 'staff', tempest_boots: 'wing',
+  bastion_aegis: 'shield', potion_big: 'potion', fire_bomb: 'orb',
 };
 const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e'];
 export function itemIcon(id: string, tier = 1): string {
-  const col = id === 'potion_health' ? '#ff6a6a' : id === 'potion_mana' ? '#6aa8ff' : TIER_COL[tier] ?? TIER_COL[1];
+  const col = id === 'potion_health' || id === 'potion_big' ? '#ff6a6a' : id === 'fire_bomb' ? '#ff9a4a' : id === 'potion_mana' ? '#6aa8ff' : TIER_COL[tier] ?? TIER_COL[1];
   return `<svg class="ico" viewBox="0 0 24 24" style="stroke:${col}">${P[ITEM_ICON[id]] ?? P.gem}</svg>`;
 }

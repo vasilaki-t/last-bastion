@@ -432,5 +432,650 @@
         "bastionArmorAura": 2
       }
     }
+  },
+  {
+    "id": "dagger",
+    "name": "Кинжал",
+    "price": 180,
+    "shop": "forge",
+    "tier": 1,
+    "mods": {
+      "damage": 7
+    }
+  },
+  {
+    "id": "hood",
+    "name": "Капюшон",
+    "price": 220,
+    "shop": "forge",
+    "tier": 1,
+    "mods": {
+      "agi": 4,
+      "crit": 0.04
+    }
+  },
+  {
+    "id": "tunic",
+    "name": "Стёганка",
+    "price": 150,
+    "shop": "forge",
+    "tier": 1,
+    "mods": {
+      "armor": 2,
+      "hpRegen": 1
+    }
+  },
+  {
+    "id": "amulet_vigor",
+    "name": "Амулет бодрости",
+    "price": 220,
+    "shop": "arcane",
+    "tier": 1,
+    "mods": {
+      "hpRegen": 2,
+      "manaRegen": 1
+    }
+  },
+  {
+    "id": "spell_tome",
+    "name": "Книга заклинаний",
+    "price": 350,
+    "shop": "arcane",
+    "tier": 1,
+    "mods": {
+      "spellPower": 0.1
+    }
+  },
+  {
+    "id": "crystal_shard",
+    "name": "Осколок кристалла",
+    "price": 280,
+    "shop": "arcane",
+    "tier": 1,
+    "mods": {
+      "int": 4,
+      "cdr": 0.04
+    }
+  },
+  {
+    "id": "quiver",
+    "name": "Колчан",
+    "price": 280,
+    "shop": "forge",
+    "tier": 1,
+    "mods": {
+      "attackSpeed": 0.1
+    }
+  },
+  {
+    "id": "iron_ring",
+    "name": "Железное кольцо",
+    "price": 200,
+    "shop": "arcane",
+    "tier": 1,
+    "mods": {
+      "str": 3,
+      "armor": 1
+    }
+  },
+  {
+    "id": "wind_blade",
+    "name": "Клинок ветра",
+    "recipe": {
+      "components": [
+        "dagger",
+        "quiver"
+      ],
+      "cost": 250
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "damage": 15,
+      "attackSpeed": 0.2
+    }
+  },
+  {
+    "id": "night_cloak",
+    "name": "Плащ ночи",
+    "recipe": {
+      "components": [
+        "hood",
+        "leather_armor"
+      ],
+      "cost": 200
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "agi": 10,
+      "armor": 5,
+      "crit": 0.06
+    }
+  },
+  {
+    "id": "giant_belt",
+    "name": "Пояс великана",
+    "recipe": {
+      "components": [
+        "belt_strength",
+        "iron_ring"
+      ],
+      "cost": 250
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "str": 14,
+      "armor": 3,
+      "hpRegen": 3
+    }
+  },
+  {
+    "id": "sage_amulet",
+    "name": "Амулет мудреца",
+    "recipe": {
+      "components": [
+        "amulet_vigor",
+        "robe_wisdom"
+      ],
+      "cost": 250
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "int": 10,
+      "manaRegen": 3,
+      "hpRegen": 3
+    }
+  },
+  {
+    "id": "tome_power",
+    "name": "Том силы",
+    "recipe": {
+      "components": [
+        "spell_tome",
+        "crystal_shard"
+      ],
+      "cost": 300
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "spellPower": 0.22,
+      "int": 6,
+      "cdr": 0.08
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        400,
+        650
+      ],
+      "perLevel": {
+        "spellPower": 0.06,
+        "int": 4
+      }
+    }
+  },
+  {
+    "id": "warden_bracers",
+    "name": "Наручи стража",
+    "recipe": {
+      "components": [
+        "tunic",
+        "gloves_agility"
+      ],
+      "cost": 200
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "armor": 5,
+      "agi": 8,
+      "attackSpeed": 0.08
+    }
+  },
+  {
+    "id": "blood_dagger",
+    "name": "Кровавый кинжал",
+    "recipe": {
+      "components": [
+        "dagger",
+        "vampire_fang"
+      ],
+      "cost": 250
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "damage": 18,
+      "lifesteal": 0.12
+    }
+  },
+  {
+    "id": "pilgrim_boots",
+    "name": "Сапоги паломника",
+    "recipe": {
+      "components": [
+        "boots",
+        "amulet_vigor"
+      ],
+      "cost": 250
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "moveSpeed": 1.2,
+      "hpRegen": 4,
+      "manaRegen": 2
+    },
+    "unique": true
+  },
+  {
+    "id": "thorn_shield",
+    "name": "Щит шипов",
+    "recipe": {
+      "components": [
+        "chainmail",
+        "iron_ring"
+      ],
+      "cost": 300
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "armor": 12,
+      "str": 5
+    }
+  },
+  {
+    "id": "predator_fang",
+    "name": "Клык хищника",
+    "recipe": {
+      "components": [
+        "predator_claws",
+        "dagger"
+      ],
+      "cost": 250
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "crit": 0.16,
+      "damage": 15
+    }
+  },
+  {
+    "id": "spark_wand",
+    "name": "Жезл искр",
+    "recipe": {
+      "components": [
+        "crystal_shard",
+        "mana_stone"
+      ],
+      "cost": 250
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "int": 8,
+      "manaRegen": 2
+    },
+    "active": {
+      "cooldown": 18,
+      "target": "cluster",
+      "damage": [
+        220
+      ],
+      "effects": [
+        {
+          "type": "damage_area",
+          "radius": 3.5,
+          "amount": "damage"
+        }
+      ]
+    }
+  },
+  {
+    "id": "garrison_banner",
+    "name": "Знамя гарнизона",
+    "recipe": {
+      "components": [
+        "iron_ring",
+        "tunic"
+      ],
+      "cost": 250
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "armor": 3,
+      "hpRegen": 2,
+      "bastionArmorAura": 3
+    }
+  },
+  {
+    "id": "snare_net",
+    "name": "Ловчая сеть",
+    "recipe": {
+      "components": [
+        "quiver",
+        "leather_armor"
+      ],
+      "cost": 200
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "attackSpeed": 0.08,
+      "armor": 3
+    },
+    "active": {
+      "cooldown": 20,
+      "target": "cluster",
+      "effects": [
+        {
+          "type": "slow_area",
+          "radius": 5,
+          "amount": 0.6,
+          "duration": 3
+        }
+      ]
+    }
+  },
+  {
+    "id": "life_orb",
+    "name": "Сфера жизни",
+    "recipe": {
+      "components": [
+        "ring_regen",
+        "amulet_vigor"
+      ],
+      "cost": 300
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "hpRegen": 10,
+      "str": 6
+    }
+  },
+  {
+    "id": "storm_herald",
+    "name": "Буревестник",
+    "recipe": {
+      "components": [
+        "wind_blade",
+        "predator_fang"
+      ],
+      "cost": 900
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "damage": 50,
+      "attackSpeed": 0.3,
+      "crit": 0.15
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "damage": 15,
+        "attackSpeed": 0.05
+      }
+    }
+  },
+  {
+    "id": "titan_plate",
+    "name": "Доспех титана",
+    "recipe": {
+      "components": [
+        "thorn_shield",
+        "giant_belt"
+      ],
+      "cost": 900
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "armor": 25,
+      "str": 25,
+      "hpRegen": 10
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "armor": 6,
+        "str": 8
+      }
+    }
+  },
+  {
+    "id": "sage_crown",
+    "name": "Корона мудреца",
+    "recipe": {
+      "components": [
+        "tome_power",
+        "sage_amulet"
+      ],
+      "cost": 900
+    },
+    "shop": "arcane",
+    "tier": 3,
+    "mods": {
+      "spellPower": 0.4,
+      "int": 25,
+      "cdr": 0.12,
+      "manaRegen": 6
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "spellPower": 0.08,
+        "int": 8
+      }
+    }
+  },
+  {
+    "id": "vampire_maw",
+    "name": "Пасть вампира",
+    "recipe": {
+      "components": [
+        "bloodthirst",
+        "blood_dagger"
+      ],
+      "cost": 800
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "damage": 45,
+      "lifesteal": 0.3
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        650,
+        950
+      ],
+      "perLevel": {
+        "damage": 12,
+        "lifesteal": 0.04
+      }
+    }
+  },
+  {
+    "id": "shadow_veil",
+    "name": "Покров тени",
+    "recipe": {
+      "components": [
+        "night_cloak",
+        "warden_bracers"
+      ],
+      "cost": 850
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "agi": 25,
+      "crit": 0.12,
+      "armor": 8
+    },
+    "active": {
+      "cooldown": 30,
+      "target": "self",
+      "effects": [
+        {
+          "type": "stealth",
+          "duration": 3
+        }
+      ]
+    }
+  },
+  {
+    "id": "eternity_staff",
+    "name": "Посох вечности",
+    "recipe": {
+      "components": [
+        "storm_staff",
+        "spark_wand"
+      ],
+      "cost": 950
+    },
+    "shop": "arcane",
+    "tier": 3,
+    "mods": {
+      "int": 30,
+      "spellPower": 0.3,
+      "cdr": 0.15
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        750,
+        1100
+      ],
+      "perLevel": {
+        "int": 10,
+        "spellPower": 0.06
+      }
+    },
+    "active": {
+      "cooldown": 25,
+      "target": "cluster",
+      "damage": [
+        550
+      ],
+      "effects": [
+        {
+          "type": "damage_area",
+          "radius": 5,
+          "amount": "damage"
+        },
+        {
+          "type": "stun_area",
+          "radius": 5,
+          "duration": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": "tempest_boots",
+    "name": "Сапоги бури",
+    "recipe": {
+      "components": [
+        "wind_boots",
+        "pilgrim_boots"
+      ],
+      "cost": 700
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "moveSpeed": 2,
+      "agi": 12,
+      "attackSpeed": 0.2,
+      "hpRegen": 5
+    },
+    "unique": true
+  },
+  {
+    "id": "bastion_aegis",
+    "name": "Бастионный щит",
+    "recipe": {
+      "components": [
+        "guardian_armor",
+        "garrison_banner"
+      ],
+      "cost": 900
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "armor": 20,
+      "bastionArmorAura": 10,
+      "hpRegen": 8
+    },
+    "active": {
+      "cooldown": 60,
+      "target": "self",
+      "effects": [
+        {
+          "type": "invulnerable",
+          "duration": 3,
+          "bastion": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "potion_big",
+    "name": "Большое зелье лечения",
+    "price": 140,
+    "shop": "arcane",
+    "tier": 1,
+    "consumable": true,
+    "stack": 3,
+    "use": {
+      "healOverTime": 1200,
+      "duration": 6
+    }
+  },
+  {
+    "id": "fire_bomb",
+    "name": "Огненная бомба",
+    "price": 100,
+    "shop": "arcane",
+    "tier": 1,
+    "consumable": true,
+    "stack": 3,
+    "active": {
+      "cooldown": 1,
+      "target": "cluster",
+      "damage": [
+        300
+      ],
+      "effects": [
+        {
+          "type": "damage_area",
+          "radius": 4,
+          "amount": "damage"
+        }
+      ]
+    }
   }
 ]

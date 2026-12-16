@@ -258,12 +258,17 @@ function renderShop() {
   const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
   const owned = (id: string) => g.hero.items.includes(id) || g.hero.backpack.includes(id);
   const tierName = ['', '', 'составной · ', 'легендарный · '];
-  if (sh === 'forge' || sh === 'arcane') rows = content.items.filter(i => i.shop === sh).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1)).map(i => {
+  const pool = [...g.hero.items, ...g.hero.backpack];
+  const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
+  const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные'][t]}</div>`;
+  let lastTier = 0;
+  if (sh === 'forge' || sh === 'arcane') rows = content.items.filter(i => i.shop === sh).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+    const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     const lv = g.hero.itemLevels[i.id] ?? 1, up = i.levels && owned(i.id);
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
     const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'рецепт: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}${i.levels ? `. Улучшается до ур. ${i.levels.max}` : ''}`;
-    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}</span></span><em>${info}</em>`, price);
+    return tierHead + btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${ready(i) ? ' <span class="rdy">можно собрать</span>' : ''}</span></span><em>${info}</em>`, price);
   }).join('');
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => btn('stat:' + st, `+2 ${STAT_NAME[st]}<em>куплено ${g.hero.statBuys[st]}</em>`, g.statPrice(st))).join('');
