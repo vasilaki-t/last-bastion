@@ -3,7 +3,7 @@
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
 import { content as defaultContent, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
-import { addXp, heroStats, learn, newHero, pointToStat, type HeroState, type Stats } from './progression';
+import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
@@ -16,6 +16,7 @@ export type Command =
   | { t: 'cast'; key: SkillKey; x?: number; y?: number } // x, y: aim point; omitted = auto-aim (GDD §5)
   | { t: 'learn'; key: SkillKey }
   | { t: 'pointToStat'; stat: StatKey } // spend a skill point on +2 to a stat
+  | { t: 'talent'; tier: number; choice: 0 | 1 }
   | { t: 'buy'; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
   | { t: 'sell'; slot: number }
   | { t: 'use'; slot: number }
@@ -39,6 +40,7 @@ export type GameEvent =
   | { t: 'cast'; key: SkillKey; x: number; y: number }
   | { t: 'castFailed'; key: SkillKey; reason: 'notLearned' | 'cooldown' | 'mana' | 'disabled' }
   | { t: 'learned'; key: SkillKey; level: number }
+  | { t: 'talentPicked'; tier: number; choice: number }
   | { t: 'bought'; what: string; cost: number }
   | { t: 'buyFailed'; what: string; reason: BuyFail }
   | { t: 'sold'; item: string; gold: number }
@@ -179,6 +181,7 @@ export class Game {
         this.nextWaveIn = 0;
       }
       else if (c.t === 'cast') this.cast(c.key, c.x, c.y);
+      else if (c.t === 'talent') { if (pickTalent(this.hero, c.tier, c.choice, this.c)) { this.syncHero(false); this.events.push({ t: 'talentPicked', tier: c.tier, choice: c.choice }); } }
       else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
       else if (c.t === 'buy') this.buy(c.item);
       else if (c.t === 'sell') this.sell(c.slot);
@@ -552,14 +555,15 @@ export class Game {
       x = hx + (p.x - hx) * k; y = hy + (p.y - hy) * k;
     }
     this.mana -= this.manaCost(key);
-    this.cds[key] = a.cooldown![level - 1] * (1 - this.stats.cdr);
+    this.cds[key] = a.cooldown![level - 1] * (1 - this.stats.cdr) * Math.max(0.2, 1 + talentAbilityMods(this.hero, key).cooldown);
     this.facing = { x: dx, y: dy };
     this.events.push({ t: 'cast', key, x, y });
     this.runEffects(a.effects, { a, level, x, y, dx, dy });
     return true;
   }
   private runEffects(effects: EffectDef[], ctx: Ctx) {
-    const w = this.w, h = this.heroId, sp = this.stats.spellPower;
+    // Spell power × talent bonus for this ability (applies to every damage effect, whatever its amount source).
+    const w = this.w, h = this.heroId, sp = this.stats.spellPower * (1 + talentAbilityMods(this.hero, ctx.a.key).damage);
     for (const e of effects) {
       const self = ctx.a.target === 'self';
       const cx = self ? w.x[h] : ctx.x, cy = self ? w.y[h] : ctx.y;

@@ -32,12 +32,15 @@ export interface EffectDef {
   tick?: number; perTick?: boolean; perSecond?: boolean; slow?: LevelValue; slowDuration?: number; followCaster?: boolean; atCaster?: boolean;
   delay?: number; effects?: EffectDef[];
 }
+export interface Talent { name: string; mods?: ItemMods; ability?: { key: Ability['key']; damage?: number; cooldown?: number } }
 export interface HeroDef {
   name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
   baseHp: number; baseMana: number; baseDamage: number; attackInterval: number; range: number;
   moveSpeed: number; baseArmor: number; skillOrder: Ability['key'][]; abilities: Ability[];
   /** Melee splash: each attack also hits enemies within `radius` of the target for `share` of the damage. */
   cleave?: { radius: number; share: number };
+  /** Spec 07/08: one choice of two per tier, tiers at stats.talentLevels. */
+  talents?: [Talent, Talent][];
   /** Item build order used by simulator bots. */
   botBuild?: string[];
 }
@@ -107,5 +110,7 @@ export function validateContent(c: Content = content): string[] {
   for (const w of Object.keys(c.waves.bosses))
     if (!Object.values(c.enemies).some(e => e.boss === Number(w))) errs.push(`no boss enemy for wave ${w}`);
   for (const g of c.map.gateOrder) if (!c.map.gates.some(x => x.id === g)) errs.push(`gateOrder: unknown gate ${g}`);
+  for (const [id, h] of Object.entries(c.heroes))
+    if (h.talents && h.talents.length !== c.stats.talentLevels.length) errs.push(`${id}: needs ${c.stats.talentLevels.length} talent tiers`);
   return errs;
 }
