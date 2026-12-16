@@ -78,22 +78,53 @@ let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = 
 let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
 $('wave').onclick = () => game?.push({ t: 'callWave' });
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
-$('zin').onclick = () => { zoom = Math.min(2.5, zoom * 1.25); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }; $('zout').onclick = () => { zoom = Math.max(0.3, zoom / 1.25); if (r3d) { r3d.zoom = zoom; r3d.resize(); } };
+function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
+$('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
 $('snd').onclick = () => { setMuted(!isMuted()); $('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук'; };
 setView(view3d);
 
 // ---------- input ----------
 const toWorld = (sx: number, sy: number) => { if (view3d && r3d) return r3d.screenToWorld(sx, sy); const s = scale(), h = game!.heroId, w = game!.w; return { x: w.x[h] + (sx - W / 2) / s, y: w.y[h] + (sy - H / 2) / s }; };
+// Touch: left side = joystick, tap on the right = move/attack (on release), two fingers = pinch zoom.
+const touches = new Map<number, { x: number; y: number }>();
+let pinch: { d0: number; z0: number } | null = null, pendingTap: { id: number; x: number; y: number } | null = null;
+const touchDist = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
 cv.addEventListener('pointerdown', e => {
   if (!game) return;
-  if (e.pointerType === 'touch' && e.clientX < W * 0.45) { if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; return; }
-  const p = toWorld(e.clientX, e.clientY), w = game.w;
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      pinch = { d0: touchDist(), z0: zoom }; pendingTap = null;
+      if (joy) { joy = null; game.push({ t: 'move', dx: 0, dy: 0 }); }
+      return;
+    }
+    if (touches.size > 2 || pinch) return;
+    if (e.clientX < W * 0.45) { if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; return; }
+    pendingTap = { id: e.pointerId, x: e.clientX, y: e.clientY }; return;
+  }
+  tapAt(e.clientX, e.clientY);
+});
+addEventListener('pointermove', e => {
+  const t = touches.get(e.pointerId); if (!t) return;
+  t.x = e.clientX; t.y = e.clientY;
+  if (pinch && touches.size >= 2) setZoom(pinch.z0 * touchDist() / pinch.d0);
+});
+const endTouch = (e: PointerEvent) => {
+  if (!touches.delete(e.pointerId)) return;
+  if (pendingTap && pendingTap.id === e.pointerId) { if (!pinch && Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) < 24 && e.type === 'pointerup') tapAt(pendingTap.x, pendingTap.y); pendingTap = null; }
+  if (touches.size < 2) pinch = null;
+};
+addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
+cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+function tapAt(cx: number, cy: number) {
+  if (!game) return;
+  const p = toWorld(cx, cy), w = game.w;
   let best = -1, bd = 1.5;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
   game.push(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
   if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
-});
+}
 addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; } });
 const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { joy = null; game?.push({ t: 'move', dx: 0, dy: 0 }); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
