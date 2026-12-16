@@ -11,7 +11,7 @@ const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 const TYPE_COL: Record<string, string> = { raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
-let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean }[] = [];
+let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let bolts: { x1: number; y1: number; x2: number; y2: number; t: number }[] = []; let boltFrom = { x: 0, y: 0 };
@@ -23,7 +23,7 @@ addEventListener('resize', resize); resize();
 // 3D view by default; the top-down scheme stays available for checking mechanics.
 let r3d: Renderer3D | null = null, view3d = true;
 try { r3d = new Renderer3D(document.body); } catch { view3d = false; }
-(window as unknown as { __r3d?: unknown }).__r3d = r3d; if (r3d) { r3d.zoom = zoom; r3d.resize(); }
+(window as unknown as { __r3d?: unknown; __g?: () => unknown }).__r3d = r3d; (window as unknown as { __g?: () => unknown }).__g = () => game; if (r3d) { r3d.zoom = zoom; r3d.resize(); }
 addEventListener('resize', () => r3d?.resize());
 function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.display = view3d ? 'block' : 'none'; cv.classList.toggle('overlay', view3d); $('view').textContent = view3d ? 'Схема' : '3D'; }
 
@@ -153,8 +153,14 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
     if (e.t === 'gold') run.gold += e.amount;
     if (e.t === 'heroDied') run.deaths++;
-    if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) float.push({ x: g.w.x[e.target], y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff', t: e.crit ? 1.1 : 0.8, big: e.crit });
-    else if (e.t === 'gold' && e.x !== undefined) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
+    if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) {
+      // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
+      const col = e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff';
+      const f = !e.crit ? float.find(o => o.tid === e.target && o.c === col && o.t > 0.5) : undefined;
+      if (f) { f.n = (f.n ?? 0) + e.amount; f.s = String(Math.round(f.n)); f.t = Math.max(f.t, 0.75); }
+      else if (float.length < 60) float.push({ x: g.w.x[e.target] + (Math.random() - 0.5) * 0.8, y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: col, t: e.crit ? 1.1 : 0.8, big: e.crit, tid: e.target, n: e.amount });
+    }
+    else if (e.t === 'gold' && e.x !== undefined && float.length < 60) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
     else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
     else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
@@ -198,10 +204,10 @@ requestAnimationFrame(frame);
 const scale = () => Math.min(W, H) / 40 * zoom; // ~40 m across the short side
 /** In 3D mode the 2D canvas only carries floating numbers, ability rings and the joystick. */
 function drawOverlay() {
-  const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); const small = Math.min(W, H) < 600;
   if (!game || !r3d) return;
   c.textAlign = 'center'; c.font = 'bold 15px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)';
-  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); c.font = f.big ? 'bold 24px system-ui,sans-serif' : 'bold 15px system-ui,sans-serif'; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
+  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); c.font = f.big ? `bold ${small ? 19 : 24}px system-ui,sans-serif` : `bold ${small ? 12 : 15}px system-ui,sans-serif`; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
   c.globalAlpha = 1;
   for (const r of rings) {
     const p0 = r3d.project(r.x, r.y), p1 = r3d.project(r.x + r.r, r.y);
@@ -396,7 +402,7 @@ function hud() {
   renderShop(); renderGrow(); minimap();
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   $('dead').hidden = !dead; if (dead) $('deadT').textContent = String(Math.ceil(g.respawnIn));
-  if (r3d && view3d) $('q').textContent = 'Качество: ' + r3d.quality;
+  if (r3d && view3d) $('q').textContent = 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с';
   const w = g.w, h = g.heroId;
   $('cWave').innerHTML = `${g.diff.name}${g.endless ? ' ∞' : ''} · Волна <b>${g.wave}</b>${g.endless ? '' : '/' + content.economy.waveCount}`;
   $('cTimer').textContent = (g.endless || g.wave < content.economy.waveCount ? `след. через ${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`;

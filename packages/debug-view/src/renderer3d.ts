@@ -14,6 +14,8 @@ export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5
 const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+/** Small screen (phone): lighter defaults. */
+const PHONE = typeof innerWidth === 'number' && Math.min(innerWidth, innerHeight) < 600;
 const mat = (color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -55,7 +57,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(2, devicePixelRatio || 1);
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -67,7 +69,7 @@ export class Renderer3D {
     this.canvas.id = 'gl';
     parent.prepend(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x9fc7e6);
@@ -75,7 +77,7 @@ export class Renderer3D {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
     this.hemi = new THREE.HemisphereLight(0xcfe2ff, 0x3a5a2a, 0.75); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d8, 1.9); this.sun.position.set(30, 60, 20); this.scene.add(this.sun, this.sun.target);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048);
     Object.assign(this.sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 160 });
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
     this.buildMap();
@@ -483,14 +485,16 @@ export class Renderer3D {
     this.renderer.render(this.scene, this.camera);
   }
   private autoQuality(dt: number) {
+    this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc >= 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }
     if (location.hash === '#hq') { this.sun.castShadow = true; this.quality = 'высокое (зафиксировано)'; return; }
     this.frameAcc += dt; this.frameN++;
-    if (this.frameAcc < 3) return;
+    if (this.frameAcc < 1.5) return;
     const avg = this.frameAcc / this.frameN; this.frameAcc = 0; this.frameN = 0;
     const steps = [2, 1.5, 1, 0.75, 0.6], cur = steps.findIndex(p => p <= this.pixelRatio + 1e-6);
     let next = this.pixelRatio;
-    if (avg > 1 / 40 && cur < steps.length - 1) next = steps[cur + 1]; // slower than ~40 fps: step down
-    else if (avg < 1 / 58 && cur > 0 && steps[cur - 1] <= (devicePixelRatio || 1)) next = steps[cur - 1]; // smooth again: step up
+    if (avg > 1 / 40 && cur < steps.length - 1) { next = steps[Math.min(steps.length - 1, cur + (avg > 1 / 22 ? 2 : 1))]; this.goodWindows = 0; } // slow: step down (two steps if very slow)
+    else if (avg < 1 / 58) { if (++this.goodWindows >= 3 && cur > 0 && steps[cur - 1] <= Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1)) { next = steps[cur - 1]; this.goodWindows = 0; } } // smooth for ~4.5 s: step up
+    else this.goodWindows = 0;
     if (next !== this.pixelRatio) { this.pixelRatio = next; this.renderer.setPixelRatio(next); this.resize(); }
     this.quality = next >= 1.5 ? 'высокое' : next >= 1 ? 'среднее' : 'низкое';
     this.sun.castShadow = next >= 1; // real shadows on medium/high, blob shadows on low
