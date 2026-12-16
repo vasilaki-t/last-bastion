@@ -2,6 +2,7 @@
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
+import { itemIcon } from './itemIcons';
 import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
@@ -11,6 +12,7 @@ const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 const TYPE_COL: Record<string, string> = { raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = 1;
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean }[] = [];
+const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 const keys: Record<string, boolean> = {};
@@ -34,6 +36,7 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
+  run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   game = new Game((Math.random() * 1e9) | 0, b.dataset.h!, undefined, { difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked }); float = [];
   $('start').hidden = true; $('end').hidden = true; buildSkills();
 });
@@ -110,6 +113,9 @@ function pushMove() {
 function handle(ev: GameEvent[]) {
   const g = game!;
   for (const e of ev) {
+    if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
+    if (e.t === 'gold') run.gold += e.amount;
+    if (e.t === 'heroDied') run.deaths++;
     if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) float.push({ x: g.w.x[e.target], y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff', t: e.crit ? 1.1 : 0.8, big: e.crit });
     else if (e.t === 'gold' && e.x !== undefined) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
     else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
@@ -123,7 +129,14 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : '#ff7a3a' }); if (['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
-    else if (e.t === 'gameOver') { let best = 0; try { const k = 'lb_best_' + (g.endless ? 'endless_' : '') + g.diff.name; best = Math.max(+(localStorage.getItem(k) ?? 0), e.wave); localStorage.setItem(k, String(best)); } catch { /* storage may be blocked */ } $('endT').textContent = e.won ? 'Победа!' : 'Бастион пал'; $('endS').textContent = `Волна ${e.wave}, уровень ${g.hero.level}, убито ${g.kills}. Рекорд (${g.diff.name}${g.endless ? ', бесконечный' : ''}): волна ${best}`; $('end').hidden = false; }
+    else if (e.t === 'gameOver') {
+      let best = 0; try { const k = 'lb_best_' + (g.endless ? 'endless_' : '') + g.diff.name; best = Math.max(+(localStorage.getItem(k) ?? 0), e.wave); localStorage.setItem(k, String(best)); } catch { /* storage may be blocked */ }
+      const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
+      $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
+      $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
+      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд', 'волна ' + best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
+    }
   }
 }
 function frame(now: number) {
@@ -237,8 +250,8 @@ function renderShop() {
   $('inv').innerHTML = Array.from({ length: 6 }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
-    return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}">${it ? `<span>${it.name}${lv > 1 ? ' ур.' + lv : ''}</span>${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
-  }).join('') + `<div class="pack">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}">${id ? g.item(id)!.name : '—'}</u>`; }).join('')}</div>`;
+    return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
+  }).join('') + `<div class="pack">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : '—'}</u>`; }).join('')}</div>`;
   if (!sh) { el.hidden = true; return; }
   el.hidden = false;
   let rows = '';
@@ -250,7 +263,7 @@ function renderShop() {
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
     const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'рецепт: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}${i.levels ? `. Улучшается до ур. ${i.levels.max}` : ''}`;
-    return btn('buy:' + i.id, `${title}<em>${info}</em>`, price);
+    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}</span></span><em>${info}</em>`, price);
   }).join('');
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => btn('stat:' + st, `+2 ${STAT_NAME[st]}<em>куплено ${g.hero.statBuys[st]}</em>`, g.statPrice(st))).join('');
@@ -330,6 +343,8 @@ mm.addEventListener('pointerdown', e => {
 function hud() {
   const g = game; if (!g) return;
   renderShop(); renderGrow(); minimap();
+  const dead = !g.w.alive[g.heroId] && g.state === 'playing';
+  $('dead').hidden = !dead; if (dead) $('deadT').textContent = String(Math.ceil(g.respawnIn));
   if (r3d && view3d) $('q').textContent = 'Качество: ' + r3d.quality;
   const w = g.w, h = g.heroId;
   $('cWave').innerHTML = `${g.diff.name}${g.endless ? ' ∞' : ''} · Волна <b>${g.wave}</b>${g.endless ? '' : '/' + content.economy.waveCount}`;
