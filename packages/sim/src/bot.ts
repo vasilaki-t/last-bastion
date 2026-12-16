@@ -61,11 +61,14 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
   if (g.tick % 10 !== 0) return [];
   const w = g.w, h = g.heroId, b = g.bastionId, out: Command[] = [];
   if (!w.alive[h]) return out;
-  let best = -1, bd = Infinity;
+  // Target: close to the hero and to the Bastion. Chasing only the enemy nearest the Bastion makes melee
+  // heroes run around while the Bastion finishes those enemies first.
+  let best = -1, bd = Infinity, score = Infinity;
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.kind[i] !== KIND.enemy) continue;
-    const d = w.dist(i, b);
-    if (d < bd) { bd = d; best = i; }
+    const db = w.dist(i, b), sc = w.dist(i, h) + 0.5 * db;
+    if (db < bd) bd = db;
+    if (sc < score) { score = sc; best = i; }
   }
   const near = (r: number) => { let k = 0; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.team[i] === TEAM.enemies && w.gap(h, i) <= r) k++; return k; };
   for (const key of ['R', 'Q', 'W', 'E'] as SkillKey[]) {

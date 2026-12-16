@@ -9,15 +9,15 @@
     "eliteCountMult": 0.6,
     "eliteHpMult": 2,
     "eliteDmgMult": 1.5,
-    "hpGrowth": 1.041,
+    "hpGrowth": 1.042,
     "dmgGrowth": 1.035,
     "armorEveryWaves": 3
   },
   "gold": {
-    "killBase": 6,
+    "killBase": 13.9,
     "killGrowth": 1.097,
     "eliteKillMult": 2,
-    "waveBonusBase": 25,
+    "waveBonusBase": 39,
     "waveBonusPerWave": 5,
     "earlyCallPerSecond": 2,
     "interestRate": 0.04,

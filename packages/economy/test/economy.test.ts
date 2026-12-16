@@ -8,7 +8,7 @@ describe('ECO-2 wave strength', () => {
   });
   it('hp and damage multipliers', () => {
     expect(E.hpMult(1)).toBe(1);
-    expect(E.hpMult(30)).toBeCloseTo(3.207, 2); // v1.1: 1.041^29
+    expect(E.hpMult(30)).toBeCloseTo(3.297, 2); // v1.2: 1.042^29
     expect(E.dmgMult(30)).toBeCloseTo(2.712, 2); // v1.1: 1.035^29
   });
   it('armor bonus every 3 waves', () => {
@@ -25,12 +25,12 @@ describe('GDD-6 special waves', () => {
 
 describe('ECO-3 income', () => {
   it('kill gold grows and elite doubles it', () => {
-    expect(E.killGold(1)).toBe(6);
-    expect(E.killGold(30)).toBe(88);
-    expect(E.killGold(10, 1, true)).toBe(28); // 6·1.097^9·2, rounded after the multiplier
+    expect(E.killGold(1)).toBe(14);
+    expect(E.killGold(30)).toBe(204);
+    expect(E.killGold(10, 1, true)).toBe(64); // 13.9·1.097^9·2, rounded after the multiplier
   });
   it('wave bonus, early call, bosses', () => {
-    expect(E.waveBonus(10)).toBe(75);
+    expect(E.waveBonus(10)).toBe(89);
     expect(E.earlyCallBonus(12.7)).toBe(25);
     expect(E.earlyCallBonus(-3)).toBe(0);
     expect([10, 20, 30, 11].map(w => E.bossGold(w))).toEqual([600, 1500, 3000, 0]);
@@ -76,7 +76,7 @@ describe('GDD-4.1 armor', () => {
 describe('content is data, not code', () => {
   it('a config override changes results without touching the formulas', () => {
     const easy = JSON.parse(JSON.stringify(economy)) as typeof economy;
-    easy.gold.killBase = 12;
-    expect(E.killGold(1, 1, false, easy)).toBe(12);
+    easy.gold.killBase = 30;
+    expect(E.killGold(1, 1, false, easy)).toBe(30);
   });
 });

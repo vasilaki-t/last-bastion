@@ -315,7 +315,12 @@ export class Game {
     const ranged = w.projSpeed[id] > 0;
     this.events.push({ t: 'attack', source: id, target: t, ranged });
     if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t] });
-    else this.damage(t, dmg, id, crit);
+    else {
+      const tx = w.x[t], ty = w.y[t];
+      this.damage(t, dmg, id, crit);
+      const cl = id === this.heroId ? this.hero.def.cleave : undefined;
+      if (cl) this.forEnemiesIn(tx, ty, cl.radius, j => { if (j !== t) this.damage(j, dmg * cl.share, id); });
+    }
   }
   /** Applies armor (GDD §4.1), lifesteal, and handles death. Returns damage dealt. */
   damage(t: number, raw: number, source: number, crit = false, skill = false): number {

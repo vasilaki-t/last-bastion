@@ -30,6 +30,7 @@ describe('enemies', () => {
   it('Подрывник blows up at the Bastion without giving gold', () => {
     const g = new Game(1, 'warrior'); g.w.x[g.heroId] = 40;
     const b = g.spawnEnemyAt('bomber', 0, 6), hp = g.w.hp[g.bastionId], gold = g.gold;
+    g.w.hp[b] = g.w.maxHp[b] = 1e6; // so the Bastion cannot shoot it first
     g.refreshGrid(); g.step();
     expect(g.w.alive[b]).toBe(0);
     expect(hp - g.w.hp[g.bastionId]).toBeGreaterThan(100);

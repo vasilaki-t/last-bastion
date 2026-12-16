@@ -36,6 +36,8 @@ export interface HeroDef {
   name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
   baseHp: number; baseMana: number; baseDamage: number; attackInterval: number; range: number;
   moveSpeed: number; baseArmor: number; skillOrder: Ability['key'][]; abilities: Ability[];
+  /** Melee splash: each attack also hits enemies within `radius` of the target for `share` of the damage. */
+  cleave?: { radius: number; share: number };
   /** Item build order used by simulator bots. */
   botBuild?: string[];
 }

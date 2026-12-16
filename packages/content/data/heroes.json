@@ -17,7 +17,7 @@
     "baseDamage": 20,
     "attackInterval": 1.5,
     "range": 1.8,
-    "moveSpeed": 5.0,
+    "moveSpeed": 5.5,
     "baseArmor": 3,
     "skillOrder": [
       "R",
@@ -200,7 +200,11 @@
       "predator_claws",
       "reaper_blade",
       "belt_strength"
-    ]
+    ],
+    "cleave": {
+      "radius": 2.5,
+      "share": 0.5
+    }
   },
   "archer": {
     "name": "Иллея",
@@ -465,11 +469,11 @@
           5
         ],
         "damage": [
-          80,
-          130,
-          180,
-          230,
-          280
+          104,
+          169,
+          234,
+          299,
+          364
         ],
         "avgTargets": 3,
         "target": "direction",
@@ -508,11 +512,11 @@
           12
         ],
         "damage": [
-          50,
-          85,
-          120,
-          155,
-          190
+          65,
+          110,
+          156,
+          202,
+          247
         ],
         "avgTargets": 5,
         "target": "self",

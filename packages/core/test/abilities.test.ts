@@ -54,6 +54,16 @@ describe('Warrior «Бранд»', () => {
   });
 });
 
+describe('Warrior cleave', () => {
+  it('melee attacks also hit neighbours of the target for 50%', () => {
+    const { g, enemy, lost, ticks } = setup('warrior', {}); g.syncHero(false);
+    const a = enemy(1.2, 0), b = enemy(2.5, 1);
+    ticks(30);
+    expect(lost(a)).toBeGreaterThan(0);
+    expect(lost(b)).toBeCloseTo(lost(a) * 0.5, 0);
+  });
+});
+
 describe('Archer «Иллея»', () => {
   it('Q Веер стрел: arrows pierce and hit enemies lined up', () => {
     const { g, enemy, lost, ticks } = setup('archer', { Q: 1 });
@@ -92,8 +102,9 @@ describe('Mage «Варна»', () => {
     const { g, sp, enemy, lost, ticks } = setup('mage', { Q: 1 });
     const a = enemy(5, 0), b = enemy(6.5, 1), far = enemy(5, 6);
     g.cast('Q', 45, 40); ticks(10);
-    expect(lost(a)).toBeCloseTo(80 * sp * armor0, 2);
-    expect(lost(b)).toBeCloseTo(80 * sp * armor0, 2);
+    const dmg = g.ability('Q')!.damage![0];
+    expect(lost(a)).toBeCloseTo(dmg * sp * armor0, 2);
+    expect(lost(b)).toBeCloseTo(dmg * sp * armor0, 2);
     expect(lost(far)).toBe(0);
   });
   it('W Ледяная нова: damage and 50% slow in 5 m', () => {

@@ -1,6 +1,6 @@
 {
   "enemyBase": {
-    "hp": 150,
+    "hp": 103,
     "damage": 13.8,
     "attackInterval": 1.2,
     "avgHpFactor": 1.1,
