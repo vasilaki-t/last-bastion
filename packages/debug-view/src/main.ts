@@ -4,7 +4,7 @@ import { content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
-import { clearSave, persist, resume, savedRun, track } from './save';
+import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
@@ -55,8 +55,8 @@ $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<opti
 $('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; clearSave(); showResume(); };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
-addEventListener('pagehide', persist);
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+addEventListener('pagehide', () => persist(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
 function showResume() {
   const d = savedRun(), el = $('resume');
   if (!d) { el.hidden = true; return; }
@@ -76,6 +76,7 @@ function showResume() {
   };
 }
 showResume();
+void syncFromCloud().then(took => { if (took && !game) showResume(); });
 
 const ICON: Record<string, string> = {
   burst: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
@@ -228,7 +229,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : '#ff7a3a' }); if (['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'gameOver') {
-      persist(); // drop the save of a finished run right away
+      persist(true); // drop the save of a finished run right away
       let best = 0; try { const k = 'lb_best_' + (g.endless ? 'endless_' : '') + g.diff.name; best = Math.max(+(localStorage.getItem(k) ?? 0), e.wave); localStorage.setItem(k, String(best)); } catch { /* storage may be blocked */ }
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';

@@ -10,7 +10,44 @@ interface SaveData extends SaveMeta { v: 1; build: number; tick: number; wave: n
 /** Content fingerprint: a save only replays correctly against the same balance data. */
 const BUILD = (() => { const s = JSON.stringify(content); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
 
-function store(): Storage | null { try { const s = window.localStorage; s.getItem('x'); return s; } catch { return null; } }
+/** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
+const memStore = new Map<string, string>();
+const mem = { getItem: (k: string) => memStore.get(k) ?? null, setItem: (k: string, v: string) => { memStore.set(k, v); }, removeItem: (k: string) => { memStore.delete(k); } };
+function store(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> { try { const s = window.localStorage; s.getItem('x'); return s; } catch { return mem; } }
+
+// ---------- cloud copy (claude.ai artifact db, private to the player) ----------
+type Snap = { exists: boolean; data(): Record<string, unknown> };
+type DocRef = { get(): Promise<Snap>; set(v: Record<string, unknown>): Promise<void>; delete(): Promise<void> };
+let cloudDoc: Promise<DocRef | null> | null = null, cloudBusy = false, cloudTick = -1, cloudAt = 0;
+function cloud(): Promise<DocRef | null> {
+  cloudDoc ??= (async () => {
+    try {
+      const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude; if (!c?.use) return null;
+      const [db, user] = await Promise.all([c.use('db'), c.use('user')]) as [{ doc(p: string): DocRef } | null, { id(): Promise<string> } | null];
+      if (!db || !user) return null;
+      const id = await user.id(); return id ? db.doc(`data/users/${id}/run`) : null;
+    } catch { return null; }
+  })();
+  return cloudDoc;
+}
+/** Pull a newer run from the cloud into the local store; resolves true if one was taken. */
+export async function syncFromCloud(): Promise<boolean> {
+  const d = await cloud(); if (!d) return false;
+  try {
+    const snap = await d.get(); if (!snap.exists) return false;
+    const raw = snap.data().json; if (typeof raw !== 'string') return false;
+    const c = JSON.parse(raw) as SaveData, local = savedRun();
+    if (local && local.savedAt >= c.savedAt) return false;
+    store().setItem(KEY, raw); return true;
+  } catch { return false; }
+}
+function pushCloud(json: string | null, force = false) {
+  if (cloudBusy || !game) return;
+  const now = Date.now(); if (!force && now - cloudAt < 20000) return;
+  if (json && json.length > 600_000) return; // keep the document small
+  cloudBusy = true; cloudAt = now; const tick = game.tick;
+  void cloud().then(d => d ? (json ? d.set({ json }) : d.delete()).then(() => { cloudTick = tick; }) : undefined).catch(() => { /* offline: local copy stays */ }).finally(() => { cloudBusy = false; });
+}
 
 let meta: SaveMeta | null = null, cmds: [number, Command][] = [], game: Game | null = null, savedTick = -1;
 
@@ -20,17 +57,19 @@ export function track(g: Game, m: SaveMeta, prior: [number, Command][] = []) {
   const orig = g.push.bind(g);
   g.push = (c: Command) => { cmds.push([g.tick, c]); orig(c); };
 }
-export function persist() {
-  const s = store(); if (!s || !game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
-  if (game.state !== 'playing') { s.removeItem(KEY); return; }
+export function persist(force = false) {
+  const s = store(); if (!game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
+  if (game.state !== 'playing') { s.removeItem(KEY); pushCloud(null, true); return; }
   const d: SaveData = { v: 1, build: BUILD, ...meta, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
-  try { s.setItem(KEY, JSON.stringify(d)); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
+  const json = JSON.stringify(d);
+  try { s.setItem(KEY, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
+  if (game.tick !== cloudTick) pushCloud(json, force);
 }
-export function clearSave() { store()?.removeItem(KEY); meta = null; game = null; cmds = []; }
+export function clearSave() { store().removeItem(KEY); void cloud().then(d => d?.delete()).catch(() => undefined); meta = null; game = null; cmds = []; }
 export function stopTracking() { meta = null; game = null; cmds = []; }
 
 export function savedRun(): (SaveData & { compatible: boolean }) | null {
-  try { const raw = store()?.getItem(KEY); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1) return null; return { ...d, compatible: d.build === BUILD }; } catch { return null; }
+  try { const raw = store().getItem(KEY); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1) return null; return { ...d, compatible: d.build === BUILD }; } catch { return null; }
 }
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
 export async function resume(onProgress: (k: number) => void): Promise<Game | null> {
