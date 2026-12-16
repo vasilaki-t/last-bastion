@@ -293,7 +293,13 @@ export class Game {
   }
 
   /** Read-only view of transient shapes for debug drawing (projectiles, skill missiles, zones). */
+  private shapesCache: { tick: number; v: ReturnType<Game['buildShapes']> } | null = null;
+  /** Shapes for renderers; rebuilt once per tick (render frames between ticks reuse it — fewer allocations). */
   debugShapes() {
+    if (!this.shapesCache || this.shapesCache.tick !== this.tick) this.shapesCache = { tick: this.tick, v: this.buildShapes() };
+    return this.shapesCache.v;
+  }
+  private buildShapes() {
     return {
       projectiles: this.projectiles.map(p => ({ x: p.x, y: p.y })),
       missiles: this.missiles.map(m => ({ x: m.x, y: m.y, r: m.explodeR ? 0.5 : 0.25 })),

@@ -95,6 +95,7 @@ const ABIL_ICON: Record<string, string> = { warrior_smash: 'burst', warrior_coun
   paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army',
   berserk_spin: 'burst', berserk_blood: 'fire', berserk_leap: 'dash', berserk_frenzy: 'counter', shaman_chain: 'bounce', shaman_totem: 'sun', shaman_wolves: 'army', shaman_storm: 'rain', engineer_turret: 'crown', engineer_mines: 'burst', engineer_repair: 'shield', engineer_golem: 'army', druid_roots: 'curse', druid_swarm: 'smoke', druid_bear: 'shield', druid_treant: 'army', huntress_beast: 'eye', huntress_net: 'frost', huntress_mark: 'eye', huntress_pack: 'army', chrono_slow: 'frost', chrono_rewind: 'roll', chrono_haste: 'dash', chrono_stop: 'aura' };
 function buildSkills() {
+  domLast.clear(); // fresh elements: forget cached values
   const g = game!;
   $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}"><svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
   const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
@@ -488,7 +489,7 @@ const TUT: { text: string; done: (g: Game) => boolean }[] = [
 ];
 function tutorial() {
   const g = game, el = $('tut');
-  if (!g || tut.step < 0 || g.state !== 'playing' || !$('shop').hidden || !$('grow').hidden) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
+  if (!g || tut.step < 0 || g.state !== 'playing' || !g.w.alive[g.heroId] || !$('shop').hidden || !$('grow').hidden) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
   while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++;
   if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip('Обучение пройдено. Удачи — 50 волн впереди!', 3); return; }
   const t = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text}`;
@@ -507,31 +508,39 @@ function bossHud() {
   $('bossName').textContent = `${name} — ${Math.ceil(hp).toLocaleString('ru')} / ${Math.round(w!.maxHp[b]).toLocaleString('ru')}`;
   $('bossHp').style.width = (hp / w!.maxHp[b] * 100).toFixed(1) + '%';
 }
+// DOM writes only when a value changes (writing every frame costs layout/parse time on phones).
+const domLast = new Map<string, string>(); let mmTick = 0;
+const same = (k: string, v: string) => { if (domLast.get(k) === v) return true; domLast.set(k, v); return false; };
+const T = (id: string, v: string) => { if (!same('t' + id, v)) $(id).textContent = v; };
+const Hh = (id: string, v: string) => { if (!same('h' + id, v)) $(id).innerHTML = v; };
+const Wd = (id: string, f: number) => { const v = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%'; if (!same('w' + id, v)) $(id).style.width = v; };
+const P = (id: string, v: string) => { if (!same('p' + id, v)) $(id).style.setProperty('--p', v); };
+const D = (id: string, v: string) => { if (!same('d' + id, v)) $(id).style.display = v; };
 function hud() {
   bossHud(); tutorial();
   const g = game; if (!g) return;
-  renderShop(); renderGrow(); minimap();
+  renderShop(); renderGrow(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
-  $('dead').hidden = !dead; if (dead) $('deadT').textContent = String(Math.ceil(g.respawnIn));
-  if (r3d && view3d) $('q').textContent = 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с';
+  if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
+  if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
-  $('cWave').innerHTML = `${g.diff.name}${g.endless ? ' ∞' : ''} · Волна <b>${g.wave}</b>${g.endless ? '' : '/' + content.economy.waveCount}`;
-  $('cTimer').textContent = (g.endless || g.wave < content.economy.waveCount ? `след. через ${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`;
-  $('cGold').innerHTML = `Золото <b>${Math.floor(g.gold)}</b>`;
-  $('bastBar').style.width = (w.hp[g.bastionId] / w.maxHp[g.bastionId] * 100) + '%';
+  Hh('cWave', `${g.diff.name}${g.endless ? ' ∞' : ''} · Волна <b>${g.wave}</b>${g.endless ? '' : '/' + content.economy.waveCount}`);
+  T('cTimer', (g.endless || g.wave < content.economy.waveCount ? `след. через ${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);
+  Hh('cGold', `Золото <b>${Math.floor(g.gold)}</b>`);
+  Wd('bastBar', w.hp[g.bastionId] / w.maxHp[g.bastionId]);
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
-  $('lvl').textContent = String(g.hero.level);
-  $('hpb').style.width = (w.hp[h] / w.maxHp[h] * 100) + '%'; $('hpt').textContent = w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`;
-  $('mpb').style.width = Math.min(100, g.mana / maxMana * 100) + '%'; $('mpt').textContent = `${Math.floor(g.mana)} / ${Math.floor(maxMana)}`;
-  $('xpb').style.width = (g.hero.level >= content.stats.maxLevel ? 100 : g.hero.xp / need * 100) + '%';
-  $('pts').textContent = g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '';
+  T('lvl', String(g.hero.level));
+  Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);
+  Wd('mpb', Math.min(1, g.mana / maxMana)); T('mpt', `${Math.floor(g.mana)} / ${Math.floor(maxMana)}`);
+  Wd('xpb', g.hero.level >= content.stats.maxLevel ? 1 : g.hero.xp / need);
+  T('pts', g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '');
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
-    $('lv' + k).textContent = `${lv}/${a.maxLevel}`;
+    T('lv' + k, `${lv}/${a.maxLevel}`);
     const cdTotal = a.cooldown?.[Math.max(0, lv - 1)] ?? 1;
-    $('cd' + k).textContent = g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : ''; $('cd' + k).style.setProperty('--p', String(g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100) : 0));
+    T('cd' + k, g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : ''); P('cd' + k, g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100).toFixed(0) : '0');
     $('sk' + k).classList.toggle('nomp', lv > 0 && !!a.effects && g.mana < g.manaCost(k));
-    $('up' + k).style.display = g.hero.points > 0 && canLearn(g.hero, k) ? 'block' : 'none';
+    D('up' + k, g.hero.points > 0 && canLearn(g.hero, k) ? 'block' : 'none');
     $('sk' + k).classList.toggle('off', !lv || (!!a.effects && (g.cds[k] > 0 || g.mana < g.manaCost(k))));
   }
 }

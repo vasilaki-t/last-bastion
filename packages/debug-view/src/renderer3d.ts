@@ -48,7 +48,8 @@ export class Renderer3D {
   // per-unit animation state (indexed by entity id)
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
-  private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color; g?: number }[] = [];
+  private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
+  private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private time = 0;
@@ -243,7 +244,7 @@ export class Renderer3D {
     const t = -ndc.y / dir.y;
     return { x: ndc.x + dir.x * t, y: ndc.z + dir.z * t };
   }
-  project(x: number, y: number, h = 0) { const p = new THREE.Vector3(x, h, y).project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, on: p.z < 1 }; }
+  project(x: number, y: number, h = 0) { const p = this.tv.set(x, h, y).project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, on: p.z < 1 }; }
 
   /** Click/tap destination marker. */
   showMarker(x: number, y: number) { this.marker.position.set(x, 0.12, y); this.markerT = 0.8; }
@@ -259,7 +260,7 @@ export class Renderer3D {
   private burst(x: number, y: number, color: number, n: number, speed = 4, up = 4, h = 1, life = 0.5) {
     for (let i = 0; i < n && this.pv.length < 600; i++) {
       const a = Math.random() * Math.PI * 2, sp = speed * (0.5 + Math.random() * 0.8);
-      this.pv.push({ x, y: h, z: y, vx: Math.cos(a) * sp, vy: up * (0.75 + Math.random() * 0.6), vz: Math.sin(a) * sp, t: life + Math.random() * 0.3, c: new THREE.Color(color) });
+      this.pv.push({ x, y: h, z: y, vx: Math.cos(a) * sp, vy: up * (0.75 + Math.random() * 0.6), vz: Math.sin(a) * sp, t: life + Math.random() * 0.3, c: color });
     }
   }
   /** Glowing ground flash (col = false) or a light column rising from the ground (col = true). */
@@ -277,7 +278,7 @@ export class Renderer3D {
   private sparkle(x: number, y: number, r: number, color: number, n: number, up = 3, life = 0.8) {
     for (let i = 0; i < n && this.pv.length < 600; i++) {
       const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r;
-      this.pv.push({ x: x + Math.cos(a) * rr, y: 0.3 + Math.random(), z: y + Math.sin(a) * rr, vx: 0, vy: up * (0.5 + Math.random()), vz: 0, t: life * (0.6 + Math.random() * 0.6), c: new THREE.Color(color), g: 0 });
+      this.pv.push({ x: x + Math.cos(a) * rr, y: 0.3 + Math.random(), z: y + Math.sin(a) * rr, vx: 0, vy: up * (0.5 + Math.random()), vz: 0, t: life * (0.6 + Math.random() * 0.6), c: color, g: 0 });
     }
   }
   /** Ice spikes popping out in a ring (Frost Nova). */
@@ -362,7 +363,7 @@ export class Renderer3D {
     let ns = 0, nh = 0, ncl = 0; const sc2 = this.summonMeshes.map(() => 0);
     const bar = (x: number, y: number, top: number, width: number, frac: number, color: number) => {
       this.m.compose(this.v.set(x, top, y), camQ, this.s.set(width, 1, 1)); this.hpBg.setMatrixAt(nh, this.m);
-      this.m.compose(this.v.set(x, top, y).add(new THREE.Vector3(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
+      this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
       this.hpFg.setMatrixAt(nh, this.m); this.hpFg.setColorAt(nh, this.col.setHex(color)); nh++;
     };
     let spawnFx = 0;
@@ -383,7 +384,7 @@ export class Renderer3D {
       const bob = moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0, pop = this.flash[i] > 0 ? 1.12 : 1;
       const tilt = moving ? Math.sin(this.time * 11 + i * 1.7) * 0.06 : 0;
       if (k !== KIND.hero && !this.sun.castShadow) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
-      this.q.setFromEuler(new THREE.Euler(0, this.angle[i], tilt, 'YXZ'));
+      this.q.setFromEuler(this.eu.set(0, this.angle[i], tilt, 'YXZ'));
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
         const sc = r * (boss ? 1.15 : 1.1) * pop;
@@ -444,9 +445,9 @@ export class Renderer3D {
     const sh = g.debugShapes();
     let np = 0, no = 0;
     for (const p of sh.projectiles) { if (np >= 512) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
-    for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: new THREE.Color(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff) }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
+    for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
     // Zones; delayed strikes fall from the sky as meteors.
-    for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: new THREE.Color(0xe9ffd0) }); }
+    for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: 0xe9ffd0 }); }
     this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.time * 6) * 0.12; z.rotation.y = this.time * 0.8 * (i % 2 ? -1 : 1); } });
     for (const f of this.flashes) { if (f.t <= 0) { f.mesh.visible = false; continue; } f.t -= dt; const k = 1 - f.t / f.T; if (f.col) { f.mesh.scale.set(f.r * (1 - k * 0.6), 1, f.r * (1 - k * 0.6)); } else f.mesh.scale.setScalar(f.r * (0.4 + 0.6 * Math.sqrt(k))); (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (f.col ? 0.7 : 0.9); }
     this.meteors.forEach((mt, i) => { const d = sh.delayed[i]; mt.visible = !!d; if (d) { mt.position.set(d.x + d.t * 6, 0.8 + d.t * 26, d.y + d.t * 6); mt.rotation.x += dt * 4; } });
@@ -454,11 +455,11 @@ export class Renderer3D {
     for (const sp of this.spikes) { if (sp.t <= 0) { sp.mesh.visible = false; continue; } sp.t -= dt; const k = sp.t / 0.7; sp.mesh.position.y = Math.min(0.8, (1 - k) * 4) - (k < 0.3 ? (0.3 - k) * 3 : 0); (sp.mesh.material as THREE.MeshLambertMaterial).opacity = Math.min(1, k * 3); }
     for (const o of this.rings) { if (o.t <= 0) { o.mesh.visible = false; continue; } o.t -= dt; const k = 1 - o.t / o.T; o.mesh.scale.setScalar(Math.max(0.3, o.r * (0.3 + 0.7 * k))); (o.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k); }
     let npar = 0;
-    this.pv = this.pv.filter(p => (p.t -= dt) > 0);
+    { let k = 0; for (const p of this.pv) if ((p.t -= dt) > 0) this.pv[k++] = p; this.pv.length = k; } // in place: no new array per frame
     for (const p of this.pv) {
       p.vy -= (p.g ?? 18) * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt;
       this.m.compose(this.v.set(p.x, p.y, p.z), this.q.setFromAxisAngle(UP, p.t * 9), this.s.setScalar(Math.min(1, p.t * 2.5)));
-      this.parts.setMatrixAt(npar, this.m); this.parts.setColorAt(npar++, p.c);
+      this.parts.setMatrixAt(npar, this.m); this.parts.setColorAt(npar++, this.col.setHex(p.c));
     }
     const t = w.alive[h] ? w.validTarget(h) : -1;
     this.targetRing.visible = t >= 0 && w.kind[t] === KIND.enemy;
@@ -474,7 +475,7 @@ export class Renderer3D {
     const want = this.skyDay.clone().lerp(this.skyDusk, dusk * 0.7); if (bossAlive) want.lerp(this.skyBoss, 0.6);
     this.sky.lerp(want, Math.min(1, dt * 1.5));
     (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
-    this.hemi.color.copy(this.sky).lerp(new THREE.Color(0xdfeeff), 0.6); this.sun.intensity = 1.9 - dusk * 0.5 - (bossAlive ? 0.35 : 0);
+    this.hemi.color.copy(this.sky).lerp(Renderer3D.SKY_TINT, 0.6); this.sun.intensity = 1.9 - dusk * 0.5 - (bossAlive ? 0.35 : 0);
     if (this.water) (this.water.material as THREE.MeshLambertMaterial).opacity = 0.65 + Math.sin(this.time * 2) * 0.08;
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
@@ -485,7 +486,7 @@ export class Renderer3D {
     for (const c of this.corpses) {
       const im = this.enemyMesh.get(c.type), n = this.enemyCount.get(c.type) ?? 0; if (!im || n >= im.instanceMatrix.count) continue;
       const k = c.t / CT, fall = Math.min(1, k * 2.2), sc = c.r * (c.boss ? 1.15 : 1.1) * (1 - Math.max(0, k - 0.5) * 1.6);
-      this.q.setFromEuler(new THREE.Euler(-fall * 1.45, c.a, 0, 'YXZ'));
+      this.q.setFromEuler(this.eu.set(-fall * 1.45, c.a, 0, 'YXZ'));
       this.m.compose(this.v.set(c.x, -Math.max(0, k - 0.45) * 1.2, c.y), this.q, this.s.set(sc, sc, sc));
       im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXY(n, 0, 0); im.setColorAt(n, this.col.setRGB(1 - k * 0.5, 1 - k * 0.6, 1 - k * 0.6));
       this.enemyCount.set(c.type, n + 1);
