@@ -33,7 +33,26 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
     const u = (['armor', 'hp', 'dps'] as const).filter(k => g.bastionLevels[k] < 5).sort((a, b) => g.bastionLevels[a] - g.bastionLevels[b])[0];
     return u ? { cat, shop: 'bastion', cmd: { t: 'bastion', upgrade: u }, price: g.bastionPrice(u)! } : null;
   }
-  for (const id of h.def.botBuild ?? []) {
+  // Goal items: walk each recipe tree against what the hero holds and buy the next missing step.
+  if (h.def.botGoals) {
+    const pool = [...h.items, ...h.backpack];
+    const take = (id: string) => { const i = pool.indexOf(id); if (i < 0) return false; pool.splice(i, 1); return true; };
+    const step = (id: string): string | null => {
+      if (take(id)) return null;
+      const it = g.item(id)!;
+      for (const c of it.recipe?.components ?? []) { const s2 = step(c); if (s2) return s2; }
+      return id;
+    };
+    for (const goal of h.def.botGoals) {
+      const next = step(goal);
+      if (!next) continue;
+      const it = g.item(next)!;
+      if (!it.recipe && h.items.length >= 6 && h.backpack.length >= 3) return null;
+      if (it.recipe && h.items.length >= 6) return null;
+      return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: next }, price: g.itemPrice(it) };
+    }
+  }
+  for (const id of h.def.botGoals ? [] : h.def.botBuild ?? []) {
     if (owns(g, id)) continue;
     const it = g.item(id)!;
     if (it.recipe && !it.recipe.components.every(c => h.items.includes(c))) continue;

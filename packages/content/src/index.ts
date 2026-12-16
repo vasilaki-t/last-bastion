@@ -48,6 +48,8 @@ export interface HeroDef {
   talents?: [Talent, Talent][];
   /** Item build order used by simulator bots. */
   botBuild?: string[];
+  /** Final items simulator bots aim for; each is expanded through its recipe tree (spec 07 §2). */
+  botGoals?: string[];
 }
 export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int' | 'hpRegen' | 'manaRegen' | 'moveSpeed'
   | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura', number>>;

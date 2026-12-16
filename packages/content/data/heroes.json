@@ -410,6 +410,13 @@
           }
         }
       ]
+    ],
+    "botGoals": [
+      "tempest_boots",
+      "vampire_maw",
+      "titan_plate",
+      "storm_herald",
+      "bastion_aegis"
     ]
   },
   "archer": {
@@ -849,6 +856,13 @@
           }
         }
       ]
+    ],
+    "botGoals": [
+      "tempest_boots",
+      "storm_herald",
+      "vampire_maw",
+      "shadow_veil",
+      "titan_plate"
     ]
   },
   "mage": {
@@ -931,7 +945,7 @@
             "speed": 18,
             "range": 12,
             "amount": "damage",
-            "explodeRadius": 3,
+            "explodeRadius": 3.5,
             "hitRadius": 0.8
           }
         ]
@@ -942,16 +956,16 @@
         "kind": "active",
         "maxLevel": 10,
         "cooldown": [
-          12,
-          12,
-          12,
-          12,
-          12,
-          12,
-          12,
-          12,
-          12,
-          12
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
         ],
         "damage": [
           88,
@@ -1075,11 +1089,11 @@
         "kind": "ultimate",
         "maxLevel": 5,
         "cooldown": [
-          55,
-          55,
-          55,
-          55,
-          55
+          40,
+          40,
+          40,
+          40,
+          40
         ],
         "damage": [
           540,
@@ -1284,6 +1298,13 @@
           }
         }
       ]
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "bastion_aegis",
+      "titan_plate"
     ]
   },
   "assassin": {
@@ -1715,6 +1736,13 @@
           }
         }
       ]
+    ],
+    "botGoals": [
+      "tempest_boots",
+      "storm_herald",
+      "shadow_veil",
+      "vampire_maw",
+      "titan_plate"
     ]
   },
   "paladin": {
@@ -2182,6 +2210,13 @@
           }
         }
       ]
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "titan_plate",
+      "bastion_aegis",
+      "vampire_maw",
+      "sage_crown"
     ]
   },
   "necromancer": {
@@ -2649,6 +2684,13 @@
           }
         }
       ]
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "bastion_aegis",
+      "titan_plate"
     ]
   }
 }
