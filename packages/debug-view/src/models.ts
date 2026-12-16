@@ -2,6 +2,7 @@
 // so a whole enemy type is one InstancedMesh (one draw call). Original designs, no external assets.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bossModel, summonGeo } from './beasts';
 import { buildMerged, buildRig, ENEMY_LOOKS, HERO_LOOKS } from './chibi';
 
 type Part = [THREE.BufferGeometry, number];
@@ -30,6 +31,7 @@ export function enemyModel(type: string, color: number): THREE.BufferGeometry {
   const body: Part[] = [[at(cyl(0.55, 0.7, 1.05), 0, 1.07, 0), color], [at(new THREE.IcosahedronGeometry(0.48, 0), 0, 1.85, 0.05), dark], ...legs];
   const eyes: Part[] = [[at(new THREE.BoxGeometry(0.12, 0.08, 0.05), -0.16, 1.93, 0.44), 0xffe24a], [at(new THREE.BoxGeometry(0.12, 0.08, 0.05), 0.16, 1.93, 0.44), 0xffe24a]];
   if (ENEMY_LOOKS[type]) return buildMerged(ENEMY_LOOKS[type], 9);
+  const bm = bossModel(type, color); if (bm) return bm;
   switch (type) {
     case 'hound': return build([[at(rotX(cyl(0.4, 0.45, 1.5), Math.PI / 2), 0, 0.6, 0), color], [at(new THREE.ConeGeometry(0.35, 0.7, 5).rotateX(Math.PI / 2), 0, 0.85, 0.95), dark],
       [at(new THREE.ConeGeometry(0.12, 0.35, 4), -0.18, 1.15, 0.75), dark], [at(new THREE.ConeGeometry(0.12, 0.35, 4), 0.18, 1.15, 0.75), dark],
@@ -121,6 +123,7 @@ export function outlineMaterial(time: { value: number }, thickness = 0.05) {
 
 /** Summoned unit models by kind (index = core SUMMON_TYPES). */
 export function summonModel(kind: string): THREE.BufferGeometry {
+  const sg = summonGeo(kind); if (sg) return sg;
   switch (kind) {
     case 'wolf': case 'beast': {
       const c = kind === 'wolf' ? 0x9fd8ff : 0x8a5a3a, d = new THREE.Color(c).multiplyScalar(0.7).getHex();
