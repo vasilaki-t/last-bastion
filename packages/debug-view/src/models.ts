@@ -80,3 +80,47 @@ export function skeletonModel(): THREE.BufferGeometry {
     [at(new THREE.BoxGeometry(0.1, 0.08, 0.05), -0.13, 1.5, 0.34), 0x2a2a2a], [at(new THREE.BoxGeometry(0.1, 0.08, 0.05), 0.13, 1.5, 0.34), 0x2a2a2a],
     [at(new THREE.BoxGeometry(0.08, 0.08, 0.9), 0.45, 0.8, 0.4), 0x9a9a9a]]);
 }
+
+/** Hero rig with moving limbs: body (torso, head, cape, hat), two arms (weapon in the right, shield/off-hand
+ *  in the left) and two legs. Pivots sit at shoulders and hips so rotating them swings the limb. */
+export interface HeroRig { root: THREE.Group; legL: THREE.Object3D; legR: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; mats: THREE.Material[] }
+export function heroRig(cls: string, color: number): HeroRig {
+  const skin = 0xf0d0b0, steel = 0xdfe7ee, gold = 0xf2c14e, wood = 0x6a4a2a, dark = new THREE.Color(color).multiplyScalar(0.55).getHex();
+  const hats: Record<string, Part> = {
+    warrior: [at(new THREE.ConeGeometry(0.42, 0.35, 6), 0, 2.15, 0), steel], archer: [at(new THREE.ConeGeometry(0.46, 0.6, 6), 0, 2.25, -0.05), dark],
+    mage: [at(new THREE.ConeGeometry(0.46, 1.1, 6), 0, 2.55, 0), dark], assassin: [at(new THREE.ConeGeometry(0.44, 0.55, 6), 0, 2.2, -0.05), 0x2a2a3a],
+    paladin: [at(new THREE.ConeGeometry(0.42, 0.4, 6), 0, 2.2, 0), gold], necromancer: [at(new THREE.ConeGeometry(0.46, 0.7, 6), 0, 2.3, -0.05), 0x1a1a1a],
+  };
+  const torso = build([[at(cyl(0.42, 0.55, 1.0, 7), 0, 1.15, 0), color], [at(new THREE.IcosahedronGeometry(0.38, 0), 0, 1.92, 0), skin],
+    [at(new THREE.BoxGeometry(0.95, 1.0, 0.06), 0, 1.15, -0.42), dark], hats[cls] ?? hats.warrior]);
+  const weapons: Record<string, Part[]> = {
+    warrior: [[at(new THREE.BoxGeometry(0.1, 0.1, 1.2), 0, -0.55, 0.55), steel]], archer: [[at(new THREE.TorusGeometry(0.6, 0.04, 4, 10, Math.PI).rotateY(Math.PI / 2), 0, -0.5, 0.2), wood]],
+    mage: [[at(cyl(0.04, 0.04, 2.0, 4), 0, -0.4, 0.15), wood], [at(new THREE.OctahedronGeometry(0.22, 0), 0, 0.65, 0.15), 0x8fc0ff]],
+    assassin: [[at(new THREE.BoxGeometry(0.06, 0.06, 0.65), 0, -0.55, 0.35), steel]],
+    paladin: [[at(cyl(0.04, 0.04, 1.1, 4), 0, -0.5, 0.3), wood], [at(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0, 0.05, 0.3), steel]],
+    necromancer: [[at(cyl(0.04, 0.04, 2.1, 4), 0, -0.4, 0.15), 0x2a2a2a], [at(rotZ(new THREE.ConeGeometry(0.07, 0.8, 4), Math.PI / 2), -0.3, 0.6, 0.15), 0xc0c8c0]],
+  };
+  const offhand: Record<string, Part[]> = {
+    warrior: [[at(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 8).rotateZ(Math.PI / 2), -0.1, -0.5, 0.15), 0x8a6a2a]],
+    paladin: [[at(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 8).rotateZ(Math.PI / 2), -0.1, -0.5, 0.15), gold]],
+    assassin: [[at(new THREE.BoxGeometry(0.06, 0.06, 0.65), 0, -0.55, 0.35), steel]],
+  };
+  const arm = (side: number, extra: Part[]) => {
+    const pivot = new THREE.Group(); pivot.position.set(0.52 * side, 1.55, 0);
+    pivot.add(new THREE.Mesh(build([[at(cyl(0.11, 0.1, 0.75, 5), 0, -0.35, 0), color], [at(new THREE.IcosahedronGeometry(0.12, 0), 0, -0.75, 0), skin], ...extra]), vc()));
+    return pivot;
+  };
+  const leg = (side: number) => {
+    const pivot = new THREE.Group(); pivot.position.set(0.2 * side, 0.68, 0);
+    pivot.add(new THREE.Mesh(build([[at(cyl(0.13, 0.11, 0.65, 5), 0, -0.32, 0), dark], [at(new THREE.BoxGeometry(0.22, 0.1, 0.32), 0, -0.64, 0.06), 0x3a2a1a]]), vc()));
+    return pivot;
+  };
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(torso, vc()));
+  const armR = arm(1, weapons[cls] ?? weapons.warrior), armL = arm(-1, offhand[cls] ?? []), legR = leg(1), legL = leg(-1);
+  root.add(armR, armL, legR, legL);
+  const mats: THREE.Material[] = [];
+  root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) mats.push(m); });
+  return { root, legL, legR, armL, armR, mats };
+}
+function vc() { return new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }); }

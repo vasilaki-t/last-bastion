@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { content } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
-import { enemyModel, heroModel, skeletonModel } from './models';
+import { enemyModel, heroModel, heroRig, skeletonModel, type HeroRig } from './models';
 
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
 export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70 };
@@ -31,7 +31,8 @@ export class Renderer3D {
   private hpBg: THREE.InstancedMesh;
   private hpFg: THREE.InstancedMesh;
   private parts: THREE.InstancedMesh;
-  private hero: THREE.Mesh | null = null; private heroCls = '';
+  private hero: THREE.Group | null = null; private rig: HeroRig | null = null; private heroCls = ''; private walk = 0; private swing = 0;
+  private spikes: { mesh: THREE.Mesh; t: number }[] = []; private markIcon: THREE.Mesh;
   private heroRing: THREE.Mesh;
   private bubble: THREE.Mesh;
   private zones: THREE.Mesh[] = [];
@@ -88,6 +89,8 @@ export class Renderer3D {
     this.targetRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0.9, depthWrite: false }));
     this.marker = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.6, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, depthWrite: false }));
     this.scene.add(this.targetRing, this.marker);
+    this.markIcon = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), new THREE.MeshBasicMaterial({ color: 0xff3a5a }));
+    this.markIcon.visible = false; this.scene.add(this.markIcon);
     for (let i = 0; i < 12; i++) {
       const z = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.22, depthWrite: false }));
       z.visible = false; this.zones.push(z); this.scene.add(z);
@@ -199,10 +202,36 @@ export class Renderer3D {
     }
     slot.t = slot.T = T; slot.r = r; slot.mesh.position.set(x, 0.3, y); (slot.mesh.material as THREE.MeshBasicMaterial).color.setHex(color); slot.mesh.visible = true;
   }
-  private burst(x: number, y: number, color: number, n: number) {
+  private burst(x: number, y: number, color: number, n: number, speed = 4, up = 4, h = 1, life = 0.5) {
     for (let i = 0; i < n && this.pv.length < 400; i++) {
-      const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4;
-      this.pv.push({ x, y: 1, z: y, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 4, vz: Math.sin(a) * sp, t: 0.5 + Math.random() * 0.3, c: new THREE.Color(color) });
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.5 + Math.random() * 0.8);
+      this.pv.push({ x, y: h, z: y, vx: Math.cos(a) * sp, vy: up * (0.75 + Math.random() * 0.6), vz: Math.sin(a) * sp, t: life + Math.random() * 0.3, c: new THREE.Color(color) });
+    }
+  }
+  /** Ice spikes popping out in a ring (Frost Nova). */
+  private spikeRing(x: number, y: number, r: number) {
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      let sp = this.spikes.find(o => o.t <= 0);
+      if (!sp) { const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 4), new THREE.MeshLambertMaterial({ color: 0xcdeeff, emissive: 0x2a6a9a, flatShading: true, transparent: true })); this.scene.add(mesh); sp = { mesh, t: 0 }; this.spikes.push(sp); }
+      sp.t = 0.7; sp.mesh.visible = true; sp.mesh.position.set(x + Math.cos(a) * r * 0.8, 0, y + Math.sin(a) * r * 0.8); sp.mesh.rotation.set((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4);
+    }
+  }
+  /** Per-ability visual effect (spec 01 §11): picked by ability id, falls back to a ring. */
+  private abilityFx(id: string, hx: number, hy: number, x: number, y: number, col: number) {
+    switch (id) {
+      case 'warrior_smash': this.ring(hx, hy, 3.5, 0xffd76a); this.burst(hx, hy, 0xb89a68, 18, 6, 2, 0.3); break;
+      case 'warrior_quake': [0, 0.2, 0.4].forEach(d => setTimeout(() => { this.ring(hx, hy, 6, 0xd8a060, 0.6); this.burst(hx, hy, 0x8a7a6a, 14, 7, 5, 0.3, 0.7); }, d * 1000)); break;
+      case 'warrior_charge': case 'archer_leap': case 'assassin_shadowstep': this.burst(hx, hy, id === 'assassin_shadowstep' ? 0x3a2a4a : 0xd8c8a8, 16, 3, 2, 0.5, 0.7); break;
+      case 'mage_nova': this.spikeRing(hx, hy, 5); this.ring(hx, hy, 5, 0x9fd8ff); break;
+      case 'mage_blink': this.burst(hx, hy, 0xb59aff, 18, 3, 3, 1.2); break;
+      case 'paladin_shield': this.burst(hx, hy, 0xfff2a0, 16, 2, 5, 1.5); this.ring(hx, hy, 3.5, 0xfff2a0); break;
+      case 'paladin_intervention': this.ring(0, 0, 9, 0xfff6c0, 0.9); this.burst(0, 0, 0xfff2a0, 30, 5, 8, 6, 1); break;
+      case 'necro_raise': case 'necro_army': this.burst(hx, hy, 0x7dff9a, 24, 3, 6, 0.2, 0.8); this.ring(hx, hy, 3, 0x7dff9a); break;
+      case 'necro_curse': this.ring(x, y, 4, 0xb06aff, 0.6); this.burst(x, y, 0x6a2a9a, 16, 2, 4, 0.3); break;
+      case 'assassin_backstab': this.burst(hx, hy, 0xff4a6a, 10, 1.5, 3, 1.2); break;
+      case 'assassin_clones': this.burst(hx, hy, 0x8a7ad8, 24, 4, 3, 1); break;
+      default: this.ring(x, y, 3, col);
     }
   }
   /** Feed this tick's core events: attack lunges, hit flashes, death bursts, cast rings, level-up pillar. */
@@ -215,12 +244,8 @@ export class Renderer3D {
       else if (e.t === 'levelUp') this.pillarT = 1;
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : 0xff7a3a);
       else if (e.t === 'cast') {
-        const a = g.ability(e.key), col = CAST_COL[cls] ?? 0xffffff;
-        for (const ef of a?.effects ?? []) {
-          if (ef.type === 'damage_area' || ef.type === 'stun_area' || ef.type === 'slow_area' || ef.type === 'curse' || ef.type === 'zone')
-            this.ring(a!.target === 'self' ? w.x[g.heroId] : e.x, a!.target === 'self' ? w.y[g.heroId] : e.y, ef.radius ?? 3, col);
-          if (ef.type === 'blink' || ef.type === 'summon' || ef.type === 'stealth') this.burst(w.x[g.heroId], w.y[g.heroId], col, 12);
-        }
+        const a = g.ability(e.key);
+        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.swing = 0.3; }
       }
     }
   }
@@ -288,9 +313,24 @@ export class Renderer3D {
     if (alive) {
       const lunge = this.lunge[h] > 0 ? Math.sin((0.18 - this.lunge[h]) / 0.18 * Math.PI) * 0.5 : 0;
       const ang = -Math.atan2(g.facing.y, g.facing.x) + Math.PI / 2;
-      hero.position.set(w.x[h] + Math.sin(ang) * lunge, Math.abs(Math.sin(this.time * 9)) * 0.1, w.y[h] + Math.cos(ang) * lunge);
+      const moving = Math.hypot(w.x[h] - this.px[h], w.y[h] - this.py[h]) > 1e-3;
+      this.px[h] = w.x[h]; this.py[h] = w.y[h];
+      this.walk = moving ? this.walk + dt * 11 : this.walk * 0.85;
+      const leg = moving ? Math.sin(this.walk) * 0.65 : 0;
+      hero.position.set(w.x[h] + Math.sin(ang) * lunge, moving ? Math.abs(Math.sin(this.walk)) * 0.08 : 0, w.y[h] + Math.cos(ang) * lunge);
       hero.rotation.y = ang;
-      (hero.material as THREE.MeshLambertMaterial).opacity = g.stealthT > 0 ? 0.35 : 1;
+      const r = this.rig!;
+      r.legL.rotation.x = leg; r.legR.rotation.x = -leg;
+      r.armL.rotation.x = -leg * 0.6;
+      // Weapon arm: swing on attacks and casts, otherwise sway with the stride.
+      if (this.lunge[h] > 0) this.swing = Math.max(this.swing, 0.18);
+      this.swing = Math.max(0, this.swing - dt);
+      r.armR.rotation.x = this.swing > 0 ? -1.6 * Math.sin((this.swing / 0.3) * Math.PI) : leg * 0.6;
+      for (const m of r.mats) (m as THREE.MeshLambertMaterial).opacity = g.stealthT > 0 ? 0.35 : 1;
+      // Death mark above the assassin's marked enemy.
+      const marked = g.markedEnemy();
+      this.markIcon.visible = marked >= 0;
+      if (marked >= 0) { this.markIcon.position.set(w.x[marked], w.r[marked] * 2.6 + 1.6 + Math.sin(this.time * 4) * 0.2, w.y[marked]); this.markIcon.rotation.y += dt * 3; }
       this.heroRing.position.set(w.x[h], 0.06, w.y[h]);
       (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
       bar(w.x[h], w.y[h], 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a);
@@ -305,11 +345,13 @@ export class Renderer3D {
     const sh = g.debugShapes();
     let np = 0, no = 0;
     for (const p of sh.projectiles) { if (np >= 512) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
-    for (const p of sh.missiles) { if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
+    for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: new THREE.Color(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff) }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
     // Zones; delayed strikes fall from the sky as meteors.
+    for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: new THREE.Color(0xe9ffd0) }); }
     this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(this.time * 6) * 0.05; } });
     this.meteors.forEach((mt, i) => { const d = sh.delayed[i]; mt.visible = !!d; if (d) { mt.position.set(d.x + d.t * 6, 0.8 + d.t * 26, d.y + d.t * 6); mt.rotation.x += dt * 4; } });
     // Rings and particles.
+    for (const sp of this.spikes) { if (sp.t <= 0) { sp.mesh.visible = false; continue; } sp.t -= dt; const k = sp.t / 0.7; sp.mesh.position.y = Math.min(0.8, (1 - k) * 4) - (k < 0.3 ? (0.3 - k) * 3 : 0); (sp.mesh.material as THREE.MeshLambertMaterial).opacity = Math.min(1, k * 3); }
     for (const o of this.rings) { if (o.t <= 0) { o.mesh.visible = false; continue; } o.t -= dt; const k = 1 - o.t / o.T; o.mesh.scale.setScalar(Math.max(0.3, o.r * (0.3 + 0.7 * k))); (o.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k); }
     let npar = 0;
     this.pv = this.pv.filter(p => (p.t -= dt) > 0);
@@ -352,7 +394,8 @@ export class Renderer3D {
     if (this.hero) this.scene.remove(this.hero);
     if (this.clones) this.scene.remove(this.clones);
     const geo = heroModel(cls, HERO_COL[cls] ?? 0x5ab0ff);
-    this.hero = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }));
+    this.rig = heroRig(cls, HERO_COL[cls] ?? 0x5ab0ff);
+    this.hero = this.rig.root;
     this.hero.scale.setScalar(1.3);
     this.clones = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.55 }), 16);
     this.clones.count = 0; this.clones.frustumCulled = false;

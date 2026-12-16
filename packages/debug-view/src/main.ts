@@ -131,6 +131,21 @@ function drawOverlay() {
     c.globalAlpha = r.t * 2; c.strokeStyle = r.c; c.lineWidth = 3; c.beginPath(); c.ellipse(p0.x, p0.y, Math.hypot(p1.x - p0.x, p1.y - p0.y), Math.hypot(p1.x - p0.x, p1.y - p0.y) * 0.6, 0, 0, 7); c.stroke();
   }
   c.globalAlpha = 1;
+  // Edge arrows for bosses and enemies close to the Bastion that are off screen.
+  const w = game.w, pad = 26, cxm = W / 2, cym = H / 2;
+  let arrows = 0;
+  for (let i = 0; i < w.n && arrows < 12; i++) {
+    if (!w.alive[i] || w.kind[i] !== KIND.enemy) continue;
+    const boss = (w.flags[i] & FLAG.boss) !== 0;
+    if (!boss && Math.hypot(w.x[i], w.y[i]) > 28) continue;
+    const p = r3d.project(w.x[i], w.y[i]);
+    if (p.x > pad && p.x < W - pad && p.y > pad + 90 && p.y < H - pad) continue;
+    const dx = p.x - cxm, dy = p.y - cym, k = Math.min((W / 2 - pad) / Math.abs(dx || 1e-6), (H / 2 - pad - 45) / Math.abs(dy || 1e-6));
+    const ax = cxm + dx * k, ay = cym + dy * k + 22, ang = Math.atan2(dy, dx), s = boss ? 16 : 10;
+    c.save(); c.translate(ax, ay); c.rotate(ang); c.fillStyle = boss ? '#d84aff' : '#ff5a3a'; c.strokeStyle = '#000'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.7); c.lineTo(-s * 0.7, -s * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
+    arrows++;
+  }
   if (joy) { c.strokeStyle = 'rgba(242,193,78,.7)'; c.lineWidth = 2; c.beginPath(); c.arc(joy.ox, joy.oy, 50, 0, 7); c.stroke(); c.fillStyle = 'rgba(242,193,78,.6)'; c.beginPath(); c.arc(joy.x, joy.y, 20, 0, 7); c.fill(); }
 }
 function draw() {
