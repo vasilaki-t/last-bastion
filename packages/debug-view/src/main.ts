@@ -10,7 +10,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 const TYPE_COL: Record<string, string> = { raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
-let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = 1;
+let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean }[] = [];
 const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
@@ -23,6 +23,7 @@ addEventListener('resize', resize); resize();
 // 3D view by default; the top-down scheme stays available for checking mechanics.
 let r3d: Renderer3D | null = null, view3d = true;
 try { r3d = new Renderer3D(document.body); } catch { view3d = false; }
+(window as unknown as { __r3d?: unknown }).__r3d = r3d; if (r3d) { r3d.zoom = zoom; r3d.resize(); }
 addEventListener('resize', () => r3d?.resize());
 function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.display = view3d ? 'block' : 'none'; cv.classList.toggle('overlay', view3d); $('view').textContent = view3d ? 'Схема' : '3D'; }
 

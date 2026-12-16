@@ -12,6 +12,7 @@ const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const cyl = (a: number, b: number, h: number, q = 10) => new THREE.CylinderGeometry(a, b, h, q);
 const cone = (r: number, h: number, q = 8) => new THREE.ConeGeometry(r, h, q);
 const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d);
+const lump = (r: number) => new THREE.DodecahedronGeometry(r, 0);
 
 const STONE = 0xc9c1b0, STONE_D = 0x9a9284, ROOF = 0x2f5aa8, ROOF_D = 0x24467f, GOLD = 0xf2c14e, WOOD = 0x6a4a2a, WOOD_D = 0x4a3220, GLOW = 0xffd36a, DARK = 0x2a2420;
 
@@ -84,10 +85,10 @@ export function coniferGeo(): THREE.BufferGeometry {
 }
 export function roundTreeGeo(): THREE.BufferGeometry {
   return merge([[T(cyl(0.22, 0.35, 1.8, 6), 0, 0.9, 0), WOOD], [T(RZ(cyl(0.1, 0.14, 0.9, 5), 0.8), 0.4, 1.7, 0), WOOD],
-    [T(ico(1.35, 1), 0, 2.9, 0), 0x5a9a3e], [T(ico(0.95, 1), 0.9, 2.5, 0.3), 0x6aaa48], [T(ico(0.9, 1), -0.8, 2.6, -0.3), 0x4a8a36], [T(ico(0.8, 1), 0.1, 3.7, 0.2), 0x7aba52]]);
+    [T(lump(1.35), 0, 2.9, 0), 0x5a9a3e], [T(lump(0.95), 0.9, 2.5, 0.3), 0x6aaa48], [T(lump(0.9), -0.8, 2.6, -0.3), 0x4a8a36], [T(lump(0.8), 0.1, 3.7, 0.2), 0x7aba52]]);
 }
 export function bushGeo(): THREE.BufferGeometry {
-  return merge([[T(ico(0.6, 1), 0, 0.4, 0), 0x4a8a36], [T(ico(0.45, 1), 0.5, 0.3, 0.2), 0x5a9a3e], [T(ico(0.4, 1), -0.45, 0.3, -0.1), 0x3f7a30], [T(ico(0.09, 0), 0.2, 0.85, 0.35), 0xff6a8a], [T(ico(0.09, 0), -0.3, 0.7, 0.3), 0xffe066]]);
+  return merge([[T(lump(0.6), 0, 0.4, 0), 0x4a8a36], [T(lump(0.45), 0.5, 0.3, 0.2), 0x5a9a3e], [T(lump(0.4), -0.45, 0.3, -0.1), 0x3f7a30], [T(ico(0.09, 0), 0.2, 0.85, 0.35), 0xff6a8a], [T(ico(0.09, 0), -0.3, 0.7, 0.3), 0xffe066]]);
 }
 export function edgeStoneGeo(): THREE.BufferGeometry {
   return merge([[S(new THREE.DodecahedronGeometry(0.4, 0), 1.2, 0.5, 1), 0xa8a090]]);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { content } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
+import { glowTexture, runeTexture } from './fx';
 import { bastionGeo, bushGeo, coniferGeo, edgeStoneGeo, fountainGeo, gateGeo, lanternGeo, roundTreeGeo, shopGeo } from './env';
 import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradient, walkMaterial, type HeroRig } from './models';
 import { SUMMON_TYPES } from '@lb/core';
@@ -45,7 +46,8 @@ export class Renderer3D {
   // per-unit animation state (indexed by entity id)
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
-  private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color }[] = [];
+  private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color; g?: number }[] = [];
+  private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private time = 0;
   private uTime = { value: 0 };
@@ -94,7 +96,7 @@ export class Renderer3D {
     this.hpBg = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0x111111, depthTest: false, transparent: true }), CAPACITY); this.hpBg.count = 0; this.hpBg.renderOrder = 10;
     const fg = new THREE.PlaneGeometry(1, 0.1); fg.translate(0.5, 0, 0);
     this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }), CAPACITY); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
-    this.parts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffffff }), 400); this.parts.count = 0;
+    this.parts = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 600); this.parts.count = 0;
     for (const im of [this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) { im.frustumCulled = false; this.scene.add(im); }
 
     this.heroRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.45, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.8 }));
@@ -107,7 +109,7 @@ export class Renderer3D {
     this.markIcon = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), new THREE.MeshBasicMaterial({ color: 0xff3a5a }));
     this.markIcon.visible = false; this.scene.add(this.markIcon);
     for (let i = 0; i < 12; i++) {
-      const z = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.22, depthWrite: false }));
+      const z = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, map: runeTexture(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
       z.visible = false; this.zones.push(z); this.scene.add(z);
       const met = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), mat(0x7a3a1a, { emissive: 0xff5a1a }));
       met.visible = false; this.meteors.push(met); this.scene.add(met);
@@ -178,8 +180,8 @@ export class Renderer3D {
     this.scene.add(water); this.water = water;
     for (const s of m.shops) { const x = s.x * 1.25, z = s.y * 1.25; add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new THREE.InstancedMesh(coniferGeo(), vmat(), 700), rounds = new THREE.InstancedMesh(roundTreeGeo(), vmat(), 500);
-    const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 400), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 160);
+    const conifers = new THREE.InstancedMesh(coniferGeo(), vmat(), 700), rounds = new THREE.InstancedMesh(roundTreeGeo(), vmat(), 350);
+    const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 250), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 160);
     let nc = 0, nr = 0, nb = 0, k = 0;
     for (let i = 0; i < 6000; i++) {
       const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
@@ -189,12 +191,13 @@ export class Renderer3D {
       this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
       this.col.setHSL(0.25 + r() * 0.08, 0.25, 0.85 + r() * 0.15);
       if (roll < 0.5 && nc < 700) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); }
-      else if (roll < 0.8 && nr < 500 && edge < 14) { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
-      else if (nb < 400 && edge < 6) { bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
+      else if (roll < 0.8 && nr < 350 && edge < 14) { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
+      else if (nb < 250 && edge < 6) { bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
       if (k < 160 && r() < 0.1) { this.m.compose(this.v.set(x + 2, h + 0.3, y + 1), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
-    for (const im of [conifers, rounds, bushes, rocks]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
+    bushes.castShadow = false;
+    for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
     // Grass tufts and flowers (instanced, decoration only).
     const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 3).translate(0, 0.3, 0), mat(0xffffff), 2200);
     const flowers = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).translate(0, 0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 400);
@@ -250,9 +253,27 @@ export class Renderer3D {
     slot.t = slot.T = T; slot.r = r; slot.mesh.position.set(x, 0.3, y); (slot.mesh.material as THREE.MeshBasicMaterial).color.setHex(color); slot.mesh.visible = true;
   }
   private burst(x: number, y: number, color: number, n: number, speed = 4, up = 4, h = 1, life = 0.5) {
-    for (let i = 0; i < n && this.pv.length < 400; i++) {
+    for (let i = 0; i < n && this.pv.length < 600; i++) {
       const a = Math.random() * Math.PI * 2, sp = speed * (0.5 + Math.random() * 0.8);
       this.pv.push({ x, y: h, z: y, vx: Math.cos(a) * sp, vy: up * (0.75 + Math.random() * 0.6), vz: Math.sin(a) * sp, t: life + Math.random() * 0.3, c: new THREE.Color(color) });
+    }
+  }
+  /** Glowing ground flash (col = false) or a light column rising from the ground (col = true). */
+  private glowFx(x: number, y: number, r: number, color: number, T = 0.4, col = false) {
+    let f = this.flashes.find(o => o.t <= 0 && o.col === col);
+    if (!f) {
+      if (this.flashes.length >= 32) return;
+      const m = new THREE.MeshBasicMaterial({ color, map: col ? null : glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const geo = col ? new THREE.CylinderGeometry(1, 1, 12, 16, 1, true).translate(0, 6, 0) : new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, m); this.scene.add(mesh); f = { mesh, t: 0, T, r, col }; this.flashes.push(f);
+    }
+    f.t = f.T = T; f.r = r; f.mesh.visible = true; f.mesh.position.set(x, col ? 0 : 0.35, y); (f.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
+  }
+  /** Sparks rising and floating (no gravity), for magic. */
+  private sparkle(x: number, y: number, r: number, color: number, n: number, up = 3, life = 0.8) {
+    for (let i = 0; i < n && this.pv.length < 600; i++) {
+      const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r;
+      this.pv.push({ x: x + Math.cos(a) * rr, y: 0.3 + Math.random(), z: y + Math.sin(a) * rr, vx: 0, vy: up * (0.5 + Math.random()), vz: 0, t: life * (0.6 + Math.random() * 0.6), c: new THREE.Color(color), g: 0 });
     }
   }
   /** Ice spikes popping out in a ring (Frost Nova). */
@@ -266,19 +287,39 @@ export class Renderer3D {
   }
   /** Per-ability visual effect (spec 01 §11): picked by ability id, falls back to a ring. */
   private abilityFx(id: string, hx: number, hy: number, x: number, y: number, col: number) {
+    const atT = (d: number, f: () => void) => setTimeout(f, d * 1000);
     switch (id) {
-      case 'warrior_smash': this.ring(hx, hy, 3.5, 0xffd76a); this.burst(hx, hy, 0xb89a68, 18, 6, 2, 0.3); break;
-      case 'warrior_quake': [0, 0.2, 0.4].forEach(d => setTimeout(() => { this.ring(hx, hy, 6, 0xd8a060, 0.6); this.burst(hx, hy, 0x8a7a6a, 14, 7, 5, 0.3, 0.7); }, d * 1000)); break;
-      case 'warrior_charge': case 'archer_leap': case 'assassin_shadowstep': this.burst(hx, hy, id === 'assassin_shadowstep' ? 0x3a2a4a : 0xd8c8a8, 16, 3, 2, 0.5, 0.7); break;
-      case 'mage_nova': this.spikeRing(hx, hy, 5); this.ring(hx, hy, 5, 0x9fd8ff); break;
-      case 'mage_blink': this.burst(hx, hy, 0xb59aff, 18, 3, 3, 1.2); break;
-      case 'paladin_shield': this.burst(hx, hy, 0xfff2a0, 16, 2, 5, 1.5); this.ring(hx, hy, 3.5, 0xfff2a0); break;
-      case 'paladin_intervention': this.ring(0, 0, 9, 0xfff6c0, 0.9); this.burst(0, 0, 0xfff2a0, 30, 5, 8, 6, 1); break;
-      case 'necro_raise': case 'necro_army': this.burst(hx, hy, 0x7dff9a, 24, 3, 6, 0.2, 0.8); this.ring(hx, hy, 3, 0x7dff9a); break;
-      case 'necro_curse': this.ring(x, y, 4, 0xb06aff, 0.6); this.burst(x, y, 0x6a2a9a, 16, 2, 4, 0.3); break;
-      case 'assassin_backstab': this.burst(hx, hy, 0xff4a6a, 10, 1.5, 3, 1.2); break;
-      case 'assassin_clones': this.burst(hx, hy, 0x8a7ad8, 24, 4, 3, 1); break;
-      default: this.ring(x, y, 3, col);
+      case 'warrior_smash': this.ring(hx, hy, 3.5, 0xffd76a); this.glowFx(hx, hy, 3.5, 0xffd76a); this.burst(hx, hy, 0xb89a68, 18, 6, 2, 0.3); break;
+      case 'warrior_quake': [0, 0.2, 0.4].forEach(d => atT(d, () => { this.ring(hx, hy, 6, 0xd8a060, 0.6); this.burst(hx, hy, 0x8a7a6a, 14, 7, 5, 0.3, 0.7); })); this.glowFx(hx, hy, 6, 0xffb060, 0.7); this.shake(0.35); break;
+      case 'warrior_charge': case 'archer_leap': case 'assassin_shadowstep': case 'berserk_leap': this.burst(hx, hy, id === 'assassin_shadowstep' ? 0x6a4a9a : 0xd8c8a8, 16, 3, 2, 0.5, 0.7); if (id === 'berserk_leap') atT(0.35, () => { this.ring(x, y, 4, 0xff7a5a); this.glowFx(x, y, 4, 0xff5a3a); this.burst(x, y, 0x8a6a4a, 20, 7, 4, 0.3); this.shake(0.3); }); break;
+      case 'mage_nova': this.spikeRing(hx, hy, 5); this.ring(hx, hy, 5, 0x9fd8ff); this.glowFx(hx, hy, 5, 0x9fd8ff, 0.5); this.sparkle(hx, hy, 5, 0xe0f6ff, 20); break;
+      case 'mage_blink': this.burst(hx, hy, 0xb59aff, 18, 3, 3, 1.2); this.glowFx(hx, hy, 2, 0xb59aff, 0.4, true); this.sparkle(hx, hy, 1.5, 0xd8c8ff, 14); break;
+      case 'paladin_shield': this.sparkle(hx, hy, 1.6, 0xfff2a0, 24, 4); this.ring(hx, hy, 3.5, 0xfff2a0); this.glowFx(hx, hy, 1.4, 0xfff2a0, 0.6, true); break;
+      case 'paladin_intervention': this.ring(0, 0, 9, 0xfff6c0, 0.9); this.glowFx(0, 0, 5, 0xfff2a0, 1.2, true); this.sparkle(0, 0, 8, 0xfff2a0, 50, 5, 1.2); break;
+      case 'necro_raise': case 'necro_army': this.sparkle(hx, hy, 3, 0x7dff9a, 30, 3); this.ring(hx, hy, 3, 0x7dff9a); this.glowFx(hx, hy, 3, 0x4aff7a, 0.6); break;
+      case 'necro_curse': this.ring(x, y, 4, 0xb06aff, 0.6); this.glowFx(x, y, 4, 0x8a3aff, 0.6); this.sparkle(x, y, 3.5, 0xb06aff, 20, 2); break;
+      case 'assassin_backstab': this.burst(hx, hy, 0xff4a6a, 12, 2, 3, 1.2); this.glowFx(hx, hy, 1.5, 0xff4a6a, 0.25); break;
+      case 'assassin_clones': this.burst(hx, hy, 0x8a7ad8, 24, 4, 3, 1); this.glowFx(hx, hy, 2.5, 0x8a7ad8, 0.4); break;
+      case 'berserk_spin': this.ring(hx, hy, 3, 0xff7a5a, 0.35); this.glowFx(hx, hy, 3, 0xff5a3a, 0.4); break;
+      case 'berserk_blood': case 'berserk_frenzy': this.glowFx(hx, hy, 1.3, 0xff3a2a, 0.6, true); this.sparkle(hx, hy, 1.4, 0xff4a3a, id === 'berserk_frenzy' ? 36 : 18, 4); if (id === 'berserk_frenzy') this.shake(0.2); break;
+      case 'shaman_chain': this.glowFx(hx, hy, 1.8, 0x9affff, 0.3); break;
+      case 'shaman_totem': this.glowFx(x, y, 1, 0x7affc8, 0.7, true); this.sparkle(x, y, 2, 0x9affd8, 16, 3); break;
+      case 'shaman_wolves': case 'huntress_beast': case 'huntress_pack': this.sparkle(hx, hy, 2.5, id === 'shaman_wolves' ? 0x9fd8ff : 0xe8c08a, 26, 3); this.ring(hx, hy, 2.5, col); break;
+      case 'shaman_storm': this.glowFx(x, y, 7, 0x9affff, 0.8); for (let i = 0; i < 5; i++) atT(i * 0.12, () => { const a = Math.random() * 6.28, rr = Math.random() * 5; this.glowFx(x + Math.cos(a) * rr, y + Math.sin(a) * rr, 0.5, 0xe0ffff, 0.25, true); }); break;
+      case 'engineer_turret': case 'engineer_golem': this.burst(x, y, 0xffc86a, 20, 4, 5, 0.5); this.glowFx(x, y, 2.5, 0xffa040, 0.4); this.ring(x, y, 2.5, 0xffc86a); break;
+      case 'engineer_mines': this.burst(x, y, 0x8a8a8a, 10, 3, 3, 0.4); break;
+      case 'engineer_repair': this.glowFx(0, 0, 5, 0x7dff9a, 0.9, true); this.sparkle(0, 0, 6, 0xa0ffb0, 30, 4); this.sparkle(hx, hy, 1.4, 0xa0ffb0, 12, 3); break;
+      case 'druid_roots': this.ring(x, y, 4, 0x8ad84a, 0.6); this.glowFx(x, y, 4, 0x6ac040, 0.6); this.burst(x, y, 0x6a4a2a, 18, 3, 5, 0.2); this.sparkle(x, y, 4, 0xb0ff7a, 16, 2); break;
+      case 'druid_swarm': this.sparkle(x, y, 3, 0xe8ff6a, 24, 1.5, 1.2); break;
+      case 'druid_bear': this.glowFx(hx, hy, 1.6, 0xa8ff7a, 0.6, true); this.burst(hx, hy, 0x6aa040, 20, 3, 4, 1); break;
+      case 'druid_treant': this.burst(x, y, 0x6a4a2a, 18, 3, 5, 0.3); this.sparkle(x, y, 2.5, 0x9aff7a, 20, 3); this.ring(x, y, 2.5, 0x8ad84a); break;
+      case 'huntress_net': this.ring(x, y, 3, 0xe8c08a, 0.5); this.burst(x, y, 0xd8c8a8, 16, 4, 2, 1.2); break;
+      case 'huntress_mark': this.glowFx(x, y, 1.6, 0xff3a5a, 0.5); break;
+      case 'chrono_slow': this.glowFx(x, y, 6, 0xb0c8ff, 0.6); break;
+      case 'chrono_rewind': this.glowFx(hx, hy, 1.4, 0xb0c8ff, 0.7, true); this.sparkle(hx, hy, 1.6, 0xd8e4ff, 24, -2, 0.8); break;
+      case 'chrono_haste': this.sparkle(hx, hy, 1.4, 0xb0e0ff, 20, 5, 0.5); this.ring(hx, hy, 2, 0xb0c8ff, 0.3); break;
+      case 'chrono_stop': this.ring(x, y, 6, 0xd8e4ff, 0.9); this.glowFx(x, y, 6, 0xb0c8ff, 1.0); this.spikeRing(x, y, 5); this.sparkle(x, y, 6, 0xffffff, 30, 1, 1.4); break;
+      default: this.ring(x, y, 3, col); this.glowFx(x, y, 2.5, col, 0.4); this.sparkle(x, y, 2, col, 12);
     }
   }
   /** Feed this tick's core events: attack lunges, hit flashes, death bursts, cast rings, level-up pillar. */
@@ -399,7 +440,8 @@ export class Renderer3D {
     for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: new THREE.Color(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff) }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
     // Zones; delayed strikes fall from the sky as meteors.
     for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: new THREE.Color(0xe9ffd0) }); }
-    this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(this.time * 6) * 0.05; } });
+    this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.time * 6) * 0.12; z.rotation.y = this.time * 0.8 * (i % 2 ? -1 : 1); } });
+    for (const f of this.flashes) { if (f.t <= 0) { f.mesh.visible = false; continue; } f.t -= dt; const k = 1 - f.t / f.T; if (f.col) { f.mesh.scale.set(f.r * (1 - k * 0.6), 1, f.r * (1 - k * 0.6)); } else f.mesh.scale.setScalar(f.r * (0.4 + 0.6 * Math.sqrt(k))); (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (f.col ? 0.7 : 0.9); }
     this.meteors.forEach((mt, i) => { const d = sh.delayed[i]; mt.visible = !!d; if (d) { mt.position.set(d.x + d.t * 6, 0.8 + d.t * 26, d.y + d.t * 6); mt.rotation.x += dt * 4; } });
     // Rings and particles.
     for (const sp of this.spikes) { if (sp.t <= 0) { sp.mesh.visible = false; continue; } sp.t -= dt; const k = sp.t / 0.7; sp.mesh.position.y = Math.min(0.8, (1 - k) * 4) - (k < 0.3 ? (0.3 - k) * 3 : 0); (sp.mesh.material as THREE.MeshLambertMaterial).opacity = Math.min(1, k * 3); }
@@ -407,7 +449,7 @@ export class Renderer3D {
     let npar = 0;
     this.pv = this.pv.filter(p => (p.t -= dt) > 0);
     for (const p of this.pv) {
-      p.vy -= 18 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt;
+      p.vy -= (p.g ?? 18) * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt;
       this.m.compose(this.v.set(p.x, p.y, p.z), this.q.setFromAxisAngle(UP, p.t * 9), this.s.setScalar(Math.min(1, p.t * 2.5)));
       this.parts.setMatrixAt(npar, this.m); this.parts.setColorAt(npar++, p.c);
     }
