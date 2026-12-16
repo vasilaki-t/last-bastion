@@ -10,12 +10,14 @@ export interface HeroState {
   pointStats: Record<StatKey, number>;
   /** Chosen talent per tier: 0 or 1, -1 = not chosen yet. */
   talents: number[];
+  /** Item upgrade levels (default 1) and a 3-slot backpack whose items give no stats (spec 07 §2). */
+  itemLevels: Record<string, number>; backpack: string[];
   /** Bots and simulators spend skill points automatically; a player learns with the «+» button. */
   autoLearn: boolean;
 }
 
 export function newHero(def: HeroDef, c: Content = defaultContent, autoLearn = true): HeroState {
-  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], stacks: {}, pointStats: { str: 0, agi: 0, int: 0 }, talents: (def.talents ?? []).map(() => -1), autoLearn };
+  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], stacks: {}, pointStats: { str: 0, agi: 0, int: 0 }, talents: (def.talents ?? []).map(() => -1), itemLevels: {}, backpack: [], autoLearn };
   if (autoLearn) spendSkillPoints(h, c);
   return h;
 }
@@ -94,7 +96,13 @@ export interface Stats {
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
   const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0 };
-  const sources = [...h.items.map(id => c.items.find(i => i.id === id)!.mods ?? {}), ...chosenTalents(h).map(t => t.mods ?? {})];
+  const itemMods = (id: string): ItemMods[] => {
+    const it = c.items.find(i => i.id === id)!, lv = h.itemLevels[id] ?? 1;
+    const up: ItemMods = {};
+    if (it.levels && lv > 1) for (const [k, v] of Object.entries(it.levels.perLevel)) up[k as keyof ItemMods] = v * (lv - 1);
+    return [it.mods ?? {}, up];
+  };
+  const sources = [...h.items.flatMap(itemMods), ...chosenTalents(h).map(t => t.mods ?? {})];
   for (const mods of sources) {
     for (const [k, v] of Object.entries(mods)) {
       const key = k as keyof ItemMods;

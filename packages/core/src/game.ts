@@ -20,6 +20,8 @@ export type Command =
   | { t: 'buy'; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
   | { t: 'sell'; slot: number }
   | { t: 'use'; slot: number }
+  | { t: 'toBackpack'; slot: number }
+  | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome' } // Altar of experience
   | { t: 'buyStat'; stat: StatKey } // Training circle
   | { t: 'bastion'; upgrade: BastionUpgrade }; // at the Bastion
@@ -45,6 +47,7 @@ export type GameEvent =
   | { t: 'buyFailed'; what: string; reason: BuyFail }
   | { t: 'sold'; item: string; gold: number }
   | { t: 'used'; item: string }
+  | { t: 'upgraded'; item: string; level: number }
   | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
   | { t: 'gameOver'; won: boolean; wave: number };
 
@@ -91,6 +94,7 @@ export class Game {
   bastionLevels: Record<'hp' | 'armor' | 'dps', number> = { hp: 0, armor: 0, dps: 0 };
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
   furyT = 0; // Scroll of fury buff
+  itemCds: Record<string, number> = {};
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
   private ext: ({ t: number[]; fired: boolean[]; aura: number } | undefined)[] = [];
@@ -186,6 +190,8 @@ export class Game {
       else if (c.t === 'buy') this.buy(c.item);
       else if (c.t === 'sell') this.sell(c.slot);
       else if (c.t === 'use') this.use(c.slot);
+      else if (c.t === 'toBackpack') this.toBackpack(c.slot);
+      else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
       else if (c.t === 'buyTome') this.buyTome();
       else if (c.t === 'buyStat') this.buyStat(c.stat);
       else if (c.t === 'bastion') this.upgradeBastion(c.upgrade);
@@ -400,6 +406,7 @@ export class Game {
     this.heroDots = this.heroDots.filter(d => d.t > 1e-9);
     if (!w.alive[h]) return;
     for (const k of ['Q', 'W', 'E', 'R'] as SkillKey[]) if (this.cds[k] > 0) this.cds[k] -= this.dt;
+    for (const k in this.itemCds) if (this.itemCds[k] > 0) this.itemCds[k] -= this.dt;
     if (this.dash) { this.dashStep(); return; }
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
 
@@ -592,10 +599,13 @@ export class Game {
             dmg: e.perSecond ? amount * tick : amount, slow: this.lv(e.slow, ctx), slowT: e.slowDuration ?? tick, follow: !!e.followCaster });
           break;
         }
+        case 'heal_self': this.healHero(this.lv(e.amount, ctx)); break;
+        case 'heal_bastion': { const b = this.bastionId; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); break; }
         case 'delayed': this.delayed.push({ t: e.delay!, effects: e.effects!, ctx: { ...ctx, a: { ...ctx.a, target: 'cluster' } } }); break;
       }
     }
   }
+  private healHero(v: number) { const w = this.w, h = this.heroId; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + v); }
   private dashStep() {
     const w = this.w, h = this.heroId, d = this.dash!, half = this.c.map.size / 2 - 1;
     const s = Math.min(d.left, DASH_SPEED * this.dt);
@@ -714,12 +724,12 @@ export class Game {
   }
 
   // ---------- shops and inventory (GDD §7, spec 02 §4–5) ----------
-  /** The shop the hero stands at, or null. Shops open within their radius (4 m) — the Bastion within 4 m of its wall. */
+  /** The shop the hero stands at, or null. Shops open within their radius (4 m); the Bastion within map.bastion.shopRadius of its wall. */
   nearShop(): ShopId | null {
     const w = this.w, h = this.heroId;
     if (!w.alive[h]) return null;
     for (const s of this.c.map.shops) if (Math.hypot(w.x[h] - s.x, w.y[h] - s.y) <= s.radius) return s.id as ShopId;
-    if (w.gap(h, this.bastionId) <= 4) return 'bastion';
+    if (w.gap(h, this.bastionId) <= this.c.map.bastion.shopRadius) return 'bastion';
     return null;
   }
   private atShop(id: ShopId) { return this.nearShop() === id; }
@@ -734,17 +744,26 @@ export class Game {
     const it = this.item(id), h = this.hero;
     if (!it) return this.failBuy(id, 'unknown');
     if (!this.atShop(it.shop as ShopId)) return this.failBuy(id, 'tooFar');
-    if (it.unique && h.items.includes(id)) return this.failBuy(id, 'unique');
-    if (it.recipe && !it.recipe.components.every(x => h.items.includes(x))) return this.failBuy(id, 'components');
+    if (it.levels && this.owned(id)) { // buying an owned upgradable item again upgrades it
+      const lv = h.itemLevels[id] ?? 1;
+      if (lv >= it.levels.max) return this.failBuy(id, 'maxed');
+      if (!this.pay(id + '+', it.levels.upgradeCost[lv - 1])) return false;
+      h.itemLevels[id] = lv + 1; this.events.push({ t: 'upgraded', item: id, level: lv + 1 });
+      this.syncHero(false); return true;
+    }
+    if (it.unique && this.owned(id)) return this.failBuy(id, 'unique');
+    if (it.recipe && !this.hasComponents(it.recipe.components)) return this.failBuy(id, 'components');
     if (it.consumable && h.items.includes(id)) {
       if ((h.stacks[id] ?? 0) >= (it.stack ?? 1)) return this.failBuy(id, 'stack');
       if (!this.pay(id, it.price!)) return false;
       h.stacks[id]++; return true;
     }
-    if (h.items.length >= 6) return this.failBuy(id, 'slots'); // a recipe also needs one free slot while assembling
+    // A recipe needs one free slot while assembling; a basic item goes to the backpack when the 6 slots are full.
+    const toBackpack = !it.recipe && !it.consumable && h.items.length >= 6 && h.backpack.length < 3;
+    if (h.items.length >= 6 && !toBackpack) return this.failBuy(id, 'slots');
     if (!this.pay(id, this.itemPrice(it))) return false;
-    if (it.recipe) for (const x of it.recipe.components) h.items.splice(h.items.indexOf(x), 1);
-    h.items.push(id);
+    if (it.recipe) for (const x of it.recipe.components) { const i = h.items.indexOf(x); if (i >= 0) h.items.splice(i, 1); else h.backpack.splice(h.backpack.indexOf(x), 1); delete h.itemLevels[x]; }
+    (toBackpack ? h.backpack : h.items).push(id);
     if (it.consumable) h.stacks[id] = 1;
     this.syncHero(false);
     return true;
@@ -761,8 +780,38 @@ export class Game {
     this.syncHero(false);
     return true;
   }
+  private owned(id: string) { return this.hero.items.includes(id) || this.hero.backpack.includes(id); }
+  private hasComponents(list: string[]) {
+    const pool = [...this.hero.items, ...this.hero.backpack];
+    return list.every(x => { const i = pool.indexOf(x); if (i < 0) return false; pool.splice(i, 1); return true; });
+  }
+  toBackpack(slot: number): boolean {
+    const h = this.hero, id = h.items[slot];
+    if (!id || h.backpack.length >= 3) return false;
+    h.items.splice(slot, 1); h.backpack.push(id); this.syncHero(false); return true;
+  }
+  fromBackpack(slot: number): boolean {
+    const h = this.hero, id = h.backpack[slot];
+    if (!id || h.items.length >= 6) return false;
+    h.backpack.splice(slot, 1); h.items.push(id); this.syncHero(false); return true;
+  }
+  /** Active item use: the item's effects run through the ability effect library. */
+  private activate(id: string): boolean {
+    const it = this.item(id)!, act = it.active!, w = this.w, h = this.heroId;
+    if (!w.alive[h] || w.stun[h] > 0 || this.dash) return false;
+    if ((this.itemCds[id] ?? 0) > 0) { this.events.push({ t: 'castFailed', key: 'Q', reason: 'cooldown' }); return false; }
+    this.itemCds[id] = act.cooldown;
+    const a = { key: 'Q' as const, id, kind: 'active' as const, maxLevel: 1, cooldown: [act.cooldown], damage: act.damage, target: act.target, effects: act.effects };
+    const t = act.target === 'cluster' ? (this.bestCluster(12) ?? { x: w.x[h], y: w.y[h] }) : { x: w.x[h], y: w.y[h] };
+    let dx = this.facing.x, dy = this.facing.y;
+    if (act.target === 'direction') { const e = this.nearest(h, 12, TEAM.enemies); if (e >= 0) { const l = Math.hypot(w.x[e] - w.x[h], w.y[e] - w.y[h]) || 1; dx = (w.x[e] - w.x[h]) / l; dy = (w.y[e] - w.y[h]) / l; } }
+    this.events.push({ t: 'used', item: id });
+    this.runEffects(act.effects, { a: { ...a, key: 'ITEM' as never }, level: 1, x: t.x, y: t.y, dx, dy });
+    return true;
+  }
   use(slot: number): boolean {
     const h = this.hero, id = h.items[slot], it = id ? this.item(id) : undefined, w = this.w;
+    if (it?.active) return this.activate(id);
     if (!it?.consumable || !w.alive[this.heroId]) return false;
     const u = it.use as { healOverTime?: number; manaOverTime?: number; duration: number; buff?: { damageMult: number; attackSpeed: number } };
     if (u.healOverTime || u.manaOverTime) this.hots.push({ hp: (u.healOverTime ?? 0) / u.duration, mana: (u.manaOverTime ?? 0) / u.duration, t: u.duration });

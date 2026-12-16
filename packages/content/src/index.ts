@@ -26,7 +26,7 @@ export interface Ability {
 /** A value that is fixed, per ability level, or the ability's own `damage` array. */
 export type LevelValue = number | number[] | 'damage';
 export interface EffectDef {
-  type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed';
+  type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed' | 'heal_self' | 'heal_bastion';
   radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;
   count?: LevelValue; spread?: number; speed?: number; range?: number; pierce?: boolean; hitRadius?: number; explodeRadius?: number;
   tick?: number; perTick?: boolean; perSecond?: boolean; slow?: LevelValue; slowDuration?: number; followCaster?: boolean; atCaster?: boolean;
@@ -49,6 +49,12 @@ export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int'
 export interface ItemDef {
   id: string; name: string; price?: number; shop: string; unique?: boolean; consumable?: boolean; stack?: number;
   recipe?: { components: string[]; cost: number }; mods?: ItemMods; use?: unknown;
+  /** 1 basic, 2 composite, 3 legendary (spec 07 §2). */
+  tier?: number;
+  /** Upgrade by buying the recipe again at the shop (spec 07 §2). */
+  levels?: { max: number; upgradeCost: number[]; perLevel: ItemMods };
+  /** Active use: same effect library as abilities. */
+  active?: { cooldown: number; target: 'self' | 'direction' | 'cluster'; damage?: number[]; effects: EffectDef[] };
 }
 export interface StrategyDef {
   id: string; group: 'baseline' | 'pure' | 'mixed' | 'best';
@@ -93,10 +99,11 @@ export const content: Content = { economy, heroes, stats, items, bastion, waves,
 export function validateContent(c: Content = content): string[] {
   const errs: string[] = [];
   const ids = new Set(c.items.map(i => i.id));
-  if (c.items.length !== 20) errs.push(`expected 20 items, got ${c.items.length}`);
+  if (c.items.length < 20) errs.push(`expected at least 20 items, got ${c.items.length}`);
   for (const it of c.items) {
     if (!it.recipe && it.price == null) errs.push(`${it.id}: no price and no recipe`);
     for (const comp of it.recipe?.components ?? []) if (!ids.has(comp)) errs.push(`${it.id}: unknown component ${comp}`);
+    if (it.levels && it.levels.upgradeCost.length !== it.levels.max - 1) errs.push(`${it.id}: upgradeCost needs max-1 values`);
   }
   for (const [id, h] of Object.entries(c.heroes)) {
     if (h.abilities.length !== 4) errs.push(`${id}: needs 4 abilities`);

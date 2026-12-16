@@ -28,9 +28,11 @@ describe('GDD-7 equipment', () => {
     expect(g.w.dmg[g.heroId] - d0).toBeCloseTo(12, 5);
     expect(gold - g.gold).toBe(250);
   });
-  it('the inventory holds 6 slots', () => {
+  it('the inventory holds 6 slots, then 3 more go to the backpack (spec 07)', () => {
     const g = at('forge');
-    for (let i = 0; i < 6; i++) expect(g.buy('leather_armor')).toBe(true);
+    for (let i = 0; i < 9; i++) expect(g.buy('leather_armor')).toBe(true);
+    expect(g.hero.items.length).toBe(6);
+    expect(g.hero.backpack.length).toBe(3);
     expect(g.buy('leather_armor')).toBe(false);
     expect(reasons(g)).toEqual(['slots']);
   });
@@ -141,5 +143,54 @@ describe('commands', () => {
     const g = at('forge');
     g.push({ t: 'buy', item: 'iron_sword' }); g.step();
     expect(g.hero.items).toEqual(['iron_sword']);
+  });
+});
+
+describe('spec 07 item systems', () => {
+  const forge = (g: Game) => { const f = content.map.shops.find(x => x.id === 'forge')!; g.w.x[g.heroId] = f.x; g.w.y[g.heroId] = f.y; };
+  const arcane = (g: Game) => { const f = content.map.shops.find(x => x.id === 'arcane')!; g.w.x[g.heroId] = f.x; g.w.y[g.heroId] = f.y; };
+  it('buying an owned upgradable item again raises its level, up to max', () => {
+    const g = at('forge'); g.buy('iron_sword'); arcane(g); g.buy('gloves_agility'); forge(g);
+    expect(g.buy('duelist_blade')).toBe(true);
+    const d1 = g.w.dmg[g.heroId], gold = g.gold;
+    expect(g.buy('duelist_blade')).toBe(true);
+    expect(g.hero.itemLevels.duelist_blade).toBe(2);
+    expect(g.w.dmg[g.heroId] - d1).toBeCloseTo(10, 5);
+    expect(gold - g.gold).toBe(350);
+    g.buy('duelist_blade');
+    expect(g.buy('duelist_blade')).toBe(false);
+    expect(reasons(g)).toContain('maxed');
+    expect(g.hero.items).toEqual(['duelist_blade']);
+  });
+  it('a legendary is built from composite items (3 tiers)', () => {
+    const g = at('forge'); g.buy('chainmail'); arcane(g); g.buy('ring_regen'); g.buy('robe_wisdom'); g.buy('mana_stone'); g.buy('storm_staff'); forge(g);
+    expect(g.buy('guardian_armor')).toBe(true);
+    expect(g.buy('bastion_crown')).toBe(true);
+    expect(g.hero.items).toEqual(['bastion_crown']);
+    expect(g.item('bastion_crown')!.tier).toBe(3);
+  });
+  it('recipe components may sit in the backpack; backpack items give no stats', () => {
+    const g = at('forge'); g.buy('iron_sword');
+    const d1 = g.w.dmg[g.heroId];
+    g.toBackpack(0);
+    expect(g.w.dmg[g.heroId]).toBeCloseTo(d1 - 12, 5);
+    arcane(g); g.buy('gloves_agility'); forge(g);
+    expect(g.buy('duelist_blade')).toBe(true);
+    expect(g.hero.backpack).toEqual([]);
+  });
+  it('an active item uses the ability effect library (feather: 10 m blink, 15 s cooldown)', () => {
+    const g = at('arcane'); g.buy('wanderer_feather');
+    const x0 = g.w.x[g.heroId]; g.facing = { x: 1, y: 0 }; g.refreshGrid();
+    expect(g.use(0)).toBe(true);
+    expect(g.w.x[g.heroId] - x0).toBeCloseTo(10, 3);
+    expect(g.use(0)).toBe(false); // cooldown
+    expect(g.hero.items).toEqual(['wanderer_feather']); // not consumed
+  });
+  it('the Garrison horn heals the hero and the Bastion', () => {
+    const g = at('arcane'); g.buy('ring_regen'); g.buy('belt_strength'); g.buy('garrison_horn');
+    g.w.hp[g.heroId] = 100; g.w.hp[g.bastionId] = 1000;
+    g.use(0);
+    expect(g.w.hp[g.heroId]).toBeCloseTo(400, 3);
+    expect(g.w.hp[g.bastionId]).toBeCloseTo(1800, 3);
   });
 });

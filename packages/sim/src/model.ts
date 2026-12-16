@@ -71,7 +71,7 @@ function itemOptions(h: HeroState, c: Content): { price: number; label: string; 
   return out;
 }
 function cloneHero(h: HeroState): HeroState {
-  return { ...h, autoLearn: h.autoLearn, skills: { ...h.skills }, statBuys: { ...h.statBuys }, items: [...h.items], stacks: { ...h.stacks }, pointStats: { ...h.pointStats } };
+  return { ...h, autoLearn: h.autoLearn, skills: { ...h.skills }, statBuys: { ...h.statBuys }, items: [...h.items], stacks: { ...h.stacks }, pointStats: { ...h.pointStats }, talents: [...h.talents], itemLevels: { ...h.itemLevels }, backpack: [...h.backpack] };
 }
 
 export interface RunResult {

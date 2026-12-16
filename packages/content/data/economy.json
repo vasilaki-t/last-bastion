@@ -9,7 +9,7 @@
     "eliteCountMult": 0.6,
     "eliteHpMult": 2,
     "eliteDmgMult": 1.5,
-    "hpGrowth": 1.05,
+    "hpGrowth": 1.054,
     "dmgGrowth": 1.035,
     "armorEveryWaves": 3
   },

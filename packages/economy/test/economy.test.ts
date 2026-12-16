@@ -8,7 +8,7 @@ describe('ECO-2 wave strength', () => {
   });
   it('hp and damage multipliers', () => {
     expect(E.hpMult(1)).toBe(1);
-    expect(E.hpMult(30)).toBeCloseTo(4.116, 2); // v1.4: 1.05^29
+    expect(E.hpMult(30)).toBeCloseTo(4.598, 2); // v1.4: 1.054^29
     expect(E.dmgMult(30)).toBeCloseTo(2.712, 2); // v1.1: 1.035^29
   });
   it('armor bonus every 3 waves', () => {

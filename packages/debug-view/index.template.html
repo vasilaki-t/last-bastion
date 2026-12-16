@@ -33,16 +33,21 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 #shop button{text-align:left;display:flex;flex-direction:column;gap:2px;min-height:48px;font-size:13px}#shop button:disabled{opacity:.45}
 #shop em{font-style:normal;font-size:11px;color:#c9c2ab}#shop small{color:#f2c14e;font-size:12px}
 @media(max-width:600px){#shop{right:8px;bottom:250px;max-height:36vh}}
+.slot.act{border-color:#7ab8ff}.slot i.bp{background:#2a4a6a}
+.pack{grid-column:1/-1;font-size:10px;color:#c9c2ab;display:flex;gap:4px;align-items:center}.pack u{text-decoration:none;border:1px dashed rgba(242,193,78,.35);border-radius:6px;padding:2px 4px;cursor:pointer;flex:1;overflow:hidden;white-space:nowrap}
+#grow{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(50% - 40px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;max-width:94vw;background:rgba(16,22,12,.92);border:1px solid rgba(62,194,90,.6);border-radius:12px;padding:6px 8px}
+#grow[hidden],#shop[hidden]{display:none}
+#grow b{color:#3ec25a;font-size:12px;width:100%;text-align:center}#grow button{min-height:36px;font-size:12px}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="top"><div class="bar" id="info"></div><div class="bar" id="hero"></div>
 <div id="ctl"><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
 <div id="skills"></div><div id="tip"></div>
-<div id="inv"></div><div id="shop" hidden></div>
+<div id="inv"></div><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card">
 <h1>Последний бастион — ранняя версия</h1>
 <p>Защитите Бастион в центре карты от 30 волн, которые идут с четырёх сторон: качайте героя, изучайте умения, покупайте предметы и улучшайте Бастион. Графики пока нет — настоящая игровая логика работает в браузере, мир нарисован кругами сверху. Магазины работают: подойдите к квадрату на площади (Опыт, Статы, Кузница, Лавка) или к Бастиону — откроется панель покупок. Враги со способностями: зелёные знахари лечат, фиолетовые колдуны кидают огонь, жёлтые подрывники взрываются у Бастиона; боссы на 10, 20, 30 волне.</p>
-<p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p>
+<p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать. Кнопки 1–4 — умения, зелёный «+» — изучить. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина, ↓ — в рюкзак. На каждом 10-м уровне — выбор таланта; лишние очки можно вложить в +2 к характеристике.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p>
 <div id="heroes"></div></div></div>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><p id="endS"></p><button id="again">Ещё раз</button></div></div>
 <script>/*BUNDLE*/</script>
