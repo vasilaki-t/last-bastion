@@ -58,7 +58,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -503,9 +503,17 @@ export class Renderer3D {
     }
     this.renderer.render(this.scene, this.camera);
   }
+  setQualityMode(m: 'auto' | 'low' | 'mid' | 'high') { this.qmode = m; this.qApplied = ''; this.frameAcc = 0; this.frameN = 0; this.goodWindows = 0; }
   private autoQuality(dt: number) {
     this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc >= 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }
     if (location.hash === '#hq') { this.sun.castShadow = true; this.quality = 'высокое (зафиксировано)'; return; }
+    if (this.qmode !== 'auto') { // fixed by the player in settings
+      if (this.qApplied === this.qmode) return; this.qApplied = this.qmode;
+      const pr = this.qmode === 'low' ? 0.75 : this.qmode === 'mid' ? 1 : Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1);
+      this.pixelRatio = pr; this.renderer.setPixelRatio(pr); this.resize();
+      this.sun.castShadow = this.qmode !== 'low'; for (const d of this.deco) d.visible = this.qmode !== 'low';
+      this.quality = { low: 'низкое', mid: 'среднее', high: 'высокое' }[this.qmode] + ' (выбрано)'; return;
+    }
     this.frameAcc += dt; this.frameN++;
     if (this.frameAcc < 1.5) return;
     const avg = this.frameAcc / this.frameN; this.frameAcc = 0; this.frameN = 0;

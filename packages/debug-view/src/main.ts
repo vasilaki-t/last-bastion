@@ -131,8 +131,29 @@ $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
-$('snd').onclick = () => { unlockAudio(); setMuted(!isMuted()); $('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук'; };
-$('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук';
+// ---------- settings (remembered on this device) ----------
+const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
+const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
+r3d?.setQualityMode(settings.q);
+function renderSettings() {
+  const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
+  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0');
+}
+let pausedBySettings = false;
+$('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
+$('cfg2').onclick = () => { renderSettings(); $('settings').hidden = false; };
+$('setClose').onclick = () => { $('settings').hidden = true; if (pausedBySettings) { pausedBySettings = false; paused = false; setAudioPaused(false); } };
+$('settings').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (!b?.dataset.v) return;
+  const grp = b.parentElement!.id, v = b.dataset.v;
+  if (grp === 'setQ') { settings.q = v as typeof settings.q; r3d?.setQualityMode(settings.q); }
+  if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
+  if (grp === 'setV') settings.vib = v === '1';
+  if (grp === 'setN') settings.nums = v === '1';
+  saveSettings(); renderSettings();
+});
+$('setTut').onclick = () => { try { localStorage.removeItem('lb_tut'); } catch { /* ignore */ } if (game) { tut.step = 0; tut.shown = ''; } tip('Обучение начнётся заново', 2); };
 setView(view3d);
 
 // ---------- input ----------
@@ -209,14 +230,14 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'levelUp') vib(35);
     if (e.t === 'cast') tut.casts++;
     if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) vib(20, 1500);
-    if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) {
+    if (e.t === 'damage' && settings.nums && (e.source === g.heroId || e.target === g.heroId)) {
       // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
       const col = e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff';
       const f = !e.crit ? float.find(o => o.tid === e.target && o.c === col && o.t > 0.5) : undefined;
       if (f) { f.n = (f.n ?? 0) + e.amount; f.s = String(Math.round(f.n)); f.t = Math.max(f.t, 0.75); }
       else if (float.length < 60) float.push({ x: g.w.x[e.target] + (Math.random() - 0.5) * 0.8, y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: col, t: e.crit ? 1.1 : 0.8, big: e.crit, tid: e.target, n: e.amount });
     }
-    else if (e.t === 'gold' && e.x !== undefined && float.length < 60) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
+    else if (e.t === 'gold' && settings.nums && e.x !== undefined && float.length < 60) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
     else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
     else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
@@ -251,7 +272,7 @@ $('pause').onclick = () => setPaused(!paused);
 $('pauseOv').addEventListener('pointerdown', e => { e.preventDefault(); setPaused(false); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 let vibT = 0;
-function vib(p: number | number[], gap = 0) { const now = performance.now(); if (isMuted() || now < vibT || !('vibrate' in navigator)) return; vibT = now + gap; try { navigator.vibrate(p); } catch { /* not allowed */ } }
+function vib(p: number | number[], gap = 0) { const now = performance.now(); if (!settings.vib || now < vibT || !('vibrate' in navigator)) return; vibT = now + gap; try { navigator.vibrate(p); } catch { /* not allowed */ } }
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (game && game.state === 'playing' && !paused) {
