@@ -3644,7 +3644,7 @@
           0
         ],
         "avgTargets": 1,
-        "target": "self",
+        "target": "cluster",
         "botUse": "target",
         "botRadius": 10,
         "effects": [
@@ -3691,9 +3691,11 @@
             "range": 9,
             "speed": 0,
             "radius": 0.8,
-            "tick": 0.9
+            "tick": 0.9,
+            "atPoint": true
           }
-        ]
+        ],
+        "range": 12
       },
       {
         "key": "W",
@@ -5006,16 +5008,16 @@
           60
         ],
         "damage": [
-          112,
-          163,
-          214,
-          266,
-          317,
-          368,
-          419,
-          470,
-          522,
-          573
+          96,
+          136,
+          176,
+          216,
+          256,
+          296,
+          336,
+          376,
+          416,
+          456
         ],
         "avgTargets": 5,
         "target": "cluster",
@@ -5023,26 +5025,14 @@
         "botRadius": 6,
         "effects": [
           {
-            "type": "slow_area",
+            "type": "zone",
             "radius": 6,
-            "amount": 0.55,
-            "duration": [
-              3.0,
-              3.2,
-              3.4,
-              3.6,
-              3.8,
-              4.0,
-              4.2,
-              4.4,
-              4.6,
-              4.8
-            ]
-          },
-          {
-            "type": "damage_area",
-            "radius": 6,
-            "amount": "damage"
+            "duration": 4,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true,
+            "slow": 0.55,
+            "slowDuration": 0.7
           }
         ],
         "range": 11
