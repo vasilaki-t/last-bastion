@@ -1,32 +1,334 @@
 {
-  "warrior": { "name": "Бранд", "primary": "str",
-    "base": { "str": 24, "agi": 14, "int": 12 }, "growth": { "str": 3.0, "agi": 1.5, "int": 1.2 },
-    "baseHp": 200, "baseMana": 100, "baseDamage": 20, "attackInterval": 1.5, "range": 1.8, "moveSpeed": 5.0, "baseArmor": 3,
-    "skillOrder": ["R", "Q", "E", "W"],
+  "warrior": {
+    "name": "Бранд",
+    "primary": "str",
+    "base": {
+      "str": 24,
+      "agi": 14,
+      "int": 12
+    },
+    "growth": {
+      "str": 4.87,
+      "agi": 2.44,
+      "int": 1.95
+    },
+    "baseHp": 200,
+    "baseMana": 100,
+    "baseDamage": 20,
+    "attackInterval": 1.5,
+    "range": 1.8,
+    "moveSpeed": 5.0,
+    "baseArmor": 3,
+    "skillOrder": [
+      "R",
+      "Q",
+      "E",
+      "W"
+    ],
     "abilities": [
-      { "key": "Q", "id": "warrior_smash", "kind": "active", "maxLevel": 5, "cooldown": [9,9,9,9,9], "damage": [60,110,160,210,260], "avgTargets": 4 },
-      { "key": "W", "id": "warrior_counter", "kind": "passive", "maxLevel": 5, "attackDpsMult": [0.03,0.06,0.1,0.14,0.18] },
-      { "key": "E", "id": "warrior_charge", "kind": "active", "maxLevel": 5, "cooldown": [11,10,9,8,7], "damage": [50,90,130,170,210], "avgTargets": 3 },
-      { "key": "R", "id": "warrior_quake", "kind": "ultimate", "maxLevel": 3, "cooldown": [60,60,60], "damage": [360,660,1020], "avgTargets": 8 }
-    ] },
-  "archer": { "name": "Иллея", "primary": "agi",
-    "base": { "str": 16, "agi": 24, "int": 14 }, "growth": { "str": 1.6, "agi": 3.0, "int": 1.4 },
-    "baseHp": 200, "baseMana": 100, "baseDamage": 18, "attackInterval": 1.4, "range": 9, "moveSpeed": 5.2, "baseArmor": 1,
-    "skillOrder": ["R", "W", "Q", "E"],
+      {
+        "key": "Q",
+        "id": "warrior_smash",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          9,
+          9,
+          9,
+          9,
+          9
+        ],
+        "damage": [
+          60,
+          110,
+          160,
+          210,
+          260
+        ],
+        "avgTargets": 4
+      },
+      {
+        "key": "W",
+        "id": "warrior_counter",
+        "kind": "passive",
+        "maxLevel": 5,
+        "attackDpsMult": [
+          0.03,
+          0.06,
+          0.1,
+          0.14,
+          0.18
+        ]
+      },
+      {
+        "key": "E",
+        "id": "warrior_charge",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          11,
+          10,
+          9,
+          8,
+          7
+        ],
+        "damage": [
+          50,
+          90,
+          130,
+          170,
+          210
+        ],
+        "avgTargets": 3
+      },
+      {
+        "key": "R",
+        "id": "warrior_quake",
+        "kind": "ultimate",
+        "maxLevel": 3,
+        "cooldown": [
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          360,
+          660,
+          1020
+        ],
+        "avgTargets": 8
+      }
+    ]
+  },
+  "archer": {
+    "name": "Иллея",
+    "primary": "agi",
+    "base": {
+      "str": 16,
+      "agi": 24,
+      "int": 14
+    },
+    "growth": {
+      "str": 2.6,
+      "agi": 4.87,
+      "int": 2.27
+    },
+    "baseHp": 200,
+    "baseMana": 100,
+    "baseDamage": 18,
+    "attackInterval": 1.4,
+    "range": 9,
+    "moveSpeed": 5.2,
+    "baseArmor": 1,
+    "skillOrder": [
+      "R",
+      "W",
+      "Q",
+      "E"
+    ],
     "abilities": [
-      { "key": "Q", "id": "archer_volley", "kind": "active", "maxLevel": 5, "cooldown": [8,8,8,8,8], "damage": [45,75,105,135,165], "avgTargets": 4 },
-      { "key": "W", "id": "archer_precision", "kind": "passive", "maxLevel": 5, "critChance": [0.06,0.09,0.12,0.15,0.18], "critMult": [2.2,2.4,2.6,2.8,3.0] },
-      { "key": "E", "id": "archer_leap", "kind": "active", "maxLevel": 5, "cooldown": [12,11,10,9,8], "damage": [0,0,0,0,0], "avgTargets": 0 },
-      { "key": "R", "id": "archer_rain", "kind": "ultimate", "maxLevel": 3, "cooldown": [55,55,55], "damage": [420,720,1080], "avgTargets": 6 }
-    ] },
-  "mage": { "name": "Варна", "primary": "int",
-    "base": { "str": 15, "agi": 14, "int": 25 }, "growth": { "str": 1.4, "agi": 1.2, "int": 3.2 },
-    "baseHp": 200, "baseMana": 100, "baseDamage": 16, "attackInterval": 1.7, "range": 8, "moveSpeed": 4.9, "baseArmor": 1,
-    "skillOrder": ["R", "Q", "W", "E"],
+      {
+        "key": "Q",
+        "id": "archer_volley",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "damage": [
+          45,
+          75,
+          105,
+          135,
+          165
+        ],
+        "avgTargets": 4
+      },
+      {
+        "key": "W",
+        "id": "archer_ricochet",
+        "kind": "passive",
+        "maxLevel": 5,
+        "ricochetBounces": [
+          1,
+          1,
+          2,
+          2,
+          3
+        ],
+        "ricochetShare": [
+          0.5,
+          0.6,
+          0.6,
+          0.7,
+          0.7
+        ],
+        "critChance": [
+          0.04,
+          0.06,
+          0.08,
+          0.1,
+          0.12
+        ],
+        "critMult": [
+          2.2,
+          2.2,
+          2.3,
+          2.4,
+          2.5
+        ]
+      },
+      {
+        "key": "E",
+        "id": "archer_leap",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          12,
+          11,
+          10,
+          9,
+          8
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 0
+      },
+      {
+        "key": "R",
+        "id": "archer_rain",
+        "kind": "ultimate",
+        "maxLevel": 3,
+        "cooldown": [
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          420,
+          720,
+          1080
+        ],
+        "avgTargets": 6
+      }
+    ]
+  },
+  "mage": {
+    "name": "Варна",
+    "primary": "int",
+    "base": {
+      "str": 15,
+      "agi": 14,
+      "int": 25
+    },
+    "growth": {
+      "str": 2.27,
+      "agi": 1.95,
+      "int": 5.2
+    },
+    "baseHp": 200,
+    "baseMana": 100,
+    "baseDamage": 16,
+    "attackInterval": 1.7,
+    "range": 8,
+    "moveSpeed": 4.9,
+    "baseArmor": 1,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
     "abilities": [
-      { "key": "Q", "id": "mage_fireball", "kind": "active", "maxLevel": 5, "cooldown": [5,5,5,5,5], "damage": [80,130,180,230,280], "avgTargets": 3 },
-      { "key": "W", "id": "mage_nova", "kind": "active", "maxLevel": 5, "cooldown": [12,12,12,12,12], "damage": [50,85,120,155,190], "avgTargets": 5 },
-      { "key": "E", "id": "mage_blink", "kind": "active", "maxLevel": 5, "cooldown": [10,9,8,7,6], "damage": [0,0,0,0,0], "avgTargets": 0 },
-      { "key": "R", "id": "mage_meteor", "kind": "ultimate", "maxLevel": 3, "cooldown": [55,55,55], "damage": [400,700,1050], "avgTargets": 8 }
-    ] }
+      {
+        "key": "Q",
+        "id": "mage_fireball",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "damage": [
+          80,
+          130,
+          180,
+          230,
+          280
+        ],
+        "avgTargets": 3
+      },
+      {
+        "key": "W",
+        "id": "mage_nova",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "damage": [
+          50,
+          85,
+          120,
+          155,
+          190
+        ],
+        "avgTargets": 5
+      },
+      {
+        "key": "E",
+        "id": "mage_blink",
+        "kind": "active",
+        "maxLevel": 5,
+        "cooldown": [
+          10,
+          9,
+          8,
+          7,
+          6
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 0
+      },
+      {
+        "key": "R",
+        "id": "mage_meteor",
+        "kind": "ultimate",
+        "maxLevel": 3,
+        "cooldown": [
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          400,
+          700,
+          1050
+        ],
+        "avgTargets": 8
+      }
+    ]
+  }
 }

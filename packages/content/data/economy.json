@@ -1,21 +1,65 @@
 {
   "waveInterval": 45,
   "waveCount": 30,
-  "enemies": { "baseCount": 8, "perWave": 2, "eliteEvery": 5, "bossEvery": 10, "eliteCountMult": 0.6,
-               "eliteHpMult": 2.5, "eliteDmgMult": 1.5,
-               "hpGrowth": 1.12, "dmgGrowth": 1.08, "armorEveryWaves": 3 },
-  "gold": { "killBase": 6, "killGrowth": 1.065, "eliteKillMult": 2,
-            "waveBonusBase": 25, "waveBonusPerWave": 5,
-            "earlyCallPerSecond": 2,
-            "interestRate": 0.04, "interestCapBase": 10, "interestCapPerWave": 8,
-            "bosses": { "10": 600, "20": 1500, "30": 3000 } },
-  "xp": { "killBase": 12, "killGrowth": 1.09, "eliteKillMult": 2, "shareRadius": 12,
-          "levelBase": 60, "levelExp": 1.6, "maxLevel": 30 },
-  "shops": {
-    "tome": { "xpShare": 0.25, "goldPerXpBase": 0.45, "goldPerXpPerLevel": 0.015, "maxPerWave": 3 },
-    "stat": { "amount": 2, "basePrice": 120, "growth": 1.06 },
-    "bastion": { "basePrice": 300, "growth": 1.5, "maxLevel": 5,
-                 "repairBase": 80, "repairPerWave": 15, "repairShare": 0.25 }
+  "enemies": {
+    "baseCount": 8,
+    "perWave": 2,
+    "eliteEvery": 5,
+    "bossEvery": 10,
+    "eliteCountMult": 0.6,
+    "eliteHpMult": 2,
+    "eliteDmgMult": 1.5,
+    "hpGrowth": 1.041,
+    "dmgGrowth": 1.035,
+    "armorEveryWaves": 3
   },
-  "armor": { "factor": 0.06 }
+  "gold": {
+    "killBase": 6,
+    "killGrowth": 1.097,
+    "eliteKillMult": 2,
+    "waveBonusBase": 25,
+    "waveBonusPerWave": 5,
+    "earlyCallPerSecond": 2,
+    "interestRate": 0.04,
+    "interestCapBase": 10,
+    "interestCapPerWave": 8,
+    "bosses": {
+      "10": 600,
+      "20": 1500,
+      "30": 3000
+    }
+  },
+  "xp": {
+    "killBase": 12,
+    "killGrowth": 1.086,
+    "eliteKillMult": 2,
+    "shareRadius": 12,
+    "levelBase": 60,
+    "levelExp": 1.35,
+    "maxLevel": 30
+  },
+  "shops": {
+    "tome": {
+      "xpShare": 0.25,
+      "goldPerXpBase": 0.45,
+      "goldPerXpPerLevel": 0.015,
+      "maxPerWave": 3
+    },
+    "stat": {
+      "amount": 2,
+      "basePrice": 120,
+      "growth": 1.073
+    },
+    "bastion": {
+      "basePrice": 300,
+      "growth": 1.5,
+      "maxLevel": 5,
+      "repairBase": 80,
+      "repairPerWave": 15,
+      "repairShare": 0.25
+    }
+  },
+  "armor": {
+    "factor": 0.06
+  }
 }

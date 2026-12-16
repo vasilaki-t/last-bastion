@@ -44,9 +44,11 @@ export function buildReport(runsPer = 100, c: Content = defaultContent): Report 
   add('E5', 'Равенство героев', 'разброс побед ≤ 10 п.п.', heroWin.map(([h, v]) => `${h} ${Math.round(v * 100)}%`).join(', '), spread <= 0.10);
 
   const bal = of(r => r.strategy === 'balanced');
-  const ct = bal.flatMap(r => r.clearTimes);
-  const ctLo = median(bal.map(r => Math.min(...r.clearTimes))), ctHi = median(bal.map(r => Math.max(...r.clearTimes)));
-  add('E6', 'Время зачистки (balanced)', '15–35 с', `${ctLo.toFixed(0)}–${ctHi.toFixed(0)} с (медиана ${median(ct).toFixed(0)})`, ctLo >= 15 && ctHi <= 35);
+  // v1.1: boss waves are excluded — a boss fight is meant to take longer.
+  const nb = (r: RunResult) => r.clearTimes.filter((_, i) => (i + 1) % c.economy.enemies.bossEvery !== 0);
+  const ct = bal.flatMap(nb);
+  const ctLo = median(bal.map(r => Math.min(...nb(r)))), ctHi = median(bal.map(r => Math.max(...nb(r))));
+  add('E6', 'Время зачистки без волн босса (balanced)', '15–35 с', `${ctLo.toFixed(0)}–${ctHi.toFixed(0)} с (медиана ${median(ct).toFixed(0)})`, ctLo >= 15 && ctHi <= 35);
 
   const gapSec = median(of(r => mixed.has(r.strategy)).map(r => r.maxGapSec));
   add('E7', 'Пауза между улучшениями', '≤ 150 с', `${gapSec} с`, gapSec <= 150);

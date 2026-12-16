@@ -28,8 +28,18 @@ describe('GDD-4.3 hero progression', () => {
   });
   it('xp carries over across several levels', () => {
     const h = newHero(content.heroes.archer!);
-    expect(addXp(h, 60 + 182)).toBe(2); // 60 to level 2, 182 to level 3
+    expect(addXp(h, 60 + 153)).toBe(2); // v1.1: 60 to level 2, 153 to level 3
     expect(h.level).toBe(3);
+  });
+});
+
+describe('archer «Рикошет»', () => {
+  it('bounces add attack damage once the passive is learned', () => {
+    const h = newHero(content.heroes.archer!);
+    h.skills.W = 0;
+    expect(heroStats(h).ricochetBounces).toBe(0);
+    h.skills.W = 3;
+    expect(heroStats(h).ricochetBounces).toBe(2);
   });
 });
 

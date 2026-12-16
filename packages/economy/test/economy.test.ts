@@ -8,8 +8,8 @@ describe('ECO-2 wave strength', () => {
   });
   it('hp and damage multipliers', () => {
     expect(E.hpMult(1)).toBe(1);
-    expect(E.hpMult(30)).toBeCloseTo(26.75, 1);
-    expect(E.dmgMult(30)).toBeCloseTo(9.32, 1);
+    expect(E.hpMult(30)).toBeCloseTo(3.207, 2); // v1.1: 1.041^29
+    expect(E.dmgMult(30)).toBeCloseTo(2.712, 2); // v1.1: 1.035^29
   });
   it('armor bonus every 3 waves', () => {
     expect([1, 3, 4, 10, 30].map(w => E.armorBonus(w))).toEqual([0, 0, 1, 3, 9]);
@@ -26,8 +26,8 @@ describe('GDD-6 special waves', () => {
 describe('ECO-3 income', () => {
   it('kill gold grows and elite doubles it', () => {
     expect(E.killGold(1)).toBe(6);
-    expect(E.killGold(30)).toBe(37);
-    expect(E.killGold(10, 1, true)).toBe(21); // 6·1.065^9·2 = 21.1, rounded after the multiplier
+    expect(E.killGold(30)).toBe(88);
+    expect(E.killGold(10, 1, true)).toBe(28); // 6·1.097^9·2, rounded after the multiplier
   });
   it('wave bonus, early call, bosses', () => {
     expect(E.waveBonus(10)).toBe(75);
@@ -42,16 +42,15 @@ describe('ECO-3 income', () => {
   });
   it('xp curve', () => {
     expect(E.xpToNext(1)).toBe(60);
-    expect(E.xpToNext(10)).toBe(2389);
+    expect(E.xpToNext(10)).toBe(1343);
     expect(E.killXp(1)).toBe(12);
   });
 });
 
 describe('ECO-4 prices', () => {
-  it('tome at level 10 costs about 360 gold for 25% of a level', () => {
-    expect(E.tomeXp(10)).toBe(597);
-    expect(E.tomePrice(10)).toBeGreaterThan(340);
-    expect(E.tomePrice(10)).toBeLessThan(380);
+  it('tome at level 10 costs about 200 gold for 25% of a level', () => {
+    expect(E.tomeXp(10)).toBe(336);
+    expect(E.tomePrice(10)).toBe(202);
   });
   it('tome price per level rises with level', () => {
     const perXp = (L: number) => E.tomePrice(L) / E.tomeXp(L);
@@ -59,7 +58,7 @@ describe('ECO-4 prices', () => {
   });
   it('stat and bastion prices escalate; bastion caps at 5 levels', () => {
     expect(E.statPrice(0)).toBe(120);
-    expect(E.statPrice(10)).toBe(215);
+    expect(E.statPrice(10)).toBe(243);
     expect(E.bastionUpgradePrice(0)).toBe(300);
     expect(E.bastionUpgradePrice(4)).toBe(1519);
     expect(E.bastionUpgradePrice(5)).toBeNull();

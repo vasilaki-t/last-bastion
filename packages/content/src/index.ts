@@ -15,6 +15,7 @@ export interface Ability {
   key: 'Q' | 'W' | 'E' | 'R'; id: string; kind: 'active' | 'passive' | 'ultimate'; maxLevel: number;
   cooldown?: number[]; damage?: number[]; avgTargets?: number;
   attackDpsMult?: number[]; critChance?: number[]; critMult?: number[];
+  ricochetBounces?: number[]; ricochetShare?: number[];
 }
 export interface HeroDef {
   name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
@@ -60,7 +61,7 @@ export function validateContent(c: Content = content): string[] {
     for (const a of h.abilities) {
       const n = a.kind === 'ultimate' ? 3 : 5;
       if (a.maxLevel !== n) errs.push(`${id}.${a.key}: maxLevel must be ${n}`);
-      for (const arr of [a.cooldown, a.damage, a.attackDpsMult, a.critChance, a.critMult])
+      for (const arr of [a.cooldown, a.damage, a.attackDpsMult, a.critChance, a.critMult, a.ricochetBounces, a.ricochetShare])
         if (arr && arr.length !== n) errs.push(`${id}.${a.key}: per-level array must have ${n} values`);
     }
   }

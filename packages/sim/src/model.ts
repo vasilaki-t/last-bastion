@@ -50,7 +50,7 @@ export function addXp(h: HeroState, xp: number, c: Content = defaultContent): nu
 export interface Stats {
   str: number; agi: number; int: number; hp: number; damage: number; interval: number; attackSpeed: number;
   armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number;
-  bastionArmorAura: number;
+  bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
 }
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
@@ -65,7 +65,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + m[k];
   const str = attr('str'), agi = attr('agi'), int = attr('int');
   const prim = { str, agi, int }[d.primary];
-  const passive = (field: 'critChance' | 'critMult' | 'attackDpsMult') => {
+  const passive = (field: 'critChance' | 'critMult' | 'attackDpsMult' | 'ricochetBounces' | 'ricochetShare') => {
     const a = d.abilities.find(x => x[field]); const lv = a ? h.skills[a.key] ?? 0 : 0;
     return a && lv ? a[field]![lv - 1]! : 0;
   };
@@ -84,6 +84,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     spellPower: 1 + int * st.perInt.spellPower + m.spellPower,
     cdr: m.cdr,
     bastionArmorAura: m.bastionArmorAura,
+    ricochetBounces: passive('ricochetBounces'), ricochetShare: passive('ricochetShare'),
   };
 }
 
@@ -91,9 +92,11 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
 export function heroPower(h: HeroState, w: number, c: Content = defaultContent) {
   const s = heroStats(h, c);
   const enemyArmor = c.waves.enemyBase.avgArmor + E.armorBonus(w, c.economy);
-  const atk = s.damage * (1 + s.attackSpeed) / s.interval * (1 + s.crit * (s.critMult - 1)) * (1 - E.armorReduction(enemyArmor, c.economy));
   // AoE hits more targets when waves are denser (spec 03 §5, «средн. целей»).
   const density = Math.min(c.sim.targetsCapMult, (E.enemyCount(w, c.economy) / E.enemyCount(1, c.economy)) ** c.sim.targetsDensityExp);
+  // Archer «Рикошет»: each attack bounces to extra targets when there are enough enemies around.
+  const bounce = 1 + Math.min(s.ricochetBounces, density) * s.ricochetShare;
+  const atk = s.damage * (1 + s.attackSpeed) / s.interval * (1 + s.crit * (s.critMult - 1)) * bounce * (1 - E.armorReduction(enemyArmor, c.economy));
   let skill = 0;
   for (const a of h.def.abilities) {
     const lv = h.skills[a.key] ?? 0;

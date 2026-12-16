@@ -1,11 +1,46 @@
 {
-  "enemyBase": { "hp": 120, "damage": 12, "attackInterval": 1.2, "avgHpFactor": 1.1, "avgArmor": 1, "avgGoldMult": 1.1 },
-  "bosses": { "10": { "hp": 9000, "dpsMult": 10, "xp": 900 },
-              "20": { "hp": 30000, "dpsMult": 10, "xp": 2500 },
-              "30": { "hp": 90000, "dpsMult": 10, "xp": 0 } },
-  "directions": [ { "fromWave": 1, "count": 2, "coverage": 1.0 },
-                  { "fromWave": 5, "count": 3, "coverage": 0.85 },
-                  { "fromWave": 15, "count": 4, "coverage": 0.7 } ],
+  "enemyBase": {
+    "hp": 150,
+    "damage": 13.8,
+    "attackInterval": 1.2,
+    "avgHpFactor": 1.1,
+    "avgArmor": 1,
+    "avgGoldMult": 1.1
+  },
+  "bosses": {
+    "10": {
+      "hp": 1400,
+      "dpsMult": 10,
+      "xp": 900
+    },
+    "20": {
+      "hp": 4600,
+      "dpsMult": 10,
+      "xp": 2500
+    },
+    "30": {
+      "hp": 13800,
+      "dpsMult": 10,
+      "xp": 0
+    }
+  },
+  "directions": [
+    {
+      "fromWave": 1,
+      "count": 2,
+      "coverage": 1.0
+    },
+    {
+      "fromWave": 5,
+      "count": 3,
+      "coverage": 0.85
+    },
+    {
+      "fromWave": 17,
+      "count": 4,
+      "coverage": 0.7
+    }
+  ],
   "targetClearTime": 30,
   "startGold": 150
 }
