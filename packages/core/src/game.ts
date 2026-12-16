@@ -216,6 +216,15 @@ export class Game {
     w.xp[id] = boss ? boss.xp : E.killXp(wave, s.elite, ec);
   }
 
+  /** Read-only view of transient shapes for debug drawing (projectiles, skill missiles, zones). */
+  debugShapes() {
+    return {
+      projectiles: this.projectiles.map(p => ({ x: p.x, y: p.y })),
+      missiles: this.missiles.map(m => ({ x: m.x, y: m.y, r: m.explodeR ? 0.5 : 0.25 })),
+      zones: this.zones.map(z => ({ x: z.x, y: z.y, r: z.r })),
+      delayed: this.delayed.map(d => ({ x: d.ctx.x, y: d.ctx.y, t: d.t })),
+    };
+  }
   /** Rebuilds the neighbour grid now (tools and tests that act outside step()). */
   refreshGrid() { this.grid.rebuild(this.w); }
   /** Test/tooling helper: puts an enemy of `type` at (x, y) with the current wave's stats. */

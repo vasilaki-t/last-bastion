@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/debug-view/tsconfig.json --noEmit",
     "sim": "tsx packages/sim/src/cli.ts",
-    "battle": "tsx packages/sim/src/battle-cli.ts"
+    "battle": "tsx packages/sim/src/battle-cli.ts",
+    "debug-view": "node tools/build-debug.mjs"
   },
   "devDependencies": {
     "@types/node": "22.10.7",
+    "esbuild": "0.24.2",
     "tsx": "4.19.2",
     "typescript": "5.7.3",
     "vitest": "3.0.5"

@@ -1,0 +1,153 @@
+// Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
+// Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
+import { content } from '@lb/content';
+import { Game, KIND, FLAG, canLearn, type SkillKey, type GameEvent } from '@lb/core';
+
+const $ = (id: string) => document.getElementById(id)!;
+const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
+const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
+const TYPE_COL: Record<string, string> = { raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
+let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = 1;
+let float: { x: number; y: number; s: string; c: string; t: number }[] = [];
+let joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+const keys: Record<string, boolean> = {};
+let dpr = 1, W = 0, H = 0;
+function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; }
+addEventListener('resize', resize); resize();
+
+// ---------- start ----------
+$('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
+  `<button data-h="${id}">${h.name}<small>${{ warrior: 'Воин', archer: 'Лучник', mage: 'Маг' }[id] ?? id}</small></button>`).join('');
+$('heroes').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+  game = new Game((Math.random() * 1e9) | 0, b.dataset.h!); float = [];
+  $('start').hidden = true; $('end').hidden = true; buildSkills();
+});
+$('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; };
+
+function buildSkills() {
+  const g = game!;
+  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk" id="sk${k}" title="${a.id}"><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
+  for (const k of KEYS) $('sk' + k).addEventListener('pointerdown', e => { e.preventDefault(); if ((e.target as HTMLElement).classList.contains('up')) game?.push({ t: 'learn', key: k }); else cast(k); });
+}
+const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор' };
+function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
+let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
+$('wave').onclick = () => game?.push({ t: 'callWave' });
+$('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
+$('zin').onclick = () => { zoom = Math.min(2.5, zoom * 1.25); }; $('zout').onclick = () => { zoom = Math.max(0.3, zoom / 1.25); };
+
+// ---------- input ----------
+const toWorld = (sx: number, sy: number) => { const s = scale(), h = game!.heroId, w = game!.w; return { x: w.x[h] + (sx - W / 2) / s, y: w.y[h] + (sy - H / 2) / s }; };
+cv.addEventListener('pointerdown', e => {
+  if (!game) return;
+  if (e.pointerType === 'touch' && e.clientX < W * 0.45) { if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; return; }
+  const p = toWorld(e.clientX, e.clientY), w = game.w;
+  let best = -1, bd = 1.5;
+  for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
+  game.push(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
+});
+addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; } });
+const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { joy = null; game?.push({ t: 'move', dx: 0, dy: 0 }); } };
+addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
+addEventListener('keydown', e => {
+  if (!game) return;
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+  if (n >= 0) { if (e.shiftKey) game.push({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
+  if (e.code === 'KeyN') game.push({ t: 'callWave' });
+  keys[e.code] = true;
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+let lastMove = '';
+function pushMove() {
+  if (!game) return;
+  let dx = 0, dy = 0;
+  if (keys.KeyA || keys.ArrowLeft) dx--; if (keys.KeyD || keys.ArrowRight) dx++; if (keys.KeyW || keys.ArrowUp) dy--; if (keys.KeyS || keys.ArrowDown) dy++;
+  if (joy) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy); if (l > 8) { dx = jx / Math.max(l, 50); dy = jy / Math.max(l, 50); } }
+  const k = dx.toFixed(2) + ',' + dy.toFixed(2);
+  if (k !== lastMove) { lastMove = k; game.push({ t: 'move', dx, dy }); }
+}
+
+// ---------- loop ----------
+function handle(ev: GameEvent[]) {
+  const g = game!;
+  for (const e of ev) {
+    if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) float.push({ x: g.w.x[e.target], y: g.w.y[e.target] - 1, s: String(Math.round(e.amount)), c: e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff', t: 0.8 });
+    else if (e.t === 'gold' && e.x !== undefined) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
+    else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
+    else if (e.t === 'waveStarted') tip(`Волна ${e.wave}: врата ${e.gates.join(', ')}${e.boss ? ' + БОСС' : ''}`);
+    else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
+    else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
+    else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
+    else if (e.t === 'gameOver') { $('endT').textContent = e.won ? 'Победа!' : 'Бастион пал'; $('endS').textContent = `Волна ${e.wave}, уровень ${g.hero.level}, убито ${g.kills}`; $('end').hidden = false; }
+  }
+}
+function frame(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (game && game.state === 'playing') {
+    pushMove();
+    acc += dt * speed;
+    while (acc >= game.dt) { acc -= game.dt; game.step(); handle(game.events); game.events.length = 0; }
+  }
+  for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
+  if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
+  draw(); hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const scale = () => Math.min(W, H) / 40 * zoom; // ~40 m across the short side
+function draw() {
+  const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a18'; c.fillRect(0, 0, W, H);
+  if (!game) return;
+  const g = game, w = g.w, s = scale(), hx = w.x[g.heroId], hy = w.y[g.heroId];
+  c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - hx * s), dpr * (H / 2 - hy * s));
+  const m = content.map, half = m.size / 2;
+  c.fillStyle = '#243520'; c.fillRect(-half, -half, m.size, m.size);
+  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#6b5a3a'; c.lineWidth = 4;
+  for (const gt of m.gates) { c.beginPath(); gt.road.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); }
+  c.fillStyle = '#5a4c34'; c.beginPath(); c.arc(0, 0, m.plazaRadius, 0, 7); c.fill();
+  c.fillStyle = 'rgba(90,170,255,.35)'; c.beginPath(); c.arc(m.fountain.x, m.fountain.y, m.fountain.radius, 0, 7); c.fill();
+  c.font = '1.2px sans-serif'; c.textAlign = 'center';
+  for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id, sh.x, sh.y + 3.4); }
+  for (const gt of m.gates) { const [x, y] = gt.road[0]; c.fillStyle = '#6a2a8a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
+  const sh = g.debugShapes();
+  for (const z of sh.zones) { c.fillStyle = 'rgba(160,220,255,.18)'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); }
+  for (const d of sh.delayed) { c.strokeStyle = '#ff7a3a'; c.lineWidth = 0.2; c.setLineDash([0.6, 0.5]); c.beginPath(); c.arc(d.x, d.y, 6, 0, 7); c.stroke(); c.setLineDash([]); }
+  for (let i = 0; i < w.n; i++) {
+    if (!w.alive[i]) continue;
+    const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
+    let col = '#4a8ad0';
+    if (k === KIND.enemy) col = TYPE_COL[g.enemyTypes[w.type[i]]] ?? '#d04a3a';
+    if (k === KIND.hero) col = '#5ab0ff';
+    if (k === KIND.bastion) col = '#c9a84a';
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    if (w.flags[i] & FLAG.elite) { c.strokeStyle = '#f2c14e'; c.lineWidth = 0.15; c.stroke(); }
+    if (w.stun[i] > 0) { c.fillStyle = '#ffe96a'; c.fillText('★', x, y - r - 0.6); }
+    if (w.slowT[i] > 0) { c.strokeStyle = '#9fd8ff'; c.lineWidth = 0.12; c.beginPath(); c.arc(x, y, r + 0.2, 0, 7); c.stroke(); }
+    if (k === KIND.hero) { c.strokeStyle = '#fff'; c.lineWidth = 0.12; c.beginPath(); c.moveTo(x, y); c.lineTo(x + g.facing.x * 1.2, y + g.facing.y * 1.2); c.stroke(); }
+    if (w.hp[i] < w.maxHp[i] || k !== KIND.enemy) {
+      const bw = Math.max(1.6, r * 2.2); c.fillStyle = '#000'; c.fillRect(x - bw / 2, y - r - 0.55, bw, 0.3);
+      c.fillStyle = k === KIND.enemy ? '#e0553d' : '#5ccf6a'; c.fillRect(x - bw / 2, y - r - 0.55, bw * w.hp[i] / w.maxHp[i], 0.3);
+    }
+  }
+  c.fillStyle = '#fff'; for (const p of sh.projectiles) { c.beginPath(); c.arc(p.x, p.y, 0.18, 0, 7); c.fill(); }
+  c.fillStyle = '#ffb050'; for (const p of sh.missiles) { c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
+  c.font = 'bold 0.9px sans-serif';
+  for (const f of float) { c.globalAlpha = Math.min(1, f.t * 2); c.fillStyle = f.c; c.fillText(f.s, f.x, f.y); } c.globalAlpha = 1;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (joy) { c.strokeStyle = 'rgba(242,193,78,.6)'; c.lineWidth = 2; c.beginPath(); c.arc(joy.ox, joy.oy, 50, 0, 7); c.stroke(); c.fillStyle = 'rgba(242,193,78,.6)'; c.beginPath(); c.arc(joy.x, joy.y, 20, 0, 7); c.fill(); }
+}
+function hud() {
+  const g = game; if (!g) return;
+  const w = g.w, h = g.heroId;
+  $('info').textContent = `Волна ${g.wave}/${content.economy.waveCount} · ${g.wave < content.economy.waveCount ? 'след. через ' + Math.ceil(g.nextWaveIn) + ' с' : 'последняя'} · Золото ${Math.floor(g.gold)} · Бастион ${Math.ceil(w.hp[g.bastionId])} · Врагов ${g.enemyCountAlive()}`;
+  $('hero').textContent = `Ур. ${g.hero.level} · ОЗ ${Math.ceil(w.hp[h])}/${Math.ceil(w.maxHp[h])} · Мана ${Math.floor(g.mana)} · Очки умений ${g.hero.points}${w.alive[h] ? '' : ' · возрождение ' + Math.ceil(g.respawnIn) + ' с'}`;
+  for (const k of KEYS) {
+    const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
+    $('lv' + k).textContent = '●'.repeat(lv) + '○'.repeat(a.maxLevel - lv);
+    $('cd' + k).textContent = g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : '';
+    $('up' + k).style.display = g.hero.points > 0 && canLearn(g.hero, k) ? 'block' : 'none';
+    $('sk' + k).classList.toggle('off', !lv || (!!a.effects && (g.cds[k] > 0 || g.mana < g.manaCost(k))));
+  }
+}
