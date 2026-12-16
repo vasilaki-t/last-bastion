@@ -40,7 +40,7 @@ export type GameEvent =
   | { t: 'heroDied'; respawnIn: number }
   | { t: 'heroRespawned' }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
-  | { t: 'castFailed'; key: SkillKey; reason: 'notLearned' | 'cooldown' | 'mana' | 'disabled' }
+  | { t: 'castFailed'; key: SkillKey; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
   | { t: 'learned'; key: SkillKey; level: number }
   | { t: 'talentPicked'; tier: number; choice: number }
   | { t: 'bought'; what: string; cost: number }
@@ -578,7 +578,8 @@ export class Game {
   }
   cast(key: SkillKey, ax?: number, ay?: number): boolean {
     const a = this.ability(key), level = this.hero.skills[key] ?? 0, w = this.w, h = this.heroId;
-    const fail = (reason: 'notLearned' | 'cooldown' | 'mana' | 'disabled') => { this.events.push({ t: 'castFailed', key, reason }); return false; };
+    const fail = (reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled') => { this.events.push({ t: 'castFailed', key, reason }); return false; };
+    if (a && !a.effects) return fail('passive');
     if (!a?.effects || !level) return fail('notLearned');
     if (!w.alive[h] || w.stun[h] > 0 || this.dash) return fail('disabled');
     if (this.cds[key] > 0) return fail('cooldown');

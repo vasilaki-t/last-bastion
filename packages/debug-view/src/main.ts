@@ -218,7 +218,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
     else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
-    else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
+    else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь полон (6 ячеек)', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if (e.t === 'bought') tip(`Куплено за ${e.cost}`);
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
@@ -487,7 +487,7 @@ const TUT: { text: string; done: (g: Game) => boolean }[] = [
 ];
 function tutorial() {
   const g = game, el = $('tut');
-  if (!g || tut.step < 0 || g.state !== 'playing') { if (!el.hidden) el.hidden = true; return; }
+  if (!g || tut.step < 0 || g.state !== 'playing' || !$('shop').hidden || !$('grow').hidden) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
   while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++;
   if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip('Обучение пройдено. Удачи — 50 волн впереди!', 3); return; }
   const t = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text}`;
