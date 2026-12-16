@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { content } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
-import { enemyModel, heroModel, heroRig, summonModel, walkMaterial, type HeroRig } from './models';
+import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradient, walkMaterial, type HeroRig } from './models';
 import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
@@ -12,7 +12,7 @@ export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5
 const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
-const mat = (color: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
+const mat = (color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Renderer3D {
@@ -50,7 +50,7 @@ export class Renderer3D {
   private uTime = { value: 0 };
   private walkAttr = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
-  private bastionHurt = 0; private stoneMat: THREE.MeshLambertMaterial | null = null;
+  private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
   private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(2, devicePixelRatio || 1);
   quality = 'высокое';
@@ -65,21 +65,26 @@ export class Renderer3D {
     parent.prepend(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x9fc7e6);
     this.scene.fog = new THREE.Fog(0x9fc7e6, 70, 140);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-    this.hemi = new THREE.HemisphereLight(0xfff4dc, 0x3a5a2a, 1.1); this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.4); this.sun.position.set(30, 60, 20); this.scene.add(this.sun);
+    this.hemi = new THREE.HemisphereLight(0xcfe2ff, 0x3a5a2a, 0.75); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff0d8, 1.9); this.sun.position.set(30, 60, 20); this.scene.add(this.sun, this.sun.target);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 160 });
+    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
     this.buildMap();
     this.bastion = this.buildBastion(); this.scene.add(this.bastion);
 
-    const vc = () => walkMaterial({ vertexColors: true, flatShading: true }, this.uTime);
+    const vc = () => walkMaterial({ vertexColors: true }, this.uTime);
     const withWalk = (im: THREE.InstancedMesh, n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); im.geometry.setAttribute('aWalk', a); this.walkAttr.set(im, a); };
     for (const [type, e] of Object.entries(content.enemies)) {
       const n = e.boss ? 8 : 400, im = new THREE.InstancedMesh(enemyModel(type, TYPE_COL[type] ?? 0xc04a3a), vc(), n);
-      withWalk(im, n); im.count = 0; im.frustumCulled = false; this.enemyMesh.set(type, im); this.scene.add(im);
+      withWalk(im, n); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.enemyMesh.set(type, im); this.scene.add(im); this.addOutline(im, e.boss ? 0.07 : 0.05);
     }
-    this.summonMeshes = SUMMON_TYPES.map(k => { if (k === 'clone') return null; const im = new THREE.InstancedMesh(summonModel(k), vc(), 64); withWalk(im, 64); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; });
+    this.summonMeshes = SUMMON_TYPES.map(k => { if (k === 'clone') return null; const im = new THREE.InstancedMesh(summonModel(k), vc(), 64); withWalk(im, 64); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.scene.add(im); this.addOutline(im, 0.045); return im; });
     this.skeletons = this.summonMeshes[0]!;
     this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), CAPACITY); this.shadows.count = 0;
     this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
@@ -111,17 +116,29 @@ export class Renderer3D {
 
   private buildMap() {
     const m = content.map, r = rng(7);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(m.size + 80, m.size + 80, 40, 40).rotateX(-Math.PI / 2), mat(0x5c9a48));
-    const pos = ground.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, (r() - 0.5) * 0.35);
-    ground.geometry.computeVertexNormals();
+    const gGeo = new THREE.PlaneGeometry(m.size + 120, m.size + 120, 90, 90).rotateX(-Math.PI / 2);
+    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(0x6aa84f), c2 = new THREE.Color(0x4f8a3c), c3 = new THREE.Color(0x8ab85a), tmp = new THREE.Color();
+    const halfMap = m.size / 2;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6); // hills around the battlefield
+      const n = Math.sin(x * 0.13) * Math.cos(z * 0.11) + Math.sin(x * 0.041 + z * 0.057) * 0.8;
+      pos.setY(i, (r() - 0.5) * 0.25 + edge * edge * 0.04 + edge * (0.5 + n * 0.3));
+      tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.6)).offsetHSL(0, 0, (r() - 0.5) * 0.04);
+      if (edge > 4) tmp.lerp(new THREE.Color(0x7a8a5a), Math.min(1, (edge - 4) / 10));
+      gcol[i * 3] = tmp.r; gcol[i * 3 + 1] = tmp.g; gcol[i * 3 + 2] = tmp.b;
+    }
+    gGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
+    gGeo.computeVertexNormals();
+    const ground = new THREE.Mesh(gGeo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
+    ground.receiveShadow = true;
     this.scene.add(ground);
     const dirt = mat(0xb89a68);
     for (const g of m.gates) {
       for (let i = 0; i < g.road.length - 1; i++) {
         const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], len = Math.hypot(bx - ax, by - ay);
         const seg = new THREE.Mesh(new THREE.BoxGeometry(len + 4, 0.12, 5), dirt);
-        seg.position.set((ax + bx) / 2, 0.06, (ay + by) / 2); seg.rotation.y = -Math.atan2(by - ay, bx - ax);
+        seg.position.set((ax + bx) / 2, 0.06, (ay + by) / 2); seg.rotation.y = -Math.atan2(by - ay, bx - ax); seg.receiveShadow = true;
         this.scene.add(seg);
       }
       const [gx, gy] = g.road[0];
@@ -132,7 +149,8 @@ export class Renderer3D {
       const swirl = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.2, 5, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0xe8b0ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
       swirl.position.set(gx, 2.0, gy); swirl.rotation.y = arch.rotation.y; this.portals.push(swirl); this.scene.add(swirl);
     }
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 24), mat(0xc9b68e)); plaza.position.y = 0.05; this.scene.add(plaza);
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 40), mat(0xb8a27a)); plaza.position.y = 0.05; plaza.receiveShadow = true; this.scene.add(plaza);
+    for (let k = 0; k < 3; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.3 + k * 4, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb8a47a })); ringStone.position.y = 0.16; this.scene.add(ringStone); }
     const f = m.fountain;
     const basin = new THREE.Mesh(new THREE.RingGeometry(f.radius * 0.85, f.radius, 16).rotateX(-Math.PI / 2), mat(0x9a9ea8)); basin.position.set(f.x, 0.2, f.y);
     const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.85, 16).rotateX(-Math.PI / 2), mat(0x5ab0ff, { emissive: 0x1a4a8a, transparent: true, opacity: 0.7 })); water.position.set(f.x, 0.18, f.y);
@@ -142,7 +160,7 @@ export class Renderer3D {
       const house = new THREE.Group();
       house.add(new THREE.Mesh(new THREE.BoxGeometry(4, 2.6, 4).translate(0, 1.3, 0), mat(0xe8dcc0)));
       house.add(new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.2, 4).rotateY(Math.PI / 4).translate(0, 3.7, 0), mat(shopCol[s.id] ?? 0x888888)));
-      house.position.set(s.x * 1.25, 0, s.y * 1.25); this.scene.add(house);
+      house.position.set(s.x * 1.25, 0, s.y * 1.25); house.traverse(o => { o.castShadow = true; o.receiveShadow = true; }); this.scene.add(house);
     }
     const near = (x: number, y: number) => {
       if (Math.hypot(x, y) < m.plazaRadius + 4) return true;
@@ -167,6 +185,7 @@ export class Renderer3D {
       if (k < 120 && r() < 0.12) { this.m.compose(this.v.set(x + 2, 0.3, y + 1), this.q.identity(), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
     }
     trunks.count = crowns.count = n; rocks.count = k;
+    for (const im of [trunks, crowns, rocks]) { im.castShadow = true; im.receiveShadow = true; }
     this.scene.add(trunks, crowns, rocks);
     // Grass tufts and flowers (instanced, decoration only).
     const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 3).translate(0, 0.3, 0), mat(0xffffff), 1800);
@@ -196,6 +215,7 @@ export class Renderer3D {
     }
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
     flag.position.set(0, 10.5, 0); flag.name = 'flag'; g.add(flag);
+    g.traverse(o => { o.castShadow = true; o.receiveShadow = true; });
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5).translate(0, 10, 0), mat(0x4a3a2a)));
     return g;
   }
@@ -284,6 +304,7 @@ export class Renderer3D {
     const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
     this.camera.position.set(this.target.x + 40 + (Math.random() - 0.5) * sk, 46 + (Math.random() - 0.5) * sk, this.target.z + 40 + (Math.random() - 0.5) * sk);
     this.camera.lookAt(this.target);
+    this.sun.position.set(this.target.x + 22, 48, this.target.z + 12); this.sun.target.position.copy(this.target);
     const camQ = this.camera.quaternion;
     const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
     if (cls !== this.heroCls) this.makeHero(cls);
@@ -311,7 +332,7 @@ export class Renderer3D {
       const moving = mdx * mdx + mdy * mdy > 1e-5;
       const bob = moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0, pop = this.flash[i] > 0 ? 1.12 : 1;
       const tilt = moving ? Math.sin(this.time * 11 + i * 1.7) * 0.06 : 0;
-      if (k !== KIND.hero) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
+      if (k !== KIND.hero && !this.sun.castShadow) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
       this.q.setFromEuler(new THREE.Euler(0, this.angle[i], tilt, 'YXZ'));
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
@@ -402,12 +423,13 @@ export class Renderer3D {
     const want = this.skyDay.clone().lerp(this.skyDusk, dusk * 0.7); if (bossAlive) want.lerp(this.skyBoss, 0.6);
     this.sky.lerp(want, Math.min(1, dt * 1.5));
     (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
-    this.hemi.color.copy(this.sky).lerp(new THREE.Color(0xfff4dc), 0.6); this.sun.intensity = 1.4 - dusk * 0.4 - (bossAlive ? 0.25 : 0);
+    this.hemi.color.copy(this.sky).lerp(new THREE.Color(0xdfeeff), 0.6); this.sun.intensity = 1.9 - dusk * 0.5 - (bossAlive ? 0.35 : 0);
     if (this.water) (this.water.material as THREE.MeshLambertMaterial).opacity = 0.65 + Math.sin(this.time * 2) * 0.08;
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
+    for (const [im, ol] of this.outlines) ol.count = im.count;
     this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
     this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.parts.count = npar;
     for (const a of this.walkAttr.values()) a.needsUpdate = true;
@@ -417,6 +439,7 @@ export class Renderer3D {
     this.renderer.render(this.scene, this.camera);
   }
   private autoQuality(dt: number) {
+    if (location.hash === '#hq') { this.sun.castShadow = true; this.quality = 'высокое (зафиксировано)'; return; }
     this.frameAcc += dt; this.frameN++;
     if (this.frameAcc < 3) return;
     const avg = this.frameAcc / this.frameN; this.frameAcc = 0; this.frameN = 0;
@@ -426,6 +449,15 @@ export class Renderer3D {
     else if (avg < 1 / 58 && cur > 0 && steps[cur - 1] <= (devicePixelRatio || 1)) next = steps[cur - 1]; // smooth again: step up
     if (next !== this.pixelRatio) { this.pixelRatio = next; this.renderer.setPixelRatio(next); this.resize(); }
     this.quality = next >= 1.5 ? 'высокое' : next >= 1 ? 'среднее' : 'низкое';
+    this.sun.castShadow = next >= 1; // real shadows on medium/high, blob shadows on low
+  }
+  private outlines = new Map<THREE.InstancedMesh, THREE.InstancedMesh>();
+  private heroOutline = outlineMaterial({ value: 0 }, 0.04);
+  /** Contour for an instanced mesh: shares its geometry and instance matrices. */
+  private addOutline(im: THREE.InstancedMesh, thickness: number) {
+    const ol = new THREE.InstancedMesh(im.geometry, outlineMaterial(this.uTime, thickness), im.instanceMatrix.count);
+    ol.instanceMatrix = im.instanceMatrix; ol.frustumCulled = false; ol.count = 0;
+    this.outlines.set(im, ol); this.scene.add(ol);
   }
   private makeHero(cls: string) {
     this.heroCls = cls;
@@ -434,8 +466,10 @@ export class Renderer3D {
     const geo = heroModel(cls, HERO_COL[cls] ?? 0x5ab0ff);
     this.rig = heroRig(cls, HERO_COL[cls] ?? 0x5ab0ff);
     this.hero = this.rig.root;
+    const parts: THREE.Mesh[] = []; this.hero.traverse(o => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); });
+    for (const p of parts) { p.castShadow = true; const ol = new THREE.Mesh(p.geometry, this.heroOutline); p.add(ol); }
     this.hero.scale.setScalar(1.3);
-    this.clones = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.55 }), 16);
+    this.clones = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), transparent: true, opacity: 0.55 }), 16);
     this.clones.count = 0; this.clones.frustumCulled = false;
     this.scene.add(this.hero, this.clones);
   }

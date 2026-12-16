@@ -17,7 +17,7 @@ export function build(parts: Part[]): THREE.BufferGeometry {
   g.computeVertexNormals();
   return g;
 }
-const cyl = (rt: number, rb: number, h: number, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);
+const cyl = (rt: number, rb: number, h: number, seg = 9) => new THREE.CylinderGeometry(rt, rb, h, seg);
 const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
 const rotX = (g: THREE.BufferGeometry, a: number) => g.rotateX(a);
 const rotZ = (g: THREE.BufferGeometry, a: number) => g.rotateZ(a);
@@ -134,18 +134,20 @@ export function heroRig(cls: string, color: number): HeroRig {
   root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) mats.push(m); });
   return { root, legL, legR, armL, armR, mats };
 }
-function vc() { return new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }); }
+function vc() { return new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), transparent: true }); }
 
 /** Walk animation on the GPU for instanced units: vertices below the hips (y < 0.56 in model space)
  *  swing forward/back; left and right legs (and a hound's front/back pairs) move in opposite phase.
  *  Per-instance attribute aWalk = (phase, amplitude); amplitude 0 = standing. */
-export function walkMaterial(opts: THREE.MeshLambertMaterialParameters, time: { value: number }) {
-  const m = new THREE.MeshLambertMaterial(opts);
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = time;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aWalk;\nuniform float uTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+/** Three-step toon ramp shared by all characters (stylized mobile-strategy look). */
+let ramp: THREE.DataTexture | null = null;
+export function toonGradient(): THREE.DataTexture {
+  if (ramp) return ramp;
+  ramp = new THREE.DataTexture(new Uint8Array([70, 70, 70, 255, 150, 150, 150, 255, 235, 235, 235, 255]), 3, 1, THREE.RGBAFormat);
+  ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+  return ramp;
+}
+const WALK_GLSL = `
         float hip = 0.56;
         if (transformed.y < hip && aWalk.y > 0.0) {
           float side = transformed.x >= 0.0 ? 1.0 : -1.0;
@@ -157,8 +159,24 @@ export function walkMaterial(opts: THREE.MeshLambertMaterialParameters, time: { 
         if (aWalk.y > 0.0 && abs(transformed.x) > 0.72 && transformed.y > 0.8 && transformed.y < 1.7) {
           float side2 = transformed.x >= 0.0 ? 1.0 : -1.0;
           transformed.z -= sin(uTime * 11.0 + aWalk.x) * side2 * 0.25 * aWalk.y;
-        }`);
+        }`;
+function injectWalk(m: THREE.Material, time: { value: number }, extra = '') {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aWalk;\nuniform float uTime;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WALK_GLSL + extra);
   };
+}
+export function walkMaterial(opts: THREE.MeshToonMaterialParameters, time: { value: number }) {
+  const m = new THREE.MeshToonMaterial({ gradientMap: toonGradient(), ...opts });
+  injectWalk(m, time);
+  return m;
+}
+/** Dark contour (inverted hull): the mesh drawn again, back faces only, pushed out along normals. */
+export function outlineMaterial(time: { value: number }, thickness = 0.05) {
+  const m = new THREE.MeshBasicMaterial({ color: 0x1c140c, side: THREE.BackSide });
+  injectWalk(m, time, `\n        transformed += normalize(normal) * ${thickness.toFixed(3)};`);
   return m;
 }
 
