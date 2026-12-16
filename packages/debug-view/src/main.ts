@@ -4,6 +4,7 @@ import { content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
+import { clearSave, persist, resume, savedRun, track } from './save';
 import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
@@ -43,13 +44,38 @@ $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  game = new Game((Math.random() * 1e9) | 0, b.dataset.h!, undefined, { difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked }); float = [];
+  const meta = { seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked };
+  game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless }); float = [];
+  track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
   if (matchMedia('(pointer: coarse)').matches) setTimeout(() => tip('Совет: удерживайте кнопку умения или предмет — покажется описание. Два пальца — приближение.', 5), 1500);
 });
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
-$('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; };
+$('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; clearSave(); showResume(); };
+// ---------- save / resume ----------
+setInterval(persist, 4000);
+addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+function showResume() {
+  const d = savedRun(), el = $('resume');
+  if (!d) { el.hidden = true; return; }
+  const name = content.heroes[d.hero]?.name ?? d.hero, diff = content.difficulty[d.difficulty]?.name ?? d.difficulty;
+  el.hidden = false;
+  el.innerHTML = d.compatible
+    ? `<button id="resumeGo" class="go">▶ Продолжить: ${name} · ур. ${d.level} · волна ${d.wave} · ${diff}${d.endless ? ' · бесконечный' : ''}</button><button id="resumeDel">Удалить</button>`
+    : `<span>Сохранённый забег (${name}, волна ${d.wave}) сделан в прошлой версии игры — продолжить его нельзя.</span><button id="resumeDel">Убрать</button>`;
+  const del = document.getElementById('resumeDel'); if (del) del.onclick = () => { clearSave(); showResume(); };
+  const go = document.getElementById('resumeGo');
+  if (go) go.onclick = async () => {
+    unlockAudio(); go.setAttribute('disabled', ''); go.textContent = 'Загрузка… 0%';
+    const g = await resume(k => { go.textContent = `Загрузка… ${Math.round(k * 100)}%`; });
+    if (!g) { showResume(); return; }
+    game = g; float = []; run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+    $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(true);
+  };
+}
+showResume();
 
 const ICON: Record<string, string> = {
   burst: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
@@ -163,7 +189,8 @@ function pushMove() {
   let dx = 0, dy = 0;
   if (keys.KeyA || keys.ArrowLeft) dx--; if (keys.KeyD || keys.ArrowRight) dx++; if (keys.KeyW || keys.ArrowUp) dy--; if (keys.KeyS || keys.ArrowDown) dy++;
   if (joy) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy); if (l > 8) { dx = jx / Math.max(l, 50); dy = jy / Math.max(l, 50); } }
-  const k = dx.toFixed(2) + ',' + dy.toFixed(2);
+  dx = Math.round(dx * 10) / 10; dy = Math.round(dy * 10) / 10; // coarse steps keep the saved command log small
+  const k = dx.toFixed(1) + ',' + dy.toFixed(1);
   if (k !== lastMove) { lastMove = k; game.push({ t: 'move', dx, dy }); }
 }
 
