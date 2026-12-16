@@ -44,7 +44,8 @@ $('heroes').addEventListener('click', e => {
   unlockAudio();
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   game = new Game((Math.random() * 1e9) | 0, b.dataset.h!, undefined, { difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked }); float = [];
-  $('start').hidden = true; $('end').hidden = true; buildSkills();
+  $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
+  if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
   if (matchMedia('(pointer: coarse)').matches) setTimeout(() => tip('Совет: удерживайте кнопку умения или предмет — покажется описание. Два пальца — приближение.', 5), 1500);
 });
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
@@ -152,6 +153,7 @@ addEventListener('keydown', e => {
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) game.push({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
   if (e.code === 'KeyN') game.push({ t: 'callWave' });
+  if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); return; }
   keys[e.code] = true;
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -171,7 +173,9 @@ function handle(ev: GameEvent[]) {
   for (const e of ev) {
     if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
     if (e.t === 'gold') run.gold += e.amount;
-    if (e.t === 'heroDied') run.deaths++;
+    if (e.t === 'heroDied') { run.deaths++; vib([90, 50, 90]); }
+    if (e.t === 'levelUp') vib(35);
+    if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) vib(20, 1500);
     if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) {
       // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
       const col = e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff';
@@ -202,9 +206,21 @@ function handle(ev: GameEvent[]) {
     }
   }
 }
+// ---------- pause, vibration, fullscreen (phone comforts) ----------
+let paused = false;
+function setPaused(p: boolean) {
+  if (!game || game.state !== 'playing') p = false;
+  paused = p; $('pauseOv').hidden = !p; $('pause').textContent = p ? '▶' : '❚❚';
+  if (p && joy) joy = null;
+}
+$('pause').onclick = () => setPaused(!paused);
+$('pauseOv').addEventListener('pointerdown', e => { e.preventDefault(); setPaused(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+let vibT = 0;
+function vib(p: number | number[], gap = 0) { const now = performance.now(); if (isMuted() || now < vibT || !('vibrate' in navigator)) return; vibT = now + gap; try { navigator.vibrate(p); } catch { /* not allowed */ } }
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (game && game.state === 'playing') {
+  if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
     while (acc >= game.dt) { acc -= game.dt; game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; }
