@@ -57,7 +57,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -332,6 +332,7 @@ export class Renderer3D {
     for (const e of ev) {
       if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
+      else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 8); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = content.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
@@ -478,6 +479,17 @@ export class Renderer3D {
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
+    // Dying enemies: tip over backwards, sink and shrink for 0.6 s (drawn as extra instances of their type).
+    const CT = 0.6;
+    this.corpses = this.corpses.filter(c => (c.t += dt) < CT);
+    for (const c of this.corpses) {
+      const im = this.enemyMesh.get(c.type), n = this.enemyCount.get(c.type) ?? 0; if (!im || n >= im.instanceMatrix.count) continue;
+      const k = c.t / CT, fall = Math.min(1, k * 2.2), sc = c.r * (c.boss ? 1.15 : 1.1) * (1 - Math.max(0, k - 0.5) * 1.6);
+      this.q.setFromEuler(new THREE.Euler(-fall * 1.45, c.a, 0, 'YXZ'));
+      this.m.compose(this.v.set(c.x, -Math.max(0, k - 0.45) * 1.2, c.y), this.q, this.s.set(sc, sc, sc));
+      im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXY(n, 0, 0); im.setColorAt(n, this.col.setRGB(1 - k * 0.5, 1 - k * 0.6, 1 - k * 0.6));
+      this.enemyCount.set(c.type, n + 1);
+    }
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
     const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
     for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
