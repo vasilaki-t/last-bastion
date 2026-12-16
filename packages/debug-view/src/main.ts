@@ -5,7 +5,7 @@ import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 import { clearSave, persist, resume, savedRun, track } from './save';
-import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
+import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -129,7 +129,8 @@ $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
-$('snd').onclick = () => { setMuted(!isMuted()); $('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук'; };
+$('snd').onclick = () => { unlockAudio(); setMuted(!isMuted()); $('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук'; };
+$('snd').textContent = isMuted() ? 'Звук: выкл' : 'Звук';
 setView(view3d);
 
 // ---------- input ----------
@@ -241,7 +242,7 @@ function handle(ev: GameEvent[]) {
 let paused = false;
 function setPaused(p: boolean) {
   if (!game || game.state !== 'playing') p = false;
-  paused = p; $('pauseOv').hidden = !p; $('pause').textContent = p ? '▶' : '❚❚';
+  paused = p; setAudioPaused(p); $('pauseOv').hidden = !p; $('pause').textContent = p ? '▶' : '❚❚';
   if (p && joy) joy = null;
 }
 $('pause').onclick = () => setPaused(!paused);
