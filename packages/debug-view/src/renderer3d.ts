@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { content } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
+import { bastionGeo, bushGeo, coniferGeo, edgeStoneGeo, fountainGeo, gateGeo, lanternGeo, roundTreeGeo, shopGeo } from './env';
 import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradient, walkMaterial, type HeroRig } from './models';
 import { SUMMON_TYPES } from '@lb/core';
 
@@ -115,17 +116,29 @@ export class Renderer3D {
   }
 
   private buildMap() {
-    const m = content.map, r = rng(7);
-    const gGeo = new THREE.PlaneGeometry(m.size + 120, m.size + 120, 90, 90).rotateX(-Math.PI / 2);
+    const m = content.map, r = rng(7), halfMap = m.size / 2;
+    const roadDist = (x: number, y: number) => {
+      let best = 1e9;
+      for (const g of m.gates) for (let i = 0; i < g.road.length - 1; i++) {
+        const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l));
+        best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+      }
+      return best;
+    };
+    // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
+    const gGeo = new THREE.PlaneGeometry(m.size + 120, m.size + 120, 150, 150).rotateX(-Math.PI / 2);
     const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(0x6aa84f), c2 = new THREE.Color(0x4f8a3c), c3 = new THREE.Color(0x8ab85a), tmp = new THREE.Color();
-    const halfMap = m.size / 2;
+    const dirt = new THREE.Color(0xc0a070), dirtD = new THREE.Color(0x9a7a50), rock = new THREE.Color(0x7a8a5a);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6); // hills around the battlefield
+      const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
       const n = Math.sin(x * 0.13) * Math.cos(z * 0.11) + Math.sin(x * 0.041 + z * 0.057) * 0.8;
-      pos.setY(i, (r() - 0.5) * 0.25 + edge * edge * 0.04 + edge * (0.5 + n * 0.3));
-      tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.6)).offsetHSL(0, 0, (r() - 0.5) * 0.04);
-      if (edge > 4) tmp.lerp(new THREE.Color(0x7a8a5a), Math.min(1, (edge - 4) / 10));
+      const rd = roadDist(x, z), onRoad = rd < 3.6;
+      pos.setY(i, (onRoad ? 0 : (r() - 0.5) * 0.25) + edge * edge * 0.04 + edge * (0.5 + n * 0.3));
+      tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.6)).offsetHSL(0, 0, (r() - 0.5) * 0.05);
+      if (edge > 4) tmp.lerp(rock, Math.min(1, (edge - 4) / 10));
+      if (rd < 4.2) tmp.lerp(rd < 2.4 ? dirt : dirtD, rd < 2.4 ? 1 : Math.max(0, (4.2 - rd) / 1.8)).offsetHSL(0, 0, (r() - 0.5) * 0.04);
       gcol[i * 3] = tmp.r; gcol[i * 3 + 1] = tmp.g; gcol[i * 3 + 2] = tmp.b;
     }
     gGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
@@ -133,90 +146,79 @@ export class Renderer3D {
     const ground = new THREE.Mesh(gGeo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
     ground.receiveShadow = true;
     this.scene.add(ground);
-    const dirt = mat(0xb89a68);
+    const vmat = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+    const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; this.scene.add(o); return o; };
+    // Road edge stones.
+    const edgeStones = new THREE.InstancedMesh(edgeStoneGeo(), vmat(), 700); let ne = 0;
     for (const g of m.gates) {
+      const gate = gateGeo(), [gx, gy] = g.road[0];
+      add(gate, gx, gy, Math.atan2(-gx, -gy));
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), new THREE.MeshBasicMaterial({ color: 0xb05ae0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+      glow.position.set(gx, 2.8, gy); glow.rotation.y = Math.atan2(-gx, -gy); this.scene.add(glow);
+      const swirl = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.3, 24, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0xe8b0ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+      swirl.position.set(gx, 2.8, gy); swirl.rotation.y = glow.rotation.y; this.portals.push(swirl); this.scene.add(swirl);
       for (let i = 0; i < g.road.length - 1; i++) {
-        const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], len = Math.hypot(bx - ax, by - ay);
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(len + 4, 0.12, 5), dirt);
-        seg.position.set((ax + bx) / 2, 0.06, (ay + by) / 2); seg.rotation.y = -Math.atan2(by - ay, bx - ax); seg.receiveShadow = true;
-        this.scene.add(seg);
+        const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], len = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / len, ny = (bx - ax) / len;
+        for (let d = 0; d < len && ne < 700; d += 2.2 + r() * 1.5) for (const sd of [-1, 1]) {
+          const x = ax + (bx - ax) * d / len + nx * sd * (3.3 + r() * 0.5), y = ay + (by - ay) * d / len + ny * sd * (3.3 + r() * 0.5);
+          if (Math.hypot(x, y) < m.plazaRadius + 1 || roadDist(x, y) < 3) continue;
+          const sc = 0.6 + r() * 0.7;
+          this.m.compose(this.v.set(x, 0.05, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.setScalar(sc)); edgeStones.setMatrixAt(ne++, this.m);
+        }
       }
-      const [gx, gy] = g.road[0];
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.8, 6, 10, Math.PI), mat(0x4a3a5a));
-      arch.position.set(gx, 0, gy); arch.rotation.y = Math.atan2(gx, gy) + Math.PI / 2; this.scene.add(arch);
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(2.6, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0xb05ae0, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-      glow.position.copy(arch.position); glow.rotation.y = arch.rotation.y; this.scene.add(glow);
-      const swirl = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.2, 5, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0xe8b0ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
-      swirl.position.set(gx, 2.0, gy); swirl.rotation.y = arch.rotation.y; this.portals.push(swirl); this.scene.add(swirl);
     }
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 40), mat(0xb8a27a)); plaza.position.y = 0.05; plaza.receiveShadow = true; this.scene.add(plaza);
-    for (let k = 0; k < 3; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.3 + k * 4, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb8a47a })); ringStone.position.y = 0.16; this.scene.add(ringStone); }
+    edgeStones.count = ne; edgeStones.receiveShadow = true; this.scene.add(edgeStones);
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), mat(0xc8b48a)); plaza.position.y = 0.05; plaza.receiveShadow = true; this.scene.add(plaza);
+    for (let k = 0; k < 3; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xa8946a })); ringStone.position.y = 0.16; this.scene.add(ringStone); }
+    const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; this.scene.add(curb);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; add(lanternGeo(), Math.cos(a) * (m.plazaRadius - 0.8), Math.sin(a) * (m.plazaRadius - 0.8)); }
     const f = m.fountain;
-    const basin = new THREE.Mesh(new THREE.RingGeometry(f.radius * 0.85, f.radius, 16).rotateX(-Math.PI / 2), mat(0x9a9ea8)); basin.position.set(f.x, 0.2, f.y);
-    const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.85, 16).rotateX(-Math.PI / 2), mat(0x5ab0ff, { emissive: 0x1a4a8a, transparent: true, opacity: 0.7 })); water.position.set(f.x, 0.18, f.y);
-    this.scene.add(basin, water); this.water = water;
-    const shopCol: Record<string, number> = { xp_altar: 0x8a6ad0, training: 0xd05a4a, forge: 0x6a6a6a, arcane: 0x4a8ad0 };
-    for (const s of m.shops) {
-      const house = new THREE.Group();
-      house.add(new THREE.Mesh(new THREE.BoxGeometry(4, 2.6, 4).translate(0, 1.3, 0), mat(0xe8dcc0)));
-      house.add(new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.2, 4).rotateY(Math.PI / 4).translate(0, 3.7, 0), mat(shopCol[s.id] ?? 0x888888)));
-      house.position.set(s.x * 1.25, 0, s.y * 1.25); house.traverse(o => { o.castShadow = true; o.receiveShadow = true; }); this.scene.add(house);
+    add(fountainGeo(f.radius), f.x, f.y);
+    const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.9, 24).rotateX(-Math.PI / 2), mat(0x5ab0ff, { emissive: 0x1a4a8a, transparent: true, opacity: 0.7 })); water.position.set(f.x, 0.42, f.y);
+    this.scene.add(water); this.water = water;
+    for (const s of m.shops) { const x = s.x * 1.25, z = s.y * 1.25; add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
+    // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
+    const conifers = new THREE.InstancedMesh(coniferGeo(), vmat(), 700), rounds = new THREE.InstancedMesh(roundTreeGeo(), vmat(), 500);
+    const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 400), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 160);
+    let nc = 0, nr = 0, nb = 0, k = 0;
+    for (let i = 0; i < 6000; i++) {
+      const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
+      if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || m.shops.some(sh => Math.hypot(x - sh.x * 1.25, y - sh.y * 1.25) < 6.5)) continue;
+      const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6), h = edge * edge * 0.04 + edge * 0.5;
+      const sc = 0.7 + r() * 0.7, roll = r();
+      this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
+      this.col.setHSL(0.25 + r() * 0.08, 0.25, 0.85 + r() * 0.15);
+      if (roll < 0.5 && nc < 700) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); }
+      else if (roll < 0.8 && nr < 500 && edge < 14) { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
+      else if (nb < 400 && edge < 6) { bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
+      if (k < 160 && r() < 0.1) { this.m.compose(this.v.set(x + 2, h + 0.3, y + 1), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
     }
-    const near = (x: number, y: number) => {
-      if (Math.hypot(x, y) < m.plazaRadius + 4) return true;
-      for (const g of m.gates) for (let i = 0; i < g.road.length - 1; i++) {
-        const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l));
-        if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < 6) return true;
-      }
-      return false;
-    };
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 5).translate(0, 0.7, 0), mat(0x6a4a2a), 900);
-    const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 3.6, 6).translate(0, 3.0, 0), mat(0xffffff), 900);
-    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 120);
-    let n = 0, k = 0;
-    for (let i = 0; i < 4000 && n < 900; i++) {
-      const x = (r() - 0.5) * (m.size + 60), y = (r() - 0.5) * (m.size + 60);
-      if (near(x, y)) continue;
-      const sc = 0.7 + r() * 0.8;
-      this.m.compose(this.v.set(x, 0, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.8 + r() * 0.5), sc));
-      trunks.setMatrixAt(n, this.m); crowns.setMatrixAt(n, this.m);
-      crowns.setColorAt(n, this.col.setHSL(0.3 + r() * 0.07, 0.55, 0.17 + r() * 0.08)); n++;
-      if (k < 120 && r() < 0.12) { this.m.compose(this.v.set(x + 2, 0.3, y + 1), this.q.identity(), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
-    }
-    trunks.count = crowns.count = n; rocks.count = k;
-    for (const im of [trunks, crowns, rocks]) { im.castShadow = true; im.receiveShadow = true; }
-    this.scene.add(trunks, crowns, rocks);
+    conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
+    for (const im of [conifers, rounds, bushes, rocks]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
     // Grass tufts and flowers (instanced, decoration only).
-    const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 3).translate(0, 0.3, 0), mat(0xffffff), 1800);
-    const flowers = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).translate(0, 0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 300);
+    const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 3).translate(0, 0.3, 0), mat(0xffffff), 2200);
+    const flowers = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).translate(0, 0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 400);
     let nt = 0, nf = 0;
-    for (let i = 0; i < 6000 && nt < 1800; i++) {
+    for (let i = 0; i < 8000 && nt < 2200; i++) {
       const x = (r() - 0.5) * (m.size + 40), y = (r() - 0.5) * (m.size + 40);
-      if (Math.hypot(x, y) < m.plazaRadius + 1) continue;
+      if (Math.hypot(x, y) < m.plazaRadius + 1 || roadDist(x, y) < 2.6) continue;
       const sc = 0.6 + r() * 0.9;
       this.m.compose(this.v.set(x, 0, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc, sc));
       tufts.setMatrixAt(nt, this.m); tufts.setColorAt(nt++, this.col.setHSL(0.26 + r() * 0.08, 0.5, 0.28 + r() * 0.12));
-      if (nf < 300 && r() < 0.06) { this.m.compose(this.v.set(x + 0.3, 0, y), this.q.identity(), this.s.setScalar(1)); flowers.setMatrixAt(nf, this.m); flowers.setColorAt(nf++, this.col.setHex([0xffe066, 0xff8ab0, 0xffffff, 0xb08aff][Math.floor(r() * 4)])); }
+      if (nf < 400 && r() < 0.07) { this.m.compose(this.v.set(x + 0.3, 0, y), this.q.identity(), this.s.setScalar(1)); flowers.setMatrixAt(nf, this.m); flowers.setColorAt(nf++, this.col.setHex([0xffe066, 0xff8ab0, 0xffffff, 0xb08aff][Math.floor(r() * 4)])); }
     }
     tufts.count = nt; flowers.count = nf;
     this.scene.add(tufts, flowers);
   }
   private buildBastion() {
-    const g = new THREE.Group(), stone = mat(0xbdb6a8), roof = mat(0x2f5aa8), r = content.map.bastion.radius;
+    const g = new THREE.Group(), r = content.map.bastion.radius, geo = bastionGeo(r);
+    const stone = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
     this.stoneMat = stone;
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.6, 3, 8).translate(0, 1.5, 0), stone));
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.6, 4, 8).translate(0, 5, 0), stone));
-    g.add(new THREE.Mesh(new THREE.ConeGeometry(r * 0.75, 3, 8).translate(0, 8.5, 0), roof));
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 4.5, 6).translate(x, 2.25, z), stone));
-      g.add(new THREE.Mesh(new THREE.ConeGeometry(1.2, 1.8, 6).translate(x, 5.4, z), roof));
-    }
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
-    flag.position.set(0, 10.5, 0); flag.name = 'flag'; g.add(flag);
+    g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() })));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1).translate(0.9, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
+    flag.position.set(0, 13.2, 0); flag.name = 'flag'; g.add(flag);
     g.traverse(o => { o.castShadow = true; o.receiveShadow = true; });
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5).translate(0, 10, 0), mat(0x4a3a2a)));
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6).translate(0, 12.6, 0), mat(0x4a3a2a)));
     return g;
   }
 

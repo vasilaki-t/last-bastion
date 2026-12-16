@@ -1,0 +1,118 @@
+// Environment set pieces (original procedural designs): castle bastion, shop houses, trees, bushes,
+// gate ruins, fountain and lanterns. Each piece is merged into vertex-coloured geometry.
+import * as THREE from 'three';
+import { merge, type Part } from './chibi';
+
+const T = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
+const S = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.scale(x, y, z);
+const RY = (g: THREE.BufferGeometry, a: number) => g.rotateY(a);
+const RX = (g: THREE.BufferGeometry, a: number) => g.rotateX(a);
+const RZ = (g: THREE.BufferGeometry, a: number) => g.rotateZ(a);
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const cyl = (a: number, b: number, h: number, q = 10) => new THREE.CylinderGeometry(a, b, h, q);
+const cone = (r: number, h: number, q = 8) => new THREE.ConeGeometry(r, h, q);
+const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d);
+
+const STONE = 0xc9c1b0, STONE_D = 0x9a9284, ROOF = 0x2f5aa8, ROOF_D = 0x24467f, GOLD = 0xf2c14e, WOOD = 0x6a4a2a, WOOD_D = 0x4a3220, GLOW = 0xffd36a, DARK = 0x2a2420;
+
+/** Ring of merlons on top of a round wall. */
+function merlons(r: number, y: number, n: number, col = STONE): Part[] {
+  const p: Part[] = [];
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; p.push([T(RY(box(0.5, 0.55, 0.45), -a), Math.cos(a) * r, y, Math.sin(a) * r), col]); }
+  return p;
+}
+/** Castle: stone platform, crenellated curtain wall, four towers, keep with lit windows, gate and banners.
+ *  Returns stone geometry (for the hurt flash) and trim geometry (roofs, wood, gold, glass). */
+export function bastionGeo(r: number): { stone: THREE.BufferGeometry; trim: THREE.BufferGeometry } {
+  const st: Part[] = [], tr: Part[] = [];
+  st.push([T(cyl(r + 1.0, r + 1.4, 0.5, 8), 0, 0.25, 0), STONE_D]);
+  st.push([T(cyl(r, r + 0.3, 3, 16), 0, 2.0, 0), STONE], [T(cyl(r + 0.15, r + 0.15, 0.25, 16), 0, 3.55, 0), STONE_D], ...merlons(r + 0.05, 3.95, 20));
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    st.push([T(cyl(1.05, 1.2, 5, 10), x, 3.0, z), STONE], [T(cyl(1.25, 1.25, 0.25, 10), x, 5.6, z), STONE_D], ...merlons(1.2, 5.95, 8).map(([g, c]) => [T(g, x, 0, z), c] as Part));
+    tr.push([T(cone(1.35, 2.2, 10), x, 7.3, z), ROOF], [T(new THREE.SphereGeometry(0.16, 8, 6), x, 8.5, z), GOLD]);
+    const out = new THREE.Vector2(x, z).normalize();
+    tr.push([T(RY(box(0.3, 0.55, 0.12), -a + Math.PI / 2), x + out.x * 1.12, 4.3, z + out.y * 1.12), DARK]); // arrow slit
+  }
+  // Keep.
+  st.push([T(box(r * 1.15, 5.2, r * 1.15), 0, 5.6, 0), STONE], [T(box(r * 1.25, 0.3, r * 1.25), 0, 8.3, 0), STONE_D]);
+  for (let i = 0; i < 4; i++) for (let j = -1; j <= 1; j += 2) {
+    const a = i * Math.PI / 2, d = r * 0.58;
+    tr.push([T(RY(box(0.45, 0.8, 0.08), a), Math.sin(a) * d + Math.cos(a) * j * 0.8, 6.4, Math.cos(a) * d - Math.sin(a) * j * 0.8), GLOW]);
+  }
+  tr.push([T(RY(cone(r * 0.95, 3.2, 4), Math.PI / 4), 0, 10.0, 0), ROOF], [T(RY(cone(r * 0.98, 0.3, 4), Math.PI / 4), 0, 8.55, 0), ROOF_D]);
+  // Gate facing +Z with wooden door and a lantern on each side.
+  st.push([T(box(2.6, 3.0, 0.8), 0, 1.75, r + 0.1), STONE_D]);
+  tr.push([T(box(1.7, 2.2, 0.1), 0, 1.5, r + 0.52), WOOD], [T(box(1.7, 0.12, 0.12), 0, 1.0, r + 0.58), DARK], [T(box(1.7, 0.12, 0.12), 0, 2.0, r + 0.58), DARK]);
+  for (const s of [-1, 1]) tr.push([T(box(0.3, 0.4, 0.3), s * 1.5, 2.7, r + 0.6), GLOW]);
+  // Banners on the curtain wall.
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 2 + 0.6, x = Math.cos(a) * (r + 0.35), z = Math.sin(a) * (r + 0.35);
+    tr.push([T(RY(box(0.9, 1.6, 0.05), -a + Math.PI / 2), x, 2.4, z), ROOF], [T(RY(box(0.4, 0.4, 0.07), -a + Math.PI / 2 + Math.PI / 4), x, 2.5, z), GOLD]);
+  }
+  return { stone: merge(st), trim: merge(tr) };
+}
+
+/** Half-timbered shop house; door faces +Z. Each shop gets its own roof colour and yard prop. */
+export function shopGeo(id: string): THREE.BufferGeometry {
+  const roofCol: Record<string, number> = { xp_altar: 0x8a6ad0, training: 0xc8503a, forge: 0x5a5f6a, arcane: 0x3a7ad0 };
+  const roof = roofCol[id] ?? 0x888888, plaster = 0xf0e6cc;
+  const p: Part[] = [
+    [T(box(4.6, 0.6, 4.2), 0, 0.3, 0), STONE_D], [T(box(4.2, 2.6, 3.8), 0, 1.9, 0), plaster],
+    ...[-2.05, 2.05].flatMap(x => [-1.85, 1.85].map(z => [T(box(0.22, 2.6, 0.22), x, 1.9, z), WOOD_D] as Part)),
+    [T(box(4.3, 0.2, 3.9), 0, 1.5, 0), WOOD_D], [T(box(4.3, 0.2, 3.9), 0, 3.2, 0), WOOD_D],
+    [T(S(RX(RZ(cyl(1, 1, 4.9, 3), Math.PI / 2), -Math.PI / 2), 1, 1.3, 2.6), 0, 4.05, 0), roof],
+    [T(box(0.6, 1.6, 0.6), 1.2, 4.6, -0.8), STONE_D],
+    [T(box(1.0, 1.6, 0.1), 0, 1.4, 1.92), WOOD], [T(box(0.12, 0.12, 0.1), 0.3, 1.4, 1.98), GOLD],
+    ...[-1.3, 1.3].map(x => [T(box(0.7, 0.6, 0.08), x, 2.2, 1.92), GLOW] as Part),
+    ...[-1.3, 1.3].map(x => [T(box(0.8, 0.12, 0.16), x, 1.85, 1.98), WOOD_D] as Part),
+    [T(box(0.08, 0.08, 0.8), 1.0, 2.9, 2.3), WOOD_D], [T(box(0.7, 0.5, 0.06), 1.0, 2.55, 2.68), roof],
+  ];
+  const yard = (parts: Part[]) => parts.map(([g, c]) => [T(g, -2.9, 0, 1.6), c] as Part);
+  switch (id) {
+    case 'xp_altar': p.push(...yard([[T(cyl(0.6, 0.75, 0.8, 8), 0, 0.4, 0), STONE], [T(S(new THREE.OctahedronGeometry(0.5, 0), 0.7, 1.4, 0.7), 0, 1.6, 0), 0xc08aff]])); break;
+    case 'training': p.push(...yard([[T(cyl(0.07, 0.07, 1.6, 6), 0, 0.8, 0), WOOD], [T(box(1.0, 0.12, 0.12), 0, 1.25, 0), WOOD], [T(S(new THREE.SphereGeometry(0.42, 10, 8), 1, 1.3, 0.7), 0, 1.0, 0), 0xd8b878], [T(new THREE.SphereGeometry(0.25, 10, 8), 0, 1.75, 0), 0xd8b878], [T(RX(cyl(0.3, 0.3, 0.06, 14), Math.PI / 2), 0, 1.05, 0.3), 0xd03a2a], [T(RX(cyl(0.14, 0.14, 0.08, 12), Math.PI / 2), 0, 1.05, 0.31), 0xffffff]])); break;
+    case 'forge': p.push(...yard([[T(box(0.5, 0.5, 0.4), 0, 0.25, 0), WOOD_D], [T(box(0.9, 0.3, 0.45), 0, 0.65, 0), 0x4a4f5a], [T(RZ(cone(0.2, 0.45, 4), Math.PI / 2), 0.62, 0.68, 0), 0x4a4f5a]]),
+      [T(box(1.1, 1.3, 1.1), 2.9, 0.65, 1.2), STONE_D], [T(box(0.6, 0.5, 0.1), 2.9, 0.6, 1.76), 0xff7a2a]); break;
+    case 'arcane': p.push(...yard([[T(cyl(0.45, 0.6, 0.5, 8), 0, 0.25, 0), STONE], [T(new THREE.TorusGeometry(0.55, 0.06, 6, 20), 0, 1.6, 0), GOLD], [T(new THREE.SphereGeometry(0.35, 14, 10), 0, 1.6, 0), 0x7ad8ff]])); break;
+  }
+  return merge(p);
+}
+
+export function coniferGeo(): THREE.BufferGeometry {
+  return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x2f6a3a], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x3a7a42], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x468a4a], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), 0x52985a]]);
+}
+export function roundTreeGeo(): THREE.BufferGeometry {
+  return merge([[T(cyl(0.22, 0.35, 1.8, 6), 0, 0.9, 0), WOOD], [T(RZ(cyl(0.1, 0.14, 0.9, 5), 0.8), 0.4, 1.7, 0), WOOD],
+    [T(ico(1.35, 1), 0, 2.9, 0), 0x5a9a3e], [T(ico(0.95, 1), 0.9, 2.5, 0.3), 0x6aaa48], [T(ico(0.9, 1), -0.8, 2.6, -0.3), 0x4a8a36], [T(ico(0.8, 1), 0.1, 3.7, 0.2), 0x7aba52]]);
+}
+export function bushGeo(): THREE.BufferGeometry {
+  return merge([[T(ico(0.6, 1), 0, 0.4, 0), 0x4a8a36], [T(ico(0.45, 1), 0.5, 0.3, 0.2), 0x5a9a3e], [T(ico(0.4, 1), -0.45, 0.3, -0.1), 0x3f7a30], [T(ico(0.09, 0), 0.2, 0.85, 0.35), 0xff6a8a], [T(ico(0.09, 0), -0.3, 0.7, 0.3), 0xffe066]]);
+}
+export function edgeStoneGeo(): THREE.BufferGeometry {
+  return merge([[S(new THREE.DodecahedronGeometry(0.4, 0), 1.2, 0.5, 1), 0xa8a090]]);
+}
+/** Ruined stone gate around a portal; the opening faces local +Z. */
+export function gateGeo(): THREE.BufferGeometry {
+  const p: Part[] = [];
+  for (const s of [-1, 1]) {
+    p.push([T(box(1.3, 0.6, 1.3), s * 3.2, 0.3, 0), STONE_D], [T(box(1.0, 5.2, 1.0), s * 3.2, 3.0, 0), 0x8a8478], [T(box(1.2, 0.4, 1.2), s * 3.2, 5.7, 0), STONE_D]);
+    p.push([T(box(0.12, 0.5, 0.05), s * 3.2, 3.0, 0.52), 0xc08aff], [T(box(0.12, 0.5, 0.05), s * 3.2, 4.0, 0.52), 0xc08aff]);
+  }
+  p.push([T(box(7.8, 0.8, 1.2), 0, 6.3, 0), 0x8a8478], [T(RZ(box(1.2, 1.2, 1.25), Math.PI / 4), 0, 6.9, 0), STONE_D], [T(new THREE.OctahedronGeometry(0.4, 0), 0, 6.9, 0.55), 0xd08aff]);
+  p.push([T(RZ(box(1.4, 0.7, 0.9), 0.4), 4.8, 0.3, 1.2), STONE_D], [T(new THREE.DodecahedronGeometry(0.6, 0), -4.6, 0.3, -1.0), 0x8a8478]);
+  return merge(p);
+}
+/** Two-tier fountain centre piece (the animated water disc is separate). */
+export function fountainGeo(r: number): THREE.BufferGeometry {
+  return merge([
+    [T(new THREE.TorusGeometry(r * 0.92, 0.35, 6, 24).rotateX(Math.PI / 2), 0, 0.45, 0), STONE],
+    [T(cyl(r * 0.95, r, 0.4, 24), 0, 0.15, 0), STONE_D],
+    [T(cyl(0.4, 0.6, 1.6, 10), 0, 1.0, 0), STONE],
+    [T(cyl(1.6, 0.6, 0.45, 16), 0, 1.9, 0), STONE], [T(cyl(1.45, 1.45, 0.05, 16), 0, 2.13, 0), 0x6ac0ff],
+    [T(cyl(0.2, 0.3, 0.9, 8), 0, 2.5, 0), STONE], [T(new THREE.SphereGeometry(0.3, 10, 8), 0, 3.05, 0), 0x9ad8ff],
+  ]);
+}
+export function lanternGeo(): THREE.BufferGeometry {
+  return merge([[T(box(0.4, 0.2, 0.4), 0, 0.1, 0), STONE_D], [T(cyl(0.07, 0.09, 2.4, 6), 0, 1.3, 0), DARK], [T(box(0.35, 0.45, 0.35), 0, 2.7, 0), GLOW], [T(cone(0.32, 0.35, 4).rotateY(Math.PI / 4), 0, 3.1, 0), DARK]]);
+}
