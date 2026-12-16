@@ -78,6 +78,7 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
     if (a.botUse === 'aoe' && (near(r) >= 3 || (a.target === 'cluster' && near(12) >= 3))) out.push({ t: 'cast', key });
     else if (a.botUse === 'target' && near(r) >= 1) out.push({ t: 'cast', key });
     else if (a.botUse === 'escape' && w.hp[h] < w.maxHp[h] * 0.35 && near(r) >= 1) out.push({ t: 'cast', key });
+    else if (a.botUse === 'defend' && (w.hp[b] < w.maxHp[b] * 0.5 || (w.hp[h] < w.maxHp[h] * 0.3 && near(5) >= 1))) out.push({ t: 'cast', key });
   }
   if (w.hp[h] < w.maxHp[h] * 0.4) { const s = g.hero.items.indexOf('potion_health'); if (s >= 0) out.push({ t: 'use', slot: s }); }
 

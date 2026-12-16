@@ -1,5 +1,5 @@
 // Dense component storage (spec 04 §4): one typed array per field, no object per unit.
-export const KIND = { hero: 0, enemy: 1, bastion: 2 } as const;
+export const KIND = { hero: 0, enemy: 1, bastion: 2, summon: 3 } as const;
 export const TEAM = { defenders: 0, enemies: 1 } as const;
 export const FLAG = { elite: 1, boss: 2, buildingsOnly: 4 } as const;
 

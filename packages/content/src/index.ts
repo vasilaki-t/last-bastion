@@ -21,12 +21,16 @@ export interface Ability {
   ricochetBounces?: number[]; ricochetShare?: number[];
   stunChance?: number[]; stunDuration?: number; bonusVsStunned?: number[];
   target?: 'self' | 'direction' | 'away' | 'cluster'; range?: number; mana?: number[];
-  botUse?: 'aoe' | 'target' | 'escape'; botRadius?: number; effects?: EffectDef[];
+  botUse?: 'aoe' | 'target' | 'escape' | 'defend'; botRadius?: number; effects?: EffectDef[];
+  /** Passive stat bonuses per level (e.g. Paladin aura). */
+  passiveMods?: ItemMods[];
 }
 /** A value that is fixed, per ability level, or the ability's own `damage` array. */
 export type LevelValue = number | number[] | 'damage';
 export interface EffectDef {
-  type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed' | 'heal_self' | 'heal_bastion';
+  type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed' | 'heal_self' | 'heal_bastion'
+    | 'empower_attack' | 'mark' | 'stealth' | 'summon' | 'shield' | 'invulnerable' | 'curse';
+  unit?: 'clone' | 'skeleton'; dmgShare?: LevelValue; hpShare?: number; hp?: LevelValue; dmg?: LevelValue; heal?: LevelValue; armor?: LevelValue; bastion?: boolean;
   radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;
   count?: LevelValue; spread?: number; speed?: number; range?: number; pierce?: boolean; hitRadius?: number; explodeRadius?: number;
   tick?: number; perTick?: boolean; perSecond?: boolean; slow?: LevelValue; slowDuration?: number; followCaster?: boolean; atCaster?: boolean;
@@ -110,6 +114,7 @@ export function validateContent(c: Content = content): string[] {
     for (const a of h.abilities) {
       const n = a.kind === 'ultimate' ? 5 : 10;
       if (a.maxLevel !== n) errs.push(`${id}.${a.key}: maxLevel must be ${n}`);
+      if (a.passiveMods && a.passiveMods.length !== n) errs.push(`${id}.${a.key}: passiveMods must have ${n} values`);
       for (const arr of [a.cooldown, a.damage, a.mana, a.attackDpsMult, a.critChance, a.critMult, a.ricochetBounces, a.ricochetShare, a.stunChance, a.bonusVsStunned])
         if (arr && arr.length !== n) errs.push(`${id}.${a.key}: per-level array must have ${n} values`);
     }

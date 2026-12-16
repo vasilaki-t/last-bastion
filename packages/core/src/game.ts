@@ -53,7 +53,7 @@ export type GameEvent =
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
 interface Missile { x: number; y: number; vx: number; vy: number; left: number; dmg: number; hitR: number; pierce: boolean; explodeR: number; hit: Set<number> }
-interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean }
+interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean; heal: number }
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number> }
 const DASH_SPEED = 35;
@@ -95,6 +95,11 @@ export class Game {
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
   furyT = 0; // Scroll of fury buff
   itemCds: Record<string, number> = {};
+  // 07-B hero effects
+  stealthT = 0; empowerT = 0; empowerMult = 1; shield = 0; shieldT = 0; invulnT = 0; invulnBastion = false;
+  private summonLife = new Float32Array(CAPACITY);
+  private vuln = new Float32Array(CAPACITY); private vulnT = new Float32Array(CAPACITY);
+  private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
   private ext: ({ t: number[]; fired: boolean[]; aura: number } | undefined)[] = [];
@@ -150,6 +155,7 @@ export class Game {
     for (let i = 0; i < this.w.n; i++) {
       if (!this.w.alive[i]) continue;
       if (this.w.kind[i] === KIND.enemy) this.enemyUpdate(i);
+      else if (this.w.kind[i] === KIND.summon) this.summonUpdate(i);
       else if (this.w.kind[i] === KIND.bastion) this.bastionUpdate(i);
     }
     this.separate();
@@ -317,6 +323,8 @@ export class Game {
     if (id === this.heroId) {
       const fury = this.furyT > 0 ? this.furyBuff() : null;
       if (fury) { dmg *= 1 + fury.damageMult; w.atkCd[id] = w.atkInt[id] / (1 + fury.attackSpeed); }
+      if (this.empowerT > 0) { dmg *= this.empowerMult; this.empowerT = 0; }
+      this.stealthT = 0; // attacking reveals the hero
       if (this.rng() < this.stats.crit) { dmg *= this.stats.critMult; crit = true; }
       bounces = this.stats.ricochetBounces; share = this.stats.ricochetShare;
       const p = this.passive('stunChance');
@@ -337,9 +345,12 @@ export class Game {
   damage(t: number, raw: number, source: number, crit = false, skill = false): number {
     const w = this.w;
     if (!w.alive[t]) return 0;
-    let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] : 0);
+    if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
+    let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0);
+    if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
-    const dealt = raw * (1 - E.armorReduction(armor, this.c.economy));
+    let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
+    if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
     w.hp[t] -= dealt;
     this.events.push({ t: 'damage', target: t, amount: dealt, crit, source });
     if (!skill && source === this.heroId && this.stats.lifesteal > 0 && w.alive[source])
@@ -362,6 +373,8 @@ export class Game {
         const before = this.hero.level, ups = addXp(this.hero, w.xp[id], c);
         if (ups) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
       }
+      w.remove(id);
+    } else if (w.kind[id] === KIND.summon) {
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
       w.alive[id] = 0; // the hero id is never reused
@@ -407,6 +420,7 @@ export class Game {
     if (!w.alive[h]) return;
     for (const k of ['Q', 'W', 'E', 'R'] as SkillKey[]) if (this.cds[k] > 0) this.cds[k] -= this.dt;
     for (const k in this.itemCds) if (this.itemCds[k] > 0) this.itemCds[k] -= this.dt;
+    for (const k of ['stealthT', 'empowerT', 'shieldT', 'invulnT'] as const) if (this[k] > 0) this[k] -= this.dt;
     if (this.dash) { this.dashStep(); return; }
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
 
@@ -447,8 +461,11 @@ export class Game {
     const buildingsOnly = (w.flags[id] & FLAG.buildingsOnly) !== 0;
     let t = w.validTarget(id);
     if (t >= 0 && t !== b && w.gap(id, t) > c.combat.enemyAggroRadius + 3) t = -1; // lost the hero
+    if (t === this.heroId && this.stealthT > 0) t = -1; // the hero vanished
+    if (this.vulnT[id] > 0) this.vulnT[id] -= this.dt;
+    if (this.armorDownT[id] > 0) this.armorDownT[id] -= this.dt;
     if (t < 0) {
-      if (!buildingsOnly) t = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => w.kind[j] === KIND.hero);
+      if (!buildingsOnly) t = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => (w.kind[j] === KIND.hero && this.stealthT <= 0) || w.kind[j] === KIND.summon);
       if (t < 0 && w.gap(id, b) <= w.range[id] + 1) t = b;
       w.setTarget(id, t);
     }
@@ -596,10 +613,36 @@ export class Game {
           const at = e.atCaster || e.followCaster || self, amount = this.lv(e.amount, ctx) * sp, tick = e.tick ?? 0.5;
           // A whole number of pulses (duration / tick), so float drift never adds an extra one.
           this.zones.push({ x: at ? w.x[h] : ctx.x, y: at ? w.y[h] : ctx.y, r: e.radius!, pulses: Math.max(1, Math.round(this.lv(e.duration, ctx) / tick)), tick, next: 0,
-            dmg: e.perSecond ? amount * tick : amount, slow: this.lv(e.slow, ctx), slowT: e.slowDuration ?? tick, follow: !!e.followCaster });
+            dmg: e.perSecond ? amount * tick : amount, slow: this.lv(e.slow, ctx), slowT: e.slowDuration ?? tick, follow: !!e.followCaster, heal: this.lv(e.heal, ctx) * tick });
           break;
         }
         case 'heal_self': this.healHero(this.lv(e.amount, ctx)); break;
+        case 'empower_attack': this.empowerMult = this.lv(e.amount, ctx); this.empowerT = this.lv(e.duration, ctx); break;
+        case 'stealth': this.stealthT = this.lv(e.duration, ctx); for (let j = 0; j < w.n; j++) if (w.alive[j] && w.kind[j] === KIND.enemy && w.target[j] === h) w.setTarget(j, -1); break;
+        case 'shield': this.shield = this.lv(e.amount, ctx) * sp; this.shieldT = this.lv(e.duration, ctx); break;
+        case 'invulnerable': this.invulnT = this.lv(e.duration, ctx); this.invulnBastion = !!e.bastion; break;
+        case 'mark': {
+          const t = this.nearest(h, e.range ?? 8, TEAM.enemies);
+          if (t >= 0) { this.vuln[t] = this.lv(e.amount, ctx); this.vulnT[t] = this.lv(e.duration, ctx); }
+          break;
+        }
+        case 'curse': { const a = this.lv(e.armor, ctx), d = this.lv(e.duration, ctx); this.forEnemiesIn(cx, cy, e.radius!, j => { this.armorDown[j] = a; this.armorDownT[j] = d; }); break; }
+        case 'summon': {
+          const n = this.lv(e.count, ctx), life = this.lv(e.duration, ctx);
+          for (let i = 0; i < n; i++) {
+            const id = w.spawn(), ang = (i / n) * Math.PI * 2;
+            w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = e.unit === 'clone' ? 1 : 0;
+            w.x[id] = w.x[h] + Math.cos(ang) * 1.5; w.y[id] = w.y[h] + Math.sin(ang) * 1.5;
+            const clone = e.unit === 'clone';
+            w.r[id] = clone ? w.r[h] : 0.55; w.speed[id] = clone ? w.speed[h] : 4.5;
+            w.range[id] = clone ? w.range[h] : 1.5; w.atkInt[id] = clone ? w.atkInt[h] : 1.1; w.projSpeed[id] = clone ? w.projSpeed[h] : 0;
+            w.maxHp[id] = w.hp[id] = clone ? w.maxHp[h] * (e.hpShare ?? 0.5) : this.lv(e.hp, ctx) * sp;
+            w.dmg[id] = clone ? w.dmg[h] * this.lv(e.dmgShare, ctx) : this.lv(e.dmg, ctx) * sp;
+            w.armor[id] = clone ? w.armor[h] : 2;
+            this.summonLife[id] = life;
+          }
+          break;
+        }
         case 'heal_bastion': { const b = this.bastionId; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); break; }
         case 'delayed': this.delayed.push({ t: e.delay!, effects: e.effects!, ctx: { ...ctx, a: { ...ctx.a, target: 'cluster' } } }); break;
       }
@@ -635,6 +678,7 @@ export class Game {
       if (z.next <= 0 && z.pulses > 0) {
         z.next += z.tick; z.pulses--;
         this.forEnemiesIn(z.x, z.y, z.r, j => { if (z.dmg) this.damage(j, z.dmg, h, false, true); if (z.slow) this.applySlow(j, z.slow, z.slowT); });
+        if (z.heal && w.alive[h] && Math.hypot(w.x[h] - z.x, w.y[h] - z.y) <= z.r) this.healHero(z.heal);
       }
     }
     this.zones = this.zones.filter(z => z.pulses > 0);
@@ -722,6 +766,22 @@ export class Game {
       }
     });
   }
+
+  /** Summoned allies (clones, skeletons): fight enemies near them, otherwise follow the hero; expire. */
+  private summonUpdate(id: number) {
+    const w = this.w, h = this.heroId;
+    this.summonLife[id] -= this.dt;
+    if (this.summonLife[id] <= 0) { w.remove(id); return; }
+    w.atkCd[id] -= this.dt;
+    if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
+    let t = w.validTarget(id);
+    if (t < 0 || w.gap(id, t) > 9) { t = this.nearest(id, 8, TEAM.enemies); w.setTarget(id, t); }
+    if (t >= 0) {
+      if (w.gap(id, t) <= w.range[id]) { if (w.atkCd[id] <= 0) this.attack(id, t); }
+      else this.moveToward(id, w.x[t], w.y[t], w.speed[id]);
+    } else if (w.alive[h] && w.dist(id, h) > 4) this.moveToward(id, w.x[h], w.y[h], w.speed[id]);
+  }
+  summonCount() { let k = 0; for (let i = 0; i < this.w.n; i++) if (this.w.alive[i] && this.w.kind[i] === KIND.summon) k++; return k; }
 
   // ---------- shops and inventory (GDD §7, spec 02 §4–5) ----------
   /** The shop the hero stands at, or null. Shops open within their radius (4 m); the Bastion within map.bastion.shopRadius of its wall. */

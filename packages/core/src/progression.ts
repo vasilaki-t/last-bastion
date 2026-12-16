@@ -102,7 +102,8 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     if (it.levels && lv > 1) for (const [k, v] of Object.entries(it.levels.perLevel)) up[k as keyof ItemMods] = v * (lv - 1);
     return [it.mods ?? {}, up];
   };
-  const sources = [...h.items.flatMap(itemMods), ...chosenTalents(h).map(t => t.mods ?? {})];
+  const passives = d.abilities.flatMap(a => (a.passiveMods && (h.skills[a.key] ?? 0) > 0 ? [a.passiveMods[h.skills[a.key] - 1]] : []));
+  const sources = [...h.items.flatMap(itemMods), ...chosenTalents(h).map(t => t.mods ?? {}), ...passives];
   for (const mods of sources) {
     for (const [k, v] of Object.entries(mods)) {
       const key = k as keyof ItemMods;
