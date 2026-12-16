@@ -14,12 +14,16 @@ describe('GDD-4.3 hero progression', () => {
     expect(h.level).toBe(1);
     expect(h.skills.Q).toBe(1);
   });
-  it('ultimate unlocks at level 6, normal ability level 2 needs hero level 3', () => {
+  it('ultimate unlocks at level 6, normal ability level 2 needs hero level 4 (spec 08: 3k−2)', () => {
     const h = newHero(content.heroes.mage!);
     expect(canLearn(h, 'R')).toBe(false);
-    h.level = 2; expect(canLearn(h, 'Q')).toBe(false);
-    h.level = 3; expect(canLearn(h, 'Q')).toBe(true);
+    h.level = 3; expect(canLearn(h, 'Q')).toBe(false);
+    h.level = 4; expect(canLearn(h, 'Q')).toBe(true);
+
     h.level = 6; expect(canLearn(h, 'R')).toBe(true);
+    h.skills.R = 1;
+    h.level = 19; expect(canLearn(h, 'R')).toBe(false);
+    h.level = 20; expect(canLearn(h, 'R')).toBe(true);
   });
   it('level 1 stats match spec 02 (728 HP, 44 damage for the warrior)', () => {
     const s = heroStats(newHero(content.heroes.warrior!));
@@ -28,7 +32,7 @@ describe('GDD-4.3 hero progression', () => {
   });
   it('xp carries over across several levels', () => {
     const h = newHero(content.heroes.archer!);
-    expect(addXp(h, 60 + 153)).toBe(2); // v1.1: 60 to level 2, 153 to level 3
+    expect(addXp(h, 10 + 23)).toBe(2); // spec 08: 10 to level 2, 23 to level 3
     expect(h.level).toBe(3);
   });
 });
@@ -47,5 +51,21 @@ describe('simulator', () => {
   it('is deterministic for the same seed', () => {
     const st = content.strategies.find(s => s.id === 'random')!;
     expect(runGame('mage', st, 42)).toEqual(runGame('mage', st, 42));
+  });
+});
+
+describe('spec 08 levels up to 100', () => {
+  it('reaches level 100 and no further; abilities go to 10, the ultimate to 5', () => {
+    const h = newHero(content.heroes.warrior!);
+    addXp(h, 1e9);
+    expect(h.level).toBe(100);
+    expect(Math.max(h.skills.Q, h.skills.W, h.skills.E)).toBe(10);
+    expect(h.skills.R).toBe(5);
+  });
+  it('spare points become +2 to the primary stat for bots once abilities are maxed', () => {
+    const h = newHero(content.heroes.mage!);
+    addXp(h, 1e9);
+    expect(h.pointStats.int).toBe(100 - 35); // 1 point at level 1 + 99 level-ups; abilities take 35
+    expect(h.points).toBe(0);
   });
 });

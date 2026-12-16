@@ -3,7 +3,7 @@
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
 import { content as defaultContent, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
-import { addXp, heroStats, learn, newHero, type HeroState, type Stats } from './progression';
+import { addXp, heroStats, learn, newHero, pointToStat, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
@@ -15,6 +15,7 @@ export type Command =
   | { t: 'callWave' }
   | { t: 'cast'; key: SkillKey; x?: number; y?: number } // x, y: aim point; omitted = auto-aim (GDD §5)
   | { t: 'learn'; key: SkillKey }
+  | { t: 'pointToStat'; stat: StatKey } // spend a skill point on +2 to a stat
   | { t: 'buy'; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
   | { t: 'sell'; slot: number }
   | { t: 'use'; slot: number }
@@ -178,6 +179,7 @@ export class Game {
         this.nextWaveIn = 0;
       }
       else if (c.t === 'cast') this.cast(c.key, c.x, c.y);
+      else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
       else if (c.t === 'buy') this.buy(c.item);
       else if (c.t === 'sell') this.sell(c.slot);
       else if (c.t === 'use') this.use(c.slot);

@@ -9,7 +9,7 @@
     "eliteCountMult": 0.6,
     "eliteHpMult": 2,
     "eliteDmgMult": 1.5,
-    "hpGrowth": 1.042,
+    "hpGrowth": 1.05,
     "dmgGrowth": 1.035,
     "armorEveryWaves": 3
   },
@@ -34,9 +34,9 @@
     "killGrowth": 1.086,
     "eliteKillMult": 2,
     "shareRadius": 12,
-    "levelBase": 60,
-    "levelExp": 1.35,
-    "maxLevel": 30
+    "levelBase": 10,
+    "levelExp": 1.2,
+    "maxLevel": 100
   },
   "shops": {
     "tome": {

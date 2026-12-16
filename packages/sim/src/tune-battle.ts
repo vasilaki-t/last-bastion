@@ -19,10 +19,10 @@ export function apply(base: Content, v: Record<string, number>): Content {
 }
 const MIXED = ['balanced', 'xp_lean', 'items_lean', 'fortress'], PURE = ['xp_only', 'stats_only', 'items_only', 'bastion_only'];
 export function evaluate(c: Content, seeds: number) {
-  const res: Record<string, { hero: string; won: boolean; wave: number }[]> = {};
+  const res: Record<string, { hero: string; won: boolean; wave: number; level: number }[]> = {};
   for (const id of ['none', ...PURE, ...MIXED]) {
     res[id] = [];
-    for (const hero of Object.keys(c.heroes)) for (let i = 0; i < seeds; i++) { const r = playHeadless(100 + i, hero, id, 200_000, c); res[id].push({ hero, won: r.state === 'won', wave: r.wave }); }
+    for (const hero of Object.keys(c.heroes)) for (let i = 0; i < seeds; i++) { const r = playHeadless(100 + i, hero, id, 200_000, c); res[id].push({ hero, won: r.state === 'won', wave: r.wave, level: r.level }); }
   }
   const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
   const lost = (id: string) => med(res[id].map(x => (x.won ? 31 : x.wave)));
@@ -33,7 +33,7 @@ export function evaluate(c: Content, seeds: number) {
   const d = out(lost('none'), 12, 16) / 4 + PURE.reduce((a, id) => a + out(lost(id), 18, 27) / 4 + Math.max(0, win(res[id]) - 0.45), 0)
     + out(mixedWin, 0.6, 0.9) * 5 + MIXED.reduce((a, id) => a + Math.max(0, 31 - lost(id)), 0) / MIXED.length / 10
     + Math.max(0, Math.max(...heroWin) - Math.min(...heroWin) - 0.1) * 2;
-  return { d, summary: { none: lost('none'), pure: PURE.map(lost), mixedWin: Math.round(mixedWin * 100), heroWin: heroWin.map(x => Math.round(x * 100)) } };
+  return { d, summary: { lvlBalanced: med(res.balanced.map(x => x.level)), lvlXpOnly: med(res.xp_only.map(x => x.level)), none: lost('none'), pure: PURE.map(lost), mixedWin: Math.round(mixedWin * 100), heroWin: heroWin.map(x => Math.round(x * 100)) } };
 }
 if (process.argv[1]?.endsWith('tune-battle.ts')) {
   const N = Number(process.argv[2] ?? 30), seeds = Number(process.argv[3] ?? 2), rng = makeRng(Number(process.argv[4] ?? 5));

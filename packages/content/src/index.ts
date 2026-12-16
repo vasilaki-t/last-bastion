@@ -98,9 +98,9 @@ export function validateContent(c: Content = content): string[] {
   for (const [id, h] of Object.entries(c.heroes)) {
     if (h.abilities.length !== 4) errs.push(`${id}: needs 4 abilities`);
     for (const a of h.abilities) {
-      const n = a.kind === 'ultimate' ? 3 : 5;
+      const n = a.kind === 'ultimate' ? 5 : 10;
       if (a.maxLevel !== n) errs.push(`${id}.${a.key}: maxLevel must be ${n}`);
-      for (const arr of [a.cooldown, a.damage, a.attackDpsMult, a.critChance, a.critMult, a.ricochetBounces, a.ricochetShare])
+      for (const arr of [a.cooldown, a.damage, a.mana, a.attackDpsMult, a.critChance, a.critMult, a.ricochetBounces, a.ricochetShare, a.stunChance, a.bonusVsStunned])
         if (arr && arr.length !== n) errs.push(`${id}.${a.key}: per-level array must have ${n} values`);
     }
   }

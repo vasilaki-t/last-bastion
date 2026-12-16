@@ -1,8 +1,31 @@
 {
-  "perStr": { "hp": 22, "hpRegen": 0.06 },
-  "perAgi": { "attackSpeed": 0.01, "armor": 0.15 },
-  "perInt": { "mana": 14, "manaRegen": 0.05, "spellPower": 0.008 },
+  "perStr": {
+    "hp": 22,
+    "hpRegen": 0.06
+  },
+  "perAgi": {
+    "attackSpeed": 0.01,
+    "armor": 0.15
+  },
+  "perInt": {
+    "mana": 14,
+    "manaRegen": 0.05,
+    "spellPower": 0.008
+  },
   "primaryDamagePerPoint": 1,
-  "baseCritMult": 2, "critCap": 0.6, "moveSpeedCap": 8.7, "baseHpRegen": 1, "baseManaRegen": 0.5,
-  "ultimateLevels": [6, 12, 18], "maxLevel": 30
+  "baseCritMult": 2,
+  "critCap": 0.6,
+  "moveSpeedCap": 8.7,
+  "baseHpRegen": 1,
+  "baseManaRegen": 0.5,
+  "ultimateLevels": [
+    6,
+    20,
+    40,
+    60,
+    80
+  ],
+  "maxLevel": 100,
+  "normalLevelStep": 3,
+  "spareStatAmount": 2
 }

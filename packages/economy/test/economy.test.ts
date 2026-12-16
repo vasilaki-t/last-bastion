@@ -8,7 +8,7 @@ describe('ECO-2 wave strength', () => {
   });
   it('hp and damage multipliers', () => {
     expect(E.hpMult(1)).toBe(1);
-    expect(E.hpMult(30)).toBeCloseTo(3.297, 2); // v1.2: 1.042^29
+    expect(E.hpMult(30)).toBeCloseTo(4.116, 2); // v1.4: 1.05^29
     expect(E.dmgMult(30)).toBeCloseTo(2.712, 2); // v1.1: 1.035^29
   });
   it('armor bonus every 3 waves', () => {
@@ -41,16 +41,16 @@ describe('ECO-3 income', () => {
     expect(E.interest(-50, 10)).toBe(0);
   });
   it('xp curve', () => {
-    expect(E.xpToNext(1)).toBe(60);
-    expect(E.xpToNext(10)).toBe(1343);
+    expect(E.xpToNext(1)).toBe(10); // spec 08: X(L) = 10·L^1.2
+    expect(E.xpToNext(10)).toBe(158);
     expect(E.killXp(1)).toBe(12);
   });
 });
 
 describe('ECO-4 prices', () => {
-  it('tome at level 10 costs about 200 gold for 25% of a level', () => {
-    expect(E.tomeXp(10)).toBe(336);
-    expect(E.tomePrice(10)).toBe(202);
+  it('tome at level 10 gives 25% of the level', () => {
+    expect(E.tomeXp(10)).toBe(40);
+    expect(E.tomePrice(10)).toBe(24);
   });
   it('tome price per level rises with level', () => {
     const perXp = (L: number) => E.tomePrice(L) / E.tomeXp(L);

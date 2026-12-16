@@ -38,10 +38,12 @@ describe('enemies', () => {
   });
   it('a Подрывник killed next to the hero hurts him for 30% of the blast', () => {
     const { g, h, put } = arena();
-    const b = put('bomber', 1, 0), hp = g.w.hp[h];
-    g.damage(b, 1e6, h);
-    const blast = 200 * E.dmgMult(1) * (1 - E.armorReduction(g.w.armor[h]));
-    expect(hp - g.w.hp[h]).toBeCloseTo(blast * 0.3, 1);
+    const b = put('bomber', 1, 0), armor = g.w.armor[h];
+    g.events.length = 0;
+    g.damage(b, 1e6, h); // the kill also levels the hero up, so read the damage event, not HP
+    const hit = g.events.find(e => e.t === 'damage' && e.target === h);
+    const blast = 200 * E.dmgMult(1) * (1 - E.armorReduction(armor));
+    expect(hit && hit.t === 'damage' && hit.amount).toBeCloseTo(blast * 0.3, 1);
   });
   it('Гончая ignores slows below 30%', () => {
     const { g, put, ticks } = arena();
