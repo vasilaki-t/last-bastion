@@ -57,7 +57,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -213,7 +213,7 @@ export class Renderer3D {
       if (nf < 400 && r() < 0.07) { this.m.compose(this.v.set(x + 0.3, 0, y), this.q.identity(), this.s.setScalar(1)); flowers.setMatrixAt(nf, this.m); flowers.setColorAt(nf++, this.col.setHex([0xffe066, 0xff8ab0, 0xffffff, 0xb08aff][Math.floor(r() * 4)])); }
     }
     tufts.count = nt; flowers.count = nf;
-    this.scene.add(tufts, flowers);
+    this.scene.add(tufts, flowers); this.deco = [tufts, flowers];
   }
   private buildBastion() {
     const g = new THREE.Group(), r = content.map.bastion.radius, geo = bastionGeo(r);
@@ -232,6 +232,8 @@ export class Renderer3D {
     this.renderer.setSize(w, h, false);
     const view = 26 / this.zoom, a = w / h;
     const halfH = a >= 1 ? view / 2 : view / 2 / a, halfW = halfH * a;
+    // Shadow box sized to the visible ground (the tilted view sees ~1.6x more ground vertically): sharper when zoomed in.
+    const ext = Math.min(48, Math.max(14, Math.max(halfW, halfH * 1.6) * 1.15)); Object.assign(this.sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext }); this.sun.shadow.camera.updateProjectionMatrix();
     Object.assign(this.camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
     this.camera.updateProjectionMatrix();
   }
@@ -502,6 +504,7 @@ export class Renderer3D {
     if (next !== this.pixelRatio) { this.pixelRatio = next; this.renderer.setPixelRatio(next); this.resize(); }
     this.quality = next >= 1.5 ? 'высокое' : next >= 1 ? 'среднее' : 'низкое';
     this.sun.castShadow = next >= 1; // real shadows on medium/high, blob shadows on low
+    for (const d of this.deco) d.visible = next >= 1; // grass and flowers only on medium/high
   }
   private outlines = new Map<THREE.InstancedMesh, THREE.InstancedMesh>();
   private heroOutline = outlineMaterial({ value: 0 }, 0.04);
