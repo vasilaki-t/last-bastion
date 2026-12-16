@@ -98,7 +98,9 @@ function buildSkills() {
   $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}"><svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
   const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
-  $('pInit').textContent = g.hero.def.name[0];
+  const pv = previews[cls];
+  if (pv) { $('portrait').style.backgroundImage = `url(${pv}), ${$('portrait').style.backgroundImage}`; $('portrait').style.backgroundSize = '200%, cover'; $('portrait').style.backgroundPosition = '50% 14%, center'; $('pInit').textContent = ''; }
+  else $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) {
     const btn = $('sk' + k);
     let hold: { id: number; timer: number; shown: boolean } | null = null;
