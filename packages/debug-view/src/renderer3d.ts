@@ -45,6 +45,11 @@ export class Renderer3D {
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color }[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private col = new THREE.Color();
   private time = 0;
+  private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
+  private bastionHurt = 0; private stoneMat: THREE.MeshLambertMaterial | null = null;
+  // auto quality: lower the render resolution while frames are slow
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(2, devicePixelRatio || 1);
+  quality = 'высокое';
 
   constructor(parent: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -80,6 +85,9 @@ export class Renderer3D {
     this.bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: 0xf2e08a, transparent: true, opacity: 0.25, depthWrite: false }));
     this.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 14, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
     this.scene.add(this.heroRing, this.bubble, this.pillar);
+    this.targetRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.marker = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.6, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, depthWrite: false }));
+    this.scene.add(this.targetRing, this.marker);
     for (let i = 0; i < 12; i++) {
       const z = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.22, depthWrite: false }));
       z.visible = false; this.zones.push(z); this.scene.add(z);
@@ -149,6 +157,7 @@ export class Renderer3D {
   }
   private buildBastion() {
     const g = new THREE.Group(), stone = mat(0xbdb6a8), roof = mat(0x2f5aa8), r = content.map.bastion.radius;
+    this.stoneMat = stone;
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.6, 3, 8).translate(0, 1.5, 0), stone));
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.6, 4, 8).translate(0, 5, 0), stone));
     g.add(new THREE.Mesh(new THREE.ConeGeometry(r * 0.75, 3, 8).translate(0, 8.5, 0), roof));
@@ -179,6 +188,8 @@ export class Renderer3D {
   }
   project(x: number, y: number, h = 0) { const p = new THREE.Vector3(x, h, y).project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, on: p.z < 1 }; }
 
+  /** Click/tap destination marker. */
+  showMarker(x: number, y: number) { this.marker.position.set(x, 0.12, y); this.markerT = 0.8; }
   private ring(x: number, y: number, r: number, color: number, T = 0.45) {
     let slot = this.rings.find(o => o.t <= 0);
     if (!slot) {
@@ -199,7 +210,7 @@ export class Renderer3D {
     const w = g.w, cls = this.heroCls;
     for (const e of ev) {
       if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
-      else if (e.t === 'damage') this.flash[e.target] = 0.12;
+      else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : 0xff7a3a);
@@ -245,9 +256,11 @@ export class Renderer3D {
       if (this.flash[i] > 0) this.flash[i] -= dt;
       const lungeOff = this.lunge[i] > 0 ? Math.sin((0.18 - this.lunge[i]) / 0.18 * Math.PI) * 0.45 : 0;
       const ox = Math.sin(this.angle[i]) * lungeOff, oz = Math.cos(this.angle[i]) * lungeOff;
-      const bob = Math.abs(Math.sin(this.time * 8 + i)) * 0.12, pop = this.flash[i] > 0 ? 1.12 : 1;
+      const moving = mdx * mdx + mdy * mdy > 1e-5;
+      const bob = moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0, pop = this.flash[i] > 0 ? 1.12 : 1;
+      const tilt = moving ? Math.sin(this.time * 10 + i) * 0.14 : 0;
       if (k !== KIND.hero) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
-      this.q.setFromAxisAngle(UP, this.angle[i]);
+      this.q.setFromEuler(new THREE.Euler(0, this.angle[i], tilt, 'YXZ'));
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
         const sc = r * (boss ? 1.15 : 1.1) * pop;
@@ -305,6 +318,13 @@ export class Renderer3D {
       this.m.compose(this.v.set(p.x, p.y, p.z), this.q.setFromAxisAngle(UP, p.t * 9), this.s.setScalar(Math.min(1, p.t * 2.5)));
       this.parts.setMatrixAt(npar, this.m); this.parts.setColorAt(npar++, p.c);
     }
+    const t = w.alive[h] ? w.validTarget(h) : -1;
+    this.targetRing.visible = t >= 0 && w.kind[t] === KIND.enemy;
+    if (this.targetRing.visible) { this.targetRing.position.set(w.x[t], 0.1, w.y[t]); this.targetRing.scale.setScalar(w.r[t] * 1.3); }
+    this.marker.visible = this.markerT > 0;
+    if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
+    if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
+    this.autoQuality(dt);
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
@@ -315,6 +335,17 @@ export class Renderer3D {
       if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);
+  }
+  private autoQuality(dt: number) {
+    this.frameAcc += dt; this.frameN++;
+    if (this.frameAcc < 3) return;
+    const avg = this.frameAcc / this.frameN; this.frameAcc = 0; this.frameN = 0;
+    const steps = [2, 1.5, 1, 0.75, 0.6], cur = steps.findIndex(p => p <= this.pixelRatio + 1e-6);
+    let next = this.pixelRatio;
+    if (avg > 1 / 40 && cur < steps.length - 1) next = steps[cur + 1]; // slower than ~40 fps: step down
+    else if (avg < 1 / 58 && cur > 0 && steps[cur - 1] <= (devicePixelRatio || 1)) next = steps[cur - 1]; // smooth again: step up
+    if (next !== this.pixelRatio) { this.pixelRatio = next; this.renderer.setPixelRatio(next); this.resize(); }
+    this.quality = next >= 1.5 ? 'высокое' : next >= 1 ? 'среднее' : 'низкое';
   }
   private makeHero(cls: string) {
     this.heroCls = cls;

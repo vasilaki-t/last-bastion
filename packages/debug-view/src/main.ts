@@ -59,6 +59,7 @@ cv.addEventListener('pointerdown', e => {
   let best = -1, bd = 1.5;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
   game.push(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
+  if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
 });
 addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; } });
 const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { joy = null; game?.push({ t: 'move', dx: 0, dy: 0 }); } };
@@ -252,9 +253,44 @@ $('grow').addEventListener('click', e => {
   if (b.dataset.pt) game.push({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
 });
 
+// ---------- minimap ----------
+const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
+let mmT = 0;
+function minimap() {
+  const g = game; if (!g || ++mmT % 3) return;
+  const S = mm.width, half = content.map.size / 2, k = S / content.map.size, P = (v: number) => (v + half) * k;
+  mmc.fillStyle = '#2f4a26'; mmc.fillRect(0, 0, S, S);
+  mmc.strokeStyle = '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
+  // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
+  const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
+  const open = new Set(content.map.gateOrder.slice(0, dirs.count));
+  for (const gt of content.map.gates) {
+    mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();
+    const [gx, gy] = gt.road[0];
+    mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
+    mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
+  }
+  mmc.fillStyle = '#f2c14e'; mmc.beginPath(); mmc.arc(P(0), P(0), 5, 0, 7); mmc.fill();
+  const w = g.w;
+  for (let i = 0; i < w.n; i++) {
+    if (!w.alive[i]) continue;
+    const kd = w.kind[i];
+    if (kd === KIND.enemy) { mmc.fillStyle = w.flags[i] & FLAG.boss ? '#ff3aff' : '#ff5a3a'; const s = w.flags[i] & FLAG.boss ? 6 : 3; mmc.fillRect(P(w.x[i]) - s / 2, P(w.y[i]) - s / 2, s, s); }
+    else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
+  }
+  if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
+}
+mm.addEventListener('pointerdown', e => {
+  e.stopPropagation(); if (!game) return;
+  const r = mm.getBoundingClientRect(), half = content.map.size / 2;
+  const x = (e.clientX - r.left) / r.width * content.map.size - half, y = (e.clientY - r.top) / r.height * content.map.size - half;
+  game.push({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
+});
+
 function hud() {
   const g = game; if (!g) return;
-  renderShop(); renderGrow();
+  renderShop(); renderGrow(); minimap();
+  if (r3d && view3d) $('q').textContent = 'Качество: ' + r3d.quality;
   const w = g.w, h = g.heroId;
   $('info').textContent = `${g.diff.name}${g.endless ? ' · бесконечный' : ''} · Волна ${g.wave}${g.endless ? '' : '/' + content.economy.waveCount} · ${g.endless || g.wave < content.economy.waveCount ? 'след. через ' + Math.ceil(g.nextWaveIn) + ' с' : 'последняя'} · Золото ${Math.floor(g.gold)} · Бастион ${Math.ceil(w.hp[g.bastionId])} · Врагов ${g.enemyCountAlive()}`;
   $('hero').textContent = `Ур. ${g.hero.level} · ОЗ ${Math.ceil(w.hp[h])}/${Math.ceil(w.maxHp[h])} · Мана ${Math.floor(g.mana)} · Очки умений ${g.hero.points}${w.alive[h] ? '' : ' · возрождение ' + Math.ceil(g.respawnIn) + ' с'}`;

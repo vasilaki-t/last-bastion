@@ -38,11 +38,13 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 .pack{grid-column:1/-1;font-size:10px;color:#c9c2ab;display:flex;gap:4px;align-items:center}.pack u{text-decoration:none;border:1px dashed rgba(242,193,78,.35);border-radius:6px;padding:2px 4px;cursor:pointer;flex:1;overflow:hidden;white-space:nowrap}
 #grow{position:fixed;right:8px;bottom:180px;max-width:min(360px,94vw);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;background:rgba(16,22,12,.92);border:1px solid rgba(62,194,90,.6);border-radius:12px;padding:6px 8px}
 #grow[hidden],#shop[hidden]{display:none}
+#mm{position:fixed;left:8px;top:auto;bottom:220px;width:120px;height:120px;inset:auto auto 220px 8px;border:1px solid rgba(242,193,78,.5);border-radius:10px;z-index:2;touch-action:none}#q{position:fixed;left:8px;bottom:205px;font-size:10px;color:#c9c2ab;z-index:2;pointer-events:none}
 #grow b{color:#3ec25a;font-size:12px;width:100%;text-align:center}#grow button{min-height:36px;font-size:12px}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="top"><div class="bar" id="info"></div><div class="bar" id="hero"></div>
 <div id="ctl"><button id="snd">Звук</button><button id="view">Схема</button><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
+<canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
 <div id="skills"></div><div id="tip"></div>
 <div id="inv"></div><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card">
