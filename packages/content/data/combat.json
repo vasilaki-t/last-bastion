@@ -1,0 +1,14 @@
+{
+  "tickRate": 20,
+  "firstWaveDelay": 20,
+  "enemyAggroRadius": 6,
+  "heroChaseExtra": 6,
+  "heroProjectileSpeed": 22,
+  "xpShareRadius": 12,
+  "respawnBase": 4, "respawnPerLevel": 1.2, "respawnCap": 40,
+  "spawnStagger": 0.8,
+  "gridCell": 4,
+  "bossStunMult": 0.4,
+  "maxEnemiesOnMap": 120,
+  "heroRadius": 0.7
+}

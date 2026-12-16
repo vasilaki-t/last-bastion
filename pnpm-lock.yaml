@@ -23,6 +23,15 @@ importers:
 
   packages/content: {}
 
+  packages/core:
+    dependencies:
+      '@lb/content':
+        specifier: workspace:*
+        version: link:../content
+      '@lb/economy':
+        specifier: workspace:*
+        version: link:../economy
+
   packages/economy:
     dependencies:
       '@lb/content':
@@ -34,6 +43,9 @@ importers:
       '@lb/content':
         specifier: workspace:*
         version: link:../content
+      '@lb/core':
+        specifier: workspace:*
+        version: link:../core
       '@lb/economy':
         specifier: workspace:*
         version: link:../economy

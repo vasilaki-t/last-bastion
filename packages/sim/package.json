@@ -1,2 +1,11 @@
-{ "name": "@lb/sim", "private": true, "type": "module", "main": "src/index.ts",
-  "dependencies": { "@lb/content": "workspace:*", "@lb/economy": "workspace:*" } }
+{
+  "name": "@lb/sim",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@lb/content": "workspace:*",
+    "@lb/economy": "workspace:*",
+    "@lb/core": "workspace:*"
+  }
+}

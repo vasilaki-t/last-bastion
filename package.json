@@ -5,7 +5,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "sim": "tsx packages/sim/src/cli.ts"
+    "sim": "tsx packages/sim/src/cli.ts",
+    "battle": "tsx packages/sim/src/battle-cli.ts"
   },
   "devDependencies": {
     "@types/node": "22.10.7",

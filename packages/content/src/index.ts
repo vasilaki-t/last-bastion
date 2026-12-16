@@ -6,6 +6,9 @@ import bastionJson from '../data/bastion.json';
 import wavesJson from '../data/waves.json';
 import simJson from '../data/sim.json';
 import strategiesJson from '../data/strategies.json';
+import mapJson from '../data/map.json';
+import enemiesJson from '../data/enemies.json';
+import combatJson from '../data/combat.json';
 
 export type EconomyConfig = typeof economyJson;
 export const economy: EconomyConfig = economyJson;
@@ -40,12 +43,21 @@ export const bastion = bastionJson;
 export const waves = wavesJson;
 export const sim = simJson;
 export const strategies = strategiesJson as StrategyDef[];
+export interface EnemyDef {
+  name: string; hpMult: number; dmgMult: number; armor: number; speed: number; range: number; attackInterval: number;
+  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number;
+}
+export type MapDef = typeof mapJson;
+export const map: MapDef = mapJson;
+export const enemies = enemiesJson as Record<string, EnemyDef>;
+export const combat = combatJson;
 
 export interface Content {
   economy: EconomyConfig; heroes: Record<string, HeroDef>; stats: typeof statsJson; items: ItemDef[];
   bastion: typeof bastionJson; waves: typeof wavesJson; sim: typeof simJson; strategies: StrategyDef[];
+  map: MapDef; enemies: Record<string, EnemyDef>; combat: typeof combatJson;
 }
-export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies };
+export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies, map, enemies, combat };
 
 /** Content checks that run in tests and CI (spec 04 §7, «Схемы»). */
 export function validateContent(c: Content = content): string[] {
@@ -65,5 +77,8 @@ export function validateContent(c: Content = content): string[] {
         if (arr && arr.length !== n) errs.push(`${id}.${a.key}: per-level array must have ${n} values`);
     }
   }
+  for (const w of Object.keys(c.waves.bosses))
+    if (!Object.values(c.enemies).some(e => e.boss === Number(w))) errs.push(`no boss enemy for wave ${w}`);
+  for (const g of c.map.gateOrder) if (!c.map.gates.some(x => x.id === g)) errs.push(`gateOrder: unknown gate ${g}`);
   return errs;
 }

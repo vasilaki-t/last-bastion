@@ -1,6 +1,8 @@
 // Analytic economy simulator (spec/03-economy.md §5–7).
 // Wave-by-wave model without space: income → bot spends → hero power P vs wave threat R → leak into the Bastion.
-import { content as defaultContent, type Content, type HeroDef, type ItemMods, type StatKey, type StrategyDef } from '@lb/content';
+import { content as defaultContent, type Content, type StatKey, type StrategyDef } from '@lb/content';
+import { addXp, newHero, heroStats, type HeroState } from '@lb/core';
+export { addXp, canLearn, newHero, heroStats, spendSkillPoints, type HeroState, type Stats } from '@lb/core';
 import * as E from '@lb/economy';
 
 export interface Rng { (): number }
@@ -9,84 +11,7 @@ export function makeRng(seed: number): Rng {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 
-export interface HeroState {
-  def: HeroDef; level: number; xp: number; points: number;
-  skills: Record<string, number>; statBuys: Record<StatKey, number>; items: string[];
-}
 export interface BastionState { hp: number; maxHp: number; up: { hp: number; armor: number; dps: number } }
-
-export function newHero(def: HeroDef): HeroState {
-  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [] };
-  spendSkillPoints(h);
-  return h;
-}
-
-/** GDD-4.3: normal ability level k needs hero level ≥ 2k−1; ultimate at 6/12/18. */
-export function canLearn(h: HeroState, key: string, c: Content = defaultContent): boolean {
-  const a = h.def.abilities.find(x => x.key === key)!;
-  const cur = h.skills[key] ?? 0;
-  if (cur >= a.maxLevel) return false;
-  if (a.kind === 'ultimate') return h.level >= (c.stats.ultimateLevels[cur] ?? Infinity);
-  return h.level >= 2 * (cur + 1) - 1;
-}
-export function spendSkillPoints(h: HeroState, c: Content = defaultContent) {
-  while (h.points > 0) {
-    const key = h.def.skillOrder.find(k => canLearn(h, k, c));
-    if (!key) break;
-    h.skills[key] = (h.skills[key] ?? 0) + 1; h.points--;
-  }
-}
-export function addXp(h: HeroState, xp: number, c: Content = defaultContent): number {
-  let ups = 0;
-  if (h.level >= c.stats.maxLevel) return 0;
-  h.xp += xp;
-  while (h.level < c.stats.maxLevel && h.xp >= E.xpToNext(h.level, c.economy)) {
-    h.xp -= E.xpToNext(h.level, c.economy); h.level++; h.points++; ups++;
-  }
-  spendSkillPoints(h, c);
-  return ups;
-}
-
-export interface Stats {
-  str: number; agi: number; int: number; hp: number; damage: number; interval: number; attackSpeed: number;
-  armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number;
-  bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
-}
-export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
-  const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
-  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0 };
-  for (const id of h.items) {
-    const it = c.items.find(i => i.id === id)!;
-    for (const [k, v] of Object.entries(it.mods ?? {})) {
-      const key = k as keyof ItemMods;
-      m[key] = key === 'critMultSet' ? Math.max(m[key], v) : m[key] + v;
-    }
-  }
-  const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + m[k];
-  const str = attr('str'), agi = attr('agi'), int = attr('int');
-  const prim = { str, agi, int }[d.primary];
-  const passive = (field: 'critChance' | 'critMult' | 'attackDpsMult' | 'ricochetBounces' | 'ricochetShare') => {
-    const a = d.abilities.find(x => x[field]); const lv = a ? h.skills[a.key] ?? 0 : 0;
-    return a && lv ? a[field]![lv - 1]! : 0;
-  };
-  const critMult = Math.max(st.baseCritMult, m.critMultSet, passive('critMult'));
-  return {
-    str, agi, int,
-    hp: d.baseHp + str * st.perStr.hp,
-    damage: (d.baseDamage + prim * st.primaryDamagePerPoint + m.damage) * (1 + passive('attackDpsMult')),
-    interval: d.attackInterval,
-    attackSpeed: agi * st.perAgi.attackSpeed + m.attackSpeed,
-    armor: d.baseArmor + agi * st.perAgi.armor + m.armor,
-    crit: Math.min(st.critCap, m.crit + passive('critChance')),
-    critMult,
-    lifesteal: m.lifesteal,
-    hpRegen: st.baseHpRegen + str * st.perStr.hpRegen + m.hpRegen,
-    spellPower: 1 + int * st.perInt.spellPower + m.spellPower,
-    cdr: m.cdr,
-    bastionArmorAura: m.bastionArmorAura,
-    ricochetBounces: passive('ricochetBounces'), ricochetShare: passive('ricochetShare'),
-  };
-}
 
 /** Spec 03 §5: hero power P = √(DPS · EHP) against the average enemy of wave w. */
 export function heroPower(h: HeroState, w: number, c: Content = defaultContent) {

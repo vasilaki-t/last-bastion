@@ -1,0 +1,21 @@
+{
+  "size": 160,
+  "bastion": { "x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1.0 },
+  "heroSpawn": { "x": 0, "y": 7 },
+  "plazaRadius": 18,
+  "gates": [
+    { "id": "north", "road": [[0, -76], [-10, -55], [8, -38], [0, -20], [0, -4]] },
+    { "id": "east",  "road": [[76, 0], [55, 12], [38, -8], [20, 0], [4, 0]] },
+    { "id": "south", "road": [[0, 76], [10, 55], [-8, 38], [0, 20], [0, 4]] },
+    { "id": "west",  "road": [[-76, 0], [-55, -12], [-38, 8], [-20, 0], [-4, 0]] }
+  ],
+  "gateOrder": ["north", "south", "east", "west"],
+  "shops": [
+    { "id": "xp_altar", "x": -12, "y": -12, "radius": 4 },
+    { "id": "training", "x": 12, "y": -12, "radius": 4 },
+    { "id": "forge", "x": 12, "y": 12, "radius": 4 },
+    { "id": "arcane", "x": -12, "y": 12, "radius": 4 }
+  ],
+  "fountain": { "x": 0, "y": 12, "radius": 5, "regenMult": 5 },
+  "reserved": [ { "id": "neutral_camp_ne", "x": 50, "y": -50 }, { "id": "boss_arena_se", "x": 50, "y": 50 } ]
+}
