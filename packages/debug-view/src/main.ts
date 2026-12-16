@@ -4,6 +4,7 @@ import { content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
+import { getRecord, submitRecord, syncRecords } from './records';
 import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
@@ -39,7 +40,7 @@ const ROLE: Record<string, [string, string]> = {
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews = heroPreviews();
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
-  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<small>${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em></span></button>`).join('');
+  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<small>${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i></span></button>`).join('');
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
@@ -52,6 +53,17 @@ $('heroes').addEventListener('click', e => {
   tut.step = tutDone() ? -1 : 0; tut.casts = 0; tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId];
 });
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
+/** Per-hero personal best for the chosen difficulty and mode, under each hero card. */
+function renderRecords() {
+  const diff = ($('diff') as HTMLSelectElement).value, endless = ($('endless') as HTMLInputElement).checked;
+  document.querySelectorAll<HTMLElement>('#heroes .rec').forEach(el => {
+    const r = getRecord(el.dataset.rec!, diff, endless);
+    el.textContent = r ? (r.won ? `★ Победа · ур. ${r.level}` : `Рекорд: волна ${r.wave}`) : '';
+    el.classList.toggle('won', !!r?.won);
+  });
+}
+$('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
+renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
 $('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; clearSave(); showResume(); };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
@@ -252,11 +264,13 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'gameOver') {
       persist(true); // drop the save of a finished run right away
-      let best = 0; try { const k = 'lb_best_' + (g.endless ? 'endless_' : '') + g.diff.name; best = Math.max(+(localStorage.getItem(k) ?? 0), e.wave); localStorage.setItem(k, String(best)); } catch { /* storage may be blocked */ }
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
+      const diffId = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
+      const rec = submitRecord(cls, diffId, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
+      const best = rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
-      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд', 'волна ' + best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
     }
   }

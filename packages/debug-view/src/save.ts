@@ -19,17 +19,22 @@ function store(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> { try { co
 type Snap = { exists: boolean; data(): Record<string, unknown> };
 type DocRef = { get(): Promise<Snap>; set(v: Record<string, unknown>): Promise<void>; delete(): Promise<void> };
 let cloudDoc: Promise<DocRef | null> | null = null, cloudBusy = false, cloudTick = -1, cloudAt = 0;
-function cloud(): Promise<DocRef | null> {
-  cloudDoc ??= (async () => {
+const cloudDocs = new Map<string, Promise<DocRef | null>>();
+/** The player's private document `name` (null when the page runs outside claude.ai or signed out). */
+export function cloudRef(name: string): Promise<DocRef | null> {
+  let d = cloudDocs.get(name); if (d) return d;
+  d = (async () => {
     try {
       const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude; if (!c?.use) return null;
       const [db, user] = await Promise.all([c.use('db'), c.use('user')]) as [{ doc(p: string): DocRef } | null, { id(): Promise<string> } | null];
       if (!db || !user) return null;
-      const id = await user.id(); return id ? db.doc(`data/users/${id}/run`) : null;
+      const id = await user.id(); return id ? db.doc(`data/users/${id}/${name}`) : null;
     } catch { return null; }
   })();
-  return cloudDoc;
+  cloudDocs.set(name, d); return d;
 }
+function cloud(): Promise<DocRef | null> { cloudDoc ??= cloudRef('run'); return cloudDoc; }
+export { store };
 /** Pull a newer run from the cloud into the local store; resolves true if one was taken. */
 export async function syncFromCloud(): Promise<boolean> {
   const d = await cloud(); if (!d) return false;
