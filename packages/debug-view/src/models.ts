@@ -25,31 +25,32 @@ const rotZ = (g: THREE.BufferGeometry, a: number) => g.rotateZ(a);
 /** Unit-size enemy models (about 1 m radius); +Z is forward. */
 export function enemyModel(type: string, color: number): THREE.BufferGeometry {
   const dark = new THREE.Color(color).multiplyScalar(0.6).getHex(), bone = 0xe8dcc0, iron = 0x7a7f88, wood = 0x6a4a2a;
-  const body: Part[] = [[at(cyl(0.55, 0.75, 1.3), 0, 0.65, 0), color], [at(new THREE.IcosahedronGeometry(0.48, 0), 0, 1.6, 0.05), dark]];
-  const eyes: Part[] = [[at(new THREE.BoxGeometry(0.12, 0.08, 0.05), -0.16, 1.68, 0.44), 0xffe24a], [at(new THREE.BoxGeometry(0.12, 0.08, 0.05), 0.16, 1.68, 0.44), 0xffe24a]];
+  const legs: Part[] = [[at(cyl(0.16, 0.13, 0.55, 5), -0.27, 0.27, 0), dark], [at(cyl(0.16, 0.13, 0.55, 5), 0.27, 0.27, 0), dark]];
+  const body: Part[] = [[at(cyl(0.55, 0.7, 1.05), 0, 1.07, 0), color], [at(new THREE.IcosahedronGeometry(0.48, 0), 0, 1.85, 0.05), dark], ...legs];
+  const eyes: Part[] = [[at(new THREE.BoxGeometry(0.12, 0.08, 0.05), -0.16, 1.93, 0.44), 0xffe24a], [at(new THREE.BoxGeometry(0.12, 0.08, 0.05), 0.16, 1.93, 0.44), 0xffe24a]];
   switch (type) {
     case 'hound': return build([[at(rotX(cyl(0.4, 0.45, 1.5), Math.PI / 2), 0, 0.6, 0), color], [at(new THREE.ConeGeometry(0.35, 0.7, 5).rotateX(Math.PI / 2), 0, 0.85, 0.95), dark],
       [at(new THREE.ConeGeometry(0.12, 0.35, 4), -0.18, 1.15, 0.75), dark], [at(new THREE.ConeGeometry(0.12, 0.35, 4), 0.18, 1.15, 0.75), dark],
       ...[[-0.3, 0.5], [0.3, 0.5], [-0.3, -0.5], [0.3, -0.5]].map(([x, z]) => [at(cyl(0.09, 0.07, 0.55, 4), x, 0.27, z), dark] as Part)]);
-    case 'crossbow': return build([...body, ...eyes, [at(new THREE.BoxGeometry(1.3, 0.1, 0.1), 0, 1.05, 0.55), wood], [at(new THREE.BoxGeometry(0.1, 0.1, 0.8), 0, 1.05, 0.5), iron]]);
-    case 'plate': return build([...body, ...eyes, [at(new THREE.BoxGeometry(1.0, 1.3, 0.15), 0, 0.9, 0.7), iron], [at(new THREE.ConeGeometry(0.5, 0.4, 6), 0, 2.0, 0.05), iron]]);
+    case 'crossbow': return build([...body, ...eyes, [at(new THREE.BoxGeometry(1.3, 0.1, 0.1), 0, 1.3, 0.55), wood], [at(new THREE.BoxGeometry(0.1, 0.1, 0.8), 0, 1.3, 0.5), iron]]);
+    case 'plate': return build([...body, ...eyes, [at(new THREE.BoxGeometry(1.0, 1.2, 0.15), 0, 1.15, 0.7), iron], [at(new THREE.ConeGeometry(0.5, 0.4, 6), 0, 2.25, 0.05), iron]]);
     case 'healer': return build([[at(new THREE.ConeGeometry(0.75, 1.6, 6), 0, 0.8, 0), color], [at(new THREE.IcosahedronGeometry(0.42, 0), 0, 1.75, 0), bone],
       [at(cyl(0.05, 0.05, 2.0, 4), 0.6, 1.0, 0.2), wood], [at(new THREE.OctahedronGeometry(0.22, 0), 0.6, 2.1, 0.2), 0x7dff9a]]);
     case 'warlock': return build([[at(new THREE.ConeGeometry(0.75, 1.6, 6), 0, 0.8, 0), color], [at(new THREE.IcosahedronGeometry(0.42, 0), 0, 1.75, 0), dark],
       [at(new THREE.ConeGeometry(0.45, 0.9, 6), 0, 2.4, 0), 0x2a1a4a], [at(new THREE.OctahedronGeometry(0.2, 0), 0.55, 1.2, 0.5), 0xff8a3a]]);
-    case 'bomber': return build([...body, ...eyes, [at(rotZ(cyl(0.4, 0.4, 0.8, 8), Math.PI / 2), 0, 1.1, -0.55), wood], [at(cyl(0.03, 0.03, 0.4, 4), 0, 1.6, -0.55), 0xff5a2a]]);
-    case 'guardian': return build([[at(new THREE.DodecahedronGeometry(0.9, 0), 0, 1.0, 0), color], [at(new THREE.DodecahedronGeometry(0.5, 0), 0, 2.1, 0.1), dark],
+    case 'bomber': return build([...body, ...eyes, [at(rotZ(cyl(0.4, 0.4, 0.8, 8), Math.PI / 2), 0, 1.35, -0.55), wood], [at(cyl(0.03, 0.03, 0.4, 4), 0, 1.85, -0.55), 0xff5a2a]]);
+    case 'guardian': return build([[at(cyl(0.22, 0.2, 0.55, 5), -0.4, 0.27, 0), dark], [at(cyl(0.22, 0.2, 0.55, 5), 0.4, 0.27, 0), dark], [at(new THREE.DodecahedronGeometry(0.9, 0), 0, 1.15, 0), color], [at(new THREE.DodecahedronGeometry(0.5, 0), 0, 2.1, 0.1), dark],
       [at(new THREE.DodecahedronGeometry(0.45, 0), -1.0, 1.2, 0), dark], [at(new THREE.DodecahedronGeometry(0.45, 0), 1.0, 1.2, 0), dark], [at(new THREE.BoxGeometry(0.5, 0.15, 0.1), 0, 2.15, 0.55), 0xff9a3a]]);
     case 'swarm_queen': return build([[at(new THREE.SphereGeometry(0.8, 7, 5), 0, 1.0, -0.4), color], [at(new THREE.SphereGeometry(0.5, 7, 5), 0, 1.3, 0.5), dark],
       [at(rotZ(new THREE.PlaneGeometry(1.6, 0.8), 0.4), -0.9, 1.8, 0), 0xe0c8ff], [at(rotZ(new THREE.PlaneGeometry(1.6, 0.8), -0.4), 0.9, 1.8, 0), 0xe0c8ff],
       [at(new THREE.ConeGeometry(0.25, 0.5, 5), 0, 1.95, 0.5), 0xf2c14e]]);
-    case 'rift_lord': case 'void_herald': return build([[at(cyl(0.6, 0.95, 1.8, 7), 0, 0.9, 0), color], [at(new THREE.IcosahedronGeometry(0.55, 0), 0, 2.15, 0), dark],
+    case 'rift_lord': case 'void_herald': return build([[at(cyl(0.2, 0.17, 0.55, 5), -0.35, 0.27, 0), dark], [at(cyl(0.2, 0.17, 0.55, 5), 0.35, 0.27, 0), dark], [at(cyl(0.6, 0.9, 1.5, 7), 0, 1.3, 0), color], [at(new THREE.IcosahedronGeometry(0.55, 0), 0, 2.15, 0), dark],
       [at(rotZ(new THREE.ConeGeometry(0.15, 0.9, 5), 0.6), -0.45, 2.6, 0), bone], [at(rotZ(new THREE.ConeGeometry(0.15, 0.9, 5), -0.6), 0.45, 2.6, 0), bone],
       [at(new THREE.OctahedronGeometry(0.35, 0), 0, 1.3, 0.75), type === 'void_herald' ? 0x9a6aff : 0xff4a8a]]);
-    case 'frost_titan': return build([[at(new THREE.DodecahedronGeometry(1.0, 0), 0, 1.1, 0), color], [at(new THREE.ConeGeometry(0.4, 1.0, 5), 0, 2.5, 0), 0xe8f8ff],
+    case 'frost_titan': return build([[at(cyl(0.25, 0.22, 0.55, 5), -0.45, 0.27, 0), 0xb8e0f0], [at(cyl(0.25, 0.22, 0.55, 5), 0.45, 0.27, 0), 0xb8e0f0], [at(new THREE.DodecahedronGeometry(1.0, 0), 0, 1.25, 0), color], [at(new THREE.ConeGeometry(0.4, 1.0, 5), 0, 2.5, 0), 0xe8f8ff],
       [at(new THREE.ConeGeometry(0.3, 0.8, 5), -0.8, 2.0, 0), 0xe8f8ff], [at(new THREE.ConeGeometry(0.3, 0.8, 5), 0.8, 2.0, 0), 0xe8f8ff]]);
-    default: return build([...body, ...eyes, [at(rotZ(new THREE.ConeGeometry(0.1, 0.4, 4), 0.5), -0.3, 2.0, 0), bone], [at(rotZ(new THREE.ConeGeometry(0.1, 0.4, 4), -0.5), 0.3, 2.0, 0), bone],
-      [at(new THREE.BoxGeometry(0.1, 0.1, 0.9), 0.6, 0.9, 0.45), iron]]); // raider: horns + blade
+    default: return build([...body, ...eyes, [at(rotZ(new THREE.ConeGeometry(0.1, 0.4, 4), 0.5), -0.3, 2.25, 0), bone], [at(rotZ(new THREE.ConeGeometry(0.1, 0.4, 4), -0.5), 0.3, 2.25, 0), bone],
+      [at(new THREE.BoxGeometry(0.1, 0.1, 0.9), 0.6, 1.15, 0.45), iron]]); // raider: horns + blade
   }
 }
 
@@ -76,7 +77,7 @@ export function heroModel(cls: string, color: number): THREE.BufferGeometry {
 }
 export function skeletonModel(): THREE.BufferGeometry {
   const bone = 0xe8e2d0;
-  return build([[at(cyl(0.25, 0.35, 1.1, 5), 0, 0.55, 0), bone], [at(new THREE.IcosahedronGeometry(0.38, 0), 0, 1.45, 0), bone],
+  return build([[at(cyl(0.08, 0.07, 0.55, 4), -0.15, 0.27, 0), bone], [at(cyl(0.08, 0.07, 0.55, 4), 0.15, 0.27, 0), bone], [at(cyl(0.25, 0.3, 0.8, 5), 0, 0.95, 0), bone], [at(new THREE.IcosahedronGeometry(0.38, 0), 0, 1.6, 0), bone],
     [at(new THREE.BoxGeometry(0.1, 0.08, 0.05), -0.13, 1.5, 0.34), 0x2a2a2a], [at(new THREE.BoxGeometry(0.1, 0.08, 0.05), 0.13, 1.5, 0.34), 0x2a2a2a],
     [at(new THREE.BoxGeometry(0.08, 0.08, 0.9), 0.45, 0.8, 0.4), 0x9a9a9a]]);
 }
@@ -124,3 +125,24 @@ export function heroRig(cls: string, color: number): HeroRig {
   return { root, legL, legR, armL, armR, mats };
 }
 function vc() { return new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }); }
+
+/** Walk animation on the GPU for instanced units: vertices below the hips (y < 0.56 in model space)
+ *  swing forward/back; left and right legs (and a hound's front/back pairs) move in opposite phase.
+ *  Per-instance attribute aWalk = (phase, amplitude); amplitude 0 = standing. */
+export function walkMaterial(opts: THREE.MeshLambertMaterialParameters, time: { value: number }) {
+  const m = new THREE.MeshLambertMaterial(opts);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aWalk;\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float hip = 0.56;
+        if (transformed.y < hip && aWalk.y > 0.0) {
+          float side = transformed.x >= 0.0 ? 1.0 : -1.0;
+          float pair = transformed.z >= 0.2 ? 1.0 : (transformed.z <= -0.2 ? -1.0 : 1.0);
+          float k = (hip - transformed.y) / hip;
+          transformed.z += sin(uTime * 11.0 + aWalk.x) * side * pair * k * 0.45 * aWalk.y;
+        }`);
+  };
+  return m;
+}
