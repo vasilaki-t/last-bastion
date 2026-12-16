@@ -524,8 +524,9 @@ const TUT: { text: string; done: (g: Game) => boolean }[] = [
 ];
 function tutorial() {
   const g = game, el = $('tut');
-  if (!g || tut.step < 0 || g.state !== 'playing' || !g.w.alive[g.heroId] || !$('shop').hidden || !$('grow').hidden) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
-  while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++;
+  if (!g || tut.step < 0 || g.state !== 'playing') { if (!el.hidden) el.hidden = true; return; }
+  while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++; // steps clear even while the hint is hidden
+  if (tut.step < TUT.length && (!g.w.alive[g.heroId] || !$('shop').hidden || !$('grow').hidden)) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
   if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip('Обучение пройдено. Удачи — 50 волн впереди!', 3); return; }
   const t = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text}`;
   if (t !== tut.shown) { tut.shown = t; el.innerHTML = t + '<button id="tutSkip">Пропустить</button>'; el.hidden = false; $('tutSkip').onclick = () => { tut.step = TUT.length; }; }
