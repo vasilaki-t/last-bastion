@@ -793,6 +793,8 @@ export class Game {
     } else if (w.alive[h] && w.dist(id, h) > 4) this.moveToward(id, w.x[h], w.y[h], w.speed[id]);
   }
   /** The enemy currently under the Assassin's mark, or -1 (for rendering). */
+  /** Current max mana (for the HUD). */
+  maxMana() { return this.stats.maxMana; }
   markedEnemy() { for (let i = 0; i < this.w.n; i++) if (this.w.alive[i] && this.w.kind[i] === KIND.enemy && this.vulnT[i] > 0) return i; return -1; }
   summonCount() { let k = 0; for (let i = 0; i < this.w.n; i++) if (this.w.alive[i] && this.w.kind[i] === KIND.summon) k++; return k; }
 

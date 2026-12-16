@@ -1,7 +1,7 @@
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { content } from '@lb/content';
-import { Renderer3D } from './renderer3d';
+import { HERO_COL, Renderer3D } from './renderer3d';
 import { isMuted, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
@@ -35,13 +35,32 @@ $('heroes').addEventListener('click', e => {
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 $('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; };
 
+const ICON: Record<string, string> = {
+  burst: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>', dash: '<path d="M3 12h12M11 6l6 6-6 6M20 5v14"/>', hammer: '<path d="M4 4h11v6H4zM9.5 10v11M15 7h5"/>',
+  fan: '<path d="M4 20L11 4M4 20L20 13M4 20L17 7"/>', bounce: '<path d="M3 18l6-10 5 6 7-9"/><circle cx="21" cy="5" r="1.5"/>', roll: '<path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/>',
+  rain: '<path d="M6 3v8M12 2v9M18 3v8M3 16h18M7 22l2-4M15 22l2-4"/>', fire: '<path d="M12 3c3 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
+  frost: '<path d="M12 2v20M3 7l18 10M21 7L3 17"/>', blink: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="3"/><path d="M8 16l2-2M12 12l2-2"/>',
+  meteor: '<circle cx="15" cy="15" r="5"/><path d="M3 3l8 8M8 3l5 5M3 8l5 5"/>', dagger: '<path d="M14 3l7 7-9 9-3 1 1-3zM5 19l-2 2"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  smoke: '<path d="M4 16a4 4 0 0 1 4-4 5 5 0 0 1 9 0 3 3 0 0 1 0 6H6a2 2 0 0 1-2-2z"/>', clones: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-4 2-6 5-6s5 2 5 6M11 20c0-4 2-6 5-6s5 2 5 6"/>',
+  sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>', aura: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', crown: '<path d="M3 18l2-10 5 5 2-7 2 7 5-5 2 10z"/>',
+  skull: '<path d="M5 11a7 7 0 0 1 14 0v4h-3v4H8v-4H5z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/>', curse: '<path d="M12 2l3 7h7l-6 4 3 8-7-5-7 5 3-8-6-4h7z"/>',
+  spear: '<path d="M3 21L19 5M15 3h6v6"/>', army: '<path d="M4 21v-8l3-3 3 3v8M14 21v-8l3-3 3 3v8"/>', counter: '<path d="M4 12h10M10 6l6 6-6 6M20 4v16"/>',
+};
+const ABIL_ICON: Record<string, string> = { warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
+  mage_fireball: 'fire', mage_nova: 'frost', mage_blink: 'blink', mage_meteor: 'meteor', assassin_backstab: 'dagger', assassin_mark: 'eye', assassin_shadowstep: 'smoke', assassin_clones: 'clones',
+  paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army' };
 function buildSkills() {
   const g = game!;
-  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk" id="sk${k}" title="${a.id}"><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
+  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}"><svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
+  const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
+  $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
+  $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) $('sk' + k).addEventListener('pointerdown', e => { e.preventDefault(); if ((e.target as HTMLElement).classList.contains('up')) game?.push({ t: 'learn', key: k }); else cast(k); });
 }
 const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых' };
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
+let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
 let tipT = 0; function tip(s: string) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = 2; }
 $('wave').onclick = () => game?.push({ t: 'callWave' });
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
@@ -89,7 +108,7 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'damage' && (e.source === g.heroId || e.target === g.heroId)) float.push({ x: g.w.x[e.target], y: g.w.y[e.target] - 1, s: String(Math.round(e.amount)), c: e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff', t: 0.8 });
     else if (e.t === 'gold' && e.x !== undefined) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
     else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
-    else if (e.t === 'waveStarted') tip(`Волна ${e.wave}: врата ${e.gates.join(', ')}${e.boss ? ' + БОСС' : ''}`);
+    else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь полон (6 ячеек)', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
@@ -112,6 +131,7 @@ function frame(now: number) {
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
+  if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = '0';
   if (view3d && game && r3d) { r3d.render(game, dt); drawOverlay(); } else draw();
   hud();
   requestAnimationFrame(frame);
@@ -307,12 +327,22 @@ function hud() {
   renderShop(); renderGrow(); minimap();
   if (r3d && view3d) $('q').textContent = 'Качество: ' + r3d.quality;
   const w = g.w, h = g.heroId;
-  $('info').textContent = `${g.diff.name}${g.endless ? ' · бесконечный' : ''} · Волна ${g.wave}${g.endless ? '' : '/' + content.economy.waveCount} · ${g.endless || g.wave < content.economy.waveCount ? 'след. через ' + Math.ceil(g.nextWaveIn) + ' с' : 'последняя'} · Золото ${Math.floor(g.gold)} · Бастион ${Math.ceil(w.hp[g.bastionId])} · Врагов ${g.enemyCountAlive()}`;
-  $('hero').textContent = `Ур. ${g.hero.level} · ОЗ ${Math.ceil(w.hp[h])}/${Math.ceil(w.maxHp[h])} · Мана ${Math.floor(g.mana)} · Очки умений ${g.hero.points}${w.alive[h] ? '' : ' · возрождение ' + Math.ceil(g.respawnIn) + ' с'}`;
+  $('cWave').innerHTML = `${g.diff.name}${g.endless ? ' ∞' : ''} · Волна <b>${g.wave}</b>${g.endless ? '' : '/' + content.economy.waveCount}`;
+  $('cTimer').textContent = (g.endless || g.wave < content.economy.waveCount ? `след. через ${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`;
+  $('cGold').innerHTML = `Золото <b>${Math.floor(g.gold)}</b>`;
+  $('bastBar').style.width = (w.hp[g.bastionId] / w.maxHp[g.bastionId] * 100) + '%';
+  const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
+  $('lvl').textContent = String(g.hero.level);
+  $('hpb').style.width = (w.hp[h] / w.maxHp[h] * 100) + '%'; $('hpt').textContent = w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`;
+  $('mpb').style.width = Math.min(100, g.mana / maxMana * 100) + '%'; $('mpt').textContent = `${Math.floor(g.mana)} / ${Math.floor(maxMana)}`;
+  $('xpb').style.width = (g.hero.level >= content.stats.maxLevel ? 100 : g.hero.xp / need * 100) + '%';
+  $('pts').textContent = g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '';
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
-    $('lv' + k).textContent = `ур. ${lv}/${a.maxLevel}`;
-    $('cd' + k).textContent = g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : '';
+    $('lv' + k).textContent = `${lv}/${a.maxLevel}`;
+    const cdTotal = a.cooldown?.[Math.max(0, lv - 1)] ?? 1;
+    $('cd' + k).textContent = g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : ''; $('cd' + k).style.setProperty('--p', String(g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100) : 0));
+    $('sk' + k).classList.toggle('nomp', lv > 0 && !!a.effects && g.mana < g.manaCost(k));
     $('up' + k).style.display = g.hero.points > 0 && canLearn(g.hero, k) ? 'block' : 'none';
     $('sk' + k).classList.toggle('off', !lv || (!!a.effects && (g.cds[k] > 0 || g.mana < g.manaCost(k))));
   }

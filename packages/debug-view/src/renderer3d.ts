@@ -53,6 +53,8 @@ export class Renderer3D {
   // auto quality: lower the render resolution while frames are slow
   private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(2, devicePixelRatio || 1);
   quality = 'высокое';
+  private shakeT = 0; private portals: THREE.Mesh[] = []; private water: THREE.Mesh | null = null;
+  shake(v: number) { this.shakeT = Math.max(this.shakeT, v); }
 
   constructor(parent: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -123,12 +125,14 @@ export class Renderer3D {
       arch.position.set(gx, 0, gy); arch.rotation.y = Math.atan2(gx, gy) + Math.PI / 2; this.scene.add(arch);
       const glow = new THREE.Mesh(new THREE.CircleGeometry(2.6, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0xb05ae0, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
       glow.position.copy(arch.position); glow.rotation.y = arch.rotation.y; this.scene.add(glow);
+      const swirl = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.2, 5, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0xe8b0ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+      swirl.position.set(gx, 2.0, gy); swirl.rotation.y = arch.rotation.y; this.portals.push(swirl); this.scene.add(swirl);
     }
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 24), mat(0xc9b68e)); plaza.position.y = 0.05; this.scene.add(plaza);
     const f = m.fountain;
     const basin = new THREE.Mesh(new THREE.RingGeometry(f.radius * 0.85, f.radius, 16).rotateX(-Math.PI / 2), mat(0x9a9ea8)); basin.position.set(f.x, 0.2, f.y);
     const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.85, 16).rotateX(-Math.PI / 2), mat(0x5ab0ff, { emissive: 0x1a4a8a, transparent: true, opacity: 0.7 })); water.position.set(f.x, 0.18, f.y);
-    this.scene.add(basin, water);
+    this.scene.add(basin, water); this.water = water;
     const shopCol: Record<string, number> = { xp_altar: 0x8a6ad0, training: 0xd05a4a, forge: 0x6a6a6a, arcane: 0x4a8ad0 };
     for (const s of m.shops) {
       const house = new THREE.Group();
@@ -245,6 +249,7 @@ export class Renderer3D {
       else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
+      else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : 0xff7a3a);
       else if (e.t === 'cast') {
         const a = g.ability(e.key);
@@ -258,7 +263,8 @@ export class Renderer3D {
     const w = g.w, h = g.heroId;
     const tx = w.alive[h] ? w.x[h] : 0, ty = w.alive[h] ? w.y[h] : 0;
     this.target.lerp(this.v.set(tx, 0, ty), 0.15);
-    this.camera.position.set(this.target.x + 40, 46, this.target.z + 40);
+    const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
+    this.camera.position.set(this.target.x + 40 + (Math.random() - 0.5) * sk, 46 + (Math.random() - 0.5) * sk, this.target.z + 40 + (Math.random() - 0.5) * sk);
     this.camera.lookAt(this.target);
     const camQ = this.camera.quaternion;
     const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
@@ -370,6 +376,8 @@ export class Renderer3D {
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
     this.autoQuality(dt);
+    for (const p of this.portals) p.rotateZ(dt * 2.2);
+    if (this.water) (this.water.material as THREE.MeshLambertMaterial).opacity = 0.65 + Math.sin(this.time * 2) * 0.08;
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 

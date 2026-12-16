@@ -12,10 +12,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%}canvas.overlay{pointer-even
 #ctl{display:flex;gap:6px;justify-content:flex-end;pointer-events:auto}
 @media(max-width:600px){.bar{font-size:12px}}
 button{font:inherit;color:inherit;background:#2b3a26;border:1px solid rgba(242,193,78,.4);border-radius:10px;min-height:40px;padding:4px 12px;cursor:pointer}
-#skills{position:fixed;right:8px;bottom:12px;display:grid;grid-template-columns:repeat(2,76px);gap:8px}
-.sk{position:relative;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;touch-action:none}
-.sk b{position:absolute;left:5px;top:3px;color:#f2c14e;font-size:12px}.nm{font-size:11px;text-align:center;line-height:1.1}
-.lv{font-size:9px;color:#f2c14e;margin-top:3px}.cd{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;font-weight:700;pointer-events:none}
+#skills{position:fixed;right:8px;bottom:18px;display:grid;grid-template-columns:repeat(2,70px);gap:22px 14px}
+.sk{position:relative;width:70px;height:70px;border-radius:50%;padding:0;display:grid;place-items:center;touch-action:none;background:radial-gradient(circle at 35% 30%,#4b5d3b,#1d2716);border:2px solid #f2c14e;box-shadow:0 3px 8px rgba(0,0,0,.45)}
+.sk svg{width:30px;height:30px;fill:none;stroke:#ffe7a6;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.sk.pass{border-style:dashed}.sk.nomp{border-color:#4f8cff}
+.sk b{position:absolute;left:-4px;top:-4px;background:#1a1408;border:1px solid rgba(242,193,78,.5);border-radius:6px;color:#f2c14e;font-size:11px;padding:1px 5px}.nm{position:absolute;bottom:-17px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap;color:#e8dfc4;text-shadow:0 1px 2px #000;pointer-events:none}
+.lv{position:absolute;right:-6px;bottom:-2px;background:#1a1408;border:1px solid rgba(242,193,78,.5);border-radius:8px;font-size:10px;color:#f2c14e;padding:1px 4px}.cd{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font-size:19px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;background:conic-gradient(rgba(0,0,0,.7) calc(var(--p,0)*1%),transparent 0)}
 .up{display:none;position:absolute;right:-6px;top:-8px;width:26px;height:26px;border-radius:50%;background:#3ec25a;color:#06200c;font-weight:700;line-height:26px}
 .sk.off{opacity:.45}
 #tip{position:fixed;left:50%;transform:translateX(-50%);top:30%;background:rgba(10,14,10,.85);border-radius:10px;padding:6px 12px;transition:opacity .4s;opacity:0;pointer-events:none;max-width:90vw;text-align:center}
@@ -38,13 +39,24 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 .pack{grid-column:1/-1;font-size:10px;color:#c9c2ab;display:flex;gap:4px;align-items:center}.pack u{text-decoration:none;border:1px dashed rgba(242,193,78,.35);border-radius:6px;padding:2px 4px;cursor:pointer;flex:1;overflow:hidden;white-space:nowrap}
 #grow{position:fixed;right:8px;bottom:180px;max-width:min(360px,94vw);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;background:rgba(16,22,12,.92);border:1px solid rgba(62,194,90,.6);border-radius:12px;padding:6px 8px}
 #grow[hidden],#shop[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}.chip{background:rgba(10,14,10,.82);border:1px solid rgba(242,193,78,.4);border-radius:10px;padding:4px 9px;font-size:13px;font-weight:600;white-space:nowrap}.chip b{color:#f2c14e}
+#cBast{display:flex;align-items:center;gap:6px}#cBast i{display:block;width:70px;height:8px;border-radius:4px;background:#3a2a22;overflow:hidden}#cBast s{display:block;height:100%;background:linear-gradient(90deg,#e8c25a,#ffe9a6)}
+#heroPanel{position:fixed;left:8px;top:96px;display:flex;gap:8px;align-items:center;background:rgba(10,14,10,.82);border:1px solid rgba(242,193,78,.4);border-radius:14px;padding:6px 10px 6px 6px;z-index:2;pointer-events:none;width:min(260px,58vw)}
+.portrait{position:relative;flex:none;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;border:2px solid #f2c14e;font:700 22px system-ui;color:#1a1408}
+.portrait b{position:absolute;right:-6px;bottom:-6px;min-width:24px;height:24px;border-radius:12px;background:radial-gradient(circle at 35% 30%,#ffe7a0,#b0801c);border:2px solid #2a1a00;font-size:12px;display:grid;place-items:center;color:#2a1a00;padding:0 3px}
+.hbars{flex:1;display:grid;gap:3px}.hb{position:relative;height:12px;border-radius:6px;background:rgba(0,0,0,.55);overflow:hidden}.hb s{position:absolute;inset:0 auto 0 0;background:#5ccf6a}.hb.mp s{background:#4f8cff}.hb.xp{height:5px}.hb.xp s{background:#f2c14e}
+.hb em{position:absolute;inset:0;font:600 9px/12px system-ui;text-align:center;font-style:normal;color:#fff;text-shadow:0 1px 1px #000}.pts{font-size:10px;color:#3ec25a}
+#banner{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);font:800 clamp(28px,7vw,48px)/1.1 system-ui;color:#f2c14e;text-shadow:0 3px 10px #000,0 0 2px #000;pointer-events:none;text-align:center;opacity:0;transition:opacity .35s;z-index:3}#banner small{display:block;font-size:.45em;color:#ff7a6a}
+@media(max-width:600px){.chip{font-size:11px;padding:3px 7px}#cBast i{width:46px}#heroPanel{top:118px}}
 #mm{position:fixed;left:8px;top:auto;bottom:220px;width:120px;height:120px;inset:auto auto 220px 8px;border:1px solid rgba(242,193,78,.5);border-radius:10px;z-index:2;touch-action:none}#q{position:fixed;left:8px;bottom:205px;font-size:10px;color:#c9c2ab;z-index:2;pointer-events:none}
 #grow b{color:#3ec25a;font-size:12px;width:100%;text-align:center}#grow button{min-height:36px;font-size:12px}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div id="top"><div class="bar" id="info"></div><div class="bar" id="hero"></div>
+<div id="top"><div class="chips"><span class="chip" id="cWave"></span><span class="chip" id="cTimer"></span><span class="chip" id="cGold"></span><span class="chip" id="cBast">Бастион <i><s id="bastBar"></s></i></span></div>
 <div id="ctl"><button id="snd">Звук</button><button id="view">Схема</button><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
 <canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
+<div id="heroPanel"><div class="portrait" id="portrait"><span id="pInit"></span><b id="lvl">1</b></div><div class="hbars"><div class="hb hp"><s id="hpb"></s><em id="hpt"></em></div><div class="hb mp"><s id="mpb"></s><em id="mpt"></em></div><div class="hb xp"><s id="xpb"></s></div><div class="pts" id="pts"></div></div></div>
+<div id="banner"></div>
 <div id="skills"></div><div id="tip"></div>
 <div id="inv"></div><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card">
