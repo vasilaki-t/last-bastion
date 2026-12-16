@@ -1,0 +1,2 @@
+{ "hp": 5000, "armor": 5, "dps": 60,
+  "upgrades": { "hp": 0.20, "armor": 3, "dps": 0.30 } }

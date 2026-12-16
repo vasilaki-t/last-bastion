@@ -1,0 +1,2 @@
+{ "name": "@lb/sim", "private": true, "type": "module", "main": "src/index.ts",
+  "dependencies": { "@lb/content": "workspace:*", "@lb/economy": "workspace:*" } }

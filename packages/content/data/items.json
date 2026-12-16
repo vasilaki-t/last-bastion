@@ -1,0 +1,22 @@
+[
+  { "id": "iron_sword",     "name": "Железный меч",       "price": 250, "shop": "forge", "mods": { "damage": 12 } },
+  { "id": "battle_axe",     "name": "Боевой топор",       "price": 550, "shop": "forge", "mods": { "damage": 25 } },
+  { "id": "leather_armor",  "name": "Кожаный доспех",     "price": 200, "shop": "forge", "mods": { "armor": 4 } },
+  { "id": "chainmail",      "name": "Кольчуга",           "price": 500, "shop": "forge", "mods": { "armor": 8 } },
+  { "id": "belt_strength",  "name": "Пояс силача",        "price": 300, "shop": "arcane", "mods": { "str": 6 } },
+  { "id": "gloves_agility", "name": "Перчатки ловкости",  "price": 300, "shop": "arcane", "mods": { "agi": 6 } },
+  { "id": "robe_wisdom",    "name": "Мантия мудреца",     "price": 300, "shop": "arcane", "mods": { "int": 6 } },
+  { "id": "ring_regen",     "name": "Кольцо регенерации", "price": 250, "shop": "arcane", "mods": { "hpRegen": 4 } },
+  { "id": "mana_stone",     "name": "Камень маны",        "price": 250, "shop": "arcane", "mods": { "manaRegen": 2 } },
+  { "id": "boots",          "name": "Сапоги",             "price": 300, "shop": "forge", "unique": true, "mods": { "moveSpeed": 1 } },
+  { "id": "predator_claws", "name": "Когти хищника",      "price": 450, "shop": "forge", "mods": { "crit": 0.12 } },
+  { "id": "vampire_fang",   "name": "Клык вампира",       "price": 400, "shop": "arcane", "mods": { "lifesteal": 0.10 } },
+  { "id": "reaper_blade",   "name": "Клинок жнеца",       "recipe": { "components": ["battle_axe", "predator_claws"], "cost": 400 }, "shop": "forge", "mods": { "damage": 45, "crit": 0.20, "critMultSet": 2.5 } },
+  { "id": "guardian_armor", "name": "Доспех стража",      "recipe": { "components": ["chainmail", "ring_regen"], "cost": 350 }, "shop": "forge", "mods": { "armor": 14, "hpRegen": 8, "bastionArmorAura": 3 } },
+  { "id": "storm_staff",    "name": "Посох бури",         "recipe": { "components": ["robe_wisdom", "mana_stone"], "cost": 400 }, "shop": "arcane", "mods": { "int": 15, "manaRegen": 3, "spellPower": 0.20, "cdr": 0.10 } },
+  { "id": "bloodthirst",    "name": "Кровавая жажда",     "recipe": { "components": ["vampire_fang", "iron_sword"], "cost": 300 }, "shop": "arcane", "mods": { "damage": 25, "lifesteal": 0.18 } },
+  { "id": "wind_boots",     "name": "Сапоги ветра",       "recipe": { "components": ["boots", "gloves_agility"], "cost": 300 }, "shop": "forge", "unique": true, "mods": { "moveSpeed": 1.4, "agi": 10, "attackSpeed": 0.15 } },
+  { "id": "potion_health",  "name": "Зелье лечения",      "price": 60,  "shop": "arcane", "consumable": true, "stack": 5, "use": { "healOverTime": 450, "duration": 5 } },
+  { "id": "potion_mana",    "name": "Зелье маны",         "price": 50,  "shop": "arcane", "consumable": true, "stack": 5, "use": { "manaOverTime": 250, "duration": 5 } },
+  { "id": "scroll_fury",    "name": "Свиток ярости",      "price": 120, "shop": "arcane", "consumable": true, "stack": 3, "use": { "buff": { "damageMult": 0.30, "attackSpeed": 0.20 }, "duration": 15 } }
+]

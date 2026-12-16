@@ -1,4 +1,68 @@
 import economyJson from '../data/economy.json';
+import heroesJson from '../data/heroes.json';
+import statsJson from '../data/stats.json';
+import itemsJson from '../data/items.json';
+import bastionJson from '../data/bastion.json';
+import wavesJson from '../data/waves.json';
+import simJson from '../data/sim.json';
+import strategiesJson from '../data/strategies.json';
 
 export type EconomyConfig = typeof economyJson;
 export const economy: EconomyConfig = economyJson;
+
+export type StatKey = 'str' | 'agi' | 'int';
+export interface Ability {
+  key: 'Q' | 'W' | 'E' | 'R'; id: string; kind: 'active' | 'passive' | 'ultimate'; maxLevel: number;
+  cooldown?: number[]; damage?: number[]; avgTargets?: number;
+  attackDpsMult?: number[]; critChance?: number[]; critMult?: number[];
+}
+export interface HeroDef {
+  name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
+  baseHp: number; baseMana: number; baseDamage: number; attackInterval: number; range: number;
+  moveSpeed: number; baseArmor: number; skillOrder: Ability['key'][]; abilities: Ability[];
+}
+export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int' | 'hpRegen' | 'manaRegen' | 'moveSpeed'
+  | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura', number>>;
+export interface ItemDef {
+  id: string; name: string; price?: number; shop: string; unique?: boolean; consumable?: boolean; stack?: number;
+  recipe?: { components: string[]; cost: number }; mods?: ItemMods; use?: unknown;
+}
+export interface StrategyDef {
+  id: string; group: 'baseline' | 'pure' | 'mixed' | 'best';
+  weights?: Record<'xp' | 'stats' | 'items' | 'bastion', number>; random?: boolean; shopEvery?: number;
+}
+
+export const heroes = heroesJson as unknown as Record<string, HeroDef>;
+export const stats = statsJson;
+export const items = itemsJson as ItemDef[];
+export const bastion = bastionJson;
+export const waves = wavesJson;
+export const sim = simJson;
+export const strategies = strategiesJson as StrategyDef[];
+
+export interface Content {
+  economy: EconomyConfig; heroes: Record<string, HeroDef>; stats: typeof statsJson; items: ItemDef[];
+  bastion: typeof bastionJson; waves: typeof wavesJson; sim: typeof simJson; strategies: StrategyDef[];
+}
+export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies };
+
+/** Content checks that run in tests and CI (spec 04 §7, «Схемы»). */
+export function validateContent(c: Content = content): string[] {
+  const errs: string[] = [];
+  const ids = new Set(c.items.map(i => i.id));
+  if (c.items.length !== 20) errs.push(`expected 20 items, got ${c.items.length}`);
+  for (const it of c.items) {
+    if (!it.recipe && it.price == null) errs.push(`${it.id}: no price and no recipe`);
+    for (const comp of it.recipe?.components ?? []) if (!ids.has(comp)) errs.push(`${it.id}: unknown component ${comp}`);
+  }
+  for (const [id, h] of Object.entries(c.heroes)) {
+    if (h.abilities.length !== 4) errs.push(`${id}: needs 4 abilities`);
+    for (const a of h.abilities) {
+      const n = a.kind === 'ultimate' ? 3 : 5;
+      if (a.maxLevel !== n) errs.push(`${id}.${a.key}: maxLevel must be ${n}`);
+      for (const arr of [a.cooldown, a.damage, a.attackDpsMult, a.critChance, a.critMult])
+        if (arr && arr.length !== n) errs.push(`${id}.${a.key}: per-level array must have ${n} values`);
+    }
+  }
+  return errs;
+}

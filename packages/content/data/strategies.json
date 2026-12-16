@@ -1,0 +1,14 @@
+[
+  { "id": "none",           "group": "baseline", "weights": { "xp": 0, "stats": 0, "items": 0, "bastion": 0 } },
+  { "id": "xp_only",        "group": "pure",  "weights": { "xp": 1, "stats": 0, "items": 0, "bastion": 0 } },
+  { "id": "stats_only",     "group": "pure",  "weights": { "xp": 0, "stats": 1, "items": 0, "bastion": 0 } },
+  { "id": "items_only",     "group": "pure",  "weights": { "xp": 0, "stats": 0, "items": 1, "bastion": 0 } },
+  { "id": "bastion_only",   "group": "pure",  "weights": { "xp": 0, "stats": 0, "items": 0, "bastion": 1 } },
+  { "id": "balanced",       "group": "mixed", "weights": { "xp": 1.0, "stats": 0.8, "items": 1.2, "bastion": 0.5 } },
+  { "id": "xp_lean",        "group": "mixed", "weights": { "xp": 1.5, "stats": 0.6, "items": 0.9, "bastion": 0.4 } },
+  { "id": "items_lean",     "group": "mixed", "weights": { "xp": 0.7, "stats": 0.6, "items": 1.6, "bastion": 0.4 } },
+  { "id": "fortress",       "group": "mixed", "weights": { "xp": 0.8, "stats": 0.8, "items": 0.8, "bastion": 1.5 } },
+  { "id": "hoarder",        "group": "mixed", "weights": { "xp": 1.0, "stats": 0.8, "items": 1.2, "bastion": 0.5 }, "shopEvery": 5 },
+  { "id": "random",         "group": "baseline", "random": true },
+  { "id": "greedy",         "group": "best",  "weights": { "xp": 1, "stats": 1, "items": 1, "bastion": 1 } }
+]
