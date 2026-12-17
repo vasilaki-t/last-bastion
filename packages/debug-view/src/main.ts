@@ -297,13 +297,34 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 let lastMove = '';
+const JOY_R = 60;
+/** Floating joystick: base ring, knob and a direction tick; a faint hint where it lives while unused (touch). */
+function drawJoy(c: CanvasRenderingContext2D) {
+  if (!joy) { if (game?.state === 'playing' && matchMedia('(pointer: coarse)').matches) { c.strokeStyle = 'rgba(242,193,78,.18)'; c.lineWidth = 2; c.beginPath(); c.arc(W * 0.2, H * 0.62, JOY_R, 0, 7); c.stroke(); } return; }
+  const jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy), kx = joy.ox + (l > JOY_R ? jx / l * JOY_R : jx), ky = joy.oy + (l > JOY_R ? jy / l * JOY_R : jy);
+  c.fillStyle = 'rgba(10,14,10,.28)'; c.beginPath(); c.arc(joy.ox, joy.oy, JOY_R, 0, 7); c.fill();
+  c.strokeStyle = 'rgba(242,193,78,.65)'; c.lineWidth = 2.5; c.beginPath(); c.arc(joy.ox, joy.oy, JOY_R, 0, 7); c.stroke();
+  if (l > 10) { const a = Math.atan2(jy, jx); c.strokeStyle = 'rgba(255,220,120,.95)'; c.lineWidth = 5; c.beginPath(); c.arc(joy.ox, joy.oy, JOY_R, a - 0.35, a + 0.35); c.stroke(); }
+  const gr = c.createRadialGradient(kx - 6, ky - 6, 2, kx, ky, 26); gr.addColorStop(0, 'rgba(255,236,170,.95)'); gr.addColorStop(1, 'rgba(242,193,78,.7)');
+  c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 24, 0, 7); c.fill();
+}
 function pushMove() {
   if (!game) return;
   let dx = 0, dy = 0;
   if (keys.KeyA || keys.ArrowLeft) dx--; if (keys.KeyD || keys.ArrowRight) dx++; if (keys.KeyW || keys.ArrowUp) dy--; if (keys.KeyS || keys.ArrowDown) dy++;
-  if (joy) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy); if (l > 8) { dx = jx / Math.max(l, 50); dy = jy / Math.max(l, 50); } }
-  dx = Math.round(dx * 10) / 10; dy = Math.round(dy * 10) / 10; // coarse steps keep the saved command log small
-  const k = dx.toFixed(1) + ',' + dy.toFixed(1);
+  if (joy) {
+    // Floating stick: the base follows a finger that runs past the rim; full speed from 40 px, dead zone 10 px.
+    let jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy);
+    if (l > JOY_R) { joy.ox += jx * (1 - JOY_R / l); joy.oy += jy * (1 - JOY_R / l); jx = joy.x - joy.ox; jy = joy.y - joy.oy; l = JOY_R; }
+    if (l > 10) { const m = Math.min(1, (l - 10) / 30); dx = jx / l * m; dy = jy / l * m; }
+  }
+  // The 3D camera looks along the diagonal: turn the screen direction into the world direction it points at.
+  if (view3d && (dx || dy)) { const rx = (dx + dy) * Math.SQRT1_2, ry = (dy - dx) * Math.SQRT1_2; dx = rx; dy = ry; }
+  { // 32 directions and 4 speed steps keep the saved command log small
+    const l = Math.min(1, Math.hypot(dx, dy)), m = Math.round(l * 4) / 4, a = Math.round(Math.atan2(dy, dx) / (Math.PI / 16)) * (Math.PI / 16);
+    dx = m ? Math.round(Math.cos(a) * m * 100) / 100 : 0; dy = m ? Math.round(Math.sin(a) * m * 100) / 100 : 0;
+  }
+  const k = dx.toFixed(2) + ',' + dy.toFixed(2);
   if (k !== lastMove) { lastMove = k; sendCmd({ t: 'move', dx, dy }); }
 }
 
@@ -547,7 +568,7 @@ function drawOverlay() {
     c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.7); c.lineTo(-s * 0.7, -s * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
     arrows++;
   }
-  if (joy) { c.strokeStyle = 'rgba(242,193,78,.7)'; c.lineWidth = 2; c.beginPath(); c.arc(joy.ox, joy.oy, 50, 0, 7); c.stroke(); c.fillStyle = 'rgba(242,193,78,.6)'; c.beginPath(); c.arc(joy.x, joy.y, 20, 0, 7); c.fill(); }
+  drawJoy(c);
 }
 function draw() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a18'; c.fillRect(0, 0, W, H);
@@ -593,7 +614,7 @@ function draw() {
   c.font = 'bold 0.9px sans-serif';
   for (const f of float) { c.globalAlpha = Math.min(1, f.t * 2); c.fillStyle = f.c; c.fillText(f.s, f.x, f.y); } c.globalAlpha = 1;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (joy) { c.strokeStyle = 'rgba(242,193,78,.6)'; c.lineWidth = 2; c.beginPath(); c.arc(joy.ox, joy.oy, 50, 0, 7); c.stroke(); c.fillStyle = 'rgba(242,193,78,.6)'; c.beginPath(); c.arc(joy.x, joy.y, 20, 0, 7); c.fill(); }
+  drawJoy(c);
 }
 // ---------- shop panel and inventory ----------
 const SHOP_NAME: Record<string, string> = { xp_altar: 'Алтарь опыта', training: 'Тренировочный круг', forge: 'Кузница', arcane: 'Лавка мага', bastion: 'Бастион' };
