@@ -1,3 +1,4 @@
+import { ITEM_ART } from './itemArt';
 // Simple line icons for items (original drawings, 24×24 viewBox). Colour comes from the item tier.
 const P: Record<string, string> = {
   sword: '<path d="M14 3h7v7L9 22l-3-3zM5 16l3 3M3 21l2-2"/>',
@@ -44,6 +45,7 @@ const ITEM_ICON: Record<string, string> = {
 };
 const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e', '#e07aff', '#7dffc0', '#c8ff5a', '#ffd23a'];
 export function itemIcon(id: string, tier = 1): string {
+  if (ITEM_ART[id]) return `<img class="ico pic" src="${ITEM_ART[id]}" alt="" draggable="false">`;
   const col = id === 'potion_health' || id === 'potion_big' ? '#ff6a6a' : id === 'fire_bomb' ? '#ff9a4a' : id === 'potion_mana' ? '#6aa8ff' : TIER_COL[tier] ?? TIER_COL[1];
   return `<svg class="ico" viewBox="0 0 24 24" style="stroke:${col}">${P[ITEM_ICON[id]] ?? P.gem}</svg>`;
 }
