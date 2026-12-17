@@ -21,15 +21,17 @@ const PHONE = typeof innerWidth === 'number' && Math.min(innerWidth, innerHeight
 const uSnow = { value: 0 };
 /** Seconds, for the wind that sways instanced trees and bushes. */
 const uWind = { value: 0 };
+/** The hero's position: trees standing between it and the camera are drawn see-through. */
+const uHero = { value: new THREE.Vector3() };
 /** Stone masonry on grey walls, shingles on sloped roofs, snow on upward faces in winter — all from world position,
  * no textures. Applied to the vertex-coloured scenery (Bastion, houses, gates, fountain, trees). */
 function decorate<M extends THREE.Material>(m: M): M {
   m.onBeforeCompile = sh => {
-    sh.uniforms.uSnow = uSnow; sh.uniforms.uWind = uWind;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN; uniform float uWind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float sw = max(0.0, transformed.y - 0.8); vec3 ip = instanceMatrix[3].xyz; transformed.x += sin(uWind * 1.4 + ip.x * 0.31 + ip.z * 0.17) * 0.035 * sw; transformed.z += cos(uWind * 1.1 + ip.z * 0.27 + ip.x * 0.05) * 0.025 * sw; }\n#endif\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+    sh.uniforms.uSnow = uSnow; sh.uniforms.uWind = uWind; sh.uniforms.uHero = uHero;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN; varying float vSee; uniform float uWind; uniform vec3 uHero;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float sw = max(0.0, transformed.y - 0.8); vec3 ip = instanceMatrix[3].xyz; transformed.x += sin(uWind * 1.4 + ip.x * 0.31 + ip.z * 0.17) * 0.035 * sw; transformed.z += cos(uWind * 1.1 + ip.z * 0.27 + ip.x * 0.05) * 0.025 * sw;\n  vec2 rel = ip.xz - uHero.xz; float along = dot(rel, vec2(0.7071)), side = abs(dot(rel, vec2(0.7071, -0.7071)));\n  vSee = step(0.0, along) * step(along, 14.0) * step(side, 3.2) * step(1.2, transformed.y + 0.001) * step(0.5, uHero.y); }\n#else\nvSee = 0.0;\n#endif\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vDW; varying vec3 vDN; uniform float uSnow;
+      varying vec3 vDW; varying vec3 vDN; varying float vSee; uniform float uSnow;
       float dh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -46,6 +48,7 @@ function decorate<M extends THREE.Material>(m: M): M {
         }
         if (uSnow > 0.5) c = mix(c, vec3(0.93, 0.96, 1.0), smoothstep(0.42, 0.7, n.y) * 0.88);
         diffuseColor.rgb = c;
+        if (vSee > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard; // see-through checkerboard
       }`);
   };
   m.customProgramCacheKey = () => 'decorated';
@@ -500,7 +503,7 @@ export class Renderer3D {
     this.target.lerp(this.v.set(tx + this.lead.x, 0, ty + this.lead.y), 1 - Math.exp(-dt * 9));
     const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
     this.camera.position.set(this.target.x + 40 + (Math.random() - 0.5) * sk, 46 + (Math.random() - 0.5) * sk, this.target.z + 40 + (Math.random() - 0.5) * sk);
-    this.camera.lookAt(this.target); this.wCenter.value.copy(this.target);
+    this.camera.lookAt(this.target); this.wCenter.value.copy(this.target); uHero.value.set(tx, w.alive[h] ? 1 : 0, ty);
     this.sun.position.set(this.target.x + 22, 48, this.target.z + 12); this.sun.target.position.copy(this.target);
     const camQ = this.camera.quaternion;
     const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
