@@ -12,7 +12,7 @@ import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, ITEM_SLOTS, PACK_SLOTS, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, ITEM_SLOTS, PACK_SLOTS, canLearn, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -235,7 +235,7 @@ $('sgZo').onclick = () => { $('zout').click(); }; $('sgZi').onclick = () => { $(
 let pausedByStats = false;
 function renderStats() {
   const g = game; if (!g) return;
-  const s = heroStats(g.hero, g.c), w = g.w, h = g.heroId, prim = g.hero.def.primary, eco = g.c.economy;
+  const s = g.stats, w = g.w, h = g.heroId, prim = g.hero.def.primary, eco = g.c.economy;
   const armRed = Math.round(armorReduction(s.armor, eco) * 100), aps = (1 + s.attackSpeed) / s.interval;
   const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ru'), pc = (v: number) => Math.round(v * 100) + '%';
   const cell = (label: string, v: string, cls = '') => `<div class="${cls}"><b>${v}</b>${label}</div>`;
@@ -254,6 +254,8 @@ function renderStats() {
     '<h4>Умения и прочее</h4>' +
     cell('Мана', `${Math.floor(g.mana)} / ${Math.floor(g.maxMana())}`) + cell('Регенерация маны', f1(s.manaRegen) + '/с') +
     cell('Сила умений', pc(s.spellPower)) + cell('Сокращение перезарядки', pc(s.cdr)) + cell('Скорость бега', f1(s.moveSpeed));
+  const bn = [...new Set(g.hero.boons ?? [])];
+  if (bn.length) $('stGrid').innerHTML += '<h4>Дары</h4>' + bn.map(id => { const d = boonDef(id)!, k = boonCount(g.hero.boons, id); return `<div class="boonCell"><b>${BOON_SVG(d.icon)} ${d.name}${k > 1 ? ' ×' + k : ''}</b>${d.desc}</div>`; }).join('');
 }
 $('portrait').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!game) return; renderStats(); $('statsOv').hidden = false; if (!paused) { pausedByStats = true; paused = true; setAudioPaused(true); } });
 $('stClose').onclick = () => { $('statsOv').hidden = true; if (pausedByStats) { pausedByStats = false; paused = false; setAudioPaused(false); } };
@@ -406,6 +408,9 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
+    else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
+    else if (e.t === 'boonPicked') { const d = boonDef(e.id); if (d) tip(`Дар: ${d.name} — ${d.desc}`, 3); renderBoons(); }
+    else if (e.t === 'thunder') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.4, c: '#ffe25a' }); r3d?.shake(0.08); }
     else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
     else if (e.t === 'talentPicked') tip('Талант выбран');
@@ -784,6 +789,26 @@ $('inv').addEventListener('pointerdown', e => {
 });
 let invHold: { id: number; slot: number; timer: number } | null = null;
 addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); sendCmd(invHold.slot < 0 ? { t: 'fromBackpack', slot: -1 - invHold.slot } : { t: 'use', slot: invHold.slot }); invHold = null; } });
+// ---------- «Дары»: pick one of three after a boss wave ----------
+const BOON_PATH: Record<string, string> = {
+  fist: '<path d="M7 11V7a1.5 1.5 0 0 1 3 0v3M10 10V6a1.5 1.5 0 0 1 3 0v4M13 10V7a1.5 1.5 0 0 1 3 0v4M16 11V9a1.5 1.5 0 0 1 3 0v4c0 5-3 8-7 8s-6-2-7-5l-1-4a1.5 1.5 0 0 1 3-1z"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', heart: '<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/>',
+  drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  orb: '<circle cx="12" cy="10" r="6"/><path d="M8 20h8M10 16l-1 4M14 16l1 4"/>', shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path d="M12 7v10M8 11h8"/>',
+  castle: '<path d="M4 21V9l2-1V5h2v2h2V5h4v2h2V5h2v3l2 1v12z"/><path d="M10 21v-5h4v5"/>', coin: '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9 9.5c0-1 1.3-1.8 3-1.8s3 .8 3 1.8-1.3 1.6-3 2-3 1-3 2 1.3 1.8 3 1.8 3-.8 3-1.8"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>', wing: '<path d="M12 13c-2-4-6-6-10-6 1 4 3 7 7 8M12 13c2-4 6-6 10-6-1 4-3 7-7 8M12 9v10"/>',
+};
+const BOON_SVG = (icon: string) => `<svg class="bsv" viewBox="0 0 24 24">${BOON_PATH[icon] ?? BOON_PATH.orb}</svg>`;
+let boonKey = '';
+function renderBoons() {
+  const g = game; const off = g?.boonOffer ?? null, key = off ? off.join(',') : '';
+  if (key === boonKey) return; boonKey = key;
+  $('boonOv').hidden = !off;
+  if (!off || !g) return;
+  $('boonOv').innerHTML = `<div class="bh">Дар · выберите один</div><div class="bl">` + off.map((id, i) => { const d = boonDef(id)!, k = boonCount(g.hero.boons, id);
+    return `<button data-boon="${i}">${BOON_SVG(d.icon)}<b>${d.name}${k ? ` <s>×${k + 1}</s>` : ''}</b><span>${d.desc}</span></button>`; }).join('') + '</div>';
+}
+document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest?.('[data-boon]') as HTMLElement | null; if (b && game?.boonOffer) { sendCmd({ t: 'boon', i: +b.dataset.boon! }); } });
 // ---------- item card (long press on an inventory or backpack slot) ----------
 const TIER_LABEL = ['', 'Базовый', 'Составной', 'Легендарный', 'Мифический', 'Божественный', 'Первородный', 'Солнечный'];
 function showItemCard(id: string, hint = '') {
@@ -912,7 +937,7 @@ function hud() {
   if (game) warnCatapult(game);
   bossHud(); tutorial();
   const g = game; if (!g) return;
-  renderShop(); renderGrow(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
+  renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');

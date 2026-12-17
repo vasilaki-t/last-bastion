@@ -6,6 +6,7 @@ import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
 import { obstacles, type Obstacle } from './props';
+import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 
@@ -32,7 +33,8 @@ type CommandBody =
   | { t: 'buyBook'; id: string } // chapter 2+: great books (flat stats or whole levels)
   | { t: 'buyStat'; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
   | { t: 'bastion'; upgrade: BastionUpgrade } // at the Bastion
-  | { t: 'tower'; kind: TowerKind } | { t: 'towerUp' }; // towers, bought at the Bastion
+  | { t: 'tower'; kind: TowerKind } | { t: 'towerUp' } // towers, bought at the Bastion
+  | { t: 'boon'; i: number }; // pick one of the offered «Дары»
 export type TowerKind = 'arrow' | 'fire' | 'ice' | 'poison';
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
 export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
@@ -44,6 +46,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 /** p: set on every event to the player whose context produced it (co-op: hero-specific events belong to that player). */
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
+  | { t: 'boonOffer'; options: string[] } | { t: 'boonPicked'; id: string } | { t: 'thunder'; x: number; y: number; r: number }
   | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string }
   | { t: 'speed'; v: number }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
@@ -116,7 +119,7 @@ export class Game {
   hero!: HeroState;
   heroId!: number;
   readonly bastionId: number;
-  private stats!: Stats;
+  stats!: Stats;
   private heroMove = { dx: 0, dy: 0 };
   private heroMoveTo: { x: number; y: number } | null = null;
   private focus = -1; private focusGen = 0;
@@ -153,7 +156,7 @@ export class Game {
   readonly diff: import('@lb/content').DifficultyDef;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
   private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds',
-    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold'] as const;
+    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
   cur = 0;
@@ -180,7 +183,7 @@ export class Game {
   private freshPlayer(c: Content) {
     Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
-      heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
+      heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
 
   constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number } = {}) {
@@ -236,6 +239,31 @@ export class Game {
   // Guards stand at the map's camp clearing and fight only heroes who come close; clearing the camp pays gold and
   // grants «Сила рощи» (+25% damage, +20% attack speed for 60 s). The camp refills two minutes later.
   campBuffT = 0;
+  // ---------- «Дары» (boons) ----------
+  /** Three boon ids waiting for this player's pick (null when none), and the hero's attack count for «Громовой удар». */
+  boonOffer: string[] | null = null; thunderN = 0;
+  private boonN(id: string) { return boonCount(this.hero.boons, id); }
+  /** A boon summed over every player (team-wide effects: Bastion repair, towers). */
+  private teamBoon(id: string) {
+    if (this.slots.length <= 1) return this.boonN(id);
+    this.saveSlot(this.cur); let n = 0; for (const o of this.slots) n += boonCount((o.hero as HeroState).boons, id); return n;
+  }
+  private offerBoons() {
+    const back = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
+    for (let p = 0; p < n; p++) {
+      this.view(p);
+      const opts = rollBoons(this.hero.boons, this.rng); if (!opts.length) continue;
+      if (this.hero.autoLearn) this.pickBoon(opts, 0); // bots and simulators take the first one
+      else { this.boonOffer = opts; this.events.push({ t: 'boonOffer', options: opts }); }
+    }
+    this.view(back);
+  }
+  private pickBoon(opts: string[], i: number) {
+    const id = opts[i]; if (!id) return;
+    (this.hero.boons ??= []).push(id); this.boonOffer = null;
+    this.syncHero(false); this.refreshTowers();
+    this.events.push({ t: 'boonPicked', id });
+  }
   /** Attack element of every unit (index into ELEMENTS) and the damage-over-time it carries. */
   readonly elemOf = new Int8Array(CAPACITY);
   private burnDps = new Float32Array(CAPACITY); private burnT = new Float32Array(CAPACITY);
@@ -416,8 +444,8 @@ export class Game {
     const f = new Float32Array(1), u = new Uint32Array(f.buffer);
     const put = (x: number) => { f[0] = x; mix(u[0]); };
     for (let i = 0; i < this.w.n; i++) if (this.w.alive[i]) { mix(i); put(this.w.x[i]); put(this.w.y[i]); put(this.w.hp[i]); }
-    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { put(o.gold as number); mix((o.hero as HeroState).level); } } // every player, whoever is viewing
-    else { put(this.gold); mix(this.hero.level); }
+    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { put(o.gold as number); mix((o.hero as HeroState).level); mix((o.hero as HeroState).boons?.length ?? 0); } } // every player, whoever is viewing
+    else { put(this.gold); mix(this.hero.level); mix(this.hero.boons?.length ?? 0); }
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
@@ -449,6 +477,7 @@ export class Game {
       else if (c.t === 'bastion') this.upgradeBastion(c.upgrade);
       else if (c.t === 'tower') this.buildTower(c.kind);
       else if (c.t === 'towerUp') this.upgradeTowers();
+      else if (c.t === 'boon') { if (this.boonOffer) this.pickBoon(this.boonOffer, c.i); }
       else if (c.t === 'learn') { if (learn(this.hero, c.key, this.c)) this.events.push({ t: 'learned', key: c.key, level: this.hero.skills[c.key] }); }
     }
     this.cmds.length = 0;
@@ -458,13 +487,17 @@ export class Game {
   private waves() {
     const c = this.c;
     if (this.adaptive && this.wave > this.chapter.waveOffset) this.adaptCrisis();
+    { const b = this.bastionId, w = this.w; if (w.alive[b] && w.hp[b] < w.maxHp[b]) { const k = this.teamBoon('mason'); if (k) w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * 0.0025 * k * this.dt); } }
     if (this.endless || this.wave < this.lastWave) {
       this.nextWaveIn -= this.dt;
       if (this.nextWaveIn <= 0) this.startWave();
     }
     if (!this.queue.length) {
       if (this.waveSpawnedTick < 0) this.waveSpawnedTick = this.tick;
-      if (this.waveClearTick < 0 && this.waveBastionHp >= 0 && this.enemyCountAlive() === 0) this.waveClearTick = this.tick;
+      if (this.waveClearTick < 0 && this.waveBastionHp >= 0 && this.enemyCountAlive() === 0) {
+        this.waveClearTick = this.tick;
+        if (this.wave > this.chapter.waveOffset && E.isBossWave(this.wave, c.economy) && this.finalStage === 0) this.offerBoons();
+      }
       return; }
     for (const s of this.queue) s.at -= this.dt;
     let alive = this.enemyCountAlive();
@@ -636,6 +669,12 @@ export class Game {
       if (p && w.stun[t] > 0) dmg *= 1 + p.a.bonusVsStunned![p.level - 1];
       if (p && this.rng() < p.a.stunChance![p.level - 1]) this.applyStun(t, p.a.stunDuration ?? 0.6);
       if (this.stats.bash > 0 && this.rng() < this.stats.bash) { bash = true; dmg *= 1 + (this.c.stats.microBash?.bonus ?? 0.25); }
+      const th = this.boonN('thunder');
+      if (th && ++this.thunderN >= 5) { // «Громовой удар»: lightning around the target
+        this.thunderN = 0; const tx = w.x[t], ty = w.y[t], r = 2.5, d = dmg * (0.6 + 0.3 * (th - 1));
+        this.forEnemiesIn(tx, ty, r, j => { this.damage(j, d, id, false, true); });
+        this.events.push({ t: 'thunder', x: tx, y: ty, r });
+      }
     }
     const ranged = w.projSpeed[id] > 0;
     this.events.push({ t: 'attack', source: id, target: t, ranged });
@@ -666,6 +705,7 @@ export class Game {
     const ls = this.stats.lifesteal + (this.buff.t > 0 ? this.buff.lifesteal : 0);
     if (!skill && source === this.heroId && ls > 0 && w.alive[source])
       w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);
+    if (t === this.heroId && source >= 0 && w.alive[source] && w.hp[source] > 0 && w.kind[source] === KIND.enemy && dealt > 0) { const k = this.boonN('thorns'); if (k) this.damage(source, dealt * 0.2 * k, t, false, true); } // «Шипы»
     if (w.hp[t] <= 0) this.die(t);
     return dealt;
   }
@@ -686,13 +726,14 @@ export class Game {
       const boom = this.enemyDef(id).abilities?.find(a => a.type === 'explode');
       if (boom && boom.type === 'explode') this.explode(id, boom, true);
       this.kills++;
+      const gk = this.boonN('greed'); if (gk) w.gold[id] = Math.round(w.gold[id] * (1 + 0.15 * gk));
       this.gold += w.gold[id];
       this.events.push({ t: 'gold', amount: w.gold[id], reason: w.flags[id] & FLAG.boss ? 'boss' : 'kill', x: w.x[id], y: w.y[id] });
       const back = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
       for (let p = 0; p < n; p++) { // experience to every hero near the kill
         this.view(p); const h = this.heroId;
         if (w.alive[h] && w.dist(h, id) <= c.combat.xpShareRadius) {
-          const before = this.hero.level, ups = addXp(this.hero, w.xp[id], c);
+          const before = this.hero.level, ups = addXp(this.hero, w.xp[id] * (1 + 0.2 * this.boonN('wisdom')), c);
           if (ups) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
         }
       }
@@ -703,7 +744,7 @@ export class Game {
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
       w.alive[id] = 0; // the hero id is never reused
-      this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level);
+      this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');
       this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;
     } else if (w.kind[id] === KIND.bastion) {
       w.alive[id] = 0;
@@ -713,7 +754,7 @@ export class Game {
   }
   /** Copies derived hero stats into the world; on level-up the hero keeps the HP it had plus the gain. */
   syncHero(full: boolean) {
-    const w = this.w, h = this.heroId, s = this.stats = heroStats(this.hero, this.c), d = this.hero.def;
+    const w = this.w, h = this.heroId, s = this.stats = applyBoons(heroStats(this.hero, this.c), this.hero.boons, this.c.stats.critCap), d = this.hero.def;
     const oldMax = w.maxHp[h];
     w.maxHp[h] = s.hp; w.hp[h] = full ? s.hp : Math.min(s.hp, w.hp[h] + Math.max(0, s.hp - oldMax));
     w.dmg[h] = s.damage; w.armor[h] = s.armor; w.range[h] = d.range;
@@ -1419,7 +1460,8 @@ export class Game {
     for (const id of this.towerIds) {
       if (id === undefined || id < 0 || !w.alive[id] || w.kind[id] !== KIND.summon) continue;
       const kind = this.towerKind.get(id) ?? 'arrow', share = kind === 'arrow' ? 0.07 : kind === 'fire' ? 0.065 : kind === 'poison' ? 0.06 : 0.05;
-      w.dmg[id] = common * share * lvl;
+      const tb = this.teamBoon('towers'); w.dmg[id] = common * share * lvl * (1 + 0.25 * tb);
+      w.atkInt[id] = (kind === 'ice' ? 1.2 : kind === 'arrow' ? 0.8 : 1.0) / (1 + 0.15 * tb);
       const hp = w.maxHp[this.bastionId] * 0.35 * (1 + 0.3 * this.towerLevel), frac = w.maxHp[id] > 0 ? w.hp[id] / w.maxHp[id] : 1;
       w.maxHp[id] = hp; w.hp[id] = hp * frac; w.armor[id] = w.armor[this.bastionId];
     }

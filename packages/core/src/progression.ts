@@ -16,10 +16,12 @@ export interface HeroState {
   itemLevels: Record<string, number>; backpack: string[];
   /** Bots and simulators spend skill points automatically; a player learns with the «+» button. */
   autoLearn: boolean;
+  /** «Дары» picked after boss waves (ids, repeats stack). Absent in older saves. */
+  boons?: string[];
 }
 
 export function newHero(def: HeroDef, c: Content = defaultContent, autoLearn = true): HeroState {
-  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], stacks: {}, pointStats: { str: 0, agi: 0, int: 0 }, talents: (def.talents ?? []).map(() => -1), itemLevels: {}, backpack: [], autoLearn };
+  const h: HeroState = { def, level: 1, xp: 0, points: 1, skills: { Q: 0, W: 0, E: 0, R: 0 }, statBuys: { str: 0, agi: 0, int: 0 }, items: [], stacks: {}, pointStats: { str: 0, agi: 0, int: 0 }, talents: (def.talents ?? []).map(() => -1), itemLevels: {}, backpack: [], autoLearn, boons: [] };
   if (autoLearn) spendSkillPoints(h, c);
   return h;
 }
