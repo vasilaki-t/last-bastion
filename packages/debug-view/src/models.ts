@@ -94,12 +94,12 @@ const WALK_GLSL = `
           float side = transformed.x >= 0.0 ? 1.0 : -1.0;
           float pair = transformed.z >= 0.2 ? 1.0 : (transformed.z <= -0.2 ? -1.0 : 1.0);
           float k = (hip - transformed.y) / hip * smoothstep(0.03, 0.16, abs(transformed.x));
-          transformed.z += sin(uTime * 11.0 + aWalk.x) * side * pair * k * 0.45 * aWalk.y;
+          transformed.z += sin(uTime * 8.0 * aWalk.y + aWalk.x) * side * pair * k * 0.45 * min(aWalk.y, 1.0);
         }
         // Arms/weapons (outside the torso, at chest height) swing opposite to the legs.
         if (aWalk.y > 0.0 && abs(transformed.x) > 0.72 && transformed.y > 0.8 && transformed.y < 1.7) {
           float side2 = transformed.x >= 0.0 ? 1.0 : -1.0;
-          transformed.z -= sin(uTime * 11.0 + aWalk.x) * side2 * 0.25 * aWalk.y;
+          transformed.z -= sin(uTime * 8.0 * aWalk.y + aWalk.x) * side2 * 0.25 * min(aWalk.y, 1.0);
         }
         // Attack (aWalk.z = progress 0..1): arms and weapon rise in a wind-up, then slash forward and down.
         if (aWalk.z > 0.0 && abs(transformed.x) > 0.6 && transformed.y > 0.7) {

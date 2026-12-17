@@ -87,7 +87,7 @@ export class Renderer3D {
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
   private born = new Float32Array(CAPACITY); private trail = new Float32Array(CAPACITY); private hpTr!: THREE.InstancedMesh; private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
-  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -503,7 +503,7 @@ export class Renderer3D {
       }
       else if (e.t === 'cast') {
         const a = g.ability(e.key);
-        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.castT = 0.45; if (Math.hypot(e.x - w.x[g.heroId], e.y - w.y[g.heroId]) > 0.5) { this.faceAng = Math.atan2(e.x - w.x[g.heroId], e.y - w.y[g.heroId]); this.faceT = 0.6; } }
+        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.castT = 0.45; this.castKind = a.target === 'direction' || a.target === 'away' ? 1 : a.target === 'cluster' ? 2 : 0; if (Math.hypot(e.x - w.x[g.heroId], e.y - w.y[g.heroId]) > 0.5) { this.faceAng = Math.atan2(e.x - w.x[g.heroId], e.y - w.y[g.heroId]); this.faceT = 0.6; } }
       }
     }
   }
@@ -580,7 +580,7 @@ export class Renderer3D {
         const n = this.enemyCount.get(type) ?? 0;
         if (n >= im.instanceMatrix.count) continue;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc * (2 - squash), sc * squash, sc * (2 - squash)));
-        im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, i * 1.7, moving ? 1 : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0);
+        im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, i * 1.7, moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0);
         this.col.setHex(0xffffff);
         if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
         if (w.slowT[i] > 0) this.col.setHex(0xa8dcff);
@@ -594,7 +594,7 @@ export class Renderer3D {
         const clone = w.type[i] === 1;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
         const sm = this.summonMeshes[w.type[i]];
-        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, moving ? 1 : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
+        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
         if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a, i);
       }
     }
@@ -672,7 +672,12 @@ export class Renderer3D {
           armR = k < 0.35 ? 0.7 * (k / 0.35) : 0.7 - 2.6 * Math.min(1, (k - 0.35) / 0.25); twist = sgn * (k < 0.35 ? 0.3 * (k / 0.35) : 0.3 - 0.75 * Math.min(1, (k - 0.35) / 0.25)); armRz = -0.3 * sgn * Math.sin(k * Math.PI); armL = -0.7; }
         twist *= 1 - Math.max(0, (k - 0.75) / 0.25);
       }
-      if (this.castT > 0) { const k = Math.sin((1 - this.castT / 0.45) * Math.PI); armR = -2.5 * k + armR * (1 - k); armL = -2.5 * k + armL * (1 - k); armRz = 0.25 * k; }
+      if (this.castT > 0) { const u = 1 - this.castT / 0.45, k = Math.sin(u * Math.PI);
+        if (this.castKind === 1) { // thrust: draw back, then punch the casting hand forward
+          const f = u < 0.35 ? -0.4 * (u / 0.35) : Math.min(1, (u - 0.35) / 0.2); armR = (f < 0 ? -f * 0.8 : -1.55 * f) * (1 - Math.max(0, (u - 0.75) / 0.25)) + armR * (1 - k); armL = 0.4 * k + armL * (1 - k); twist = (f < 0 ? -0.25 * -f / 0.4 : 0.2 * f) * k; }
+        else if (this.castKind === 2) { // hurl: both hands high, then thrown down toward the target
+          const up = u < 0.45 ? u / 0.45 : 1 - Math.min(1, (u - 0.45) / 0.2); armR = -2.7 * up - 0.9 * (u > 0.45 ? k : 0) + armR * (1 - k); armL = armR; armRz = 0.2 * k; hop = 0.12 * Math.sin(Math.min(1, u / 0.6) * Math.PI); }
+        else { armR = -2.5 * k + armR * (1 - k); armL = -2.5 * k + armL * (1 - k); armRz = 0.25 * k; } }
       r.armR.rotation.x = armR; r.armL.rotation.x = armL; r.armR.rotation.z = armRz; r.armL.rotation.z = this.castT > 0 ? -armRz : 0;
       hero.rotation.y = ang + twist;
       hero.position.y += hop;
