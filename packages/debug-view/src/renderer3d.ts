@@ -911,6 +911,13 @@ export class Renderer3D {
   hideAim() { if (this.aimRing) { this.aimRing.visible = false; this.aimLine!.visible = false; } }
   /** Which co-op player this page plays (0 alone); forgets teammates' rigs from an earlier game. */
   setPlayer(p: number) { this.me = p; for (const o of this.others.values()) this.scene.remove(o.rig.root); this.others.clear(); }
+  /** Numbers for the on-screen performance counter (Settings → counter). */
+  perfInfo() {
+    const i = this.renderer.info, gl = this.renderer.getContext();
+    if (this.gpuName === undefined) { const ext = gl.getExtension('WEBGL_debug_renderer_info'); this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER)); }
+    return { calls: i.render.calls, tris: i.render.triangles, pr: this.pixelRatio, w: this.canvas.width, h: this.canvas.height, parts: this.pv.length + this.puffs.length + this.coins.length, corpses: this.corpses.length, shadows: this.sun.castShadow, quality: this.quality, gpu: this.gpuName, geos: i.memory.geometries, tex: i.memory.textures };
+  }
+  private gpuName: string | undefined;
   setQualityMode(m: 'auto' | 'low' | 'mid' | 'high') { this.qmode = m; this.qApplied = ''; this.frameAcc = 0; this.frameN = 0; this.goodWindows = 0; }
   private autoQuality(dt: number) {
     this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc >= 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }

@@ -201,7 +201,7 @@ function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) {
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
 // ---------- settings (remembered on this device) ----------
-const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true };
+const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 /** Phone: the item bar and the minimap fold away behind two small buttons on the left edge. */
@@ -214,7 +214,7 @@ function renderSettings() {
   $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
   $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave);
-  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0');
+  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0');
 }
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
@@ -256,6 +256,7 @@ $('settings').addEventListener('click', e => {
   if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
   if (grp === 'setV') settings.vib = v === '1';
   if (grp === 'setN') settings.nums = v === '1';
+  if (grp === 'setP') { settings.perf = v === '1'; perfReset(); }
   saveSettings(); renderSettings();
 });
 $('setTut').onclick = () => { try { localStorage.removeItem('lb_tut'); } catch { /* ignore */ } if (game) { tut.step = 0; tut.shown = ''; } tip('Обучение начнётся заново', 2); };
@@ -544,7 +545,7 @@ function doCoopNext() {
 function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('pause').style.display = ''; r3d?.setPlayer(0); }
 
 function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const fdt = now - last, dt = Math.min(0.1, fdt / 1000); last = now; const tStart = performance.now(), steps0 = game?.tick ?? 0;
   if (game && net && game.state === 'playing') {
     // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
     pushMove(); net.receive(transport!.peers());
@@ -561,14 +562,17 @@ function frame(now: number) {
     acc += dt * speed;
     while (acc >= game.dt) { acc -= game.dt; r3d?.beforeStep(game); game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; }
   }
+  const tSim = performance.now();
   if (r3d && game) r3d.alpha = Math.min(1, Math.max(0, acc / game.dt)); // draw between the last two ticks
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
   for (const b of bolts) b.t -= dt; bolts = bolts.filter(b => b.t > 0);
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = '0';
-  if (view3d && game && r3d) { if (r3d.map !== game.c.map) r3d.setMap(game.c.map, game.chapter.theme); r3d.render(game, dt); drawOverlay(); } else draw();
+  let tRender = performance.now();
+  if (view3d && game && r3d) { if (r3d.map !== game.c.map) r3d.setMap(game.c.map, game.chapter.theme); r3d.render(game, dt); tRender = performance.now(); drawOverlay(); } else draw();
   hud();
+  if (settings.perf) perfFrame(fdt, tSim - tStart, tRender - tSim, performance.now() - tRender, (game?.tick ?? 0) - steps0);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -885,3 +889,29 @@ $('ver').textContent = 'версия ' + __BUILD__;
 if (/room-[A-Z0-9]{4,6}/i.test(location.hash) && !inClaude()) setTimeout(() => $('coopBtn').click(), 300);
 
 $('shopBtn').addEventListener('click', e => { e.stopPropagation(); const s = ($('shopBtn') as HTMLElement).dataset.s; if (s && game) openShop(s); });
+
+// ---------- performance counter (Settings → «Счётчик производительности») ----------
+// Per second: frame rate, average/worst frame, share of slow frames, and how the JS work splits into
+// simulation, 3D scene and interface. "Видеокарта и браузер" is the rest of the frame: if it dominates,
+// the phone waits on the GPU (resolution, shadows); if JS dominates, on the CPU (enemies, effects).
+const perf = { n: 0, t: 0, worst: 0, slow: 0, sim: 0, scene: 0, ui: 0, ticks: 0, last: '' };
+function perfReset() { Object.assign(perf, { n: 0, t: 0, worst: 0, slow: 0, sim: 0, scene: 0, ui: 0, ticks: 0 }); $('perf').hidden = !settings.perf; }
+function perfFrame(fdt: number, sim: number, scene: number, ui: number, ticks: number) {
+  if (fdt > 0 && fdt < 1000) { perf.n++; perf.t += fdt; perf.worst = Math.max(perf.worst, fdt); if (fdt > 34) perf.slow++; perf.sim += sim; perf.scene += scene; perf.ui += ui; perf.ticks += ticks; }
+  if (perf.t < 1000) return;
+  const n = perf.n || 1, f = (v: number) => v.toFixed(1), avg = perf.t / n, js = (perf.sim + perf.scene + perf.ui) / n;
+  const g = game, w = g?.w; let en = 0, sm = 0; if (w) for (let i = 0; i < w.n; i++) if (w.alive[i]) { if (w.kind[i] === KIND.enemy) en++; else if (w.kind[i] === KIND.summon) sm++; }
+  const r = r3d?.perfInfo(), nav = navigator as Navigator & { deviceMemory?: number };
+  const rows = [
+    `<b>${Math.round(n * 1000 / perf.t)}</b> кадров/с · кадр ${f(avg)} мс, худший ${Math.round(perf.worst)} мс · медленных ${Math.round(perf.slow / n * 100)}%`,
+    `JS ${f(js)} мс: игра ${f(perf.sim / n)} · сцена ${f(perf.scene / n)} · интерфейс ${f(perf.ui / n)}`,
+    `видеокарта и браузер ≈ ${f(Math.max(0, avg - js))} мс · шагов игры ${Math.round(perf.ticks * 1000 / perf.t)}/с`,
+    r ? `качество: ${r.quality} · масштаб ${r.pr} · ${r.w}×${r.h} · тени ${r.shadows ? 'да' : 'нет'}` : '',
+    r ? `вызовов ${r.calls} · треугольников ${Math.round(r.tris / 1000)} тыс. · частиц ${r.parts} · тел ${r.corpses}` : '',
+    g ? `врагов ${en} · призванных ${sm} · волна ${g.wave} · скорость ×${net ? g.speed : speed}` : '',
+    `${r ? escapeHtml(r.gpu.replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 48)) + ' · ' : ''}${innerWidth}×${innerHeight} @${devicePixelRatio} · ядер ${navigator.hardwareConcurrency ?? '?'}${nav.deviceMemory ? ' · ОЗУ ' + nav.deviceMemory + ' ГБ' : ''}`,
+  ].filter(Boolean).map(x => `<div>${x}</div>`).join('');
+  if (rows !== perf.last) { $('perf').innerHTML = rows; perf.last = rows; }
+  Object.assign(perf, { n: 0, t: 0, worst: 0, slow: 0, sim: 0, scene: 0, ui: 0, ticks: 0 });
+}
+perfReset();
