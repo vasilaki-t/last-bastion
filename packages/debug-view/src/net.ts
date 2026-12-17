@@ -5,28 +5,31 @@
 import type { Command, Game } from '@lb/core';
 
 export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
-export interface Transport { kind: 'claude' | 'local'; me: string; connected(): boolean; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
+export interface Transport { kind: 'claude' | 'local'; me: string; connected(): boolean; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
 
-/** claude.ai room (named room "lb-coop"); null when this view cannot connect (signed out, public link, outside claude.ai). */
+/** claude.ai room: the page's shared room (everyone who has this artifact open). null when this view cannot use rooms at all. */
 export async function claudeTransport(): Promise<Transport | null> {
+  let err = '';
   try {
     const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude; if (!c?.use) return null;
-    const lobby = await c.use('room') as { join(n: string): Promise<RoomLike> } | null; if (!lobby) return null;
-    const room = await lobby.join('lb-coop');
+    const room = await c.use('room') as RoomLike | null; if (!room) return null;
     let me = '';
-    const conv = (ps: readonly RoomPeer[]): NetPeer[] => ps.filter(p => p.kind === 'viewer').map(p => { if (p.sameTab) me = p.peer; return { id: p.peer, me: p.sameTab, state: (p.presence ?? {}) as Record<string, unknown> }; });
+    const conv = (ps: readonly RoomPeer[]): NetPeer[] => ps.filter(p => p.kind !== 'agent').map(p => { if (p.sameTab) me = p.peer; return { id: p.peer, me: !!p.sameTab, state: (p.presence ?? {}) as Record<string, unknown> }; });
     conv(room.peers());
+    const onErr = (e: { code: string }) => { err = e.code; };
+    room.onConnection(() => undefined, onErr);
     const t: Transport = {
       kind: 'claude', get me() { return me; }, connected: () => room.connected(),
-      set: patch => { void room.presence(patch).catch(() => undefined); },
-      onPeers: fn => { room.onPeers(ch => fn(conv(ch.peers))); },
+      set: patch => { void room.presence(patch).catch((e: { code?: string }) => { err = e?.code ?? 'error'; }); },
+      onPeers: fn => { room.onPeers(ch => fn(conv(ch.peers)), onErr); },
       peers: () => conv(room.peers()),
+      diag: () => `всего на странице: ${room.peers().length}${err ? ' · ошибка: ' + err : ''}`,
     };
     return t;
-  } catch { return null; }
+  } catch (e) { err = String((e as { code?: string })?.code ?? e); return null; }
 }
 interface RoomPeer { peer: string; sameTab: boolean; kind: string; presence: Record<string, unknown> }
-interface RoomLike { connected(): boolean; peers(): readonly RoomPeer[]; presence(p: Record<string, unknown>): Promise<void>; onPeers(fn: (c: { peers: readonly RoomPeer[] }) => void): void }
+interface RoomLike { connected(): boolean; peers(): readonly RoomPeer[]; presence(p: Record<string, unknown>): Promise<void>; onPeers(fn: (c: { peers: readonly RoomPeer[] }) => void, onError?: (e: { code: string }) => void): void; onConnection(fn: (c: boolean) => void, onError?: (e: { code: string }) => void): void }
 
 /** Same-browser transport over BroadcastChannel (tabs of one browser): for local testing with #coop-local. */
 export function localTransport(): Transport {
@@ -41,7 +44,7 @@ export function localTransport(): Transport {
   addEventListener('pagehide', () => ch.postMessage({ id: me, bye: true }));
   let pending = false;
   return {
-    kind: 'local', me, connected: () => true,
+    kind: 'local', me, connected: () => true, diag: () => 'локальная проверка',
     set: patch => { mine = { ...mine, ...patch }; for (const k of Object.keys(patch)) if (patch[k] === null) delete mine[k]; if (!pending) { pending = true; queueMicrotask(() => { pending = false; send(); notify(); }); } },
     onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
     peers: list,

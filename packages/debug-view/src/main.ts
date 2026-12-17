@@ -375,12 +375,12 @@ function renderLobby() {
   const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
   if (!canAuto) autoAt = 0; else if (!autoAt) autoAt = performance.now() + 3000;
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
-  const all = transport.peers().length, conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
+  const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
   $('coopMsg').textContent = ps.length > 4 ? 'Не больше 4 игроков.'
     : canAuto ? `Все готовы — старт через ${left}…`
     : ps.length <= 1 ? `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
-  $('coopNet').textContent = `${transport.kind === 'claude' ? 'claude.ai' : 'локально'} · ${conn} · на странице: ${all} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+  $('coopNet').textContent = `${transport.kind === 'claude' ? 'claude.ai' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
 }
 const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
