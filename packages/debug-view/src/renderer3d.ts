@@ -273,6 +273,7 @@ export class Renderer3D {
     const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; G.add(curb);
     for (const l of lanternsOf(m)) { add(lanternGeo(), l.x, l.y); this.addGlow(l.x, 2.75, l.y, 2.6); }
     const f = m.fountain;
+    { const pad = new THREE.Mesh(new THREE.CylinderGeometry(f.radius + 1.6, f.radius + 2.1, 0.16, 40), pm); pad.position.set(f.x, 0.04, f.y); pad.receiveShadow = true; G.add(pad); } // paved ring on the meadow
     add(fountainGeo(f.radius), f.x, f.y);
     // Fountain jet: droplets thrown up from the centre that arc back into the basin.
     { const n = 46, a = new Float32Array(n * 3), rr = rng(5); for (let i = 0; i < n; i++) { a[i * 3] = rr() * 6.283; a[i * 3 + 1] = 0.6 + rr() * 0.6; a[i * 3 + 2] = rr(); }
@@ -312,7 +313,7 @@ export class Renderer3D {
     }
     for (let i = 0; i < 3000 && (nb < 50 || k < 40); i++) { // bushes and rocks: decoration only, walkable
       const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
-      if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6) continue;
+      if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 3) continue;
       const { edge, h } = lift(x, y), sc = 0.7 + r() * 0.7;
       this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.8, sc));
       if (nb < 50 && edge < 6 && r() < 0.5) { this.col.setHSL(winter ? 0.58 : 0.3, winter ? 0.2 : 0.08, 0.94); bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }

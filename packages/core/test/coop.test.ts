@@ -69,7 +69,7 @@ describe('chapters', () => {
   it('heroes cannot walk into the fountain or the Bastion', async () => {
     const { Game } = await import('../src/game');
     const g = new Game(1, 'warrior'); const f = g.c.map.fountain;
-    for (let i = 0; i < 100; i++) { g.push({ t: 'moveTo', x: f.x, y: f.y }); g.step(); }
+    for (let i = 0; i < 300; i++) { g.push({ t: 'moveTo', x: f.x, y: f.y }); g.step(); }
     expect(Math.hypot(g.w.x[g.heroId] - f.x, g.w.y[g.heroId] - f.y)).toBeGreaterThanOrEqual(f.radius);
     for (let i = 0; i < 100; i++) { g.push({ t: 'moveTo', x: 0, y: 0 }); g.step(); }
     expect(Math.hypot(g.w.x[g.heroId], g.w.y[g.heroId])).toBeGreaterThanOrEqual(g.c.map.bastion.radius + 1.2);
