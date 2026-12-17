@@ -19,13 +19,15 @@ function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 1
 const PHONE = typeof innerWidth === 'number' && Math.min(innerWidth, innerHeight) < 600;
 /** Shared by every decorated material: 1 on the winter map (snow on top faces). */
 const uSnow = { value: 0 };
+/** Seconds, for the wind that sways instanced trees and bushes. */
+const uWind = { value: 0 };
 /** Stone masonry on grey walls, shingles on sloped roofs, snow on upward faces in winter — all from world position,
  * no textures. Applied to the vertex-coloured scenery (Bastion, houses, gates, fountain, trees). */
 function decorate<M extends THREE.Material>(m: M): M {
   m.onBeforeCompile = sh => {
-    sh.uniforms.uSnow = uSnow;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+    sh.uniforms.uSnow = uSnow; sh.uniforms.uWind = uWind;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN; uniform float uWind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float sw = max(0.0, transformed.y - 0.8); vec3 ip = instanceMatrix[3].xyz; transformed.x += sin(uWind * 1.4 + ip.x * 0.31 + ip.z * 0.17) * 0.035 * sw; transformed.z += cos(uWind * 1.1 + ip.z * 0.27 + ip.x * 0.05) * 0.025 * sw; }\n#endif\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vDW; varying vec3 vDN; uniform float uSnow;
       float dh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
@@ -167,7 +169,7 @@ export class Renderer3D {
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
-    this.mapGroup = new THREE.Group(); this.portals = []; this.water = null;
+    this.mapGroup = new THREE.Group(); this.portals = []; this.water = null; this.glows = [];
     this.buildMap();
     const winter = theme === 'winter';
     this.skyDay.set(winter ? 0xbcd2e8 : 0x9fc7e6); this.skyDusk.set(winter ? 0x9a8ac8 : 0xe8a070);
@@ -255,7 +257,7 @@ export class Renderer3D {
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), pm); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
     for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: winter ? 0x9aa0ac : 0xa8946a })); ringStone.position.y = 0.16; G.add(ringStone); }
     const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; G.add(curb);
-    for (const l of lanternsOf(m)) add(lanternGeo(), l.x, l.y);
+    for (const l of lanternsOf(m)) { add(lanternGeo(), l.x, l.y); this.addGlow(l.x, 2.75, l.y, 2.6); }
     const f = m.fountain;
     add(fountainGeo(f.radius), f.x, f.y);
     // Water: slow concentric ripples and a soft sky highlight (tiny shader, no textures).
@@ -270,7 +272,7 @@ export class Renderer3D {
           gl_FragColor = vec4(c, 0.88); }`,
     })); water.position.set(f.x, 0.42, f.y);
     G.add(water); this.water = water;
-    for (const s of m.shops) { const { x, y: z } = housePos(s); add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
+    for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
     const conifers = new THREE.InstancedMesh(coniferGeo(winter), vmat(), 420), rounds = new THREE.InstancedMesh(roundTreeGeo(winter), vmat(), 140);
     const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 50), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 40);
@@ -295,6 +297,13 @@ export class Renderer3D {
     for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; G.add(im); }
     // (No grass tufts or flowers: a calmer, more laconic ground.)
     this.buildWeather(winter);
+  }
+  /** Warm light around lanterns and windows; brighter at dusk (sprites, no real lights). */
+  private glows: THREE.Sprite[] = [];
+  private glowMat: THREE.SpriteMaterial | null = null;
+  private addGlow(x: number, h: number, z: number, size: number) {
+    this.glowMat ??= new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb860, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.3 });
+    const sp = new THREE.Sprite(this.glowMat); sp.position.set(x, h, z); sp.scale.setScalar(size); this.mapGroup.add(sp); this.glows.push(sp);
   }
   /** Falling snow (winter) or drifting pollen (meadow) in a box that wraps around the camera's target. */
   private weather: THREE.Points | null = null; private wCenter = { value: new THREE.Vector3() };
@@ -683,6 +692,8 @@ export class Renderer3D {
     // Mood: evening comes with later waves; the sky reddens while a boss is alive.
     let bossAlive = false; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && w.flags[i] & FLAG.boss) { bossAlive = true; break; }
     const dusk = Math.min(1, Math.max(0, (g.wave - 10) / (content.economy.waveCount - 10)));
+    uWind.value = this.time;
+    if (this.glowMat) this.glowMat.opacity = Math.min(0.95, 0.22 + dusk * 0.65 + (this.theme === 'winter' ? 0.15 : 0) + (bossAlive ? 0.15 : 0)) * (0.92 + Math.sin(this.time * 7.3) * 0.04 + Math.sin(this.time * 3.1) * 0.04);
     const want = this.skyDay.clone().lerp(this.skyDusk, dusk * 0.7); if (bossAlive) want.lerp(this.skyBoss, 0.6);
     this.sky.lerp(want, Math.min(1, dt * 1.5));
     (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
