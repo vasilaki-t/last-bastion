@@ -183,7 +183,7 @@ export class Renderer3D {
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
     const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(winter ? 0xe6edf4 : 0x6aa84f), c2 = new THREE.Color(winter ? 0xc9d6e4 : 0x4f8a3c), c3 = new THREE.Color(winter ? 0xf7fafd : 0x8ab85a), tmp = new THREE.Color();
-    const dirt = new THREE.Color(winter ? 0x9a8e86 : 0xc0a070), dirtD = new THREE.Color(winter ? 0xb8bcc4 : 0x9a7a50), rock = new THREE.Color(winter ? 0x7d8796 : 0x7a8a5a);
+    const dirt = new THREE.Color(winter ? 0x9a8e86 : 0xc0a070), dirtD = new THREE.Color(winter ? 0xb8bcc4 : 0x9a7a50), rock = new THREE.Color(winter ? 0xaab4c4 : 0x4f7a3e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
@@ -305,6 +305,17 @@ export class Renderer3D {
       else if (k < 40 && r() < 0.1) rocks.setMatrixAt(k++, this.m);
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
+    // Beyond the battlefield: a dense, taller forest on the rim hills (decoration only, out of reach, no shadows).
+    { const n = PHONE ? 360 : 700, far = new THREE.InstancedMesh(coniferGeo(winter), vmat(), n); let nf = 0;
+      for (let i = 0; i < n * 6 && nf < n; i++) {
+        const x = (r() - 0.5) * (m.size + 230), y = (r() - 0.5) * (m.size + 230), d = Math.max(Math.abs(x), Math.abs(y));
+        if (d < halfMap + 36 || roadDist(x, y) < 8) continue;
+        const { h } = lift(x, y), sc = 1.3 + r() * 0.9;
+        this.m.compose(this.v.set(x, h - 0.2, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.9 + r() * 0.5), sc));
+        if (winter) this.col.setHSL(0.58, 0.1, 0.85 + r() * 0.12); else this.col.setHSL(0.3, 0.12, 0.75 + r() * 0.2);
+        far.setMatrixAt(nf, this.m); far.setColorAt(nf++, this.col);
+      }
+      far.count = nf; far.receiveShadow = true; G.add(far); }
     bushes.castShadow = false;
     for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; G.add(im); }
     // (No grass tufts or flowers: a calmer, more laconic ground.)
