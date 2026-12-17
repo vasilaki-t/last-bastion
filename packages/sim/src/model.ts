@@ -1,7 +1,7 @@
 // Analytic economy simulator (spec/03-economy.md §5–7).
 // Wave-by-wave model without space: income → bot spends → hero power P vs wave threat R → leak into the Bastion.
 import { content as defaultContent, type Content, type StatKey, type StrategyDef } from '@lb/content';
-import { addXp, newHero, heroStats, type HeroState } from '@lb/core';
+import { addXp, newHero, heroStats, ITEM_SLOTS, type HeroState } from '@lb/core';
 export { addXp, canLearn, newHero, heroStats, spendSkillPoints, type HeroState, type Stats } from '@lb/core';
 import * as E from '@lb/economy';
 
@@ -64,7 +64,7 @@ function itemOptions(h: HeroState, c: Content): { price: number; label: string; 
       const comps = it.recipe.components;
       if (comps.every(x => h.items.includes(x)))
         out.push({ price: it.recipe.cost, label: it.id, apply: () => { for (const x of comps) h.items.splice(h.items.indexOf(x), 1); h.items.push(it.id); } });
-    } else if (h.items.length < 6) {
+    } else if (h.items.length < ITEM_SLOTS) {
       out.push({ price: it.price!, label: it.id, apply: () => { h.items.push(it.id); } });
     }
   }

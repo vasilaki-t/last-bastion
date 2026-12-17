@@ -2,7 +2,7 @@
 // drinks potions, and spends gold like a strategy from strategies.json: it keeps spending in proportion to
 // the strategy weights (xp / stats / items / bastion), walking to the shop that sells the next purchase.
 import { content, type Content, type StrategyDef } from '@lb/content';
-import { Game, KIND, TEAM, type Command, type ShopId, type SkillKey } from '@lb/core';
+import { Game, KIND, TEAM, ITEM_SLOTS, PACK_SLOTS, type Command, type ShopId, type SkillKey } from '@lb/core';
 
 type Cat = 'xp' | 'stats' | 'items' | 'bastion';
 interface Plan { cat: Cat; shop: ShopId; cmd: Command; price: number }
@@ -53,8 +53,8 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
       const next = step(goal);
       if (!next) continue;
       const it = g.item(next)!;
-      if (!it.recipe && h.items.length >= 6 && h.backpack.length >= 3) return null;
-      if (it.recipe && h.items.length >= 6) return null;
+      if (!it.recipe && h.items.length >= ITEM_SLOTS && h.backpack.length >= PACK_SLOTS) return null;
+      if (it.recipe && h.items.length >= ITEM_SLOTS) return null;
       return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: next }, price: g.itemPrice(it) };
     }
   }
@@ -62,7 +62,7 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
     if (owns(g, id)) continue;
     const it = g.item(id)!;
     if (it.recipe && !it.recipe.components.every(c => h.items.includes(c))) continue;
-    if (h.items.length >= 6) return null;
+    if (h.items.length >= ITEM_SLOTS) return null;
     return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: id }, price: g.itemPrice(it) };
   }
   // Build done: upgrade owned upgradable items (spec 07 §2).

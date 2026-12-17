@@ -28,11 +28,11 @@ describe('GDD-7 equipment', () => {
     expect(g.w.dmg[g.heroId] - d0).toBeCloseTo(12, 5);
     expect(gold - g.gold).toBe(250);
   });
-  it('the inventory holds 6 slots, then 3 more go to the backpack (spec 07)', () => {
-    const g = at('forge');
-    for (let i = 0; i < 9; i++) expect(g.buy('leather_armor')).toBe(true);
-    expect(g.hero.items.length).toBe(6);
-    expect(g.hero.backpack.length).toBe(3);
+  it('the inventory holds 9 slots, then 6 more go to the backpack (spec 07)', () => {
+    const g = at('forge'); g.gold = 1e6;
+    for (let i = 0; i < 15; i++) expect(g.buy('leather_armor')).toBe(true);
+    expect(g.hero.items.length).toBe(9);
+    expect(g.hero.backpack.length).toBe(6);
     expect(g.buy('leather_armor')).toBe(false);
     expect(reasons(g)).toEqual(['slots']);
   });

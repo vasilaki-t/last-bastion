@@ -57,6 +57,28 @@ function decorate<M extends THREE.Material>(m: M): M {
 const mat = (color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** Instances gathered like an InstancedMesh, then split into square cells (one InstancedMesh each, with a tight
+ *  bounding sphere) so frustum culling drops off-screen trees in both the main and the shadow pass. */
+class Chunked {
+  private items: { m: THREE.Matrix4; c: THREE.Color | null }[] = [];
+  count = 0;
+  constructor(private geo: THREE.BufferGeometry, private mat: THREE.Material, private cell = 30) {}
+  setMatrixAt(i: number, m: THREE.Matrix4) { (this.items[i] ??= { m: new THREE.Matrix4(), c: null }).m.copy(m); }
+  setColorAt(i: number, c: THREE.Color) { (this.items[i] ??= { m: new THREE.Matrix4(), c: null }).c = c.clone(); }
+  build(parent: THREE.Object3D, cast: boolean, receive: boolean) {
+    const cells = new Map<string, { m: THREE.Matrix4; c: THREE.Color | null }[]>();
+    for (const it of this.items.slice(0, this.count)) {
+      const k = Math.floor(it.m.elements[12] / this.cell) + ',' + Math.floor(it.m.elements[14] / this.cell);
+      let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(it);
+    }
+    for (const list of cells.values()) {
+      const im = new THREE.InstancedMesh(this.geo, this.mat, list.length);
+      list.forEach((it, j) => { im.setMatrixAt(j, it.m); if (it.c) im.setColorAt(j, it.c); });
+      im.computeBoundingSphere(); im.castShadow = cast; im.receiveShadow = receive; parent.add(im);
+    }
+    this.items = [];
+  }
+}
 export class Renderer3D {
   readonly canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
@@ -112,7 +134,7 @@ export class Renderer3D {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = PHONE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // phones: one shadow sample pattern, cheaper
     this.scene.background = new THREE.Color(0x9fc7e6);
     this.scene.fog = new THREE.Fog(0x9fc7e6, 216, 286); // camera stands 219 m from its target
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 700);
@@ -217,9 +239,19 @@ export class Renderer3D {
         diffuseColor.rgb *= 1.0 - cl * 0.17;
         if (uSnow > 0.5) { vec2 c = floor(vW * 5.0); float tw = step(0.992, h21(c + floor(uTime * 1.5 + h21(c) * 7.0))); diffuseColor.rgb += tw * 0.35; }`);
     };
-    const ground = new THREE.Mesh(gGeo, gm);
-    ground.receiveShadow = true;
-    G.add(ground);
+    // The ground is split into 6x6 tiles that share one vertex buffer, so off-screen tiles are culled.
+    { const SEG = 180, T = 30, src = gGeo.index!.array, side = (m.size + 240) / 2;
+      for (let ty = 0; ty < SEG / T; ty++) for (let tx = 0; tx < SEG / T; tx++) {
+        const idx: number[] = [];
+        for (let iy = ty * T; iy < (ty + 1) * T; iy++) for (let ix = tx * T; ix < (tx + 1) * T; ix++) { const q = (iy * SEG + ix) * 6; for (let k = 0; k < 6; k++) idx.push(src[q + k]); }
+        const tg = new THREE.BufferGeometry();
+        for (const nm of ['position', 'normal', 'color', 'uv']) if (gGeo.attributes[nm]) tg.setAttribute(nm, gGeo.attributes[nm]);
+        tg.setIndex(idx);
+        const cs = (m.size + 240) / (SEG / T), cx = -side + (tx + 0.5) * cs, cz = -side + (ty + 0.5) * cs;
+        tg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 9, cz), cs * 0.75 + 10);
+        tg.boundingBox = new THREE.Box3(new THREE.Vector3(cx - cs / 2, -1, cz - cs / 2), new THREE.Vector3(cx + cs / 2, 19, cz + cs / 2));
+        const tile = new THREE.Mesh(tg, gm); tile.receiveShadow = true; G.add(tile);
+      } }
     const vmat = () => decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
     const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
     // Road edge stones.
@@ -302,8 +334,8 @@ export class Renderer3D {
     G.add(water); this.water = water;
     for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new THREE.InstancedMesh(coniferGeo(winter, ash), vmat(), 420), rounds = new THREE.InstancedMesh(roundTreeGeo(winter, ash), vmat(), 140);
-    const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 50), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 40);
+    const conifers = new Chunked(coniferGeo(winter, ash), vmat()), rounds = new Chunked(roundTreeGeo(winter, ash), vmat());
+    const bushes = new Chunked(bushGeo(), vmat()), rocks = new Chunked(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a));
     let nc = 0, nr = 0, nb = 0, k = 0;
     const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: Math.min(18, edge * edge * 0.04 + edge * 0.5) }; };
     for (const t of treesOf(m)) { // the same trees the simulation collides with
@@ -322,7 +354,7 @@ export class Renderer3D {
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     // Beyond the battlefield: a dense, taller forest on the rim hills (decoration only, out of reach, no shadows).
-    { const n = PHONE ? 360 : 700, far = new THREE.InstancedMesh(coniferGeo(winter, ash), vmat(), n); let nf = 0;
+    { const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash), vmat()); let nf = 0;
       for (let i = 0; i < n * 6 && nf < n; i++) {
         const x = (r() - 0.5) * (m.size + 230), y = (r() - 0.5) * (m.size + 230), d = Math.max(Math.abs(x), Math.abs(y));
         if (d < halfMap + 36 || roadDist(x, y) < 8) continue;
@@ -331,9 +363,9 @@ export class Renderer3D {
         if (winter) this.col.setHSL(0.58, 0.1, 0.85 + r() * 0.12); else if (ash) this.col.setHSL(0.06, 0.1, 0.8 + r() * 0.15); else this.col.setHSL(0.3, 0.12, 0.75 + r() * 0.2);
         far.setMatrixAt(nf, this.m); far.setColorAt(nf++, this.col);
       }
-      far.count = nf; far.receiveShadow = true; G.add(far); }
-    bushes.castShadow = false;
-    for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; G.add(im); }
+      far.count = nf; far.build(G, false, true); }
+    // Split into map cells so the camera and the shadow map skip whatever is off screen.
+    conifers.build(G, true, true); rounds.build(G, true, true); bushes.build(G, false, true); rocks.build(G, true, true);
     // (No grass tufts or flowers: a calmer, more laconic ground.)
     this.buildWeather(winter, ash);
   }

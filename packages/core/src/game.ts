@@ -34,6 +34,8 @@ type CommandBody =
   | { t: 'bastion'; upgrade: BastionUpgrade }; // at the Bastion
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
 export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
+/** Hero inventory: active slots that give stats, plus a backpack whose items give none. */
+export const ITEM_SLOTS = 9, PACK_SLOTS = 6;
 export type BuyFail = 'tooFar' | 'gold' | 'slots' | 'unique' | 'components' | 'stack' | 'maxed' | 'tomeLimit' | 'full' | 'unknown';
 export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 
@@ -1020,8 +1022,8 @@ export class Game {
     // in the same purchase (same total as buying them one by one).
     const plan = it.recipe ? this.recipePlan(it) : { cost: this.itemPrice(it), use: [] as string[] };
     const freed = plan.use.filter(x => h.items.includes(x)).length;
-    const toBackpack = !it.recipe && !it.consumable && h.items.length >= 6 && h.backpack.length < 3;
-    if (h.items.length - freed >= 6 && !toBackpack) return this.failBuy(id, 'slots');
+    const toBackpack = !it.recipe && !it.consumable && h.items.length >= ITEM_SLOTS && h.backpack.length < PACK_SLOTS;
+    if (h.items.length - freed >= ITEM_SLOTS && !toBackpack) return this.failBuy(id, 'slots');
     if (!this.pay(id, plan.cost)) return false;
     for (const x of plan.use) { const i = h.items.indexOf(x); if (i >= 0) h.items.splice(i, 1); else h.backpack.splice(h.backpack.indexOf(x), 1); if (!this.owned(x)) delete h.itemLevels[x]; }
     (toBackpack ? h.backpack : h.items).push(id);
@@ -1058,12 +1060,12 @@ export class Game {
   }
   toBackpack(slot: number): boolean {
     const h = this.hero, id = h.items[slot];
-    if (!id || h.backpack.length >= 3) return false;
+    if (!id || h.backpack.length >= PACK_SLOTS) return false;
     h.items.splice(slot, 1); h.backpack.push(id); this.syncHero(false); return true;
   }
   fromBackpack(slot: number): boolean {
     const h = this.hero, id = h.backpack[slot];
-    if (!id || h.items.length >= 6) return false;
+    if (!id || h.items.length >= ITEM_SLOTS) return false;
     h.backpack.splice(slot, 1); h.items.push(id); this.syncHero(false); return true;
   }
   /** Active item use: the item's effects run through the ability effect library. */

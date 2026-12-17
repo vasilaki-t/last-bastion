@@ -10,7 +10,7 @@ import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command } from '@lb/core';
+import { Game, KIND, FLAG, ITEM_SLOTS, PACK_SLOTS, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -21,10 +21,10 @@ let float: { x: number; y: number; s: string; c: string; t: number; big?: boolea
 const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let bolts: { x1: number; y1: number; x2: number; y2: number; t: number }[] = []; let boltFrom = { x: 0, y: 0 };
-let joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+let joy: { id: number; ox: number; oy: number; x: number; y: number; t0?: number; far?: boolean } | null = null;
 const keys: Record<string, boolean> = {};
 let dpr = 1, W = 0, H = 0;
-function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; }
+function resize() { dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; } // phones: a lighter overlay (it is redrawn every frame)
 addEventListener('resize', resize); resize();
 // 3D view by default; the top-down scheme stays available for checking mechanics.
 let r3d: Renderer3D | null = null, view3d = true;
@@ -284,7 +284,7 @@ cv.addEventListener('pointerdown', e => {
       return;
     }
     if (touches.size > 2 || pinch) return;
-    if (e.clientX < W * 0.45) { if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; return; }
+    if (e.clientX < W * 0.45) { if (!joy) shopWant = null; if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now() }; return; }
     pendingTap = { id: e.pointerId, x: e.clientX, y: e.clientY }; return;
   }
   tapAt(e.clientX, e.clientY);
@@ -306,17 +306,26 @@ function tapAt(cx: number, cy: number) {
   const p = toWorld(cx, cy), w = game.w;
   let best = -1, bd = 1.5;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
+  const s = best < 0 ? shopAt(p) : null;
+  if (s) { // a tap on a shop: open it here, or walk up to it and open on arrival
+    if (game.nearShop() === s.id) { openShop(s.id); return; }
+    const h = game.heroId, l = Math.hypot(w.x[h] - s.x, w.y[h] - s.y) || 1, k = Math.max(0, s.r - 1.2) / l;
+    shopWant = s.id; sendCmd({ t: 'moveTo', x: s.x + (w.x[h] - s.x) * k, y: s.y + (w.y[h] - s.y) * k }); return;
+  }
+  shopWant = null;
   sendCmd(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
   if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
 }
-addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; } });
-const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); } };
+addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; if (Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 14) joy.far = true; } });
+// A short touch on the joystick side that never moved is a tap (e.g. on a shop or an enemy there).
+const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const j = joy; joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); if (!j.far && !pinch && e.type === 'pointerup' && performance.now() - (j.t0 ?? 0) < 350) tapAt(j.ox, j.oy); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
 addEventListener('keydown', e => {
   if (!game) return;
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
   if (e.code === 'KeyN') sendCmd({ t: 'callWave' });
+  if (e.code === 'KeyB') { const s = game.nearShop(); if (s) { if (shopOpen) { shopOpen = null; shopKey = ''; renderShop(); } else openShop(s); } return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); return; }
   keys[e.code] = true;
 });
@@ -382,7 +391,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
-    else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь полон (6 ячеек)', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
+    else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if (e.t === 'bought') tip(`Куплено за ${e.cost}`);
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
     else if (e.t === 'talentPicked') tip('Талант выбран');
@@ -651,26 +660,39 @@ function draw() {
 const SHOP_NAME: Record<string, string> = { xp_altar: 'Алтарь опыта', training: 'Тренировочный круг', forge: 'Кузница', arcane: 'Лавка мага', bastion: 'Бастион' };
 const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' } as const;
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
-let shopKey = '', shopClosed: string | null = null;
+let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
+const SHOP_ICON: Record<string, string> = { xp_altar: '📘', training: '💪', forge: '⚒', arcane: '🔮', bastion: '🏰' };
+/** Shops open only on a tap: on the building itself or on the button that appears beside it. */
+function openShop(id: string) { shopOpen = id; shopWant = null; shopKey = ''; renderShop(); }
+/** The shop under a world point (its yard or the Bastion's walls), or null. */
+function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number; r: number } | null {
+  const g = game!, w = g.w, b = g.bastionId;
+  for (const s of g.c.map.shops) if (Math.hypot(p.x - s.x, p.y - s.y) <= s.radius + 0.5) return { id: s.id, x: s.x, y: s.y, r: s.radius };
+  if (Math.hypot(p.x - w.x[b], p.y - w.y[b]) <= w.r[b] + 1) return { id: 'bastion', x: w.x[b], y: w.y[b], r: w.r[b] + g.c.map.bastion.shopRadius };
+  return null;
+}
 function modsText(m: Record<string, number> = {}) {
   const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони' };
   return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${v < 1 && k !== 'critMultSet' ? '+' + Math.round(v * 100) + '%' : '+' + v}`).join(', ');
 }
 function renderShop() {
-  const g = game!, sh = g.nearShop();
+  const g = game!, near = g.nearShop();
+  if (shopWant && near === shopWant) { shopOpen = shopWant; shopWant = null; }
+  if (shopOpen && near !== shopOpen) shopOpen = null; // walking away closes it
+  const sh = shopOpen as ShopId | null;
+  { const b = $('shopBtn'), want = near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `<span>${SHOP_ICON[want] ?? '🛒'}</span>${SHOP_NAME[want]}`; } }
   const key = [sh, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100)].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
-  // inventory: 6 slots; tap = use a consumable, × = sell (at a shop)
-  $('inv').innerHTML = Array.from({ length: 6 }, (_, i) => {
+  // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
+  $('inv').innerHTML = Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
     return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
-  }).join('') + `<div class="pack${g.hero.backpack.some(Boolean) ? '' : ' empty'}">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : '—'}</u>`; }).join('')}</div>`;
+  }).join('') + `<div class="pack"><span>Рюкзак</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
   { const ready = g.hero.items.filter(id => id && g.item(id)?.active && !(g.itemCds[id] > 0)).length; const t = settings.inv ? '' : ready ? String(ready) : ''; if ($('invN').textContent !== t) $('invN').textContent = t;
-    document.body.classList.toggle('invForce', !!sh); } // at a shop the items are always shown (to sell or move)
-  if (sh !== shopClosed) shopClosed = null; // leaving the shop re-arms it
-  if (!sh || sh === shopClosed) { el.hidden = true; return; }
+    document.body.classList.toggle('invForce', !!sh); } // with a shop open the items are shown too (to sell or move)
+  if (!sh) { el.hidden = true; return; }
   el.hidden = false;
   let rows = '';
   const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
@@ -707,7 +729,7 @@ function renderShop() {
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v, n] = b.dataset.act!.split(':');
-  if (a === 'close') { shopClosed = game.nearShop() ?? null; shopKey = ''; renderShop(); return; }
+  if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
   if (a === 'buy') sendCmd({ t: 'buy', item: v });
   if (a === 'tome') sendCmd({ t: 'buyTome' });
   if (a === 'book') sendCmd({ t: 'buyBook', id: v });
@@ -719,7 +741,8 @@ $('inv').addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement, g = game; if (!g) return;
   if (t.dataset.sell) { sendCmd({ t: 'sell', slot: +t.dataset.sell }); return; }
   if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
-  if (t.dataset.from) { sendCmd({ t: 'fromBackpack', slot: +t.dataset.from }); return; }
+  const fr = t.closest('[data-from]') as HTMLElement | null;
+  if (fr) { if (g.hero.backpack[+fr.dataset.from!]) sendCmd({ t: 'fromBackpack', slot: +fr.dataset.from! }); return; }
   const s = t.closest('.slot') as HTMLElement | null; if (!s || !g.hero.items[+s.dataset.i!]) return;
   const slot = +s.dataset.i!;
   if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
@@ -796,7 +819,7 @@ const TUT: { text: string; done: (g: Game) => boolean }[] = [
   { text: 'Изучите умение: нажмите зелёный «+» над кнопкой 1.' + (touch ? ' Удержание кнопки покажет описание.' : ''), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
   { text: 'Нажмите «Волна!» — враги пойдут из порталов по дорогам к Бастиону.', done: g => g.wave >= 1 },
   { text: 'Встретьте врагов и примените умение (кнопка 1–4). Герой атакует сам, когда враги рядом.', done: () => tut.casts > 0 },
-  { text: 'За золото покупайте предметы в домиках вокруг площади и улучшайте Бастион — подойдите к ним.' + (touch ? ' Два пальца — приближение.' : ''), done: g => g.hero.items.length > 0 || Object.values(g.bastionLevels).some(v => v > 0) || g.wave >= 3 },
+  { text: 'За золото покупайте предметы в домиках вокруг площади и улучшайте Бастион — нажмите на домик или на Бастион.' + (touch ? ' Два пальца — приближение.' : ''), done: g => g.hero.items.length > 0 || Object.values(g.bastionLevels).some(v => v > 0) || g.wave >= 3 },
 ];
 function tutorial() {
   const g = game, el = $('tut');
@@ -860,3 +883,5 @@ function hud() {
 $('ver').textContent = 'версия ' + __BUILD__;
 // Opened from a friend's room link (outside claude.ai): go straight to that room.
 if (/room-[A-Z0-9]{4,6}/i.test(location.hash) && !inClaude()) setTimeout(() => $('coopBtn').click(), 300);
+
+$('shopBtn').addEventListener('click', e => { e.stopPropagation(); const s = ($('shopBtn') as HTMLElement).dataset.s; if (s && game) openShop(s); });
