@@ -210,11 +210,11 @@ export class Renderer3D {
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         if (vW.y > 0.1) {
-          float r = length(vW.xz), ring = floor(r / 1.5), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
-          float n = max(6.0, floor(r * 3.2)), seg = a * n + ring * 0.5, id = floor(seg);
-          float gr = min(min(fract(r / 1.5), 1.0 - fract(r / 1.5)) * 1.5, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
-          diffuseColor.rgb *= 0.9 + h21(vec2(id, ring)) * 0.16;
-          diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.03, 0.09, gr));
+          float W = 2.6, r = length(vW.xz), ring = floor(r / W), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
+          float n = max(6.0, floor(r * 1.6)), seg = a * n + ring * 0.5, id = floor(seg);
+          float gr = min(min(fract(r / W), 1.0 - fract(r / W)) * W, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
+          diffuseColor.rgb *= 0.93 + h21(vec2(id, ring)) * 0.1;
+          diffuseColor.rgb *= mix(0.86, 1.0, smoothstep(0.04, 0.14, gr));
           if (uSnow > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), smoothstep(0.55, 0.9, h21(vec2(id * 0.37, ring * 1.7))) * 0.6);
         }`);
     };
