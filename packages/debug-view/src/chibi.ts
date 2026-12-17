@@ -47,7 +47,8 @@ function headParts(L: Look, hy: number, q: number, big = 0.46): Part[] {
     p.push([T(RZ(new THREE.BoxGeometry(0.15, 0.035, 0.04), s * -0.18), s * 0.16, hy + 0.15, ez - 0.02), L.hair]);
   }
   p.push([T(sph(0.05, 6), 0, hy - 0.06, big * 0.95), new THREE.Color(L.skin).multiplyScalar(0.9).getHex()]);
-  p.push([T(new THREE.BoxGeometry(0.12, 0.025, 0.03), 0, hy - 0.17, ez - 0.03), 0x6a2a2a]);
+  p.push([T(new THREE.TorusGeometry(0.06, 0.014, 4, 10, Math.PI).rotateZ(Math.PI), 0, hy - 0.13, ez - 0.02), 0x7a2a2a]); // smile
+  for (const s of [-1, 1]) p.push([T(S(sph(0.06, 8), 1, 0.6, 0.4), s * 0.25, hy - 0.07, ez - 0.05), 0xf08a80]); // rosy cheeks
   if (L.beard) p.push([T(S(sph(0.3, q - 2), 1, 0.8, 0.7), 0, hy - 0.28, big * 0.45), L.beard]);
   const hairCap: Part = [T(dome(big * 1.04, q, 0.52), 0, hy + 0.02, -0.02), L.hair];
   switch (L.head) {
@@ -80,7 +81,11 @@ function torsoParts(L: Look, q: number): Part[] {
   if (L.robe) { prof[0] = new THREE.Vector2(0, 0.08); prof[1] = new THREE.Vector2(0.55, 0.1); }
   const p: Part[] = [[new THREE.LatheGeometry(prof, q), L.body]];
   p.push([T(cyl(0.37, 0.37, 0.1, q), 0, 0.86, 0), L.trim], [T(new THREE.BoxGeometry(0.14, 0.12, 0.06), 0, 0.86, 0.36), L.accent]);
-  p.push([T(S(cyl(0.12, 0.2, 0.45, q), 1, 1, 0.6), 0, 1.28, 0.3), L.trim]); // chest plate / tabard
+  // Tabard: a flat front panel with a small emblem, a collar and shoulder seam (no more round chest blob).
+  const tab = new THREE.CylinderGeometry(0.17, 0.25, 0.5, 4, 1).rotateY(Math.PI / 4); tab.scale(1, 1, 0.18);
+  p.push([T(tab, 0, 1.12, 0.34), L.trim], [T(RX(S(new THREE.OctahedronGeometry(0.07, 0), 1, 1.2, 0.5), 0), 0, 1.2, 0.39), L.accent]);
+  p.push([T(new THREE.TorusGeometry(0.27, 0.045, 6, q).rotateX(Math.PI / 2), 0, 1.53, 0), L.trim]); // collar
+  if (!L.robe) p.push([T(new THREE.TorusGeometry(0.36, 0.03, 5, q).rotateX(Math.PI / 2), 0, 0.98, 0), new THREE.Color(L.body).multiplyScalar(0.72).getHex()]); // hem
   if (L.pauldron !== undefined) for (const s of [-1, 1]) p.push([T(S(sph(0.2, q - 2), 1.15, 0.8, 1.05), s * 0.42, 1.5, 0), L.pauldron]);
   if (L.cape !== undefined) p.push([T(RY(new THREE.CylinderGeometry(0.48, 0.62, 1.15, q, 1, true, Math.PI * 0.62, Math.PI * 0.76), 0), 0, 1.0, -0.04), L.cape]);
   if (L.back === 'quiver') p.push([T(RX(cyl(0.12, 0.1, 0.75, 8), 0.35), 0.18, 1.25, -0.4), 0x6a4a2a], ...[0, 1, 2].map(i => [T(RX(cyl(0.015, 0.015, 0.4, 4), 0.35), 0.12 + i * 0.05, 1.7, -0.5), 0xf0e6c8] as Part));

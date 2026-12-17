@@ -699,11 +699,11 @@ function renderShop() {
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
-  $('inv').innerHTML = Array.from({ length: ITEM_SLOTS }, (_, i) => {
+  $('inv').innerHTML = `<div class="invh">Предметы <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
-    return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
-  }).join('') + `<div class="pack"><span>Рюкзак</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
+    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
+  }).join('') + `<div class="pack"><span>Рюкзак <b>${g.hero.backpack.length}/${PACK_SLOTS}</b> · без бонусов</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
   { const ready = g.hero.items.filter(id => id && g.item(id)?.active && !(g.itemCds[id] > 0)).length; const t = settings.inv ? '' : ready ? String(ready) : ''; if ($('invN').textContent !== t) $('invN').textContent = t;
     document.body.classList.toggle('invForce', !!sh); } // with a shop open the items are shown too (to sell or move)
   if (!sh) { el.hidden = true; return; }

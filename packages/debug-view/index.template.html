@@ -203,5 +203,24 @@ body:has(#start:not([hidden])) #lt,body:has(#end:not([hidden])) #lt,body:has(#st
 .seg button.on{background:linear-gradient(180deg,#ffd970,#d39a24);border-color:#8a5d10}
 #settings .card h1,#statsOv h1,#coopOv h1{margin-bottom:12px}
 </style>
+<style>/* inventory v2: rarity frames, ready glow, header with counts */
+#inv .invh,#inv .pack span{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font:700 11px/1.2 system-ui,sans-serif;color:var(--gold2);letter-spacing:.3px;padding:0 2px}
+#inv .invh b,#inv .pack span b{color:var(--muted);font-weight:600}
+#inv .pack span{color:var(--muted);font-weight:600;font-size:10px;display:block}#inv .pack span b{margin:0 2px}
+#inv .slot{border-radius:10px;border:1.5px solid rgba(242,193,78,.22);background:radial-gradient(circle at 50% 38%,rgba(70,84,58,.95),rgba(14,18,12,.95) 75%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 -6px 10px rgba(0,0,0,.35)}
+#inv .slot.empty{opacity:1;background:radial-gradient(circle at 50% 40%,rgba(40,48,34,.7),rgba(10,13,9,.8) 75%);border-style:dashed;border-color:rgba(242,193,78,.14)}
+#inv .slot.empty::after{content:"";width:14px;height:14px;border-radius:50%;border:1.5px solid rgba(242,193,78,.12)}
+#inv .slot.t2{border-color:rgba(122,184,255,.7);background:radial-gradient(circle at 50% 38%,rgba(60,90,130,.9),rgba(12,16,22,.95) 75%)}
+#inv .slot.t3{border-color:rgba(242,166,78,.8);background:radial-gradient(circle at 50% 38%,rgba(120,80,36,.9),rgba(20,14,8,.95) 75%)}
+#inv .slot.t4{border-color:rgba(224,122,255,.8);background:radial-gradient(circle at 50% 38%,rgba(100,50,120,.9),rgba(18,10,22,.95) 75%)}
+#inv .slot.t5{border-color:rgba(125,255,192,.8);background:radial-gradient(circle at 50% 38%,rgba(40,110,84,.9),rgba(8,20,16,.95) 75%)}
+#inv .slot.t6{border-color:rgba(200,255,90,.85);background:radial-gradient(circle at 50% 38%,rgba(84,110,30,.9),rgba(14,20,6,.95) 75%)}
+#inv .slot.t4,#inv .slot.t5,#inv .slot.t6{box-shadow:0 0 8px rgba(255,255,255,.08),inset 0 1px 0 rgba(255,255,255,.1)}
+#inv .slot.ready{animation:slotReady 1.6s ease-in-out infinite}@keyframes slotReady{50%{box-shadow:0 0 10px rgba(122,184,255,.65),inset 0 0 6px rgba(122,184,255,.3)}}
+#inv .slot .ico{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+#inv .slot b{font-size:11px;text-shadow:0 1px 2px #000}#inv .slot .ilv{background:rgba(0,0,0,.55);border-radius:5px;padding:0 3px}
+#inv .slot i{top:2px;right:2px;width:16px;height:16px;line-height:15px;border-radius:50%;font-size:10px;font-weight:700;opacity:.75;box-shadow:0 1px 3px rgba(0,0,0,.5)}#inv .slot i.bp{background:rgba(42,74,106,.85)}#inv .slot i[data-sell]{background:#8a2a20;opacity:.95;width:18px;height:18px;line-height:17px}
+#inv .pack u{border-radius:7px;border:1px dashed rgba(242,193,78,.2);background:rgba(0,0,0,.3)}
+</style>
 <script>/*BUNDLE*/</script>
 </body></html>

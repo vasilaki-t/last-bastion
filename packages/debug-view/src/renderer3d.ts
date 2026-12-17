@@ -1029,15 +1029,16 @@ export class Renderer3D {
 }
 
 /** Renders a still of each hero model into data URLs for the start screen (one short-lived WebGL context). */
-export function heroPreviews(size = 160): Record<string, string> {
+export function heroPreviews(size = 240): Record<string, string> {
   const out: Record<string, string> = {};
   try {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     r.setSize(size, size, false);
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(27, 1, 0.1, 50);
-    cam.position.set(2.7, 2.8, 4.9); cam.lookAt(0, 1.6, 0);
+    cam.position.set(2.9, 2.8, 5.4); cam.lookAt(0, 1.45, 0);
     scene.add(new THREE.HemisphereLight(0xfff4dc, 0x3a5a2a, 1.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(3, 6, 4); scene.add(sun);
+    const rim = new THREE.DirectionalLight(0xffe7a8, 1.6); rim.position.set(-4, 3, -5); scene.add(rim); // warm rim light separates the figure from the card
     for (const cls of Object.keys(content.heroes)) {
       const rig = heroRig(cls, HERO_COL[cls] ?? 0x5ab0ff);
       rig.root.rotation.y = 0.5; rig.armR.rotation.x = -0.5; rig.legL.rotation.x = 0.3; rig.legR.rotation.x = -0.3;
