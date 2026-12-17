@@ -439,7 +439,7 @@ $('coopBtn').onclick = async () => {
   }
   $('coopMsg').textContent = 'Подключение…'; $('coopNet').textContent = `Версия ${__BUILD__} · подключение к комнате…`;
   const t = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
-  if (!t) { $('coopMsg').textContent = 'Подключиться к общей комнате не удалось. Внутри claude.ai кооператив работает только для вошедших в аккаунт. Без входа играйте по коду комнаты на отдельной ссылке игры (вне claude.ai).'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
+  if (!t) { $('coopMsg').textContent = 'Подключиться к общей комнате не удалось. Внутри claude.ai кооператив работает только для вошедших в аккаунт. Без входа играйте по коду комнаты на сайте игры: vasilaki-t.github.io/last-bastion'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
   lobbyUp(t);
 };
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
