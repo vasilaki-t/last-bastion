@@ -499,6 +499,11 @@ export class Game {
     let t = w.validTarget(id);
     if (t >= 0 && t !== b && w.gap(id, t) > c.combat.enemyAggroRadius + 3) t = -1; // lost the hero
     if (t === this.heroId && this.stealthT > 0) t = -1; // the hero vanished
+    // The hero comes first: an enemy busy with the Bastion or a summon turns on the hero when the hero is nearer.
+    if (!buildingsOnly && t >= 0 && (t === b || w.kind[t] === KIND.summon)) {
+      const hh = this.heroId;
+      if (w.alive[hh] && this.stealthT <= 0) { const gh = w.gap(id, hh); if (gh <= c.combat.enemyAggroRadius && gh < w.gap(id, t)) { t = hh; w.setTarget(id, t); } }
+    }
     if (this.vulnT[id] > 0) this.vulnT[id] -= this.dt;
     if (this.armorDownT[id] > 0) this.armorDownT[id] -= this.dt;
     if (t < 0) {
