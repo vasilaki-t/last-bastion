@@ -4,6 +4,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { chapters, content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
+import { HERO_ART } from './heroArt';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
@@ -43,7 +44,7 @@ const ROLE: Record<string, [string, string]> = {
   berserk: ['Берсерк', 'Вихрь секир, вампиризм, прыжок, неистовство.'], shaman: ['Шаманка бурь', 'Цепная молния, тотем лечения, духи-волки, шторм.'],
   engineer: ['Инженер', 'Турели, мины, ремонт Бастиона, механический голем.'], druid: ['Друид', 'Корни, рой ос, облик медведя, древесные стражи.'],
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
-const previews = heroPreviews();
+const previews: Record<string, string> = { ...heroPreviews(), ...HERO_ART };
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content }; // debug: item reference sheets
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
@@ -145,7 +146,7 @@ function buildSkills() {
   const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   const pv = previews[cls];
-  if (pv) { $('portrait').style.backgroundImage = `url(${pv}), ${$('portrait').style.backgroundImage}`; $('portrait').style.backgroundSize = '200%, cover'; $('portrait').style.backgroundPosition = '50% 14%, center'; $('pInit').textContent = ''; }
+  if (pv) { const art = !!HERO_ART[cls]; $('portrait').style.backgroundImage = `url(${pv}), ${$('portrait').style.backgroundImage}`; $('portrait').style.backgroundSize = art ? '175%, cover' : '200%, cover'; $('portrait').style.backgroundPosition = art ? '50% 16%, center' : '50% 14%, center'; $('pInit').textContent = ''; }
   else $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) {
     const btn = $('sk' + k);
@@ -237,7 +238,8 @@ function renderStats() {
   const armRed = Math.round(armorReduction(s.armor, eco) * 100), aps = (1 + s.attackSpeed) / s.interval;
   const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ru'), pc = (v: number) => Math.round(v * 100) + '%';
   const cell = (label: string, v: string, cls = '') => `<div class="${cls}"><b>${v}</b>${label}</div>`;
-  $('stTitle').textContent = `${g.hero.def.name} · ур. ${g.hero.level}`;
+  const hid = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? '';
+  $('stTitle').innerHTML = (HERO_ART[hid] ? `<img class="stArt" src="${HERO_ART[hid]}" alt="">` : '') + `<span>${g.hero.def.name} · ур. ${g.hero.level}<small>${ROLE[hid]?.[0] ?? ''}</small></span>`;
   $('stGrid').innerHTML = '<h4>Атрибуты</h4>' +
     cell('Сила' + (prim === 'str' ? ' ★ основная' : ''), f1(s.str), prim === 'str' ? 'prim' : '') +
     cell('Ловкость' + (prim === 'agi' ? ' ★ основная' : ''), f1(s.agi), prim === 'agi' ? 'prim' : '') +
