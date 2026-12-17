@@ -78,7 +78,7 @@ interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number> }
 const DASH_SPEED = 35;
 /** Summoned unit kinds (index stored in world.type for rendering). */
-export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast'];
+export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number }
@@ -282,7 +282,7 @@ export class Game {
   readonly adaptive: boolean;
   /** Current enemy strength factor from adaptive difficulty (1 = as designed). */
   adapt = 1;
-  static readonly ADAPT_MIN = 0.7; static readonly ADAPT_MAX = 1.35;
+  static readonly ADAPT_MIN = 0.7; static readonly ADAPT_MAX = 2.5;
   private waveBastionHp = -1; private waveDeaths = 0; private waveSize = 0; private waveSpawnedTick = -1; private waveClearTick = -1;
   private adaptAfterWave() {
     const w = this.w, b = this.bastionId, alive = this.enemyCountAlive() + this.queue.length;
@@ -293,8 +293,10 @@ export class Game {
     // crowd. Ease: a clean wave, the sooner cleared the easier. Neither: drift back towards the designed strength.
     const frac = w.hp[b] / w.maxHp[b], size = Math.max(1, this.waveSize);
     const danger = Math.max(0, lost - 0.08) * 4 + Math.max(0, 0.5 - frac) * 2 + 0.4 * Math.min(2, this.waveDeaths) + (alive > size * 0.3 ? 0.3 : 0);
-    const ease = lost < 0.02 && this.waveDeaths === 0 && alive === 0 ? Math.max(0, 0.85 - clear) : 0;
-    const delta = danger > 0.02 ? -0.08 * Math.min(1.5, danger) : ease > 0 && this.wave >= 3 ? 0.03 * ease : (1 - this.adapt) * 0.1;
+    // Doing well: no deaths, the wall barely scratched, (almost) nothing left over — faster clears push harder.
+    const good = this.waveDeaths === 0 && lost < 0.05 && alive <= size * 0.1;
+    const ease = good ? 0.04 + 0.06 * Math.max(0, 1 - clear) : 0;
+    const delta = danger > 0.02 ? -0.08 * Math.min(1.5, danger) : ease > 0 && this.wave >= 2 ? ease : 0;
     if (Math.abs(delta) < 0.005) return;
     this.shiftAdapt(delta, false);
   }
@@ -503,6 +505,7 @@ export class Game {
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
     w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
     w.xp[id] = Math.round((boss ? boss.xp : E.killXp(wave, s.elite, ec)) * (ch.xpMult ?? 1));
+    if (this.adapt > 1) w.gold[id] = Math.round(w.gold[id] * this.adapt); // harder enemies (adaptive) pay more
     const A = s.af !== undefined && s.af >= 0 ? (c.combat as { waveAffixes?: { hp?: number; dmg?: number; speed?: number; armor?: number; gold?: number }[] }).waveAffixes?.[s.af] : undefined;
     this.affixOf[id] = A && !boss ? s.af! : -1;
     if (A && !boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * (A.hp ?? 1); w.dmg[id] *= A.dmg ?? 1; w.speed[id] *= A.speed ?? 1; w.armor[id] *= A.armor ?? 1; w.gold[id] = Math.round(w.gold[id] * (A.gold ?? 1)); }

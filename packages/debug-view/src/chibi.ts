@@ -34,7 +34,7 @@ export interface Look {
   head: 'helmet' | 'hood' | 'wizard' | 'horned' | 'crest' | 'band' | 'goggles' | 'antlers' | 'tall' | 'hair' | 'skullhood' | 'bandana';
   weapon: 'sword' | 'bow' | 'staff' | 'daggers' | 'hammer' | 'scythe' | 'axes' | 'wrench' | 'spear' | 'hourglass' | 'anchor' | 'none';
   offhand?: 'shield' | 'kite' | 'dagger' | 'axe' | 'none';
-  cape?: number; pauldron?: number; beard?: number; robe?: boolean; back?: 'quiver' | 'pack';
+  cape?: number; pauldron?: number; beard?: number; robe?: boolean; back?: 'quiver' | 'pack'; eye?: number;
 }
 
 /** Face, hair and headgear on a head centred at (0, hy, 0). q = sphere quality. */
@@ -42,11 +42,15 @@ function headParts(L: Look, hy: number, q: number, big = 0.46): Part[] {
   const p: Part[] = [[T(sph(big, q), 0, hy, 0), L.skin]];
   const eye = Math.max(6, q - 6), ez = big * 0.86;
   for (const s of [-1, 1]) {
-    p.push([T(S(sph(0.075, eye), 1, 1.25, 0.6), s * 0.16, hy + 0.02, ez), 0x1a1410]);
-    p.push([T(sph(0.025, 6), s * 0.16 + 0.025, hy + 0.06, ez + 0.04), 0xffffff]);
+    // Big anime-style eyes: white, coloured iris, dark pupil, two highlights.
+    p.push([T(S(sph(0.085, eye), 1, 1.3, 0.5), s * 0.16, hy + 0.02, ez - 0.01), 0xf8f4ee]);
+    p.push([T(S(sph(0.066, eye), 1, 1.28, 0.5), s * 0.16, hy + 0.01, ez + 0.01), L.eye ?? 0x4a7ab0]);
+    p.push([T(S(sph(0.038, eye), 1, 1.25, 0.5), s * 0.16, hy + 0.005, ez + 0.025), 0x120c08]);
+    p.push([T(sph(0.022, 6), s * 0.16 + 0.03, hy + 0.06, ez + 0.045), 0xffffff], [T(sph(0.011, 5), s * 0.16 - 0.025, hy - 0.035, ez + 0.045), 0xffffff]);
     p.push([T(RZ(new THREE.BoxGeometry(0.15, 0.035, 0.04), s * -0.18), s * 0.16, hy + 0.15, ez - 0.02), L.hair]);
   }
   p.push([T(sph(0.05, 6), 0, hy - 0.06, big * 0.95), new THREE.Color(L.skin).multiplyScalar(0.9).getHex()]);
+  for (const s of [-1, 1]) p.push([T(S(sph(0.09, 8), 0.6, 1, 0.8), s * big * 0.98, hy - 0.02, 0.02), new THREE.Color(L.skin).multiplyScalar(0.94).getHex()]); // ears
   p.push([T(new THREE.TorusGeometry(0.06, 0.014, 4, 10, Math.PI).rotateZ(Math.PI), 0, hy - 0.13, ez - 0.02), 0x7a2a2a]); // smile
   for (const s of [-1, 1]) p.push([T(S(sph(0.06, 8), 1, 0.6, 0.4), s * 0.25, hy - 0.07, ez - 0.05), 0xf08a80]); // rosy cheeks
   if (L.beard) p.push([T(S(sph(0.3, q - 2), 1, 0.8, 0.7), 0, hy - 0.28, big * 0.45), L.beard]);
@@ -81,6 +85,7 @@ function torsoParts(L: Look, q: number): Part[] {
   if (L.robe) { prof[0] = new THREE.Vector2(0, 0.08); prof[1] = new THREE.Vector2(0.55, 0.1); }
   const p: Part[] = [[new THREE.LatheGeometry(prof, q), L.body]];
   p.push([T(cyl(0.37, 0.37, 0.1, q), 0, 0.86, 0), L.trim], [T(new THREE.BoxGeometry(0.14, 0.12, 0.06), 0, 0.86, 0.36), L.accent]);
+  p.push([T(new THREE.BoxGeometry(0.16, 0.18, 0.1), 0.3, 0.8, 0.22).rotateY(-0.5), 0x6a4a2a], [T(new THREE.BoxGeometry(0.17, 0.05, 0.11), 0.3, 0.88, 0.22).rotateY(-0.5), 0x8a6a3a]); // belt pouch
   // Tabard: a flat front panel with a small emblem, a collar and shoulder seam (no more round chest blob).
   const tab = new THREE.CylinderGeometry(0.17, 0.25, 0.5, 4, 1).rotateY(Math.PI / 4); tab.scale(1, 1, 0.18);
   p.push([T(tab, 0, 1.12, 0.34), L.trim], [T(RX(S(new THREE.OctahedronGeometry(0.07, 0), 1, 1.2, 0.5), 0), 0, 1.2, 0.39), L.accent]);
@@ -124,10 +129,11 @@ function offhandParts(o: Look['offhand'], L: Look): Part[] {
   }
 }
 function armParts(L: Look, q: number, extra: Part[]): Part[] {
-  return [[T(cap(0.11, 0.42, q), 0, -0.32, 0), L.body], [T(sph(0.12, q - 2), 0, -0.62, 0.02), L.skin], ...extra];
+  return [[T(cap(0.11, 0.42, q), 0, -0.32, 0), L.body], [T(new THREE.TorusGeometry(0.115, 0.035, 6, q).rotateX(Math.PI / 2), 0, -0.5, 0), L.trim], [T(sph(0.12, q - 2), 0, -0.62, 0.02), L.skin], ...extra]; // sleeve, cuff, hand
 }
 function legParts(L: Look, q: number): Part[] {
-  return [[T(cap(0.13, 0.28, q), 0, -0.25, 0), new THREE.Color(L.body).multiplyScalar(0.6).getHex()], [T(S(sph(0.15, q - 2), 1, 0.7, 1.45), 0, -0.6, 0.06), L.boots ?? 0x4a3020]];
+  const boot = L.boots ?? 0x4a3020;
+  return [[T(cap(0.13, 0.28, q), 0, -0.25, 0), new THREE.Color(L.body).multiplyScalar(0.6).getHex()], [T(cyl(0.15, 0.14, 0.2, q), 0, -0.47, 0.01), boot], [T(new THREE.TorusGeometry(0.15, 0.03, 5, q).rotateX(Math.PI / 2), 0, -0.38, 0.01), new THREE.Color(boot).multiplyScalar(1.35).getHex()], [T(S(sph(0.15, q - 2), 1, 0.7, 1.45), 0, -0.6, 0.06), boot]];
 }
 
 export interface Rig { root: THREE.Group; legL: THREE.Object3D; legR: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; mats: THREE.Material[] }
@@ -151,22 +157,23 @@ export function buildMerged(L: Look, q = 10): THREE.BufferGeometry {
 }
 
 export const HERO_LOOKS: Record<string, Look> = {
-  warrior: { skin: 0xf1c7a0, body: 0x2f5aa8, trim: 0x9aa6b8, accent: 0xd03a2a, hair: 0x6a4020, head: 'helmet', weapon: 'sword', offhand: 'shield', cape: 0x2a4a8a, pauldron: 0x9aa6b8 },
-  archer: { skin: 0xf1c7a0, body: 0x3f8f4f, trim: 0x2f6a3a, accent: 0xf2c14e, hair: 0xe8c060, head: 'hood', weapon: 'bow', cape: 0x2f6a3a, back: 'quiver', boots: 0x6a4a2a },
-  mage: { skin: 0xf1c7a0, body: 0x3a5fc0, trim: 0x2a3f8a, accent: 0x8fe0ff, hair: 0xc0c0d0, head: 'wizard', weapon: 'staff', robe: true },
-  assassin: { skin: 0xe8b890, body: 0x4a3a6a, trim: 0x2a2236, accent: 0xb03a5a, hair: 0x1a1a1a, head: 'hood', weapon: 'daggers', offhand: 'dagger', cape: 0x2a2236 },
-  paladin: { skin: 0xf1c7a0, body: 0xe8e0c8, trim: 0xd8b04a, accent: 0x3a6ad0, hair: 0xe8c060, head: 'crest', weapon: 'hammer', offhand: 'kite', cape: 0xd03a2a, pauldron: 0xd8b04a },
-  necromancer: { skin: 0xc8d0c0, body: 0x2a2a30, trim: 0x1a1a20, accent: 0x7dff9a, hair: 0x1a1a1a, head: 'skullhood', weapon: 'scythe', robe: true, pauldron: 0xe8e2d0 },
-  berserk: { skin: 0xf0c098, body: 0xa83a2a, trim: 0x8a8f9a, accent: 0xf2c14e, hair: 0xd06a2a, beard: 0xd06a2a, head: 'horned', weapon: 'axes', offhand: 'axe', pauldron: 0x7a5432 },
-  shaman: { skin: 0xd8a070, body: 0x2a9a90, trim: 0x7a5432, accent: 0xffe066, hair: 0x2a1a10, head: 'band', weapon: 'staff', robe: true, cape: 0x1f6a64 },
-  engineer: { skin: 0xf1c7a0, body: 0x8a6a40, trim: 0x5a4a3a, accent: 0xff8a3a, hair: 0x8a4a20, beard: 0x8a4a20, head: 'goggles', weapon: 'wrench', back: 'pack', boots: 0x3a2a1a },
-  druid: { skin: 0xf1c7a0, body: 0x4a7a3a, trim: 0x3a5a2a, accent: 0x9aff7a, hair: 0x6a4020, head: 'antlers', weapon: 'staff', robe: true, cape: 0x6a8a3a },
-  huntress: { skin: 0xe8b890, body: 0x8a4a2a, trim: 0x6a3a20, accent: 0xf2c14e, hair: 0x3a2010, head: 'hood', weapon: 'spear', cape: 0x5a3a20, back: 'quiver' },
-  lancer: { skin: 0xe8b890, body: 0xb87a2a, trim: 0x7a4a1a, accent: 0xe8e2d0, hair: 0x2a1a10, head: 'helmet', weapon: 'spear', cape: 0x8a2a2a, pauldron: 0xc8b890 },
-  frostwitch: { skin: 0xf0e0e8, body: 0x8ac8f0, trim: 0xe8f4ff, accent: 0x5ad8ff, hair: 0xf4f8ff, head: 'hair', weapon: 'staff', robe: true, cape: 0x4a8ac8 },
-  stoneguard: { skin: 0xb8b0a0, body: 0x6a6a72, trim: 0x8a7a5a, accent: 0xf2a03a, hair: 0x3a3a3a, beard: 0x4a4a4a, head: 'horned', weapon: 'hammer', offhand: 'shield', pauldron: 0x5a5a62, boots: 0x3a3a3a },
-  roma: { skin: 0xf0c098, body: 0xf0f4fa, trim: 0x23407a, accent: 0xc8322a, hair: 0x2a1a10, beard: 0x3a2a1a, head: 'bandana', weapon: 'anchor', pauldron: 0x23407a, boots: 0x2a2a30 },
-  chronist: { skin: 0xf1c7a0, body: 0x3a4aa8, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe8e8f0, head: 'tall', weapon: 'hourglass', robe: true, cape: 0x2a3a8a },
+  warrior: { eye: 0x3a6ab0, skin: 0xf1c7a0, body: 0x2f5aa8, trim: 0x9aa6b8, accent: 0xd03a2a, hair: 0x6a4020, head: 'helmet', weapon: 'sword', offhand: 'shield', cape: 0x2a4a8a, pauldron: 0x9aa6b8 },
+  archer: { eye: 0x3a8a4a, skin: 0xf1c7a0, body: 0x3f8f4f, trim: 0x2f6a3a, accent: 0xf2c14e, hair: 0xe8c060, head: 'hood', weapon: 'bow', cape: 0x2f6a3a, back: 'quiver', boots: 0x6a4a2a },
+  mage: { eye: 0x6a5ac0, skin: 0xf1c7a0, body: 0x3a5fc0, trim: 0x2a3f8a, accent: 0x8fe0ff, hair: 0xc0c0d0, head: 'wizard', weapon: 'staff', robe: true },
+  assassin: { eye: 0x8a2a4a, skin: 0xe8b890, body: 0x4a3a6a, trim: 0x2a2236, accent: 0xb03a5a, hair: 0x1a1a1a, head: 'hood', weapon: 'daggers', offhand: 'dagger', cape: 0x2a2236 },
+  paladin: { eye: 0x4a8ad0, skin: 0xf1c7a0, body: 0xe8e0c8, trim: 0xd8b04a, accent: 0x3a6ad0, hair: 0xe8c060, head: 'crest', weapon: 'hammer', offhand: 'kite', cape: 0xd03a2a, pauldron: 0xd8b04a },
+  necromancer: { eye: 0x5ad87a, skin: 0xc8d0c0, body: 0x2a2a30, trim: 0x1a1a20, accent: 0x7dff9a, hair: 0x1a1a1a, head: 'skullhood', weapon: 'scythe', robe: true, pauldron: 0xe8e2d0 },
+  berserk: { eye: 0x6a4a2a, skin: 0xf0c098, body: 0xa83a2a, trim: 0x8a8f9a, accent: 0xf2c14e, hair: 0xd06a2a, beard: 0xd06a2a, head: 'horned', weapon: 'axes', offhand: 'axe', pauldron: 0x7a5432 },
+  shaman: { eye: 0x2a8a8a, skin: 0xd8a070, body: 0x2a9a90, trim: 0x7a5432, accent: 0xffe066, hair: 0x2a1a10, head: 'band', weapon: 'staff', robe: true, cape: 0x1f6a64 },
+  engineer: { eye: 0x6a5a3a, skin: 0xf1c7a0, body: 0x8a6a40, trim: 0x5a4a3a, accent: 0xff8a3a, hair: 0x8a4a20, beard: 0x8a4a20, head: 'goggles', weapon: 'wrench', back: 'pack', boots: 0x3a2a1a },
+  druid: { eye: 0x5aa040, skin: 0xf1c7a0, body: 0x4a7a3a, trim: 0x3a5a2a, accent: 0x9aff7a, hair: 0x6a4020, head: 'antlers', weapon: 'staff', robe: true, cape: 0x6a8a3a },
+  huntress: { eye: 0x8a6a2a, skin: 0xe8b890, body: 0x8a4a2a, trim: 0x6a3a20, accent: 0xf2c14e, hair: 0x3a2010, head: 'hood', weapon: 'spear', cape: 0x5a3a20, back: 'quiver' },
+  lancer: { eye: 0x5a4a2a, skin: 0xe8b890, body: 0xb87a2a, trim: 0x7a4a1a, accent: 0xe8e2d0, hair: 0x2a1a10, head: 'helmet', weapon: 'spear', cape: 0x8a2a2a, pauldron: 0xc8b890 },
+  frostwitch: { eye: 0x5ac8f0, skin: 0xf0e0e8, body: 0x8ac8f0, trim: 0xe8f4ff, accent: 0x5ad8ff, hair: 0xf4f8ff, head: 'hair', weapon: 'staff', robe: true, cape: 0x4a8ac8 },
+  stoneguard: { eye: 0x8a8a7a, skin: 0xb8b0a0, body: 0x6a6a72, trim: 0x8a7a5a, accent: 0xf2a03a, hair: 0x3a3a3a, beard: 0x4a4a4a, head: 'horned', weapon: 'hammer', offhand: 'shield', pauldron: 0x5a5a62, boots: 0x3a3a3a },
+  roma: { eye: 0x3a5a9a, skin: 0xf0c098, body: 0xf0f4fa, trim: 0x23407a, accent: 0xc8322a, hair: 0x2a1a10, beard: 0x3a2a1a, head: 'bandana', weapon: 'anchor', pauldron: 0x23407a, boots: 0x2a2a30 },
+  lera: { eye: 0xe0a020, skin: 0xf3d0b0, body: 0x2a7a5a, trim: 0xd8a83a, accent: 0xe04a2a, hair: 0xc8562a, head: 'hair', weapon: 'staff', robe: true, cape: 0x8a2a1a, pauldron: 0xd8a83a },
+  chronist: { eye: 0x4ab8e0, skin: 0xf1c7a0, body: 0x3a4aa8, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe8e8f0, head: 'tall', weapon: 'hourglass', robe: true, cape: 0x2a3a8a },
 };
 export const ENEMY_LOOKS: Record<string, Look> = {
   raider: { skin: 0x7aa04a, body: 0x8a3a2a, trim: 0x5a3a2a, accent: 0xe8dcc0, hair: 0x2a2a1a, head: 'horned', weapon: 'sword', boots: 0x3a2a1a },

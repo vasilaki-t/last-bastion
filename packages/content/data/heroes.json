@@ -7148,5 +7148,499 @@
         ]
       }
     ]
+  },
+  "lera": {
+    "name": "Лера",
+    "primary": "int",
+    "base": {
+      "str": 17,
+      "agi": 14,
+      "int": 24
+    },
+    "growth": {
+      "str": 1.1,
+      "agi": 0.8,
+      "int": 2.3
+    },
+    "baseHp": 280,
+    "baseMana": 110,
+    "baseDamage": 21,
+    "attackInterval": 1.6,
+    "range": 7,
+    "moveSpeed": 4.9,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "W",
+      "Q",
+      "E"
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "bastion_aegis",
+      "titan_plate"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Огненное дыхание +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+4 маны/с",
+          "mods": {
+            "manaRegen": 4
+          }
+        }
+      ],
+      [
+        {
+          "name": "Дракончик −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% силы умений",
+          "mods": {
+            "spellPower": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 интеллекта",
+          "mods": {
+            "int": 25
+          }
+        },
+        {
+          "name": "+8 ОЗ/с",
+          "mods": {
+            "hpRegen": 8
+          }
+        }
+      ],
+      [
+        {
+          "name": "Стая драконов −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% сокращения перезарядки",
+          "mods": {
+            "cdr": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "Огненное дыхание −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 интеллекта",
+          "mods": {
+            "int": 40
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Дракончик +40%",
+          "ability": {
+            "key": "W",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Стая драконов +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+25% силы умений",
+          "mods": {
+            "spellPower": 0.25
+          }
+        }
+      ],
+      [
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        },
+        {
+          "name": "+60 интеллекта",
+          "mods": {
+            "int": 60
+          }
+        }
+      ]
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "lera_breath",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          7.0,
+          6.72,
+          6.44,
+          6.17,
+          5.89,
+          5.61,
+          5.33,
+          5.06,
+          4.78,
+          4.5
+        ],
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          95,
+          162,
+          229,
+          297,
+          364,
+          431,
+          498,
+          566,
+          633,
+          700
+        ],
+        "avgTargets": 3,
+        "target": "direction",
+        "botUse": "target",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "projectiles",
+            "count": [
+              5,
+              5,
+              5,
+              6,
+              6,
+              6,
+              7,
+              7,
+              7,
+              8
+            ],
+            "spread": 40,
+            "speed": 16,
+            "range": 8,
+            "amount": "damage",
+            "hitRadius": 0.8,
+            "pierce": true
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "lera_drake",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14
+        ],
+        "mana": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "drake",
+            "count": [
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              2,
+              2,
+              3
+            ],
+            "duration": 24,
+            "range": 5,
+            "tick": 1.2,
+            "speed": 5,
+            "radius": 0.6,
+            "hp": [
+              200,
+              333,
+              467,
+              600,
+              733,
+              867,
+              1000,
+              1133,
+              1267,
+              1400
+            ],
+            "dmg": [
+              26,
+              44,
+              62,
+              81,
+              99,
+              117,
+              135,
+              154,
+              172,
+              190
+            ],
+            "armor": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "lera_scales",
+        "kind": "passive",
+        "maxLevel": 10,
+        "passiveMods": [
+          {
+            "armor": 1,
+            "spellPower": 0.02,
+            "hpRegen": 1
+          },
+          {
+            "armor": 2,
+            "spellPower": 0.04,
+            "hpRegen": 2
+          },
+          {
+            "armor": 3,
+            "spellPower": 0.06,
+            "hpRegen": 3
+          },
+          {
+            "armor": 4,
+            "spellPower": 0.08,
+            "hpRegen": 4
+          },
+          {
+            "armor": 5,
+            "spellPower": 0.1,
+            "hpRegen": 5
+          },
+          {
+            "armor": 6,
+            "spellPower": 0.12,
+            "hpRegen": 6
+          },
+          {
+            "armor": 7,
+            "spellPower": 0.14,
+            "hpRegen": 7
+          },
+          {
+            "armor": 8,
+            "spellPower": 0.16,
+            "hpRegen": 8
+          },
+          {
+            "armor": 9,
+            "spellPower": 0.18,
+            "hpRegen": 9
+          },
+          {
+            "armor": 10,
+            "spellPower": 0.2,
+            "hpRegen": 10
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "lera_flight",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "mana": [
+          160,
+          200,
+          240,
+          280,
+          320
+        ],
+        "damage": [
+          240,
+          380,
+          520,
+          660,
+          800
+        ],
+        "avgTargets": 6,
+        "target": "cluster",
+        "botUse": "aoe",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "drake",
+            "count": [
+              3,
+              3,
+              4,
+              4,
+              5
+            ],
+            "duration": 18,
+            "range": 5,
+            "tick": 1.0,
+            "speed": 5.5,
+            "radius": 0.7,
+            "hp": [
+              900,
+              1400,
+              1900,
+              2400,
+              2900
+            ],
+            "dmg": [
+              90,
+              140,
+              190,
+              240,
+              290
+            ],
+            "armor": [
+              8,
+              10,
+              12,
+              14,
+              16
+            ]
+          },
+          {
+            "type": "zone",
+            "radius": 5,
+            "duration": 4,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true
+          }
+        ]
+      }
+    ]
   }
 }

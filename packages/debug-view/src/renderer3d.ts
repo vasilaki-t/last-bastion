@@ -12,10 +12,11 @@ import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradi
 import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { catapult: 0x8a6a42, raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
+const DRAKE = SUMMON_TYPES.indexOf('drake');
 const STORM_SKY = new THREE.Color(0xc89a58);
 const AFFIX_IDS = ((content.combat as unknown as { waveAffixes?: { id: string }[] }).waveAffixes ?? []).map(a => a.id);
-export const HERO_COL: Record<string, number> = { roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
-const CAST_COL: Record<string, number> = { roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
+export const HERO_COL: Record<string, number> = { lera: 0x2a7a5a, roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
+const CAST_COL: Record<string, number> = { lera: 0xff7a3a, roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 /** Small screen (phone): lighter defaults. */
@@ -580,6 +581,9 @@ export class Renderer3D {
       case 'assassin_clones': this.burst(hx, hy, 0x8a7ad8, 24, 4, 3, 1); this.glowFx(hx, hy, 2.5, 0x8a7ad8, 0.4); break;
       case 'berserk_spin': this.ring(hx, hy, 3, 0xff7a5a, 0.35); this.glowFx(hx, hy, 3, 0xff5a3a, 0.4); break;
       case 'berserk_blood': case 'berserk_frenzy': this.glowFx(hx, hy, 1.3, 0xff3a2a, 0.6, true); this.sparkle(hx, hy, 1.4, 0xff4a3a, id === 'berserk_frenzy' ? 36 : 18, 4); if (id === 'berserk_frenzy') this.shake(0.2); break;
+      case 'lera_breath': this.glowFx(hx, hy, 2.2, 0xff6a2a, 0.35); this.burst(hx, hy, 0xff8a3a, 16, 5, 2, 1.2, 0.5); break;
+      case 'lera_drake': this.ring(hx, hy, 2.5, 0xff7a3a, 0.5); this.sparkle(hx, hy, 1.8, 0xffb04a, 20, 3); break;
+      case 'lera_flight': this.ring(x, y, 5, 0xff5a2a, 0.8); this.glowFx(x, y, 5, 0xff6a2a, 0.8); this.sparkle(x, y, 4, 0xffa040, 36, 4, 1.2); this.shake(0.3); break;
       case 'roma_slam': this.ring(hx, hy, 3.5, 0xc8d8f0); this.glowFx(hx, hy, 3.5, 0x9ab8e0, 0.4); this.burst(hx, hy, 0x8a7a6a, 16, 5, 3, 0.3); this.shake(0.2); break;
       case 'roma_mill': this.ring(hx, hy, 5.5, 0xc8d8f0, 0.6); this.glowFx(hx, hy, 5.5, 0x8aa8d0, 0.5); break;
       case 'lancer_lunge': this.burst(hx, hy, 0xd8c8a8, 14, 3, 2, 0.5, 0.6); break;
@@ -741,7 +745,8 @@ export class Renderer3D {
         if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d, i);
       } else if (k === KIND.summon) {
         const clone = w.type[i] === 1;
-        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
+        const lift = w.type[i] === DRAKE ? 1.1 + Math.sin(this.time * 3 + i) * 0.18 : 0; // drakes hover and bob
+        this.m.compose(this.v.set(x + ox, bob + lift, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
         const sm = this.summonMeshes[w.type[i]];
         if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
         if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a, i);

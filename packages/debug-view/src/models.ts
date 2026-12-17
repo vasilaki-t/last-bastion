@@ -159,6 +159,14 @@ export function outlineMaterial(time: { value: number }, thickness = 0.05) {
 export function summonModel(kind: string): THREE.BufferGeometry {
   const sg = summonGeo(kind); if (sg) return sg;
   switch (kind) {
+    case 'drake': { // a small dragon: scaled body, horned head, wings, tail; hovers (lifted by the renderer)
+      const red = 0xc83a2a, dk = 0x8a2218, belly = 0xf2b84a;
+      return build([[at(new THREE.SphereGeometry(0.42, 12, 9).scale(0.85, 0.8, 1.3), 0, 0.9, 0), red], [at(new THREE.SphereGeometry(0.28, 10, 8).scale(0.8, 0.6, 1.1), 0, 0.82, 0.12), belly],
+        [at(new THREE.SphereGeometry(0.26, 10, 8).scale(0.9, 0.85, 1.2), 0, 1.25, 0.6), red], [at(new THREE.ConeGeometry(0.14, 0.32, 6).rotateX(Math.PI / 2), 0, 1.18, 0.88), dk],
+        [at(new THREE.ConeGeometry(0.05, 0.25, 5).rotateX(-0.6), -0.12, 1.45, 0.5), 0xe8dcc0], [at(new THREE.ConeGeometry(0.05, 0.25, 5).rotateX(-0.6), 0.12, 1.45, 0.5), 0xe8dcc0],
+        [at(new THREE.SphereGeometry(0.045, 6, 5), -0.11, 1.3, 0.8), 0xffe24a], [at(new THREE.SphereGeometry(0.045, 6, 5), 0.11, 1.3, 0.8), 0xffe24a],
+        [at(new THREE.ConeGeometry(0.16, 0.9, 6).rotateX(-Math.PI / 2 - 0.25), 0, 0.85, -0.8), red], [at(new THREE.ConeGeometry(0.08, 0.2, 4).rotateX(-Math.PI / 2), 0, 0.78, -1.3), dk],
+        ...[-1, 1].flatMap(sx => [[at(new THREE.BoxGeometry(0.95, 0.03, 0.55).rotateZ(sx * 0.35).rotateY(sx * 0.25), sx * 0.62, 1.2, -0.05), dk], [at(new THREE.BoxGeometry(0.5, 0.025, 0.35).rotateZ(sx * 0.7), sx * 1.1, 1.42, -0.15), red]] as Part[])]); }
     case 'wolf': case 'beast': {
       const c = kind === 'wolf' ? 0x9fd8ff : 0x8a5a3a, d = new THREE.Color(c).multiplyScalar(0.7).getHex();
       return build([[at(rotX(cyl(0.4, 0.45, 1.4), Math.PI / 2), 0, 0.75, 0), c], [at(new THREE.ConeGeometry(0.33, 0.7, 5).rotateX(Math.PI / 2), 0, 0.95, 0.9), d],
