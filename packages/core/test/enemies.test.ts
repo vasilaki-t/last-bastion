@@ -9,7 +9,7 @@ function arena() {
   const h = g.heroId; g.w.x[h] = 40; g.w.y[h] = 40; g.w.dmg[h] = 0;
   const put = (type: string, dx: number, dy: number) => { const id = g.spawnEnemyAt(type, 40 + dx, 40 + dy); g.w.speed[id] = 0; g.w.dmg[id] = type === 'guardian' || type === 'rift_lord' ? g.w.dmg[id] : 0; g.refreshGrid(); return id; };
   const ticks = (n: number) => { for (let i = 0; i < n; i++) g.step(); };
-  const count = (type: string) => { let k = 0; for (let i = 0; i < g.w.n; i++) if (g.w.alive[i] && g.w.kind[i] === KIND.enemy && g.enemyTypes[g.w.type[i]] === type) k++; return k; };
+  const count = (type: string) => { let k = 0; for (let i = 0; i < g.w.n; i++) if (g.w.alive[i] && g.w.kind[i] === KIND.enemy && !(g.w.flags[i] & 8) && g.enemyTypes[g.w.type[i]] === type) k++; return k; };
   return { g, h, put, ticks, count };
 }
 

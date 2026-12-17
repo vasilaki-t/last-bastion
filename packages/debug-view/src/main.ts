@@ -58,7 +58,7 @@ function startRun(meta: SaveMeta) {
   game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
-  if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.`, 5); }
+  if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
 $('nextMap').onclick = () => {
@@ -195,6 +195,7 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
 }
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } sendCmd({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
+let curAffix = '';
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
 function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; tip(`${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`, 4.5); }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
@@ -391,7 +392,11 @@ function handle(ev: GameEvent[]) {
     }
     // (No floating gold numbers: the gold counter in the HUD is enough.)
     else if (e.t === 'gold' && e.reason !== 'kill') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
-    else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
+    else if (e.t === 'waveStarted') {
+      const af = e.affix ? (content.combat as unknown as { waveAffixes: { id: string; name: string; desc: string }[] }).waveAffixes.find(x => x.id === e.affix) : undefined;
+      banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : '');
+      if (af) tip(`${af.name}: ${af.desc}`, 4);
+      curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
@@ -402,6 +407,8 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
+    else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
+    else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'adapt') tip(e.why === 'hard' ? `Тяжело — враги ослаблены (${pct(e.mult)})` : `Легко справляетесь — враги усилены (${pct(e.mult)})`, 2.5);
     else if (e.t === 'gameOver') {
@@ -801,11 +808,12 @@ function minimap() {
     mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
   }
   mmc.fillStyle = '#f2c14e'; mmc.beginPath(); mmc.arc(P(0), P(0), 5, 0, 7); mmc.fill();
+  { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   const w = g.w;
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const kd = w.kind[i];
-    if (kd === KIND.enemy) { mmc.fillStyle = w.flags[i] & FLAG.boss ? '#ff3aff' : '#ff5a3a'; const s = w.flags[i] & FLAG.boss ? 6 : 3; mmc.fillRect(P(w.x[i]) - s / 2, P(w.y[i]) - s / 2, s, s); }
+    if (kd === KIND.enemy) { if (w.flags[i] & FLAG.neutral) continue; mmc.fillStyle = w.flags[i] & FLAG.boss ? '#ff3aff' : '#ff5a3a'; const s = w.flags[i] & FLAG.boss ? 6 : 3; mmc.fillRect(P(w.x[i]) - s / 2, P(w.y[i]) - s / 2, s, s); }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
   if (g.playerCount > 1) for (const id of g.heroIds()) if (id !== g.heroId && w.alive[id]) { mmc.fillStyle = '#5ab0ff'; mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), 3.5, 0, 7); mmc.fill(); }
@@ -868,6 +876,7 @@ function hud() {
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
   Hh('cWave', `${g.chapter.id > 1 ? '<i class="chn" title="Карта ' + g.chapter.id + '">' + ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][g.chapter.id] + '</i>' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + content.economy.waveCount}`);
+  { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); if (el.textContent !== t) { el.textContent = t; el.hidden = !t; } }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
   T('cTimer', (g.endless || g.wave < content.economy.waveCount ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);

@@ -39,5 +39,46 @@
     }
   ],
   "eliteAuraRadius": 6,
-  "coopHpPerPlayer": 0.6
+  "coopHpPerPlayer": 0.6,
+  "waveAffixFrom": 5,
+  "waveAffixChance": 0.4,
+  "waveAffixes": [
+    {
+      "id": "swift",
+      "name": "Стремительные",
+      "desc": "враги быстрее на 30%, золото +15%",
+      "speed": 1.3,
+      "gold": 1.15
+    },
+    {
+      "id": "armored",
+      "name": "Бронированные",
+      "desc": "броня врагов +50%, золото +20%",
+      "armor": 1.5,
+      "gold": 1.2
+    },
+    {
+      "id": "horde",
+      "name": "Орда",
+      "desc": "врагов на 60% больше, но они слабее",
+      "count": 1.6,
+      "hp": 0.6,
+      "dmg": 0.8,
+      "gold": 0.75
+    },
+    {
+      "id": "golden",
+      "name": "Золотая волна",
+      "desc": "двойное золото, враги чуть крепче",
+      "gold": 2,
+      "hp": 1.15
+    },
+    {
+      "id": "elite",
+      "name": "Элитный отряд",
+      "desc": "все враги волны — элита",
+      "elite": true,
+      "gold": 1.1
+    }
+  ]
 }

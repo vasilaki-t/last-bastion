@@ -12,7 +12,7 @@ describe('micro-bash', () => {
     expect(heroStats(w.hero).bash).toBeCloseTo(content.stats.microBash.cap, 5);
   });
   it('briefly stuns the target and reports it', () => {
-    const always = { ...content, stats: { ...content.stats, microBash: { ...content.stats.microBash, melee: 1 } } };
+    const always = { ...content, stats: { ...content.stats, microBash: { ...content.stats.microBash, melee: 1, cap: 1 } } };
     const g = new Game(2, 'warrior', always), h = g.heroId;
     g.w.x[h] = 40; g.w.y[h] = 40;
     const e = g.spawnEnemyAt('raider', 41.2, 40); g.w.hp[e] = g.w.maxHp[e] = 1e5; g.w.speed[e] = 0; g.w.dmg[e] = 0; g.refreshGrid();

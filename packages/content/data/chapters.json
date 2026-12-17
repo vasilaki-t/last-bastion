@@ -16,7 +16,12 @@
     "dmgMult": 3.5,
     "armor": 12,
     "goldMult": 5,
-    "xpMult": 4
+    "xpMult": 4,
+    "onHit": {
+      "slow": 0.15,
+      "t": 0.8,
+      "name": "Холод: удары врагов ненадолго замедляют героя."
+    }
   },
   {
     "id": 3,
@@ -24,8 +29,8 @@
     "map": "map3",
     "theme": "ash",
     "waveOffset": 0,
-    "hpMult": 30,
-    "dmgMult": 11,
+    "hpMult": 22,
+    "dmgMult": 8.5,
     "armor": 25,
     "goldMult": 22,
     "xpMult": 14
@@ -36,10 +41,15 @@
     "map": "map4",
     "theme": "swamp",
     "waveOffset": 0,
-    "hpMult": 130,
-    "dmgMult": 34,
+    "hpMult": 80,
+    "dmgMult": 24,
     "armor": 40,
     "goldMult": 90,
-    "xpMult": 45
+    "xpMult": 45,
+    "onHit": {
+      "slow": 0.3,
+      "t": 1.2,
+      "name": "Тина: удары врагов вязнут — герой заметно замедляется."
+    }
   }
 ]

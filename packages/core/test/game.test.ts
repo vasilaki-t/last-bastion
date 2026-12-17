@@ -3,7 +3,7 @@ import { content } from '@lb/content';
 import * as E from '@lb/economy';
 import { Game, KIND } from '../src/index';
 
-const enemies = (g: Game) => { const out: number[] = []; for (let i = 0; i < g.w.n; i++) if (g.w.alive[i] && g.w.kind[i] === KIND.enemy) out.push(i); return out; };
+const enemies = (g: Game) => { const out: number[] = []; for (let i = 0; i < g.w.n; i++) if (g.w.alive[i] && g.w.kind[i] === KIND.enemy && !(g.w.flags[i] & 8)) out.push(i); return out; };
 
 describe('ARCH-1 determinism', () => {
   it('same seed + same commands → same state hash', () => {

@@ -20,3 +20,21 @@ describe('hero leash', () => {
     expect(Math.hypot(w.x[h] - 30, w.y[h] - 30)).toBeLessThan(0.7);
   });
 });
+
+describe('neutral camp', () => {
+  it('guards appear at the camp, ignore far heroes, and clearing them pays gold and a buff', () => {
+    const g = new Game(3, 'warrior'), w = g.w, cp = g.camp!;
+    g.step();
+    expect(g.campAlive()).toBe(3);
+    const guards: number[] = []; for (let i = 0; i < w.n; i++) if (w.alive[i] && (w.flags[i] & 8)) guards.push(i);
+    for (let i = 0; i < 40; i++) g.step();
+    for (const id of guards) expect(Math.hypot(w.x[id] - cp.x, w.y[id] - cp.y)).toBeLessThan(cp.radius); // nobody to fight: they stay
+    expect(g.enemyCountAlive()).toBe(0); // guards are not part of a wave
+    const gold0 = g.gold;
+    for (const id of guards) g.damage(id, 1e9, g.heroId);
+    g.step();
+    expect(g.campAlive()).toBe(0);
+    expect(g.gold).toBeGreaterThan(gold0);
+    expect(g.campBuffT).toBeGreaterThan(50);
+  });
+});

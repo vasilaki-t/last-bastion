@@ -26,6 +26,8 @@ export function trees(m: MapDef): Tree[] {
   t = []; const r = makeRng(7), half = m.size / 2; let nc = 0, nr = 0;
   for (let i = 0; i < 6000 && (nc < 420 || nr < 140); i++) {
     const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70), roll = r(), s = 0.7 + r() * 0.7;
+    const camp = (m as { camp?: { x: number; y: number; radius: number } }).camp;
+    if (camp && Math.hypot(x - camp.x, y - camp.y) < camp.radius + 4) continue; // the neutral camp's clearing
     if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(m, x, y) < 6 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 4 || m.shops.some(sh => { const p = housePos(sh); return Math.hypot(x - p.x, y - p.y) < 6.5; })) continue;
     const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - half + 6);
     if (roll < 0.75 && nc < 420) { t.push({ x, y, s, round: false }); nc++; }

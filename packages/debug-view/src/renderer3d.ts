@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
 import { content, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
+import { merge } from './chibi';
 import { glowTexture, runeTexture } from './fx';
 import { bastionGeo, bushGeo, coniferGeo, edgeStoneGeo, fountainGeo, gateGeo, lanternGeo, roundTreeGeo, shopGeo } from './env';
 import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradient, walkMaterial, type HeroRig } from './models';
@@ -382,6 +383,15 @@ export class Renderer3D {
       }
       pool.count = np; lily.count = nl; pool.receiveShadow = true; G.add(pool, lily);
     }
+    { const cp = (m as { camp?: { x: number; y: number; radius: number } }).camp; if (cp) { // neutral camp: a campfire ring, logs and a rough tent
+      const { h } = lift(cp.x, cp.y), parts: [THREE.BufferGeometry, number][] = [];
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; parts.push([new THREE.DodecahedronGeometry(0.26, 0).translate(Math.cos(a) * 0.75, 0.15, Math.sin(a) * 0.75), 0x7a7470]); }
+      parts.push([new THREE.CylinderGeometry(0.09, 0.09, 1.2, 5).rotateZ(Math.PI / 2).rotateY(0.6).translate(0, 0.2, 0), 0x5a3a22], [new THREE.CylinderGeometry(0.09, 0.09, 1.2, 5).rotateZ(Math.PI / 2).rotateY(-0.6).translate(0, 0.25, 0), 0x5a3a22],
+        [new THREE.ConeGeometry(0.3, 0.6, 6).translate(0, 0.45, 0), 0xff8a2a], [new THREE.ConeGeometry(2.0, 2.4, 4).rotateY(Math.PI / 4).translate(-3.6, 1.2, -2.4), 0x8a6a48], [new THREE.CylinderGeometry(0.18, 0.18, 2.6, 5).translate(3.2, 1.3, -2.8), 0x5a3a22], [new THREE.BoxGeometry(1.0, 0.7, 0.05).translate(3.75, 2.2, -2.8), 0xb03a2a]);
+      for (let i = 0; i < 3; i++) { const a = 0.8 + i * 2.1; parts.push([new THREE.CylinderGeometry(0.28, 0.32, 0.5, 7).rotateZ(Math.PI / 2).rotateY(a).translate(Math.cos(a) * 2.2, 0.28, Math.sin(a) * 2.2), 0x6a4a30]); }
+      const o = new THREE.Mesh(merge(parts), vmat()); o.position.set(cp.x, h, cp.y); o.castShadow = o.receiveShadow = true; G.add(o);
+      this.addGlow(cp.x, h + 0.7, cp.y, 2.6);
+    } }
     this.buildWeather(winter, ash, swamp);
   }
   /** Warm light around lanterns and windows; brighter at dusk (sprites, no real lights). */
@@ -500,6 +510,7 @@ export class Renderer3D {
     this.coins = this.coins.filter(c => c.t < 99); cm.count = n; cm.instanceMatrix.needsUpdate = true;
   }
   // Chain hook: a chain shoots out to the target point, then reels back to the hero.
+  private slowFxT = 0; private buffFxT = 0;
   private hookFx: { x0: number; y0: number; x1: number; y1: number; t: number; hit: boolean } | null = null; private hookMesh: THREE.Group | null = null;
   private drawHook(dt: number, g: Game) {
     const f = this.hookFx; if (!f && !this.hookMesh?.visible) return;
@@ -877,6 +888,8 @@ export class Renderer3D {
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
     this.autoQuality(dt); this.drawPuffs(dt); this.drawCoins(dt, g); this.drawHook(dt, g);
+    { const h = g.heroId; if (g.w.alive[h] && g.campBuffT > 0 && (this.buffFxT -= dt) <= 0 && this.pv.length < 480) { this.buffFxT = 0.3; this.sparkle(this.sx[h], this.sy[h], 0.9, 0xb8ff6a, 2, 2.5, 0.6); } } // «Сила рощи»
+    { const h = g.heroId; if (g.w.alive[h] && g.w.slowT[h] > 0 && (this.slowFxT -= dt) <= 0 && this.pv.length < 500) { this.slowFxT = 0.22; this.sparkle(this.sx[h], this.sy[h], 0.7, this.theme === 'swamp' ? 0x9ac85a : 0xd8f4ff, 3, 1.2, 0.5); } } // slowed: mire bubbles / frost
     { // The Bastion shows its wounds: smoke below half health, fire below a quarter.
       const b = g.bastionId, k = w.hp[b] / w.maxHp[b], bx = this.map.bastion.x, by = this.map.bastion.y, br = this.map.bastion.radius;
       if (k < 0.5 && (this.smokeT -= dt) <= 0) { this.smokeT = k < 0.25 ? 0.06 : 0.14;

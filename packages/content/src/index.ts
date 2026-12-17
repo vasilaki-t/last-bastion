@@ -102,7 +102,7 @@ export type EnemyAbility =
 export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
-export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp'; waveOffset: number; hpGrowth?: number; dmgGrowth?: number;
+export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
   /** Enemy strength and rewards of the whole chapter relative to the first. */
   hpMult?: number; dmgMult?: number; armor?: number; goldMult?: number; xpMult?: number }
 export const chapters = chaptersJson as ChapterDef[];

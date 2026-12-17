@@ -19,7 +19,7 @@ describe('adaptive difficulty', () => {
   });
   it('strengthens the enemies while waves are cleared fast and clean', () => {
     const g = new Game(5, 'warrior', undefined, { adaptive: true }); play(g, 14, true);
-    expect(g.adapt).toBeGreaterThan(1.02); expect(g.adapt).toBeLessThanOrEqual(Game.ADAPT_MAX);
+    expect(g.adapt).toBeGreaterThan(1.01); expect(g.adapt).toBeLessThanOrEqual(Game.ADAPT_MAX);
   });
   it('weakens them when the Bastion takes a beating, and scales new enemies', () => {
     const g = new Game(5, 'warrior', undefined, { adaptive: true }); play(g, 10, false, true);

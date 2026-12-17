@@ -42,7 +42,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 /** p: set on every event to the player whose context produced it (co-op: hero-specific events belong to that player). */
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
-  | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string }
+  | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string }
   | { t: 'speed'; v: number }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
   | { t: 'damage'; target: number; amount: number; crit: boolean; source: number }
@@ -51,6 +51,8 @@ type GameEventBody =
   | { t: 'levelUp'; level: number }
   | { t: 'heroDied'; respawnIn: number }
   | { t: 'bash'; target: number; x: number; y: number }
+  | { t: 'campCleared'; gold: number; buff: number }
+  | { t: 'campSpawned' }
   | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
@@ -78,7 +80,7 @@ const DASH_SPEED = 35;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean }
-interface Spawn { at: number; type: number; gate: number; elite: boolean }
+interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number }
 
 export class Game {
   readonly c: Content;
@@ -143,7 +145,7 @@ export class Game {
   readonly diff: import('@lb/content').DifficultyDef;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
   private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds',
-    'stealthT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold'] as const;
+    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
   cur = 0;
@@ -169,7 +171,7 @@ export class Game {
   }
   private freshPlayer(c: Content) {
     Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
-      stealthT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
+      stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
   }
 
@@ -222,6 +224,46 @@ export class Game {
       w.armor[b] = cb.armor + this.bastionLevels.armor * cb.upgrades.armor; w.dmg[b] = cb.dps * (1 + this.bastionLevels.dps * cb.upgrades.dps) * m.bastion.attackInterval; }
   }
   private coopHp = 1;
+  // ---------- neutral camp ----------
+  // Guards stand at the map's camp clearing and fight only heroes who come close; clearing the camp pays gold and
+  // grants «Сила рощи» (+25% damage, +20% attack speed for 60 s). The camp refills two minutes later.
+  campBuffT = 0;
+  private campT = 0; private campHome = new Map<number, { x: number; y: number }>();
+  static readonly CAMP_BUFF = 60; static readonly CAMP_RESPAWN = 120;
+  get camp() { return (this.c.map as { camp?: { x: number; y: number; radius: number } }).camp; }
+  campAlive() { let k = 0; for (const id of this.campHome.keys()) if (this.w.alive[id]) k++; return k; }
+  private campStep() {
+    const cp = this.camp; if (!cp || this.campHome.size) return;
+    if ((this.campT -= this.dt) > 0) return;
+    const types = ['raider', 'raider', 'plate'];
+    types.forEach((tp, k) => {
+      const t = this.enemyTypes.indexOf(tp); if (t < 0) return;
+      const save = this.wave; this.wave = Math.max(1, this.wave + 2); // guards are a little ahead of the waves
+      this.spawnEnemy({ at: 0, type: t, gate: 0, elite: true }); this.wave = save;
+      const id = this.lastSpawned, w = this.w, a = k / types.length * Math.PI * 2;
+      const hx = cp.x + Math.cos(a) * 2.6, hy = cp.y + Math.sin(a) * 2.6;
+      w.x[id] = hx; w.y[id] = hy; w.flags[id] |= FLAG.neutral; w.gold[id] = Math.round(w.gold[id] * 1.5);
+      this.campHome.set(id, { x: hx, y: hy });
+    });
+    this.events.push({ t: 'campSpawned' });
+  }
+  /** A camp guard: fights heroes near the camp, never follows far, walks home and heals when nobody is there. */
+  private neutralUpdate(id: number) {
+    const w = this.w, cp = this.camp!, home = this.campHome.get(id)!;
+    w.atkCd[id] -= this.dt;
+    if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
+    if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
+    const reach = cp.radius + 4;
+    let t = w.validTarget(id);
+    if (t >= 0 && (w.kind[t] !== KIND.hero || this.heroHidden(t) || Math.hypot(w.x[t] - cp.x, w.y[t] - cp.y) > reach + 3)) t = -1;
+    if (t < 0) { t = this.nearest(id, reach + 4, TEAM.defenders, j => w.kind[j] === KIND.hero && !this.heroHidden(j) && Math.hypot(w.x[j] - cp.x, w.y[j] - cp.y) <= reach); w.setTarget(id, t); }
+    if (t >= 0) {
+      if (w.gap(id, t) <= w.range[id]) { if (w.atkCd[id] <= 0) this.attack(id, t); }
+      else this.moveToward(id, w.x[t], w.y[t], w.speed[id]);
+      return;
+    }
+    if (this.moveToward(id, home.x, home.y, w.speed[id]) < 0.4) w.hp[id] = Math.min(w.maxHp[id], w.hp[id] + w.maxHp[id] * 0.1 * this.dt); // rest heals
+  }
   // ---------- adaptive difficulty ----------
   // After each wave the game looks at how it went (Bastion damage, hero deaths, enemies still alive when the
   // next wave comes, how quickly the wave was cleared) and nudges the strength of the next waves: enemy health
@@ -298,12 +340,12 @@ export class Game {
     this.evTag = this.events.length;
     const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
     this.applyCommands();
-    this.view(0); this.waves();
+    this.view(0); this.waves(); this.campStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
     this.view(0); this.eliteAuras();
     for (let i = 0; i < this.w.n; i++) {
       if (!this.w.alive[i]) continue;
-      if (this.w.kind[i] === KIND.enemy) { this.view(this.nearestPlayer(i)); this.enemyUpdate(i); }
+      if (this.w.kind[i] === KIND.enemy) { this.view(this.nearestPlayer(i)); if (this.w.flags[i] & FLAG.neutral) this.neutralUpdate(i); else this.enemyUpdate(i); }
       else if (this.w.kind[i] === KIND.summon) { this.view(this.owner[i]); this.summonUpdate(i); }
       else if (this.w.kind[i] === KIND.bastion) { this.view(0); this.bastionUpdate(i); }
     }
@@ -316,7 +358,7 @@ export class Game {
   /** Runs n ticks; returns and clears the events produced. */
   run(n: number): GameEvent[] { for (let i = 0; i < n && this.state === 'playing'; i++) this.step(); const e = this.events; this.events = []; return e; }
 
-  enemyCountAlive() { let k = 0; for (let i = 0; i < this.w.n; i++) if (this.w.alive[i] && this.w.kind[i] === KIND.enemy) k++; return k; }
+  enemyCountAlive() { let k = 0; for (let i = 0; i < this.w.n; i++) if (this.w.alive[i] && this.w.kind[i] === KIND.enemy && !(this.w.flags[i] & FLAG.neutral)) k++; return k; }
 
   /** FNV-1a over positions, health and economy: equal for equal seed + commands (spec 04 §7). */
   stateHash(): string {
@@ -400,13 +442,18 @@ export class Game {
     const pool = this.enemyTypes.map((id, i) => ({ i, d: c.enemies[id] })).filter(e => !e.d.boss && e.d.fromWave <= w);
     const total = pool.reduce((a, e) => a + e.d.weight, 0);
     const ee = this.diff.extraEliteEvery;
-    const elite = E.isElite(w, ec) || (!!ee && w % ee === 0 && !E.isBossWave(w, ec)), perGate = new Map<number, number>();
+    // Wave affix (from waveAffixFrom, not on boss waves): one twist for the whole wave, e.g. faster or golden.
+    const affs = (c.combat as { waveAffixes?: { id: string; elite?: boolean; count?: number }[] }).waveAffixes ?? [];
+    let af = -1;
+    if (affs.length && w >= ((c.combat as { waveAffixFrom?: number }).waveAffixFrom ?? 5) && !E.isBossWave(w, ec) && this.rng() < ((c.combat as { waveAffixChance?: number }).waveAffixChance ?? 0.4)) af = Math.floor(this.rng() * affs.length);
+    const A = af >= 0 ? affs[af] : null;
+    const elite = E.isElite(w, ec) || (!!ee && w % ee === 0 && !E.isBossWave(w, ec)) || !!A?.elite, perGate = new Map<number, number>();
     const pushSpawn = (type: number) => {
       const gate = open[Math.floor(this.rng() * open.length)];
       const k = perGate.get(gate) ?? 0; perGate.set(gate, k + 1);
-      this.queue.push({ at: k * c.combat.spawnStagger, type, gate, elite });
+      this.queue.push({ at: k * c.combat.spawnStagger, type, gate, elite, af });
     };
-    for (let k = 0, n = E.enemyCount(w, ec); k < n; k++) {
+    for (let k = 0, n = Math.round(E.enemyCount(w, ec) * (A?.count ?? 1)); k < n; k++) {
       let r = this.rng() * total, pick = pool[0];
       for (const e of pool) { r -= e.d.weight; if (r <= 0) { pick = e; break; } }
       pushSpawn(pick.i);
@@ -417,7 +464,7 @@ export class Game {
     const bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
     if (bossType >= 0) pushSpawn(bossType);
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length;
-    this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined });
+    this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
   }
   private spawnEnemy(s: Spawn) {
     const c = this.c, ec = c.economy, w = this.w, wave = this.wave;
@@ -440,6 +487,8 @@ export class Game {
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
     w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
     w.xp[id] = Math.round((boss ? boss.xp : E.killXp(wave, s.elite, ec)) * (ch.xpMult ?? 1));
+    const A = s.af !== undefined && s.af >= 0 ? (c.combat as { waveAffixes?: { hp?: number; dmg?: number; speed?: number; armor?: number; gold?: number }[] }).waveAffixes?.[s.af] : undefined;
+    if (A && !boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * (A.hp ?? 1); w.dmg[id] *= A.dmg ?? 1; w.speed[id] *= A.speed ?? 1; w.armor[id] *= A.armor ?? 1; w.gold[id] = Math.round(w.gold[id] * (A.gold ?? 1)); }
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
       aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1, hard: 0, hardArmor: 0 };
@@ -517,6 +566,7 @@ export class Game {
       const fury = this.furyT > 0 ? this.furyBuff() : null;
       if (fury) { dmg *= 1 + fury.damageMult; w.atkCd[id] = w.atkInt[id] / (1 + fury.attackSpeed); }
       if (this.empowerT > 0) { dmg *= this.empowerMult; this.empowerT = 0; }
+      if (this.campBuffT > 0) { dmg *= 1.25; w.atkCd[id] /= 1.2; }
       if (this.buff.t > 0) { dmg *= 1 + this.buff.damage; w.atkCd[id] = w.atkCd[id] / (1 + this.buff.attackSpeed); }
       this.stealthT = 0; // attacking reveals the hero
       if (this.rng() < this.stats.crit) { dmg *= this.stats.critMult; crit = true; }
@@ -543,6 +593,7 @@ export class Game {
     if (!w.alive[t]) return 0;
     if (w.kind[t] === KIND.hero && t !== this.heroId) { const back = this.cur; this.view(this.owner[t]); const d = this.damage(t, raw, source, crit, skill); this.view(back); return d; }
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
+    { const oh = this.chapter.onHit; if (oh && source >= 0 && w.kind[t] === KIND.hero && w.kind[source] === KIND.enemy) this.applySlow(t, oh.slow, oh.t); } // chapter flavour: chill / mire
     let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0) + (t === this.heroId && this.buff.t > 0 ? this.buff.armor : 0);
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
@@ -555,6 +606,15 @@ export class Game {
       w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);
     if (w.hp[t] <= 0) this.die(t);
     return dealt;
+  }
+  private campCleared() {
+    this.campHome.clear();
+    this.campT = Game.CAMP_RESPAWN;
+    const gold = Math.round(E.waveBonus(Math.max(1, this.wave), this.c.economy) * 3 * (this.chapter.goldMult ?? 1));
+    const back = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
+    for (let p = 0; p < n; p++) { this.view(p); this.gold += gold; this.campBuffT = Game.CAMP_BUFF; } // the whole team shares it
+    this.view(back);
+    this.events.push({ t: 'campCleared', gold, buff: Game.CAMP_BUFF });
   }
   private die(id: number) {
     const w = this.w, c = this.c;
@@ -575,6 +635,7 @@ export class Game {
         }
       }
       this.view(back);
+      if (this.campHome.has(id)) { this.campHome.delete(id); if (!this.campAlive()) this.campCleared(); }
       w.remove(id);
     } else if (w.kind[id] === KIND.summon) {
       w.remove(id);
@@ -624,7 +685,7 @@ export class Game {
     if (!w.alive[h]) return;
     for (const k of ['Q', 'W', 'E', 'R'] as SkillKey[]) if (this.cds[k] > 0) this.cds[k] -= this.dt;
     for (const k in this.itemCds) if (this.itemCds[k] > 0) this.itemCds[k] -= this.dt;
-    for (const k of ['stealthT', 'empowerT', 'shieldT', 'invulnT'] as const) if (this[k] > 0) this[k] -= this.dt;
+    for (const k of ['stealthT', 'campBuffT', 'empowerT', 'shieldT', 'invulnT'] as const) if (this[k] > 0) this[k] -= this.dt;
     if (this.buff.t > 0) this.buff.t -= this.dt;
     const runSpeed = w.speed[h] + (this.buff.t > 0 ? this.buff.move : 0);
     if (this.dash) { this.dashStep(); return; }
