@@ -5,7 +5,7 @@
 import type { Command, Game } from '@lb/core';
 
 export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
-export interface Transport { kind: 'claude' | 'local'; me: string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
+export interface Transport { kind: 'claude' | 'local'; me: string; connected(): boolean; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
 
 /** claude.ai room (named room "lb-coop"); null when this view cannot connect (signed out, public link, outside claude.ai). */
 export async function claudeTransport(): Promise<Transport | null> {
@@ -17,7 +17,7 @@ export async function claudeTransport(): Promise<Transport | null> {
     const conv = (ps: readonly RoomPeer[]): NetPeer[] => ps.filter(p => p.kind === 'viewer').map(p => { if (p.sameTab) me = p.peer; return { id: p.peer, me: p.sameTab, state: (p.presence ?? {}) as Record<string, unknown> }; });
     conv(room.peers());
     const t: Transport = {
-      kind: 'claude', get me() { return me; },
+      kind: 'claude', get me() { return me; }, connected: () => room.connected(),
       set: patch => { void room.presence(patch).catch(() => undefined); },
       onPeers: fn => { room.onPeers(ch => fn(conv(ch.peers))); },
       peers: () => conv(room.peers()),
@@ -26,7 +26,7 @@ export async function claudeTransport(): Promise<Transport | null> {
   } catch { return null; }
 }
 interface RoomPeer { peer: string; sameTab: boolean; kind: string; presence: Record<string, unknown> }
-interface RoomLike { peers(): readonly RoomPeer[]; presence(p: Record<string, unknown>): Promise<void>; onPeers(fn: (c: { peers: readonly RoomPeer[] }) => void): void }
+interface RoomLike { connected(): boolean; peers(): readonly RoomPeer[]; presence(p: Record<string, unknown>): Promise<void>; onPeers(fn: (c: { peers: readonly RoomPeer[] }) => void): void }
 
 /** Same-browser transport over BroadcastChannel (tabs of one browser): for local testing with #coop-local. */
 export function localTransport(): Transport {
@@ -41,7 +41,7 @@ export function localTransport(): Transport {
   addEventListener('pagehide', () => ch.postMessage({ id: me, bye: true }));
   let pending = false;
   return {
-    kind: 'local', me,
+    kind: 'local', me, connected: () => true,
     set: patch => { mine = { ...mine, ...patch }; for (const k of Object.keys(patch)) if (patch[k] === null) delete mine[k]; if (!pending) { pending = true; queueMicrotask(() => { pending = false; send(); notify(); }); } },
     onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
     peers: list,

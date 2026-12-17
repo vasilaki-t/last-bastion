@@ -360,7 +360,7 @@ function sendCmd(c: Command) { if (!game) return; if (net) net.send(c); else gam
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-let lobbyHero = 'warrior', lobbyReady = false, startedGid = '';
+let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 function hostId(): string { const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
 function renderLobby() {
@@ -371,7 +371,17 @@ function renderLobby() {
   const iAmHost = transport.me === host, allReady = ps.length > 0 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
   $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
-  $('coopMsg').textContent = ps.length > 4 ? 'Не больше 4 игроков.' : iAmHost ? 'Вы ведущий: когда все готовы — нажмите «Начать игру». Сложность и режим берутся с экрана выбора.' : 'Выберите героя и нажмите «Готов». Игру запускает ведущий.';
+  // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
+  const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
+  if (!canAuto) autoAt = 0; else if (!autoAt) autoAt = performance.now() + 3000;
+  const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
+  const all = transport.peers().length, conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
+  $('coopMsg').textContent = ps.length > 4 ? 'Не больше 4 игроков.'
+    : canAuto ? `Все готовы — старт через ${left}…`
+    : ps.length <= 1 ? `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`
+    : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
+  $('coopNet').textContent = `${transport.kind === 'claude' ? 'claude.ai' : 'локально'} · ${conn} · на странице: ${all} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+  if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
 }
 const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady } }); }
@@ -397,18 +407,20 @@ $('coopBtn').onclick = async () => {
   if (!transport) transport = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
   if (!transport) { $('coopMsg').textContent = 'Кооператив работает только внутри claude.ai для вошедших в аккаунт людей, которым открыта эта страница (участники организации или приглашённые). По публичной ссылке друзья подключиться не смогут.'; return; }
   transport.onPeers(onPeers); lobbyPublish(); renderLobby();
+  clearInterval(lobbyTimer); lobbyTimer = window.setInterval(() => { if (!$('coopOv').hidden) renderLobby(); }, 300);
 };
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
 $('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyPublish(); renderLobby(); });
 $('coopReady').onclick = () => { lobbyReady = !lobbyReady; lobbyPublish(); renderLobby(); };
 $('coopBack').onclick = () => { $('coopOv').hidden = true; lobbyReady = false; transport?.set({ lobby: null }); };
-$('coopStart').onclick = () => {
-  if (!transport || transport.me !== hostId()) return;
+$('coopStart').onclick = () => doCoopStart();
+function doCoopStart() {
+  if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort((a, b) => a.id < b.id ? -1 : 1);
   const st: Start = { gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
-};
+}
 function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('spd').style.display = $('pause').style.display = ''; r3d?.setPlayer(0); }
 
 function frame(now: number) {
