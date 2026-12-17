@@ -33,7 +33,7 @@ export interface Ability {
 export type LevelValue = number | number[] | 'damage';
 export interface EffectDef {
   type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed' | 'heal_self' | 'heal_bastion'
-    | 'empower_attack' | 'mark' | 'stealth' | 'summon' | 'shield' | 'invulnerable' | 'curse' | 'buff' | 'chain';
+    | 'empower_attack' | 'mark' | 'stealth' | 'summon' | 'shield' | 'invulnerable' | 'curse' | 'buff' | 'chain' | 'hook';
   unit?: 'clone' | 'skeleton' | 'wolf' | 'turret' | 'golem' | 'treant' | 'beast'; atPoint?: boolean;
   attackSpeed?: LevelValue; damageMult?: LevelValue; move?: LevelValue; lifesteal?: LevelValue; dmgShare?: LevelValue; hpShare?: number; hp?: LevelValue; dmg?: LevelValue; heal?: LevelValue; armor?: LevelValue; bastion?: boolean;
   radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;

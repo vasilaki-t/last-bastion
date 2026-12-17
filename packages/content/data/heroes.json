@@ -6702,5 +6702,451 @@
         ]
       }
     ]
+  },
+  "roma": {
+    "name": "Рома",
+    "primary": "str",
+    "base": {
+      "str": 26,
+      "agi": 10,
+      "int": 13
+    },
+    "growth": {
+      "str": 2.8,
+      "agi": 0.6,
+      "int": 0.8
+    },
+    "baseHp": 320,
+    "baseMana": 90,
+    "baseDamage": 38,
+    "attackInterval": 1.4,
+    "range": 2.0,
+    "moveSpeed": 4.5,
+    "baseArmor": 7,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "cleave": {
+      "radius": 2.8,
+      "share": 0.6
+    },
+    "botGoals": [
+      "tempest_boots",
+      "titan_plate",
+      "vampire_maw",
+      "skull_crusher",
+      "bastion_aegis"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 силы",
+          "mods": {
+            "str": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Якорный крюк +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Якорный крюк −25% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+8% микро-баша",
+          "mods": {
+            "bash": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 силы",
+          "mods": {
+            "str": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Якорная мельница −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Удар по палубе +30%",
+          "ability": {
+            "key": "W",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 силы",
+          "mods": {
+            "str": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Удар по палубе −30% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Якорная мельница +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        },
+        {
+          "name": "+50 силы",
+          "mods": {
+            "str": 50
+          }
+        }
+      ]
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "roma_hook",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          10.0,
+          9.56,
+          9.11,
+          8.67,
+          8.22,
+          7.78,
+          7.33,
+          6.89,
+          6.44,
+          6.0
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          110,
+          189,
+          268,
+          347,
+          426,
+          504,
+          583,
+          662,
+          741,
+          820
+        ],
+        "avgTargets": 1,
+        "target": "direction",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "hook",
+            "distance": 11,
+            "width": 0.8,
+            "amount": "damage",
+            "duration": [
+              0.6,
+              0.67,
+              0.73,
+              0.8,
+              0.87,
+              0.93,
+              1.0,
+              1.07,
+              1.13,
+              1.2
+            ]
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "roma_slam",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          100,
+          176,
+          251,
+          327,
+          402,
+          478,
+          553,
+          629,
+          704,
+          780
+        ],
+        "avgTargets": 3,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 3,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 4,
+            "amount": "damage"
+          },
+          {
+            "type": "stun_area",
+            "radius": 4,
+            "duration": [
+              0.5,
+              0.54,
+              0.59,
+              0.63,
+              0.68,
+              0.72,
+              0.77,
+              0.81,
+              0.86,
+              0.9
+            ]
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "roma_vest",
+        "kind": "passive",
+        "maxLevel": 10,
+        "passiveMods": [
+          {
+            "armor": 1.5,
+            "hpRegen": 1.5,
+            "bash": 0.012,
+            "lifesteal": 0.012,
+            "damage": 3
+          },
+          {
+            "armor": 3.0,
+            "hpRegen": 3.0,
+            "bash": 0.024,
+            "lifesteal": 0.024,
+            "damage": 6
+          },
+          {
+            "armor": 4.5,
+            "hpRegen": 4.5,
+            "bash": 0.036,
+            "lifesteal": 0.036,
+            "damage": 9
+          },
+          {
+            "armor": 6.0,
+            "hpRegen": 6.0,
+            "bash": 0.048,
+            "lifesteal": 0.048,
+            "damage": 12
+          },
+          {
+            "armor": 7.5,
+            "hpRegen": 7.5,
+            "bash": 0.06,
+            "lifesteal": 0.06,
+            "damage": 15
+          },
+          {
+            "armor": 9.0,
+            "hpRegen": 9.0,
+            "bash": 0.072,
+            "lifesteal": 0.072,
+            "damage": 18
+          },
+          {
+            "armor": 10.5,
+            "hpRegen": 10.5,
+            "bash": 0.084,
+            "lifesteal": 0.084,
+            "damage": 21
+          },
+          {
+            "armor": 12.0,
+            "hpRegen": 12.0,
+            "bash": 0.096,
+            "lifesteal": 0.096,
+            "damage": 24
+          },
+          {
+            "armor": 13.5,
+            "hpRegen": 13.5,
+            "bash": 0.108,
+            "lifesteal": 0.108,
+            "damage": 27
+          },
+          {
+            "armor": 15.0,
+            "hpRegen": 15.0,
+            "bash": 0.12,
+            "lifesteal": 0.12,
+            "damage": 30
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "roma_mill",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "mana": [
+          150,
+          190,
+          230,
+          270,
+          310
+        ],
+        "damage": [
+          260,
+          420,
+          580,
+          740,
+          900
+        ],
+        "avgTargets": 6,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 5,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 5.5,
+            "duration": 4,
+            "tick": 0.4,
+            "amount": "damage",
+            "perSecond": true,
+            "atCaster": true,
+            "followCaster": true,
+            "slow": 0.35,
+            "slowDuration": 0.6
+          }
+        ]
+      }
+    ]
   }
 }

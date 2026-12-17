@@ -31,8 +31,8 @@ const dome = (r: number, q: number, k = 0.5) => new THREE.SphereGeometry(r, q, M
 
 export interface Look {
   skin: number; body: number; trim: number; accent: number; hair: number; boots?: number;
-  head: 'helmet' | 'hood' | 'wizard' | 'horned' | 'crest' | 'band' | 'goggles' | 'antlers' | 'tall' | 'hair' | 'skullhood';
-  weapon: 'sword' | 'bow' | 'staff' | 'daggers' | 'hammer' | 'scythe' | 'axes' | 'wrench' | 'spear' | 'hourglass' | 'none';
+  head: 'helmet' | 'hood' | 'wizard' | 'horned' | 'crest' | 'band' | 'goggles' | 'antlers' | 'tall' | 'hair' | 'skullhood' | 'bandana';
+  weapon: 'sword' | 'bow' | 'staff' | 'daggers' | 'hammer' | 'scythe' | 'axes' | 'wrench' | 'spear' | 'hourglass' | 'anchor' | 'none';
   offhand?: 'shield' | 'kite' | 'dagger' | 'axe' | 'none';
   cape?: number; pauldron?: number; beard?: number; robe?: boolean; back?: 'quiver' | 'pack';
 }
@@ -67,6 +67,8 @@ function headParts(L: Look, hy: number, q: number, big = 0.46): Part[] {
       for (const s of [-1, 1]) p.push([T(RX(cyl(0.1, 0.1, 0.08, 10), Math.PI / 2), s * 0.15, hy + 0.3, big * 0.9), L.accent]); break;
     case 'antlers': p.push([T(S(hoodG(big * 1.15, q), 1, 1.05, 1.05), 0, hy, -0.03), L.trim], [T(dome(big * 1.03, q, 0.3), 0, hy + 0.04, 0), L.trim]);
       for (const s of [-1, 1]) { p.push([T(RZ(cyl(0.035, 0.05, 0.55, 5), s * -0.5), s * 0.3, hy + 0.65, -0.05), 0x8a6a3a], [T(RZ(cyl(0.03, 0.04, 0.3, 5), s * 0.4), s * 0.44, hy + 0.82, -0.05), 0x8a6a3a]); } break;
+    case 'bandana': p.push([T(dome(big * 1.06, q, 0.42), 0, hy + 0.05, 0), L.accent], [T(new THREE.TorusGeometry(big * 0.98, 0.045, 6, q).rotateX(Math.PI / 2), 0, hy + 0.12, 0), L.accent],
+      [T(RX(S(new THREE.ConeGeometry(0.1, 0.32, 5), 1, 1, 0.5), -2.2), 0.08, hy + 0.08, -big * 1.0), L.accent], [T(RX(S(new THREE.ConeGeometry(0.08, 0.28, 5), 1, 1, 0.5), -2.5), -0.06, hy + 0.04, -big * 1.0), L.accent]); break;
     case 'tall': p.push(hairCap, [T(cyl(big * 0.7, big * 0.85, 0.75, q), 0, hy + 0.72, 0), L.trim], [T(new THREE.TorusGeometry(big * 0.9, 0.05, 6, q).rotateX(Math.PI / 2), 0, hy + 0.36, 0), L.accent]); break;
     default: p.push(hairCap, [T(S(sph(big * 0.55, q - 2), 1.6, 0.8, 1), 0, hy + 0.14, -big * 0.55), L.hair]);
   }
@@ -98,6 +100,11 @@ function weaponParts(w: Look['weapon'], L: Look): Part[] {
     case 'scythe': return [[T(cyl(0.035, 0.035, 2.1, 6), 0, -0.4, 0.15), 0x2a2a2a], [T(RZ(S(new THREE.ConeGeometry(0.12, 0.9, 4), 0.4, 1, 1), Math.PI / 2), -0.35, 0.6, 0.15), 0xc8d0c8]];
     case 'axes': return [[T(RX(cyl(0.035, 0.035, 0.85, 6), Math.PI / 2), 0, -0.62, 0.38), wood], [T(RZ(cyl(0.24, 0.24, 0.05, 12, 1, false, 0, Math.PI), Math.PI / 2), 0, -0.6, 0.72), steel]];
     case 'wrench': return [[T(new THREE.BoxGeometry(0.08, 0.08, 0.8), 0, -0.62, 0.32), steel], [T(new THREE.TorusGeometry(0.13, 0.05, 5, 10, Math.PI * 1.5), 0, -0.62, 0.75), steel]];
+    case 'anchor': { const iron = 0x5a6068; const links: Part[] = [];
+      for (let i = 0; i < 4; i++) links.push([T(RX(new THREE.TorusGeometry(0.06, 0.02, 4, 8), i % 2 ? Math.PI / 2 : 0), 0, -0.2 - i * 0.12, 0.12), iron]);
+      return [...links, [T(cyl(0.05, 0.05, 0.75, 6), 0, -0.95, 0.12), iron], [T(new THREE.TorusGeometry(0.08, 0.025, 4, 10), 0, -0.55, 0.12), iron],
+        [T(RX(new THREE.TorusGeometry(0.36, 0.05, 5, 14, Math.PI), Math.PI), 0, -1.12, 0.12), iron], [T(new THREE.BoxGeometry(0.4, 0.05, 0.05), 0, -0.68, 0.12), iron],
+        ...[-1, 1].map(k => [T(RZ(new THREE.ConeGeometry(0.07, 0.18, 4), k * 2.3), k * 0.36, -1.08, 0.12), iron] as Part)]; }
     case 'spear': return [[T(cyl(0.03, 0.03, 2.2, 6), 0, -0.3, 0.2), wood], [T(new THREE.ConeGeometry(0.08, 0.35, 6), 0, 0.95, 0.2), steel], [T(new THREE.TorusGeometry(0.05, 0.02, 4, 8).rotateX(Math.PI / 2), 0, 0.75, 0.2), L.accent]];
     default: return [];
   }
@@ -153,6 +160,7 @@ export const HERO_LOOKS: Record<string, Look> = {
   lancer: { skin: 0xe8b890, body: 0xb87a2a, trim: 0x7a4a1a, accent: 0xe8e2d0, hair: 0x2a1a10, head: 'helmet', weapon: 'spear', cape: 0x8a2a2a, pauldron: 0xc8b890 },
   frostwitch: { skin: 0xf0e0e8, body: 0x8ac8f0, trim: 0xe8f4ff, accent: 0x5ad8ff, hair: 0xf4f8ff, head: 'hair', weapon: 'staff', robe: true, cape: 0x4a8ac8 },
   stoneguard: { skin: 0xb8b0a0, body: 0x6a6a72, trim: 0x8a7a5a, accent: 0xf2a03a, hair: 0x3a3a3a, beard: 0x4a4a4a, head: 'horned', weapon: 'hammer', offhand: 'shield', pauldron: 0x5a5a62, boots: 0x3a3a3a },
+  roma: { skin: 0xf0c098, body: 0xf0f4fa, trim: 0x23407a, accent: 0xc8322a, hair: 0x2a1a10, beard: 0x3a2a1a, head: 'bandana', weapon: 'anchor', pauldron: 0x23407a, boots: 0x2a2a30 },
   chronist: { skin: 0xf1c7a0, body: 0x3a4aa8, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe8e8f0, head: 'tall', weapon: 'hourglass', robe: true, cape: 0x2a3a8a },
 };
 export const ENEMY_LOOKS: Record<string, Look> = {

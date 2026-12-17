@@ -30,6 +30,7 @@ export function describeAbility(a: Ability, level: number): string {
         case 'damage_area': parts.push(`урон ${num(v('amount'))} в радиусе ${num(v('radius'))}`); break;
         case 'stun_area': parts.push(`оглушение ${num(v('duration'))} с`); break;
         case 'slow_area': parts.push(`замедление ${pct(v('amount'))} на ${num(v('duration'))} с`); break;
+        case 'hook': parts.push(`крюк на ${num(v('distance'))} м: первого врага на линии — урон ${num(v('amount'))}, подтянуть к себе и оглушить на ${num(v('duration'))} с (босса не тянет)`); break;
         case 'dash': parts.push(`рывок на ${num(v('distance'))} м${v('amount') ? `, урон ${num(v('amount'))}` : ''}`); break;
         case 'blink': parts.push(`телепорт на ${num(v('distance'))} м`); break;
         case 'projectiles': parts.push(`${e.count && v('count') > 1 ? v('count') + ' снарядов, ' : 'снаряд, '}урон ${num(v('amount'))}${e.explodeRadius ? `, взрыв r${num(v('explodeRadius'))}` : ''}`); break;

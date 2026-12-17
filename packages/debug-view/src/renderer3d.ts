@@ -11,8 +11,8 @@ import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradi
 import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
-export const HERO_COL: Record<string, number> = { lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
-const CAST_COL: Record<string, number> = { lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
+export const HERO_COL: Record<string, number> = { roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
+const CAST_COL: Record<string, number> = { roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 /** Small screen (phone): lighter defaults. */
@@ -484,6 +484,24 @@ export class Renderer3D {
     }
     this.coins = this.coins.filter(c => c.t < 99); cm.count = n; cm.instanceMatrix.needsUpdate = true;
   }
+  // Chain hook: a chain shoots out to the target point, then reels back to the hero.
+  private hookFx: { x0: number; y0: number; x1: number; y1: number; t: number; hit: boolean } | null = null; private hookMesh: THREE.Group | null = null;
+  private drawHook(dt: number, g: Game) {
+    const f = this.hookFx; if (!f && !this.hookMesh?.visible) return;
+    if (!this.hookMesh) {
+      const iron = new THREE.MeshBasicMaterial({ color: 0x8a909a }), G = new THREE.Group();
+      const chain = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0.5), iron);
+      const head = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 5, 10, Math.PI).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb8c0ca }));
+      head.name = 'head'; chain.name = 'chain'; G.add(chain, head); this.scene.add(G); this.hookMesh = G;
+    }
+    const G = this.hookMesh;
+    if (!f) { G.visible = false; return; }
+    f.t += dt; const T = 0.42, k = f.t < T * 0.45 ? f.t / (T * 0.45) : Math.max(0, 1 - (f.t - T * 0.45) / (T * 0.55));
+    if (f.t >= T) { this.hookFx = null; G.visible = false; return; }
+    const h = g.heroId, hx = this.sx[h] ?? f.x0, hy = this.sy[h] ?? f.y0, dx = f.x1 - f.x0, dy = f.y1 - f.y0, len = Math.hypot(dx, dy) || 1;
+    G.visible = true; G.position.set(hx, 1.0, hy); G.rotation.y = Math.atan2(dx, dy);
+    const L = len * k; G.getObjectByName('chain')!.scale.set(1, 1, Math.max(0.01, L)); G.getObjectByName('head')!.position.set(0, 0, L);
+  }
   private puffs: { x: number; z: number; t: number; a: number }[] = []; private puffMesh: THREE.InstancedMesh | null = null;
   private puff(x: number, z: number) {
     if (!this.puffMesh) { this.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), 48); this.puffMesh.frustumCulled = false; this.scene.add(this.puffMesh); }
@@ -528,6 +546,8 @@ export class Renderer3D {
       case 'assassin_clones': this.burst(hx, hy, 0x8a7ad8, 24, 4, 3, 1); this.glowFx(hx, hy, 2.5, 0x8a7ad8, 0.4); break;
       case 'berserk_spin': this.ring(hx, hy, 3, 0xff7a5a, 0.35); this.glowFx(hx, hy, 3, 0xff5a3a, 0.4); break;
       case 'berserk_blood': case 'berserk_frenzy': this.glowFx(hx, hy, 1.3, 0xff3a2a, 0.6, true); this.sparkle(hx, hy, 1.4, 0xff4a3a, id === 'berserk_frenzy' ? 36 : 18, 4); if (id === 'berserk_frenzy') this.shake(0.2); break;
+      case 'roma_slam': this.ring(hx, hy, 3.5, 0xc8d8f0); this.glowFx(hx, hy, 3.5, 0x9ab8e0, 0.4); this.burst(hx, hy, 0x8a7a6a, 16, 5, 3, 0.3); this.shake(0.2); break;
+      case 'roma_mill': this.ring(hx, hy, 5.5, 0xc8d8f0, 0.6); this.glowFx(hx, hy, 5.5, 0x8aa8d0, 0.5); break;
       case 'lancer_lunge': this.burst(hx, hy, 0xd8c8a8, 14, 3, 2, 0.5, 0.6); break;
       case 'lancer_whirl': this.ring(hx, hy, 3.8, 0xffd08a); this.glowFx(hx, hy, 3.8, 0xffb060, 0.4); this.burst(hx, hy, 0xe8d8b8, 14, 6, 2, 0.3); break;
       case 'lancer_skyspear': atT(0.7, () => { this.ring(x, y, 5, 0xffe9a0, 0.6); this.glowFx(x, y, 5, 0xffd84a, 0.6, true); this.burst(x, y, 0xfff2c0, 24, 7, 6, 0.4); this.shake(0.35); }); this.sparkle(x, y, 2, 0xffe9a0, 16, 6, 0.8); break;
@@ -578,6 +598,7 @@ export class Renderer3D {
       else if (e.t === 'heroDied' && (e.p ?? 0) === this.me) { this.deathT = 1.2; this.burst(w.x[g.heroId], w.y[g.heroId], 0xd8d0c0, 14, 3, 2, 0.6); }
       else if (e.t === 'heroRespawned' && (e.p ?? 0) === this.me) { this.pillarT = 1; this.sparkle(w.x[g.heroId], w.y[g.heroId], 1.6, 0xfff2b0, 24, 4); }
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
+      else if (e.t === 'hook') { this.hookFx = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, t: 0, hit: e.target >= 0 }; if (e.target >= 0) this.burst(e.x1, e.y1, 0xd8d8e0, 8, 3, 2, 0.6); }
       else if (e.t === 'bash' && this.pv.length < 450) { this.ring(e.x, e.y, 1.1, 0xfff27a, 0.18); this.sparkle(e.x, e.y, 0.5, 0xfff27a, 5, 4, 0.35); }
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = this.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       if (e.t === 'enemyAbility' && e.id >= 0) { this.abil[e.id] = 0.55; this.abilKind[e.id] = e.ability === 'stomp' || e.ability === 'fire_ring' || e.ability === 'leap' ? 1 : e.ability === 'harden' ? 2 : 0; this.atk[e.id] = 0.4; }
@@ -840,7 +861,7 @@ export class Renderer3D {
     this.marker.visible = this.markerT > 0;
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
-    this.autoQuality(dt); this.drawPuffs(dt); this.drawCoins(dt, g);
+    this.autoQuality(dt); this.drawPuffs(dt); this.drawCoins(dt, g); this.drawHook(dt, g);
     { // The Bastion shows its wounds: smoke below half health, fire below a quarter.
       const b = g.bastionId, k = w.hp[b] / w.maxHp[b], bx = this.map.bastion.x, by = this.map.bastion.y, br = this.map.bastion.radius;
       if (k < 0.5 && (this.smokeT -= dt) <= 0) { this.smokeT = k < 0.25 ? 0.06 : 0.14;

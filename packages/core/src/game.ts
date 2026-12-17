@@ -51,6 +51,7 @@ type GameEventBody =
   | { t: 'levelUp'; level: number }
   | { t: 'heroDied'; respawnIn: number }
   | { t: 'bash'; target: number; x: number; y: number }
+  | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
@@ -834,6 +835,26 @@ export class Game {
         case 'damage_area': { const d = this.lv(e.amount, ctx) * sp; this.forEnemiesIn(cx, cy, e.radius!, j => this.damage(j, d, h, false, true)); break; }
         case 'stun_area': { const d = this.lv(e.duration, ctx); this.forEnemiesIn(cx, cy, e.radius!, j => this.applyStun(j, d)); break; }
         case 'slow_area': { const a = this.lv(e.amount, ctx), d = this.lv(e.duration, ctx); this.forEnemiesIn(cx, cy, e.radius!, j => this.applySlow(j, a, d)); break; }
+        case 'hook': { // chain hook: the first enemy along the line is hit, dragged up to the hero and stunned
+          const len = this.lv(e.distance, ctx), wd = e.width ?? 0.8, hx = w.x[h], hy = w.y[h];
+          let best = -1, bt = Infinity;
+          for (let i = 0; i < w.n; i++) {
+            if (!w.alive[i] || w.team[i] !== TEAM.enemies || w.kind[i] === KIND.bastion) continue;
+            const rx = w.x[i] - hx, ry = w.y[i] - hy, along = rx * ctx.dx + ry * ctx.dy;
+            if (along <= 0 || along > len + w.r[i]) continue;
+            if (Math.abs(rx * ctx.dy - ry * ctx.dx) > wd + w.r[i] || along >= bt) continue;
+            bt = along; best = i;
+          }
+          const ex = best >= 0 ? w.x[best] : hx + ctx.dx * len, ey = best >= 0 ? w.y[best] : hy + ctx.dy * len;
+          this.events.push({ t: 'hook', x0: hx, y0: hy, x1: ex, y1: ey, target: best });
+          if (best < 0) break;
+          this.damage(best, this.lv(e.amount, ctx) * sp, h, false, true);
+          if (!w.alive[best]) break;
+          if (!(w.flags[best] & FLAG.boss)) { const k = w.r[h] + w.r[best] + 0.2; w.x[best] = hx + ctx.dx * k; w.y[best] = hy + ctx.dy * k; }
+          this.applyStun(best, this.lv(e.duration, ctx) || 0.6);
+          if (w.team[best] === TEAM.enemies) w.setTarget(h, best);
+          break;
+        }
         case 'dash': this.dash = { dx: ctx.dx, dy: ctx.dy, left: this.lv(e.distance, ctx), dmg: this.lv(e.amount, ctx) * sp, width: e.width ?? 1, hit: new Set() }; this.heroMoveTo = null; break;
         case 'blink': {
           const half = this.c.map.size / 2 - 1, d = this.lv(e.distance, ctx);
