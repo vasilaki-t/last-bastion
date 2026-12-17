@@ -75,7 +75,7 @@ export interface HeroRig { root: THREE.Group; legL: THREE.Object3D; legR: THREE.
 export function heroRig(cls: string, _color?: number): HeroRig {
   return buildRig(HERO_LOOKS[cls] ?? HERO_LOOKS.warrior, vc);
 }
-function vc() { return new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), transparent: true }); }
+function vc() { return withRim(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), transparent: true })); }
 
 /** Walk animation on the GPU for instanced units: vertices below the hips (y < 0.56 in model space)
  *  swing forward/back; left and right legs (and a hound's front/back pairs) move in opposite phase.
@@ -109,10 +109,21 @@ function injectWalk(m: THREE.Material, time: { value: number }, extra = '') {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WALK_GLSL + extra);
   };
 }
+/** Soft warm rim light on character materials: silhouettes stand out from the ground (cheap, in the fragment shader). */
+const RIM_GLSL = `
+  { vec3 vd = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+    float rimF = 1.0 - clamp(dot(normalize(normal), vd), 0.0, 1.0);
+    outgoingLight += vec3(1.0, 0.93, 0.8) * smoothstep(0.55, 1.0, rimF) * 0.32; }
+#include <opaque_fragment>`;
+export function withRim(m: THREE.Material) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', RIM_GLSL); };
+  return m;
+}
 export function walkMaterial(opts: THREE.MeshToonMaterialParameters, time: { value: number }) {
   const m = new THREE.MeshToonMaterial({ gradientMap: toonGradient(), ...opts });
   injectWalk(m, time);
-  return m;
+  return withRim(m);
 }
 /** Dark contour (inverted hull): the mesh drawn again, back faces only, pushed out along normals. */
 export function outlineMaterial(time: { value: number }, thickness = 0.05) {

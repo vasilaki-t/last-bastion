@@ -36,7 +36,7 @@ export class Renderer3D {
   private hpBg: THREE.InstancedMesh;
   private hpFg: THREE.InstancedMesh;
   private parts: THREE.InstancedMesh;
-  private hero: THREE.Group | null = null; private rig: HeroRig | null = null; private heroCls = ''; private walk = 0; private swing = 0; private castT = 0; private atkT = 0;
+  private hero: THREE.Group | null = null; private rig: HeroRig | null = null; private heroCls = ''; private walk = 0; private swing = 0; private faceAng = 0; private faceT = 0; private heroAng = 0; private castT = 0; private atkT = 0;
   private spikes: { mesh: THREE.Mesh; t: number }[] = []; private markIcon: THREE.Mesh;
   private heroRing: THREE.Mesh;
   private bubble: THREE.Mesh;
@@ -183,7 +183,17 @@ export class Renderer3D {
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; add(lanternGeo(), Math.cos(a) * (m.plazaRadius - 0.8), Math.sin(a) * (m.plazaRadius - 0.8)); }
     const f = m.fountain;
     add(fountainGeo(f.radius), f.x, f.y);
-    const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.9, 24).rotateX(-Math.PI / 2), mat(0x5ab0ff, { emissive: 0x1a4a8a, transparent: true, opacity: 0.7 })); water.position.set(f.x, 0.42, f.y);
+    // Water: slow concentric ripples and a soft sky highlight (tiny shader, no textures).
+    const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.9, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, uniforms: { uTime: this.uTime },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform float uTime; varying vec2 vP;
+        void main(){ float r = length(vP); float rip = sin(r * 3.2 - uTime * 1.6) * 0.5 + 0.5;
+          vec3 deep = vec3(0.16, 0.45, 0.72), shallow = vec3(0.42, 0.74, 0.95);
+          vec3 c = mix(deep, shallow, smoothstep(0.0, 4.5, r) * 0.55 + rip * 0.18);
+          c += vec3(0.9, 0.97, 1.0) * smoothstep(0.93, 1.0, rip) * 0.12;
+          gl_FragColor = vec4(c, 0.88); }`,
+    })); water.position.set(f.x, 0.42, f.y);
     this.scene.add(water); this.water = water;
     for (const s of m.shops) { const x = s.x * 1.25, z = s.y * 1.25; add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
@@ -322,7 +332,7 @@ export class Renderer3D {
   onEvents(ev: GameEvent[], g: Game) {
     const w = g.w, cls = this.heroCls;
     for (const e of ev) {
-      if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (e.source === g.heroId) this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
+      if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
       else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
@@ -332,7 +342,7 @@ export class Renderer3D {
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : e.ability === 'harden' ? 0x9ab8d8 : e.ability === 'leap' ? 0xd8b078 : 0xff7a3a);
       else if (e.t === 'cast') {
         const a = g.ability(e.key);
-        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.castT = 0.45; }
+        if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.castT = 0.45; if (Math.hypot(e.x - w.x[g.heroId], e.y - w.y[g.heroId]) > 0.5) { this.faceAng = Math.atan2(e.x - w.x[g.heroId], e.y - w.y[g.heroId]); this.faceT = 0.6; } }
       }
     }
   }
@@ -412,7 +422,14 @@ export class Renderer3D {
     hero.visible = this.heroRing.visible = alive;
     if (alive) {
       const lunge = this.lunge[h] > 0 ? Math.sin((0.18 - this.lunge[h]) / 0.18 * Math.PI) * 0.5 : 0;
-      const ang = -Math.atan2(g.facing.y, g.facing.x) + Math.PI / 2;
+      const moving0 = Math.hypot(w.x[h] - this.px[h], w.y[h] - this.py[h]) > 1e-3;
+      // Face the enemy being hit (or the cast point) for a moment, else the direction of travel; turn smoothly.
+      if (this.faceT > 0) this.faceT -= dt;
+      const tg = w.validTarget(h), fighting = tg >= 0 && w.kind[tg] === KIND.enemy && w.gap(h, tg) <= (content.heroes[cls]?.range ?? 2) + 1.5;
+      const want = this.faceT > 0 && !(moving0 && this.faceT < 0.3) ? this.faceAng
+        : fighting && !moving0 ? Math.atan2(w.x[tg] - w.x[h], w.y[tg] - w.y[h]) : -Math.atan2(g.facing.y, g.facing.x) + Math.PI / 2;
+      let dA = want - this.heroAng; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); this.heroAng += dA * Math.min(1, dt * 16);
+      const ang = this.heroAng;
       const moving = Math.hypot(w.x[h] - this.px[h], w.y[h] - this.py[h]) > 1e-3;
       this.px[h] = w.x[h]; this.py[h] = w.y[h];
       this.walk = moving ? this.walk + dt * 11 : this.walk * 0.85;
@@ -511,7 +528,7 @@ export class Renderer3D {
     this.sky.lerp(want, Math.min(1, dt * 1.5));
     (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
     this.hemi.color.copy(this.sky).lerp(Renderer3D.SKY_TINT, 0.6); this.sun.intensity = 1.9 - dusk * 0.5 - (bossAlive ? 0.35 : 0);
-    if (this.water) (this.water.material as THREE.MeshLambertMaterial).opacity = 0.65 + Math.sin(this.time * 2) * 0.08;
+
     const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
