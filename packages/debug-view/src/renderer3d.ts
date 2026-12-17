@@ -58,7 +58,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -92,6 +92,10 @@ export class Renderer3D {
     }
     this.summonMeshes = SUMMON_TYPES.map(k => { if (k === 'clone') return null; const im = new THREE.InstancedMesh(summonModel(k), vc(), 64); withWalk(im, 64); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.scene.add(im); this.addOutline(im, 0.045); return im; });
     this.skeletons = this.summonMeshes[0]!;
+    // Gold rune ring under elite enemies.
+    { const rg = new THREE.RingGeometry(0.8, 1, 6, 1).rotateX(-Math.PI / 2);
+      this.eliteRings = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }), 200); this.eliteRings.renderOrder = 2;
+      this.eliteRings.count = 0; this.eliteRings.frustumCulled = false; this.scene.add(this.eliteRings); }
     this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), CAPACITY); this.shadows.count = 0;
     this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
     this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 256); this.orbs.count = 0;
@@ -350,7 +354,14 @@ export class Renderer3D {
     this.time += dt; this.uTime.value = this.time;
     const w = g.w, h = g.heroId;
     const tx = w.alive[h] ? w.x[h] : 0, ty = w.alive[h] ? w.y[h] : 0;
-    this.target.lerp(this.v.set(tx, 0, ty), 0.15);
+    // Camera: frame-rate independent follow, leading a little in the direction of travel so you see where you go.
+    if (dt > 0) {
+      const vx = (tx - this.camPrev.x) / dt, vy = (ty - this.camPrev.y) / dt, sp = Math.hypot(vx, vy);
+      const maxLead = 26 / this.zoom * 0.16, lx = sp > 0.5 && sp < 40 ? vx * 0.55 : 0, ly = sp > 0.5 && sp < 40 ? vy * 0.55 : 0, ll = Math.hypot(lx, ly), k0 = ll > maxLead ? maxLead / ll : 1;
+      const kl = 1 - Math.exp(-dt * 2.5); this.lead.x += (lx * k0 - this.lead.x) * kl; this.lead.y += (ly * k0 - this.lead.y) * kl;
+    }
+    this.camPrev.x = tx; this.camPrev.y = ty;
+    this.target.lerp(this.v.set(tx + this.lead.x, 0, ty + this.lead.y), 1 - Math.exp(-dt * 9));
     const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
     this.camera.position.set(this.target.x + 40 + (Math.random() - 0.5) * sk, 46 + (Math.random() - 0.5) * sk, this.target.z + 40 + (Math.random() - 0.5) * sk);
     this.camera.lookAt(this.target);
@@ -366,7 +377,7 @@ export class Renderer3D {
       this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
       this.hpFg.setMatrixAt(nh, this.m); this.hpFg.setColorAt(nh, this.col.setHex(color)); nh++;
     };
-    let spawnFx = 0;
+    let spawnFx = 0, ne = 0;
     for (let i = 0; i < w.n; i++) {
       if (!w.alive[i]) continue;
       const k = w.kind[i], x = w.x[i], y = w.y[i], r = w.r[i];
@@ -387,7 +398,7 @@ export class Renderer3D {
       this.q.setFromEuler(this.eu.set(lungeOff * 0.7, this.angle[i], tilt, 'YXZ')); // lean into the blow
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
-        const sc = r * (boss ? 1.15 : 1.1) * pop;
+        const elite = (w.flags[i] & FLAG.elite) !== 0, sc = r * (boss ? 1.15 : elite ? 1.22 : 1.1) * pop;
         const n = this.enemyCount.get(type) ?? 0;
         if (n >= im.instanceMatrix.count) continue;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc, sc, sc));
@@ -396,7 +407,9 @@ export class Renderer3D {
         if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
         if (w.slowT[i] > 0) this.col.setHex(0xa8dcff);
         if (w.stun[i] > 0) this.col.setHex(0xfff27a);
+        if (this.flash[i] > 0) this.col.setRGB(2.6, 2.4, 2.2); // hit flash: over-bright tint for a few frames
         im.setColorAt(n, this.col);
+        if (elite && ne < 200) { this.m.compose(this.v.set(x, 0.12, y), this.q.setFromAxisAngle(UP, this.time * 1.5 + i), this.s.setScalar(r * 1.5)); this.eliteRings.setMatrixAt(ne++, this.m); }
         this.enemyCount.set(type, n + 1);
         if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d);
       } else if (k === KIND.summon) {
@@ -517,6 +530,7 @@ export class Renderer3D {
       this.enemyCount.set(c.type, n + 1);
     }
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
+    this.eliteRings.count = ne; this.eliteRings.instanceMatrix.needsUpdate = true;
     const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
     for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
     this.heroOutline.visible = ol2;
