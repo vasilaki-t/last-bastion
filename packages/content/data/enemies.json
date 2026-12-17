@@ -10,7 +10,14 @@
     "radius": 0.6,
     "rewardMult": 1.0,
     "fromWave": 1,
-    "weight": 10
+    "weight": 10,
+    "abilities": [
+      {
+        "type": "enrage",
+        "hp": 0.4,
+        "attackSpeed": 0.5
+      }
+    ]
   },
   "hound": {
     "name": "Гончая",
@@ -24,7 +31,16 @@
     "rewardMult": 0.7,
     "fromWave": 2,
     "weight": 4,
-    "slowResist": 0.3
+    "slowResist": 0.3,
+    "abilities": [
+      {
+        "type": "leap",
+        "every": 6,
+        "range": 7,
+        "minRange": 2.5,
+        "damageMult": 1.5
+      }
+    ]
   },
   "crossbow": {
     "name": "Арбалетчик",
@@ -38,7 +54,17 @@
     "rewardMult": 1.2,
     "fromWave": 3,
     "weight": 4,
-    "projectileSpeed": 18
+    "projectileSpeed": 18,
+    "abilities": [
+      {
+        "type": "spit",
+        "every": 7,
+        "range": 8,
+        "slow": 0.35,
+        "dps": 6,
+        "duration": 2
+      }
+    ]
   },
   "plate": {
     "name": "Латник",
@@ -52,7 +78,15 @@
     "rewardMult": 1.6,
     "fromWave": 4,
     "weight": 3,
-    "skillArmorPierce": 0.5
+    "skillArmorPierce": 0.5,
+    "abilities": [
+      {
+        "type": "harden",
+        "every": 9,
+        "armor": 12,
+        "duration": 3
+      }
+    ]
   },
   "healer": {
     "name": "Знахарь",

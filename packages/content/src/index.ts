@@ -90,7 +90,9 @@ export type EnemyAbility =
   | { type: 'spit'; every: number; range: number; slow: number; dps: number; duration: number }
   | { type: 'fire_ring'; every: number; radius: number; damageMult: number }
   | { type: 'summon_at_hp'; hp: number; unit: string; count: number; elite?: boolean }
-  | { type: 'enrage'; hp: number; attackSpeed: number };
+  | { type: 'enrage'; hp: number; attackSpeed: number }
+  | { type: 'leap'; every: number; range: number; minRange: number; damageMult: number }
+  | { type: 'harden'; every: number; armor: number; duration: number };
 export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
 export const enemies = enemiesJson as Record<string, EnemyDef>;

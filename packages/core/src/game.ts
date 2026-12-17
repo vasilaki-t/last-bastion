@@ -107,7 +107,7 @@ export class Game {
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
-  private ext: ({ t: number[]; fired: boolean[]; aura: number } | undefined)[] = [];
+  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number } | undefined)[] = [];
   private auraSpd = new Float32Array(CAPACITY);
   private auraArm = new Float32Array(CAPACITY);
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
@@ -282,7 +282,7 @@ export class Game {
     w.xp[id] = boss ? boss.xp : E.killXp(wave, s.elite, ec);
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
-      aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1 };
+      aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1, hard: 0, hardArmor: 0 };
   }
   /** Spawns a unit next to (x, y) that continues along the same road (boss summons). */
   private spawnBeside(type: string, x: number, y: number, gate: number, wp: number, elite: boolean) {
@@ -784,6 +784,7 @@ export class Game {
   private enemyAbilities(id: number, list: EnemyAbility[]) {
     const w = this.w, h = this.heroId, e = this.ext[id]!, scale = this.abilityScale(), x = w.x[id], y = w.y[id];
     const heroIn = (r: number) => w.alive[h] && w.gap(id, h) <= r;
+    if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0; } // shield wall ends
     list.forEach((a, k) => {
       if ('every' in a) { e.t[k] -= this.dt; if (e.t[k] > 0) return; }
       const fire = (r: number) => { if ('every' in a) e.t[k] = a.every; this.events.push({ t: 'enemyAbility', id, ability: a.type, x, y, r }); };
@@ -826,6 +827,18 @@ export class Game {
         case 'enrage':
           if (e.fired[k] || w.hp[id] > w.maxHp[id] * a.hp) break;
           e.fired[k] = true; w.atkInt[id] /= 1 + a.attackSpeed; fire(2);
+          break;
+        case 'leap': { // pounce on the hero from a distance and bite
+          if (!w.alive[h] || this.stealthT > 0) break;
+          const gap = w.gap(id, h); if (gap > a.range || gap < a.minRange) break;
+          const dx = x - w.x[h], dy = y - w.y[h], l = Math.hypot(dx, dy) || 1, d = w.r[id] + w.r[h] + 0.3;
+          w.x[id] = w.x[h] + dx / l * d; w.y[id] = w.y[h] + dy / l * d;
+          fire(1.5); w.setTarget(id, h); this.damage(h, w.dmg[id] * a.damageMult, id);
+          break;
+        }
+        case 'harden': // shield wall: brief armor boost while fighting
+          if (e.hard > 0 || w.validTarget(id) < 0) break;
+          e.hard = a.duration; e.hardArmor = a.armor; w.armor[id] += a.armor; fire(1.5);
           break;
       }
     });

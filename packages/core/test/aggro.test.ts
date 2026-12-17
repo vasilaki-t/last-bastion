@@ -21,3 +21,26 @@ describe('enemy targeting', () => {
     expect(w.validTarget(e)).toBe(b);
   });
 });
+
+describe('new enemy abilities', () => {
+  it('a hound leaps onto the hero from range and bites', () => {
+    const g = new Game(7, 'warrior'), w = g.w, h = g.heroId;
+    w.x[h] = 40; w.y[h] = 40; w.dmg[h] = 0;
+    const e = g.spawnEnemyAt('hound', 45.5, 40); w.speed[e] = 0; g.refreshGrid();
+    const hp0 = w.hp[h]; let leaped = false;
+    for (let i = 0; i < 200 && !leaped; i++) { w.x[e] = 45.5; w.y[e] = 40; w.x[h] = 40; w.y[h] = 40; g.step(); leaped = g.events.some(ev => ev.t === 'enemyAbility' && ev.ability === 'leap'); g.events.length = 0; }
+    expect(leaped).toBe(true);
+    expect(w.gap(e, h)).toBeLessThan(1);
+    expect(w.hp[h]).toBeLessThan(hp0);
+  });
+  it('plate raises a shield wall for a few seconds while fighting', () => {
+    const g = new Game(7, 'warrior'), w = g.w, h = g.heroId;
+    w.x[h] = 40; w.y[h] = 40; w.dmg[h] = 0;
+    const e = g.spawnEnemyAt('plate', 41.5, 40); w.speed[e] = 0; g.refreshGrid();
+    const a0 = w.armor[e]; let up = -1;
+    for (let i = 0; i < 400 && up < 0; i++) { g.step(); if (w.armor[e] > a0) up = i; g.events.length = 0; }
+    expect(up).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 70; i++) g.step();
+    expect(w.armor[e]).toBe(a0);
+  });
+});
