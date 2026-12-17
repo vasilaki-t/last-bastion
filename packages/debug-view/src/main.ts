@@ -200,11 +200,16 @@ r3d?.setQualityMode(settings.q);
 function renderSettings() {
   $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
+  $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave);
   mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0');
 }
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
 $('cfg2').onclick = () => { renderSettings(); $('settings').hidden = false; };
+// Game controls inside Settings (on phones they are not on the screen).
+$('sgWave').onclick = () => { $('wave').click(); $('setClose').click(); };
+$('sgSpd').onclick = () => { $('spd').click(); renderSettings(); };
+$('sgZo').onclick = () => { $('zout').click(); }; $('sgZi').onclick = () => { $('zin').click(); };
 // ---------- hero stats sheet (tap the portrait) ----------
 let pausedByStats = false;
 function renderStats() {
