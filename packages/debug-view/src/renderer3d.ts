@@ -87,7 +87,7 @@ export class Renderer3D {
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
   private born = new Float32Array(CAPACITY); private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
-  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -98,7 +98,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private me = 0; private others = new Map<number, { rig: HeroRig; walk: number; ang: number; px: number; py: number }>(); private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private me = 0; private others = new Map<number, { rig: HeroRig; walk: number; ang: number; px: number; py: number; gx?: number; gy?: number }>(); private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -605,10 +605,11 @@ export class Renderer3D {
         const mv = Math.hypot(w.x[id] - o.px, w.y[id] - o.py) > 1e-3, tg = w.validTarget(id);
         const want = !mv && tg >= 0 && w.kind[tg] === KIND.enemy ? Math.atan2(w.x[tg] - w.x[id], w.y[tg] - w.y[id]) : mv ? Math.atan2(w.x[id] - o.px, w.y[id] - o.py) : o.ang;
         let dA = want - o.ang; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); o.ang += dA * Math.min(1, dt * 14);
-        o.px = w.x[id]; o.py = w.y[id]; o.walk = mv ? o.walk + dt * 11 : o.walk * 0.85;
+        { const sd = Math.hypot(this.sx[id] - (o.gx ?? this.sx[id]), this.sy[id] - (o.gy ?? this.sy[id])); o.gx = this.sx[id]; o.gy = this.sy[id]; if (mv && sd < 3) o.walk += sd * 2.3; else o.walk *= 0.85; }
+        o.px = w.x[id]; o.py = w.y[id];
         const leg = mv ? Math.sin(o.walk) * 0.65 : 0, swing = this.lunge[id] > 0 ? -1.4 * Math.sin((0.18 - this.lunge[id]) / 0.18 * Math.PI) : leg * 0.6;
         o.rig.legL.rotation.x = leg; o.rig.legR.rotation.x = -leg; o.rig.armL.rotation.x = -leg * 0.6; o.rig.armR.rotation.x = swing;
-        o.rig.root.position.set(this.sx[id], mv ? Math.abs(Math.sin(o.walk)) * 0.12 : 0, this.sy[id]); o.rig.root.rotation.y = o.ang;
+        o.rig.root.position.set(this.sx[id], mv ? (1 - Math.cos(2 * o.walk)) * 0.065 : 0, this.sy[id]); o.rig.root.rotation.y = o.ang;
         bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff);
       });
     }
@@ -628,12 +629,15 @@ export class Renderer3D {
         : fighting && !moving0 ? Math.atan2(w.x[tg] - w.x[h], w.y[tg] - w.y[h]) : -Math.atan2(g.facing.y, g.facing.x) + Math.PI / 2;
       let dA = want - this.heroAng; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); this.heroAng += dA * Math.min(1, dt * 16);
       const ang = this.heroAng;
-      const moving = Math.hypot(w.x[h] - this.px[h], w.y[h] - this.py[h]) > 1e-3;
+      // Gait driven by the distance actually covered (no foot sliding); start and stop blend in and out.
+      const sd = Math.hypot(this.sx[h] - this.gaitX, this.sy[h] - this.gaitY); this.gaitX = this.sx[h]; this.gaitY = this.sy[h];
       this.px[h] = w.x[h]; this.py[h] = w.y[h];
+      const moving = sd > 0.4 * dt && sd < 3;
+      this.walkAmp += ((moving ? 1 : 0) - this.walkAmp) * Math.min(1, dt * (moving ? 12 : 8));
       const prevStep = Math.floor(this.walk / Math.PI);
-      this.walk = moving ? this.walk + dt * 11 : this.walk * 0.85;
+      if (moving) this.walk += sd * 2.3; else this.walk += (Math.round(this.walk / Math.PI) * Math.PI - this.walk) * Math.min(1, dt * 8); // settle feet together
       if (moving && Math.floor(this.walk / Math.PI) !== prevStep) this.puff(w.x[h] - Math.sin(ang) * 0.3, w.y[h] - Math.cos(ang) * 0.3);
-      const leg = moving ? Math.sin(this.walk) * 0.65 : 0;
+      const amp = this.walkAmp, leg = Math.sin(this.walk) * 0.72 * amp;
       const hx = this.sx[h], hy = this.sy[h];
       // Melee swing: a bright arc that sweeps across the front of the hero.
       if (!this.slash) { this.slash = new THREE.Mesh(new THREE.RingGeometry(0.9, 2.0, 24, 1, -1.0, 2.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.scene.add(this.slash); }
@@ -641,10 +645,10 @@ export class Renderer3D {
       if (this.slashT > 0) { this.slashT -= dt; const k = 1 - Math.max(0, this.slashT) / 0.22;
         this.slash.position.set(hx, 1.0 - k * 0.3, hy); const sw = this.combo === 1 ? -1 : 1; this.slash.rotation.y = ang - Math.PI / 2 + sw * (0.7 - k * 1.4); this.slash.scale.setScalar((this.combo === 2 ? 1.2 : 0.85) + k * 0.35);
         (this.slash.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.75; }
-      hero.position.set(hx + Math.sin(ang) * lunge, moving ? Math.abs(Math.sin(this.walk)) * 0.12 : 0, hy + Math.cos(ang) * lunge);
-      hero.rotation.order = 'YXZ'; hero.rotation.y = ang;
+      hero.position.set(hx + Math.sin(ang) * lunge, (1 - Math.cos(2 * this.walk)) * 0.065 * amp, hy + Math.cos(ang) * lunge);
+      hero.rotation.order = 'YXZ'; hero.rotation.y = ang; hero.rotation.z = Math.sin(this.walk) * 0.06 * amp; // two bounces per stride, side-to-side sway
       // Lean into the run, flinch back when hit.
-      this.hurtT = Math.max(0, this.hurtT - dt); this.lean += ((moving ? 0.16 : 0) - this.hurtT * 1.2 - this.lean) * Math.min(1, dt * 10); hero.rotation.x = this.lean;
+      this.hurtT = Math.max(0, this.hurtT - dt); this.lean += (0.16 * amp - this.hurtT * 1.2 - this.lean) * Math.min(1, dt * 10); hero.rotation.x = this.lean;
       const r = this.rig!;
       r.legL.rotation.x = leg; r.legR.rotation.x = -leg;
       // Attack: melee = wind-up, fast slash and a body twist; ranged = raise the weapon and recoil.
@@ -652,7 +656,7 @@ export class Renderer3D {
       const ranged = (content.heroes[cls]?.range ?? 2) > 3;
       this.atkT = Math.max(0, this.atkT - dt); this.castT = Math.max(0, this.castT - dt);
       const breathe = moving ? 0 : Math.sin(this.time * 2.2) * 0.06;
-      let armR = leg * 0.6 + breathe, armL = -leg * 0.6 - breathe, twist = 0, armRz = 0, hop = 0;
+      let armR = leg * 0.85 + breathe, armL = -leg * 0.85 - breathe, twist = 0, armRz = 0, hop = 0;
       if (this.atkT > 0) {
         const k = 1 - this.atkT / (ranged ? 0.35 : 0.32);
         if (ranged) { armR = -1.35 - (k > 0.55 ? Math.sin((k - 0.55) / 0.45 * Math.PI) * 0.35 : 0); armL = -0.5; }
