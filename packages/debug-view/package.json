@@ -5,6 +5,7 @@
   "dependencies": {
     "@lb/content": "workspace:*",
     "@lb/core": "workspace:*",
+    "peerjs": "1.5.4",
     "three": "0.170.0"
   },
   "devDependencies": {

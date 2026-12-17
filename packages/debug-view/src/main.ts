@@ -7,7 +7,7 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
-import { DELAY, Lockstep, claudeTransport, localTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
+import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command } from '@lb/core';
@@ -363,10 +363,11 @@ const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'b
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
-function hostId(): string { const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
+const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
+function hostId(): string { if (transport?.lead && lobbyPeers().some(p => p.id === transport!.lead)) return transport.lead; const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
 function renderLobby() {
   if (!transport) return;
-  const ps = lobbyPeers().sort((a, b) => a.id < b.id ? -1 : 1), host = hostId();
+  const ps = lobbyPeers().sort(byLead), host = hostId();
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
     return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
   const iAmHost = transport.me === host, allReady = ps.length > 0 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
@@ -379,9 +380,9 @@ function renderLobby() {
   const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
   $('coopMsg').textContent = ps.length > 4 ? 'Не больше 4 игроков.'
     : canAuto ? `Все готовы — старт через ${left}…`
-    : ps.length <= 1 ? `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`
+    : ps.length <= 1 ? (transport.kind === 'p2p' ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
-  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
 }
 const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
@@ -403,12 +404,43 @@ function beginCoop(st: Start) {
   $('spd').style.display = $('pause').style.display = 'none'; // one shared clock in co-op: no pause or speed-up
   tip(`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
 }
-$('coopBtn').onclick = async () => {
-  $('coopOv').hidden = false; $('coopMsg').textContent = 'Подключение…'; $('coopList').innerHTML = ''; $('coopNet').textContent = `Версия ${__BUILD__} · подключение к комнате…`;
-  if (!transport) transport = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
-  if (!transport) { $('coopMsg').textContent = 'Подключиться к общей комнате не удалось. Кооператив работает только внутри claude.ai для вошедших в аккаунт людей, которым открыта эта страница.'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
+function lobbyUp(t: Transport) {
+  transport = t; $('coopRoom').hidden = true;
   transport.onPeers(onPeers); lobbyPublish(); renderLobby();
   clearInterval(lobbyTimer); lobbyTimer = window.setInterval(() => { if (!$('coopOv').hidden) renderLobby(); }, 300);
+}
+const inClaude = () => !!(window as unknown as { claude?: unknown }).claude;
+const peerServer = () => /peer=([\w.:-]+)/.exec(location.hash)?.[1];
+/** Without claude.ai (a page hosted elsewhere): rooms by code, players connect directly. */
+async function roomGo(code: string, create: boolean) {
+  code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 4) { $('coopMsg').textContent = 'Код — 4 буквы или цифры.'; return; }
+  $('coopMsg').textContent = create ? 'Создаю комнату…' : 'Подключаюсь к комнате ' + code + '…';
+  try {
+    const t = await p2pTransport(code, create, peerServer());
+    $('roomTxt').textContent = code; $('roomShow').hidden = false; lobbyUp(t);
+  } catch (e) {
+    const ty = String((e as { type?: string }).type ?? (e as Error).message ?? e);
+    $('coopMsg').textContent = ty === 'unavailable-id' ? 'Такая комната уже есть — создайте ещё раз.' : ty === 'peer-unavailable' ? 'Комнаты с таким кодом нет. Проверьте код: друг должен сначала нажать «Создать комнату».' : 'Не удалось подключиться (' + ty + '). Проверьте интернет и попробуйте ещё раз.';
+    $('coopNet').textContent = `Версия ${__BUILD__} · напрямую · ${ty}`;
+  }
+}
+const newCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+$('roomNew').onclick = () => void roomGo(newCode(), true);
+$('roomJoin').onclick = () => void roomGo(($('roomCode') as HTMLInputElement).value, false);
+$('roomCopy').onclick = async () => { const url = location.href.split('#')[0] + '#room-' + $('roomTxt').textContent; try { await navigator.clipboard.writeText(url); $('roomCopy').textContent = 'Скопировано'; } catch { $('roomCopy').textContent = url; } };
+$('coopBtn').onclick = async () => {
+  $('coopOv').hidden = false; $('coopList').innerHTML = '';
+  if (transport) { lobbyPublish(); renderLobby(); return; }
+  if (!inClaude() && !location.hash.includes('coop-local')) {
+    $('coopRoom').hidden = false; $('coopMsg').textContent = 'Создайте комнату и скажите другу код — или введите код друга. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
+    const m = /room-([A-Z0-9]{4,6})/i.exec(location.hash); if (m) { ($('roomCode') as HTMLInputElement).value = m[1].toUpperCase(); void roomGo(m[1], false); }
+    return;
+  }
+  $('coopMsg').textContent = 'Подключение…'; $('coopNet').textContent = `Версия ${__BUILD__} · подключение к комнате…`;
+  const t = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
+  if (!t) { $('coopMsg').textContent = 'Подключиться к общей комнате не удалось. Внутри claude.ai кооператив работает только для вошедших в аккаунт. Без входа играйте по коду комнаты на отдельной ссылке игры (вне claude.ai).'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
+  lobbyUp(t);
 };
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
 $('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyPublish(); renderLobby(); });
@@ -417,7 +449,7 @@ $('coopBack').onclick = () => { $('coopOv').hidden = true; lobbyReady = false; t
 $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
-  const ps = lobbyPeers().sort((a, b) => a.id < b.id ? -1 : 1);
+  const ps = lobbyPeers().sort(byLead);
   const st: Start = { gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
@@ -740,3 +772,5 @@ function hud() {
 }
 
 $('ver').textContent = 'версия ' + __BUILD__;
+// Opened from a friend's room link (outside claude.ai): go straight to that room.
+if (/room-[A-Z0-9]{4,6}/i.test(location.hash) && !inClaude()) setTimeout(() => $('coopBtn').click(), 300);

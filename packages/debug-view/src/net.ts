@@ -5,7 +5,7 @@
 import type { Command, Game } from '@lb/core';
 
 export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
-export interface Transport { kind: 'claude' | 'local'; me: string; connected(): boolean; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
+export interface Transport { kind: 'claude' | 'local' | 'p2p'; lead?: string; me: string; connected(): boolean; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
 
 /** claude.ai room: the page's shared room (everyone who has this artifact open). null when this view cannot use rooms at all. */
 /** Why the last claudeTransport() returned null (shown in the lobby). */
@@ -50,6 +50,52 @@ export function localTransport(): Transport {
   return {
     kind: 'local', me, connected: () => true, diag: () => 'локальная проверка',
     set: patch => { mine = { ...mine, ...patch }; for (const k of Object.keys(patch)) if (patch[k] === null) delete mine[k]; if (!pending) { pending = true; queueMicrotask(() => { pending = false; send(); notify(); }); } },
+    onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
+    peers: list,
+  };
+}
+
+/** Peer-to-peer over WebRTC (PeerJS; its public server only introduces the players): works without any account,
+ * on a page hosted outside claude.ai. The room creator is the hub: everyone sends it their state and it relays the whole list. */
+export async function p2pTransport(code: string, create: boolean, server?: string): Promise<Transport> {
+  const { Peer } = await import('peerjs');
+  const hub = 'lbastion-' + code.toLowerCase();
+  const opts = server ? { host: server.split(':')[0], port: +(server.split(':')[1] ?? 9000), path: '/', secure: false } : {};
+  const peer = create ? new Peer(hub, opts) : new Peer(opts);
+  await new Promise<void>((ok, bad) => { peer.on('open', () => ok()); peer.on('error', e => bad(e)); setTimeout(() => bad(new Error('timeout')), 15000); });
+  const me = peer.id; let mine: Record<string, unknown> = {}; const states = new Map<string, Record<string, unknown>>();
+  const fns: ((p: NetPeer[]) => void)[] = []; let err = '', up = create;
+  const list = (): NetPeer[] => [{ id: me, me: true, state: mine }, ...[...states].filter(([id]) => id !== me).map(([id, state]) => ({ id, me: false, state }))];
+  const notify = () => { const l = list(); for (const f of fns) f(l); };
+  type Conn = ReturnType<typeof peer.connect>;
+  const conns = new Map<string, Conn>(); let toHub: Conn | null = null;
+  const all = () => ({ t: 'p', peers: Object.fromEntries([[me, mine], ...states]) });
+  let pending = false;
+  const flush = () => { if (pending) return; pending = true; queueMicrotask(() => { pending = false;
+    if (create) { const m = all(); for (const c of conns.values()) if (c.open) c.send(m); } else if (toHub?.open) toHub.send({ t: 's', state: mine });
+    notify(); }); };
+  if (create) {
+    peer.on('connection', c => {
+      c.on('open', () => { conns.set(c.peer, c); c.send(all()); });
+      c.on('data', d => { const m = d as { t: string; state: Record<string, unknown> }; if (m.t === 's') { states.set(c.peer, m.state); flush(); } });
+      c.on('close', () => { conns.delete(c.peer); states.delete(c.peer); flush(); });
+    });
+  } else {
+    await new Promise<void>((ok, bad) => {
+      toHub = peer.connect(hub, { reliable: true });
+      toHub.on('open', () => { up = true; ok(); });
+      toHub.on('data', d => { const m = d as { t: string; peers: Record<string, Record<string, unknown>> }; if (m.t === 'p') { states.clear(); for (const [id, st] of Object.entries(m.peers)) if (id !== me) states.set(id, st); notify(); } });
+      toHub.on('close', () => { up = false; err = 'ведущий вышел'; states.clear(); notify(); });
+      peer.on('error', e => { err = String((e as { type?: string }).type ?? e); bad(e); });
+      setTimeout(() => bad(new Error('timeout')), 15000);
+    });
+  }
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch { /* gone */ } });
+  addEventListener('pagehide', () => peer.destroy());
+  return {
+    kind: 'p2p', me, lead: hub, connected: () => up && (create || !!toHub?.open),
+    diag: () => `комната ${code.toUpperCase()}${err ? ' · ' + err : ''}`,
+    set: patch => { mine = { ...mine, ...patch }; for (const k of Object.keys(patch)) if (patch[k] === null) delete mine[k]; flush(); },
     onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
     peers: list,
   };
