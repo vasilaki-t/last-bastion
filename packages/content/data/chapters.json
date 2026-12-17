@@ -17,5 +17,17 @@
     "armor": 12,
     "goldMult": 5,
     "xpMult": 4
+  },
+  {
+    "id": 3,
+    "name": "Огненные пустоши",
+    "map": "map3",
+    "theme": "ash",
+    "waveOffset": 0,
+    "hpMult": 30,
+    "dmgMult": 11,
+    "armor": 25,
+    "goldMult": 22,
+    "xpMult": 14
   }
 ]

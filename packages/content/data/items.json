@@ -1343,5 +1343,563 @@
       "cdr": 0.15,
       "manaRegen": 15
     }
+  },
+  {
+    "id": "war_gauntlet",
+    "name": "Боевая перчатка",
+    "price": 260,
+    "shop": "forge",
+    "mods": {
+      "damage": 8,
+      "attackSpeed": 0.05
+    },
+    "tier": 1
+  },
+  {
+    "id": "iron_helm",
+    "name": "Железный шлем",
+    "price": 280,
+    "shop": "forge",
+    "mods": {
+      "armor": 4,
+      "str": 3
+    },
+    "tier": 1
+  },
+  {
+    "id": "hunter_charm",
+    "name": "Оберег охотника",
+    "price": 260,
+    "shop": "arcane",
+    "mods": {
+      "agi": 5,
+      "crit": 0.03
+    },
+    "tier": 1
+  },
+  {
+    "id": "moon_pendant",
+    "name": "Лунный кулон",
+    "price": 260,
+    "shop": "arcane",
+    "mods": {
+      "int": 5,
+      "manaRegen": 1.5
+    },
+    "tier": 1
+  },
+  {
+    "id": "knight_shield",
+    "name": "Рыцарский щит",
+    "tier": 2,
+    "recipe": {
+      "components": [
+        "iron_helm",
+        "leather_armor"
+      ],
+      "cost": 300
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 12,
+      "str": 6,
+      "hpRegen": 3
+    }
+  },
+  {
+    "id": "fury_gauntlets",
+    "name": "Перчатки ярости",
+    "tier": 2,
+    "recipe": {
+      "components": [
+        "war_gauntlet",
+        "quiver"
+      ],
+      "cost": 300
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 18,
+      "attackSpeed": 0.22
+    }
+  },
+  {
+    "id": "falcon_eye",
+    "name": "Соколиный глаз",
+    "tier": 2,
+    "recipe": {
+      "components": [
+        "hunter_charm",
+        "predator_claws"
+      ],
+      "cost": 300
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 12,
+      "crit": 0.18
+    }
+  },
+  {
+    "id": "moon_staff",
+    "name": "Лунный посох",
+    "tier": 2,
+    "recipe": {
+      "components": [
+        "moon_pendant",
+        "spell_tome"
+      ],
+      "cost": 320
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 14,
+      "spellPower": 0.16,
+      "manaRegen": 2
+    }
+  },
+  {
+    "id": "troll_heart",
+    "name": "Сердце тролля",
+    "tier": 2,
+    "recipe": {
+      "components": [
+        "ring_regen",
+        "iron_helm"
+      ],
+      "cost": 350
+    },
+    "shop": "arcane",
+    "mods": {
+      "str": 10,
+      "hpRegen": 14,
+      "armor": 3
+    }
+  },
+  {
+    "id": "dragon_lance",
+    "name": "Драконье копьё",
+    "tier": 3,
+    "recipe": {
+      "components": [
+        "fury_gauntlets",
+        "duelist_blade"
+      ],
+      "cost": 950
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 55,
+      "attackSpeed": 0.35,
+      "lifesteal": 0.1
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "damage": 15,
+        "attackSpeed": 0.05
+      }
+    }
+  },
+  {
+    "id": "fortress_wall",
+    "name": "Крепостная стена",
+    "tier": 3,
+    "recipe": {
+      "components": [
+        "knight_shield",
+        "guardian_armor"
+      ],
+      "cost": 950
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 30,
+      "str": 15,
+      "hpRegen": 12,
+      "bastionArmorAura": 5
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "armor": 6,
+        "str": 6
+      }
+    }
+  },
+  {
+    "id": "hawk_crown",
+    "name": "Корона ястреба",
+    "tier": 3,
+    "recipe": {
+      "components": [
+        "falcon_eye",
+        "night_cloak"
+      ],
+      "cost": 900
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 30,
+      "crit": 0.22,
+      "critMultSet": 2.4
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "agi": 8,
+        "crit": 0.03
+      }
+    }
+  },
+  {
+    "id": "moon_scepter",
+    "name": "Скипетр луны",
+    "tier": 3,
+    "recipe": {
+      "components": [
+        "moon_staff",
+        "tome_power"
+      ],
+      "cost": 950
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 32,
+      "spellPower": 0.45,
+      "cdr": 0.1
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        750,
+        1100
+      ],
+      "perLevel": {
+        "int": 10,
+        "spellPower": 0.06
+      }
+    }
+  },
+  {
+    "id": "troll_crown",
+    "name": "Венец тролля",
+    "tier": 3,
+    "recipe": {
+      "components": [
+        "troll_heart",
+        "life_orb"
+      ],
+      "cost": 900
+    },
+    "shop": "arcane",
+    "mods": {
+      "str": 25,
+      "hpRegen": 30,
+      "armor": 6
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        700,
+        1000
+      ],
+      "perLevel": {
+        "str": 8,
+        "hpRegen": 8
+      }
+    }
+  },
+  {
+    "id": "dragon_fang",
+    "name": "Клык дракона",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "dragon_lance"
+      ],
+      "cost": 13000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 150,
+      "attackSpeed": 0.5,
+      "lifesteal": 0.25
+    }
+  },
+  {
+    "id": "eternal_bulwark",
+    "name": "Вечный бастион",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "fortress_wall"
+      ],
+      "cost": 13000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 55,
+      "str": 50,
+      "hpRegen": 35,
+      "bastionArmorAura": 12
+    }
+  },
+  {
+    "id": "moon_throne",
+    "name": "Лунный трон",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "moon_scepter"
+      ],
+      "cost": 13000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 90,
+      "spellPower": 0.8,
+      "cdr": 0.18
+    }
+  },
+  {
+    "id": "storm_eye",
+    "name": "Глаз бури",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "hawk_crown"
+      ],
+      "cost": 13000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 85,
+      "crit": 0.3,
+      "critMultSet": 2.8,
+      "attackSpeed": 0.2
+    }
+  },
+  {
+    "id": "ember_blade",
+    "name": "Клинок пепла",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "frost_blade"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 380,
+      "attackSpeed": 0.6,
+      "crit": 0.25,
+      "splash": 0.4,
+      "splashRadius": 3.5
+    }
+  },
+  {
+    "id": "magma_plate",
+    "name": "Магмовый доспех",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "glacier_plate"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 90,
+      "str": 130,
+      "hpRegen": 70
+    }
+  },
+  {
+    "id": "phoenix_fang",
+    "name": "Клык феникса",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "winter_fang"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 300,
+      "lifesteal": 0.5,
+      "agi": 90
+    }
+  },
+  {
+    "id": "volcano_maul",
+    "name": "Молот вулкана",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "avalanche_maul"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 400,
+      "crit": 0.2,
+      "splash": 0.9,
+      "splashRadius": 5
+    }
+  },
+  {
+    "id": "cinder_veil",
+    "name": "Пепельный покров",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "snow_veil"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 160,
+      "crit": 0.3,
+      "armor": 30
+    }
+  },
+  {
+    "id": "sun_staff",
+    "name": "Посох солнца",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "aurora_staff"
+      ],
+      "cost": 60000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 180,
+      "spellPower": 1.4,
+      "cdr": 0.25
+    }
+  },
+  {
+    "id": "flame_crown",
+    "name": "Пламенный венец",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "frost_crown"
+      ],
+      "cost": 60000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 130,
+      "str": 70,
+      "agi": 70,
+      "spellPower": 1.1,
+      "cdr": 0.2,
+      "manaRegen": 35
+    }
+  },
+  {
+    "id": "dragon_heart",
+    "name": "Сердце дракона",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "dragon_fang"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 340,
+      "attackSpeed": 0.7,
+      "lifesteal": 0.35
+    }
+  },
+  {
+    "id": "titan_bulwark",
+    "name": "Бастион титанов",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "eternal_bulwark"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 110,
+      "str": 110,
+      "hpRegen": 80,
+      "bastionArmorAura": 20
+    }
+  },
+  {
+    "id": "star_throne",
+    "name": "Звёздный трон",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "moon_throne"
+      ],
+      "cost": 60000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 200,
+      "spellPower": 1.6,
+      "cdr": 0.22
+    }
+  },
+  {
+    "id": "tempest_eye",
+    "name": "Око бури",
+    "chapter": 3,
+    "tier": 5,
+    "recipe": {
+      "components": [
+        "storm_eye"
+      ],
+      "cost": 60000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 190,
+      "crit": 0.4,
+      "critMultSet": 3.2,
+      "attackSpeed": 0.3
+    }
   }
 ]

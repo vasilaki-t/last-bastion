@@ -5402,13 +5402,13 @@
     },
     "growth": {
       "str": 1.5,
-      "agi": 2.1,
+      "agi": 1.9,
       "int": 0.8
     },
     "baseHp": 220,
     "baseMana": 80,
-    "baseDamage": 26,
-    "attackInterval": 1.25,
+    "baseDamage": 22,
+    "attackInterval": 1.4,
     "range": 2.6,
     "moveSpeed": 5.3,
     "baseArmor": 3,
@@ -5419,8 +5419,8 @@
       "E"
     ],
     "cleave": {
-      "radius": 2.2,
-      "share": 0.35
+      "radius": 2.0,
+      "share": 0.2
     },
     "botGoals": [
       "tempest_boots",
@@ -5584,16 +5584,16 @@
         "kind": "active",
         "maxLevel": 10,
         "cooldown": [
+          10.0,
+          9.67,
+          9.33,
+          9.0,
+          8.67,
+          8.33,
           8.0,
           7.67,
           7.33,
-          7.0,
-          6.67,
-          6.33,
-          6.0,
-          5.67,
-          5.33,
-          5.0
+          7.0
         ],
         "mana": [
           45,
@@ -5608,16 +5608,16 @@
           45
         ],
         "damage": [
-          80,
-          133,
-          187,
-          240,
-          293,
-          347,
-          400,
-          453,
-          507,
-          560
+          70,
+          116,
+          161,
+          207,
+          252,
+          298,
+          343,
+          389,
+          434,
+          480
         ],
         "avgTargets": 3,
         "target": "direction",
@@ -5698,54 +5698,54 @@
         "maxLevel": 10,
         "passiveMods": [
           {
-            "attackSpeed": 0.04,
-            "crit": 0.015,
-            "damage": 5
+            "attackSpeed": 0.03,
+            "crit": 0.01,
+            "damage": 4
           },
           {
-            "attackSpeed": 0.08,
+            "attackSpeed": 0.06,
+            "crit": 0.02,
+            "damage": 8
+          },
+          {
+            "attackSpeed": 0.09,
             "crit": 0.03,
-            "damage": 10
+            "damage": 12
           },
           {
             "attackSpeed": 0.12,
-            "crit": 0.045,
-            "damage": 15
+            "crit": 0.04,
+            "damage": 16
           },
           {
-            "attackSpeed": 0.16,
-            "crit": 0.06,
+            "attackSpeed": 0.15,
+            "crit": 0.05,
             "damage": 20
           },
           {
-            "attackSpeed": 0.2,
-            "crit": 0.075,
-            "damage": 25
+            "attackSpeed": 0.18,
+            "crit": 0.06,
+            "damage": 24
+          },
+          {
+            "attackSpeed": 0.21,
+            "crit": 0.07,
+            "damage": 28
           },
           {
             "attackSpeed": 0.24,
+            "crit": 0.08,
+            "damage": 32
+          },
+          {
+            "attackSpeed": 0.27,
             "crit": 0.09,
-            "damage": 30
+            "damage": 36
           },
           {
-            "attackSpeed": 0.28,
-            "crit": 0.105,
-            "damage": 35
-          },
-          {
-            "attackSpeed": 0.32,
-            "crit": 0.12,
+            "attackSpeed": 0.3,
+            "crit": 0.1,
             "damage": 40
-          },
-          {
-            "attackSpeed": 0.36,
-            "crit": 0.135,
-            "damage": 45
-          },
-          {
-            "attackSpeed": 0.4,
-            "crit": 0.15,
-            "damage": 50
           }
         ]
       },
@@ -6248,17 +6248,17 @@
       "int": 14
     },
     "growth": {
-      "str": 2.3,
+      "str": 2.5,
       "agi": 0.6,
       "int": 0.9
     },
-    "baseHp": 260,
+    "baseHp": 300,
     "baseMana": 90,
-    "baseDamage": 30,
-    "attackInterval": 1.6,
+    "baseDamage": 36,
+    "attackInterval": 1.45,
     "range": 2.0,
     "moveSpeed": 4.6,
-    "baseArmor": 6,
+    "baseArmor": 8,
     "skillOrder": [
       "R",
       "Q",
@@ -6266,8 +6266,8 @@
       "E"
     ],
     "cleave": {
-      "radius": 2.6,
-      "share": 0.45
+      "radius": 2.8,
+      "share": 0.6
     },
     "botGoals": [
       "tempest_boots",
@@ -6431,16 +6431,16 @@
         "kind": "active",
         "maxLevel": 10,
         "cooldown": [
-          9,
-          9,
-          9,
-          9,
-          9,
-          9,
-          9,
-          9,
-          9,
-          9
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
         ],
         "mana": [
           60,
@@ -6455,16 +6455,16 @@
           60
         ],
         "damage": [
-          70,
-          122,
-          174,
-          227,
-          279,
-          331,
-          383,
-          436,
-          488,
-          540
+          98,
+          171,
+          244,
+          318,
+          391,
+          463,
+          536,
+          610,
+          683,
+          756
         ],
         "avgTargets": 4,
         "target": "self",
@@ -6556,16 +6556,16 @@
               40
             ],
             "damageMult": [
-              0.15,
-              0.2,
-              0.25,
               0.3,
-              0.35,
-              0.4,
-              0.45,
+              0.37,
+              0.43,
               0.5,
-              0.55,
-              0.6
+              0.57,
+              0.63,
+              0.7,
+              0.77,
+              0.83,
+              0.9
             ],
             "lifesteal": 0.08
           }
@@ -6673,11 +6673,11 @@
           320
         ],
         "damage": [
-          160,
-          250,
-          340,
-          430,
-          520
+          224,
+          350,
+          476,
+          602,
+          728
         ],
         "avgTargets": 7,
         "target": "self",

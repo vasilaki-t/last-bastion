@@ -35,8 +35,13 @@ const ITEM_ICON: Record<string, string> = {
   pilgrim_boots: 'boots', thorn_shield: 'shield', predator_fang: 'fang', spark_wand: 'staff', garrison_banner: 'shield', snare_net: 'duel', life_orb: 'orb',
   storm_herald: 'reaper', titan_plate: 'mail', sage_crown: 'crown', vampire_maw: 'drop', shadow_veil: 'feather', eternity_staff: 'staff', tempest_boots: 'wing',
   bastion_aegis: 'shield', potion_big: 'potion', fire_bomb: 'orb',
+  cleave_axe: 'axe', blast_quiver: 'claws', thunder_maul: 'axe', rally_banner: 'horn', storm_censer: 'orb',
+  frost_blade: 'sword', glacier_plate: 'mail', winter_fang: 'fang', avalanche_maul: 'axe', snow_veil: 'feather', aurora_staff: 'staff', frost_crown: 'crown',
+  war_gauntlet: 'gloves', iron_helm: 'armor', hunter_charm: 'ring', moon_pendant: 'gem', knight_shield: 'shield', fury_gauntlets: 'gloves', falcon_eye: 'wing',
+  moon_staff: 'staff', troll_heart: 'drop', dragon_lance: 'reaper', fortress_wall: 'shield', hawk_crown: 'crown', moon_scepter: 'staff', troll_crown: 'crown',
+  dragon_fang: 'fang', eternal_bulwark: 'mail', moon_throne: 'crown', storm_eye: 'orb',
 };
-const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e'];
+const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e', '#e07aff', '#7dffc0'];
 export function itemIcon(id: string, tier = 1): string {
   const col = id === 'potion_health' || id === 'potion_big' ? '#ff6a6a' : id === 'fire_bomb' ? '#ff9a4a' : id === 'potion_mana' ? '#6aa8ff' : TIER_COL[tier] ?? TIER_COL[1];
   return `<svg class="ico" viewBox="0 0 24 24" style="stroke:${col}">${P[ITEM_ICON[id]] ?? P.gem}</svg>`;

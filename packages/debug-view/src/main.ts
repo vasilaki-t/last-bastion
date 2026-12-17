@@ -57,7 +57,7 @@ function startRun(meta: SaveMeta) {
   game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
-  if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip('Новая карта: герой, предметы и золото с вами. В магазинах — мифические предметы и великие книги.', 5); }
+  if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.`, 5); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
 $('nextMap').onclick = () => {
@@ -675,10 +675,10 @@ function renderShop() {
   let rows = '';
   const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
   const owned = (id: string) => g.hero.items.includes(id) || g.hero.backpack.includes(id);
-  const tierName = ['', '', 'составной · ', 'легендарный · ', 'мифический · '];
+  const tierName = ['', '', 'составной · ', 'легендарный · ', 'мифический · ', 'божественный · '];
   const pool = [...g.hero.items, ...g.hero.backpack];
   const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
-  const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические'][t]}</div>`;
+  const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические', 'Божественные'][t]}</div>`;
   let lastTier = 0;
   const goals = g.hero.def.botGoals ?? [];
   const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
@@ -757,8 +757,9 @@ function minimap() {
   const g = game; if (!g || ++mmT % 3) return;
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
   const winter = g.chapter.theme === 'winter';
-  mmc.fillStyle = winter ? '#5a6a7e' : '#2f4a26'; mmc.fillRect(0, 0, S, S);
-  mmc.strokeStyle = winter ? '#c8d2de' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
+  const ash = g.chapter.theme === 'ash';
+  mmc.fillStyle = winter ? '#5a6a7e' : ash ? '#3a2e2c' : '#2f4a26'; mmc.fillRect(0, 0, S, S);
+  mmc.strokeStyle = winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
   const open = new Set((game?.c.map ?? content.map).gateOrder.slice(0, dirs.count));

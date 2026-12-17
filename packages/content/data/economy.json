@@ -130,6 +130,44 @@
         "levels": 2,
         "price": 20000,
         "growth": 1.1
+      },
+      {
+        "id": "book_str3",
+        "name": "Книга вулкана",
+        "chapter": 3,
+        "stats": {
+          "str": 80
+        },
+        "price": 70000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_agi3",
+        "name": "Книга вихря",
+        "chapter": 3,
+        "stats": {
+          "agi": 80
+        },
+        "price": 70000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_int3",
+        "name": "Книга звёзд",
+        "chapter": 3,
+        "stats": {
+          "int": 80
+        },
+        "price": 70000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_xp3",
+        "name": "Огненный том опыта",
+        "chapter": 3,
+        "levels": 4,
+        "price": 90000,
+        "growth": 1.1
       }
     ]
   },
