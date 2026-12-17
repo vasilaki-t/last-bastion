@@ -200,7 +200,25 @@ export class Renderer3D {
       }
     }
     edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; G.add(edgeStones); // only a few stones: keep the roads clean
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), mat(winter ? 0xb8bcc6 : 0xc8b48a)); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
+    const pm = mat(winter ? 0xb8bcc6 : 0xc8b48a);
+    // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
+    pm.onBeforeCompile = sh => {
+      sh.uniforms.uSnow = { value: winter ? 1 : 0 };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vW; uniform float uSnow;
+        float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vW.y > 0.1) {
+          float r = length(vW.xz), ring = floor(r / 1.5), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
+          float n = max(6.0, floor(r * 3.2)), seg = a * n + ring * 0.5, id = floor(seg);
+          float gr = min(min(fract(r / 1.5), 1.0 - fract(r / 1.5)) * 1.5, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
+          diffuseColor.rgb *= 0.9 + h21(vec2(id, ring)) * 0.16;
+          diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.03, 0.09, gr));
+          if (uSnow > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), smoothstep(0.55, 0.9, h21(vec2(id * 0.37, ring * 1.7))) * 0.6);
+        }`);
+    };
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), pm); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
     for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: winter ? 0x9aa0ac : 0xa8946a })); ringStone.position.y = 0.16; G.add(ringStone); }
     const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; G.add(curb);
     for (const l of lanternsOf(m)) add(lanternGeo(), l.x, l.y);

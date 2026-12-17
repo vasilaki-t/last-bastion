@@ -490,9 +490,10 @@ function frame(now: number) {
     pushMove(); net.receive(transport!.peers());
     acc += dt * game.speed; const lim = net.limit(); let steps = 0;
     while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
-    if (game.tick >= lim) { acc = Math.min(acc, game.dt); waitT += dt; } else waitT = 0;
+    if (game.tick >= lim) acc = Math.min(acc, game.dt);
+    if (steps > 0) waitT = 0; else waitT += dt; // "waiting" only when the game has not moved at all (a slower partner just sets the pace)
     if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
-    $('netWait').hidden = waitT < 1.2;
+    $('netWait').hidden = waitT < 2; if (waitT >= 2) $('netWait').textContent = `Ожидание: ${net.waitingFor.map(p => 'игрок ' + (p + 1)).join(', ') || 'связь'}… (у него свёрнута игра или слабая связь)`;
     if (++netPub % (game.speed > 1 ? 1 : 2) === 0) net.publish();
     if (net.desync && !desyncShown) { desyncShown = true; tip('Рассинхронизация с другим игроком — начните заново', 5); }
   } else if (game && game.state === 'playing' && !paused) {
