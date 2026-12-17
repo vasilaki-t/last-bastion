@@ -1305,7 +1305,8 @@
       "eternity_staff",
       "bastion_aegis",
       "titan_plate"
-    ]
+    ],
+    "element": "fire"
   },
   "assassin": {
     "name": "Тень",
@@ -2691,7 +2692,8 @@
       "eternity_staff",
       "bastion_aegis",
       "titan_plate"
-    ]
+    ],
+    "element": "poison"
   },
   "berserk": {
     "name": "Гримхольд",
@@ -6237,7 +6239,8 @@
           }
         ]
       }
-    ]
+    ],
+    "element": "ice"
   },
   "stoneguard": {
     "name": "Горм",
@@ -7501,7 +7504,8 @@
               10,
               11,
               12
-            ]
+            ],
+            "element": "fire"
           }
         ]
       },
@@ -7629,7 +7633,8 @@
               12,
               14,
               16
-            ]
+            ],
+            "element": "fire"
           },
           {
             "type": "zone",
@@ -7641,6 +7646,7 @@
           }
         ]
       }
-    ]
+    ],
+    "element": "fire"
   }
 }

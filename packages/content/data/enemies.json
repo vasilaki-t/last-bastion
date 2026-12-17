@@ -64,7 +64,8 @@
         "dps": 6,
         "duration": 2
       }
-    ]
+    ],
+    "element": "poison"
   },
   "plate": {
     "name": "Латник",
@@ -131,7 +132,8 @@
         "radius": 2.5,
         "damage": 30
       }
-    ]
+    ],
+    "element": "fire"
   },
   "bomber": {
     "name": "Подрывник",
@@ -196,7 +198,8 @@
         "stun": 1.5,
         "damageMult": 0.5
       }
-    ]
+    ],
+    "element": "fire"
   },
   "swarm_queen": {
     "name": "Королева роя",
@@ -226,7 +229,8 @@
         "dps": 40,
         "duration": 4
       }
-    ]
+    ],
+    "element": "poison"
   },
   "rift_lord": {
     "name": "Владыка разлома",
@@ -260,7 +264,8 @@
         "hp": 0.25,
         "attackSpeed": 0.5
       }
-    ]
+    ],
+    "element": "fire"
   },
   "frost_titan": {
     "name": "Ледяной титан",
@@ -290,7 +295,8 @@
         "unit": "plate",
         "count": 4
       }
-    ]
+    ],
+    "element": "freeze"
   },
   "void_herald": {
     "name": "Вестник пустоты",
@@ -332,6 +338,7 @@
         "hp": 0.25,
         "attackSpeed": 0.5
       }
-    ]
+    ],
+    "element": "ice"
   }
 }

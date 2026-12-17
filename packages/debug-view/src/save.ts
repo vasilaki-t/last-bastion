@@ -4,7 +4,7 @@ import { content } from '@lb/content';
 import { Game, type Carry, type Command } from '@lb/core';
 
 const KEY = 'lb_run_v1';
-export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean }
+export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number }
 interface SaveData extends SaveMeta { v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
 /** Content fingerprint: a save only replays correctly against the same balance data. */
@@ -80,7 +80,7 @@ export function savedRun(): (SaveData & { compatible: boolean }) | null {
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
 export async function resume(onProgress: (k: number) => void): Promise<Game | null> {
   const d = savedRun(); if (!d || !d.compatible) return null;
-  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive });
+  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves });
   let i = 0;
   while (g.tick < d.tick && g.state === 'playing') {
     const until = performance.now() + 30;
@@ -92,6 +92,6 @@ export async function resume(onProgress: (k: number) => void): Promise<Game | nu
     await new Promise(r => setTimeout(r, 0));
   }
   while (i < d.cmds.length) g.push(d.cmds[i++][1]); // commands issued after the last step
-  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive }, d.cmds.slice());
+  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves }, d.cmds.slice());
   return g;
 }

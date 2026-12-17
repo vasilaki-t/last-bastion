@@ -72,7 +72,7 @@ describe('enemies', () => {
 describe('bosses', () => {
   it('Каменный страж stomps: the hero is stunned for 1.5 s', () => {
     const { g, h, put, ticks } = arena();
-    put('guardian', 3, 0);
+    put('guardian', 3, 0); g.w.maxHp[h] = g.w.hp[h] = 1e9; // a level-1 hero would fall to the (harder) boss before the stomp
     let stunned = false;
     for (let i = 0; i < 200 && !stunned; i++) { ticks(1); if (g.w.stun[h] > 1.3) stunned = true; }
     expect(stunned).toBe(true);

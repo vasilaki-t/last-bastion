@@ -31,7 +31,9 @@ type CommandBody =
   | { t: 'buyTome' } // Altar of experience
   | { t: 'buyBook'; id: string } // chapter 2+: great books (flat stats or whole levels)
   | { t: 'buyStat'; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
-  | { t: 'bastion'; upgrade: BastionUpgrade }; // at the Bastion
+  | { t: 'bastion'; upgrade: BastionUpgrade } // at the Bastion
+  | { t: 'tower'; kind: TowerKind } | { t: 'towerUp' }; // towers, bought at the Bastion
+export type TowerKind = 'arrow' | 'fire' | 'ice' | 'poison';
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
 export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
 /** Hero inventory: active slots that give stats, plus a backpack whose items give none. */
@@ -54,6 +56,9 @@ type GameEventBody =
   | { t: 'campCleared'; gold: number; buff: number }
   | { t: 'campSpawned' }
   | { t: 'storm'; on: boolean }
+  | { t: 'finalBattle'; bosses: string[] }
+  | { t: 'towerBuilt'; kind: TowerKind; x: number; y: number }
+  | { t: 'elem'; target: number; el: number; x: number; y: number }
   | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
@@ -78,7 +83,9 @@ interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number> }
 const DASH_SPEED = 35;
 /** Summoned unit kinds (index stored in world.type for rendering). */
-export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake'];
+/** Attack elements: 0 none, 1 freeze (chance to freeze), 2 ice (slow), 3 fire (burn), 4 poison (long poison). */
+export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
+export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number }
@@ -176,11 +183,11 @@ export class Game {
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
   }
 
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number } = {}) {
     this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
     if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
     this.c = c;
-    this.wave = this.chapter.waveOffset; this.lastWave = this.chapter.waveOffset + c.economy.waveCount;
+    this.wave = this.chapter.waveOffset; this.lastWave = this.chapter.waveOffset + Math.max(5, Math.round(opts.waves ?? c.economy.waveCount)); // the player picks how many waves
     this.dt = 1 / c.combat.tickRate;
     this.endless = !!opts.endless; this.adaptive = !!opts.adaptive;
     this.diff = c.difficulty[opts.difficulty ?? 'normal'] ?? c.difficulty.normal;
@@ -229,6 +236,34 @@ export class Game {
   // Guards stand at the map's camp clearing and fight only heroes who come close; clearing the camp pays gold and
   // grants «Сила рощи» (+25% damage, +20% attack speed for 60 s). The camp refills two minutes later.
   campBuffT = 0;
+  /** Attack element of every unit (index into ELEMENTS) and the damage-over-time it carries. */
+  readonly elemOf = new Int8Array(CAPACITY);
+  private burnDps = new Float32Array(CAPACITY); private burnT = new Float32Array(CAPACITY);
+  private poisonDps = new Float32Array(CAPACITY); private poisonT = new Float32Array(CAPACITY);
+  burning(i: number) { return this.burnT[i] > 0; } poisoned(i: number) { return this.poisonT[i] > 0; }
+  /** A basic hit (melee or projectile) carries its source's element onto the target. */
+  private onHitElement(src: number, t: number, dmg: number) {
+    const w = this.w, el = src >= 0 ? this.elemOf[src] : 0;
+    if (!el || !w.alive[t] || w.kind[t] === KIND.bastion) return;
+    if (el === 1) { if (this.rng() < 0.2) { this.applyStun(t, 0.6); this.events.push({ t: 'elem', target: t, el, x: w.x[t], y: w.y[t] }); } return; }
+    if (el === 2) this.applySlow(t, 0.3, 1.5);
+    else if (el === 3) { this.burnDps[t] = Math.max(this.burnT[t] > 0 ? this.burnDps[t] : 0, dmg * 0.2); this.burnT[t] = 3; }
+    else if (el === 4) { this.poisonDps[t] = Math.max(this.poisonT[t] > 0 ? this.poisonDps[t] : 0, dmg * 0.12); this.poisonT[t] = 5; }
+    this.events.push({ t: 'elem', target: t, el, x: w.x[t], y: w.y[t] });
+  }
+  /** Burn and poison tick on everyone (heroes too), whatever the source. */
+  private dotStep() {
+    const w = this.w, dt = this.dt;
+    for (let i = 0; i < w.n; i++) {
+      if (!w.alive[i] || (this.burnT[i] <= 0 && this.poisonT[i] <= 0)) continue;
+      let d = 0;
+      if (this.burnT[i] > 0) { d += this.burnDps[i] * dt; this.burnT[i] -= dt; }
+      if (this.poisonT[i] > 0) { d += this.poisonDps[i] * dt; this.poisonT[i] -= dt; }
+      if (w.kind[i] === KIND.hero && i !== this.heroId) { const back = this.cur; this.view(this.owner[i]); this.damage(i, d, -1); this.view(back); }
+      else this.damage(i, d, -1);
+    }
+  }
+  private clearElem(i: number) { this.elemOf[i] = 0; this.burnT[i] = 0; this.poisonT[i] = 0; }
   /** Sandstorm (chapters with `storm`): seconds left of the current storm, and until the next one. */
   stormT = 0; private stormNext = -1;
   private stormStep() {
@@ -355,6 +390,7 @@ export class Game {
     this.applyCommands();
     this.view(0); this.waves(); this.campStep(); this.stormStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
+    this.view(0); this.dotStep();
     this.view(0); this.eliteAuras();
     for (let i = 0; i < this.w.n; i++) {
       if (!this.w.alive[i]) continue;
@@ -411,6 +447,8 @@ export class Game {
       else if (c.t === 'buyBook') this.buyBook(c.id);
       else if (c.t === 'buyStat') this.buyStat(c.stat, c.amount);
       else if (c.t === 'bastion') this.upgradeBastion(c.upgrade);
+      else if (c.t === 'tower') this.buildTower(c.kind);
+      else if (c.t === 'towerUp') this.upgradeTowers();
       else if (c.t === 'learn') { if (learn(this.hero, c.key, this.c)) this.events.push({ t: 'learned', key: c.key, level: this.hero.skills[c.key] }); }
     }
     this.cmds.length = 0;
@@ -478,10 +516,10 @@ export class Game {
     }
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
     const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
-    const bw = w <= last ? w : E.isBossWave(w, ec) ? bossWaves[((w / ec.enemies.bossEvery) - 1) % bossWaves.length] : -1;
+    const bw = w <= last ? (bossWaves.includes(w) ? w : E.isBossWave(w, ec) ? bossWaves.find(x => x > w) ?? -1 : -1) : E.isBossWave(w, ec) ? bossWaves[(Math.ceil(w / 10) - 1) % bossWaves.length] : -1; // endless: the cycle restarts
     const bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
     if (bossType >= 0) pushSpawn(bossType);
-    this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length;
+    this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
     this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
   }
   private spawnEnemy(s: Spawn) {
@@ -500,6 +538,7 @@ export class Game {
     const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(d.boss!, ec) : 1;
     w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
     w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
+    if (boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * ((c.combat as { bossHpMult?: number }).bossHpMult ?? 1); w.dmg[id] *= (c.combat as { bossDmgMult?: number }).bossDmgMult ?? 1; }
     if (this.adapt !== 1) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * this.adapt; w.dmg[id] *= this.adapt; }
     w.armor[id] = d.armor + E.armorBonus(wave, ec) + (ch.armor ?? 0);
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
@@ -508,6 +547,7 @@ export class Game {
     if (this.adapt > 1) w.gold[id] = Math.round(w.gold[id] * this.adapt); // harder enemies (adaptive) pay more
     const A = s.af !== undefined && s.af >= 0 ? (c.combat as { waveAffixes?: { hp?: number; dmg?: number; speed?: number; armor?: number; gold?: number }[] }).waveAffixes?.[s.af] : undefined;
     this.affixOf[id] = A && !boss ? s.af! : -1;
+    this.clearElem(id); this.elemOf[id] = d.element ? ELEMENTS.indexOf(d.element) : s.elite ? 1 + Math.floor(this.rng() * 4) : 0;
     if (A && !boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * (A.hp ?? 1); w.dmg[id] *= A.dmg ?? 1; w.speed[id] *= A.speed ?? 1; w.armor[id] *= A.armor ?? 1; w.gold[id] = Math.round(w.gold[id] * (A.gold ?? 1)); }
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
@@ -605,6 +645,7 @@ export class Game {
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, dmg, id, crit);
       if (bash) this.microBash(t);
+      this.onHitElement(id, t, dmg);
       if (spl > 0 && splR > 0) { this.forEnemiesIn(tx, ty, splR, j => { if (j !== t) this.damage(j, dmg * spl, id); }); if (!this.hero.def.cleave || spl > this.hero.def.cleave.share) this.events.push({ t: 'splash', x: tx, y: ty, r: splR }); } // splash: cleave, items, buffs
     }
   }
@@ -676,6 +717,7 @@ export class Game {
     const oldMax = w.maxHp[h];
     w.maxHp[h] = s.hp; w.hp[h] = full ? s.hp : Math.min(s.hp, w.hp[h] + Math.max(0, s.hp - oldMax));
     w.dmg[h] = s.damage; w.armor[h] = s.armor; w.range[h] = d.range;
+    { let el = d.element; for (const id of this.hero.items) { const it = this.item(id); if (it?.element) el = it.element; } this.elemOf[h] = el ? ELEMENTS.indexOf(el) : 0; } // the last elemental item sets the hero's element
     w.atkInt[h] = s.interval / (1 + s.attackSpeed); w.speed[h] = s.moveSpeed;
     this.mana = Math.min(this.mana, s.maxMana);
   }
@@ -687,7 +729,7 @@ export class Game {
       this.respawnIn -= this.dt;
       if (this.respawnIn <= 0) {
         w.alive[h] = 1; w.hp[h] = w.maxHp[h]; w.x[h] = c.map.heroSpawn.x; w.y[h] = c.map.heroSpawn.y;
-        this.heroMoveTo = null; this.anchor = null; this.focus = -1; this.events.push({ t: 'heroRespawned' });
+        this.heroMoveTo = null; this.anchor = null; this.focus = -1; this.burnT[h] = 0; this.poisonT[h] = 0; this.events.push({ t: 'heroRespawned' });
       }
       return;
     }
@@ -828,6 +870,7 @@ export class Game {
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, p.dmg, p.source, p.crit);
       if (p.bash) this.microBash(t);
+      if (w.alive[p.source]) this.onHitElement(p.source, t, p.dmg);
       if (p.splash && p.splashR) { const sp = p.splash; this.forEnemiesIn(tx, ty, p.splashR, j => { if (j !== t) this.damage(j, p.dmg * sp, p.source); }); this.events.push({ t: 'splash', x: tx, y: ty, r: p.splashR }); }
       if (p.bounces > 0) { // archer «Рикошет»: bounce to the nearest enemy not hit yet, within 6 m
         let best = -1, bd = 6;
@@ -983,7 +1026,7 @@ export class Game {
             w.maxHp[id] = w.hp[id] = clone ? w.maxHp[h] * (e.hpShare ?? 0.5) : this.lv(e.hp, ctx) * sp;
             w.dmg[id] = clone ? w.dmg[h] * this.lv(e.dmgShare, ctx) : this.lv(e.dmg, ctx) * sp;
             w.armor[id] = clone ? w.armor[h] : this.lv(e.armor, ctx) || 2;
-            this.summonLife[id] = life;
+            this.summonLife[id] = life; this.clearElem(id); this.elemOf[id] = clone ? this.elemOf[h] : e.element ? ELEMENTS.indexOf(e.element) : 0;
           }
           break;
         }
@@ -1152,7 +1195,8 @@ export class Game {
     w.atkCd[id] -= this.dt;
     if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
     let t = w.validTarget(id);
-    if (t < 0 || w.gap(id, t) > 9) { t = this.nearest(id, 8, TEAM.enemies); w.setTarget(id, t); }
+    const look = Math.max(8, w.range[id]);
+    if (t < 0 || w.gap(id, t) > look + 1) { t = this.nearest(id, look, TEAM.enemies); w.setTarget(id, t); }
     if (t >= 0) {
       if (w.gap(id, t) <= w.range[id]) { if (w.atkCd[id] <= 0) this.attack(id, t); }
       else this.moveToward(id, w.x[t], w.y[t], w.speed[id]);
@@ -1336,9 +1380,72 @@ export class Game {
     return true;
   }
 
+  // ---------- towers (bought at the Bastion) ----------
+  // Up to four towers stand on the plaza between the roads and the shops; each fires an element. Their damage follows
+  // the waves (a share of a common enemy's health per shot), so they stay useful on every map.
+  static readonly TOWER_MAX = 4; static readonly TOWER_LEVEL_MAX = 5;
+  static readonly TOWER_ELEM: Record<TowerKind, number> = { arrow: 0, fire: 3, ice: 2, poison: 4 };
+  towerIds: number[] = []; towerLevel = 0; readonly towerKind = new Map<number, TowerKind>();
+  towerSlots() { return [0, 1, 2, 3].map(k => { const a = Math.PI / 8 + k * Math.PI / 2, r = this.c.map.plazaRadius - 2.5; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }); }
+  towersAlive() { return this.towerIds.filter(id => id >= 0 && this.w.alive[id] && this.w.kind[id] === KIND.summon).length; }
+  towerPrice(): number | null { const n = this.towersAlive(); return n >= Game.TOWER_MAX ? null : Math.round((500 + 350 * n) * (this.chapter.goldMult ?? 1)); }
+  towerUpPrice(): number | null { return this.towerLevel >= Game.TOWER_LEVEL_MAX ? null : Math.round(800 * (this.towerLevel + 1) * (this.chapter.goldMult ?? 1)); }
+  private buildTower(kind: TowerKind): boolean {
+    if (!this.atShop('bastion')) return this.failBuy('tower', 'tooFar');
+    const price = this.towerPrice(); if (price == null) return this.failBuy('tower', 'maxed');
+    const slots = this.towerSlots(), free = slots.findIndex((_, k) => { const id = this.towerIds[k]; return id === undefined || id < 0 || !this.w.alive[id] || this.w.kind[id] !== KIND.summon; });
+    if (free < 0) return this.failBuy('tower', 'maxed');
+    if (!this.pay('tower_' + kind, price)) return false;
+    const w = this.w, id = w.spawn();
+    w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf('tower'); this.owner[id] = this.cur;
+    w.x[id] = slots[free].x; w.y[id] = slots[free].y; w.r[id] = 1.1; w.speed[id] = 0; w.range[id] = 11; w.projSpeed[id] = 22;
+    w.atkInt[id] = kind === 'ice' ? 1.2 : kind === 'arrow' ? 0.8 : 1.0;
+    this.summonLife[id] = Infinity; this.clearElem(id); this.elemOf[id] = Game.TOWER_ELEM[kind];
+    this.towerIds[free] = id; this.towerKind.set(id, kind);
+    this.refreshTowers(); w.hp[id] = w.maxHp[id];
+    this.events.push({ t: 'towerBuilt', kind, x: w.x[id], y: w.y[id] });
+    return true;
+  }
+  private upgradeTowers(): boolean {
+    if (!this.atShop('bastion')) return this.failBuy('towerUp', 'tooFar');
+    const price = this.towerUpPrice(); if (price == null) return this.failBuy('towerUp', 'maxed');
+    if (!this.pay('towerUp', price)) return false;
+    this.towerLevel++; this.refreshTowers(); return true;
+  }
+  /** Tower damage and toughness for the current wave and level (called on build, upgrade and each wave). */
+  private refreshTowers() {
+    const w = this.w, c = this.c, ec = c.economy, wave = Math.max(1, this.wave);
+    const common = c.waves.enemyBase.hp * E.hpMult(wave, ec) * (this.chapter.hpMult ?? 1) * this.diff.enemyHp, lvl = 1 + 0.4 * this.towerLevel;
+    for (const id of this.towerIds) {
+      if (id === undefined || id < 0 || !w.alive[id] || w.kind[id] !== KIND.summon) continue;
+      const kind = this.towerKind.get(id) ?? 'arrow', share = kind === 'arrow' ? 0.07 : kind === 'fire' ? 0.065 : kind === 'poison' ? 0.06 : 0.05;
+      w.dmg[id] = common * share * lvl;
+      const hp = w.maxHp[this.bastionId] * 0.35 * (1 + 0.3 * this.towerLevel), frac = w.maxHp[id] > 0 ? w.hp[id] / w.maxHp[id] : 1;
+      w.maxHp[id] = hp; w.hp[id] = hp * frac; w.armor[id] = w.armor[this.bastionId];
+    }
+  }
+  // ---------- final battle ----------
+  // After the last wave a boss steps out of every portal, each tougher than the hero; the game is won only when all fall.
+  finalStage = 0; // 0 not yet, 1 bosses on the field
+  private startFinal() {
+    const c = this.c, w = this.w, h = this.heroId;
+    const bosses = Object.entries(c.enemies).filter(([, d]) => d.boss).sort((a, b) => a[1].boss! - b[1].boss!).map(([id]) => id);
+    const heroDps = w.dmg[h] / Math.max(0.2, w.atkInt[h]), names: string[] = [];
+    c.map.gates.forEach((_, gi) => {
+      const type = bosses[(bosses.length - c.map.gates.length + gi + bosses.length) % bosses.length], t = this.enemyTypes.indexOf(type);
+      this.spawnEnemy({ at: 0, type: t, gate: gi, elite: false });
+      const id = this.lastSpawned;
+      // Tougher than the hero: at least a minute of the hero's own damage to bring down, hits that hurt.
+      const hp = Math.max(w.maxHp[id] * 2.5, heroDps * 60), dmg = Math.max(w.dmg[id] * 1.5, w.maxHp[h] * 0.08);
+      w.maxHp[id] = w.hp[id] = hp; w.dmg[id] = dmg; w.gold[id] *= 3; names.push(type);
+    });
+    this.finalStage = 1;
+    this.events.push({ t: 'finalBattle', bosses: names });
+  }
   private checkEnd() {
     if (this.state !== 'playing') return;
     if (!this.endless && this.wave >= this.lastWave && !this.queue.length && this.enemyCountAlive() === 0) {
+      if (this.finalStage === 0) { this.startFinal(); return; }
       this.state = 'won';
       this.events.push({ t: 'gameOver', won: true, wave: this.wave });
     }

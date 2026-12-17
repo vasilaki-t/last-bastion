@@ -36,7 +36,7 @@ export type LevelValue = number | number[] | 'damage';
 export interface EffectDef {
   type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed' | 'heal_self' | 'heal_bastion'
     | 'empower_attack' | 'mark' | 'stealth' | 'summon' | 'shield' | 'invulnerable' | 'curse' | 'buff' | 'chain' | 'hook';
-  unit?: 'clone' | 'skeleton' | 'wolf' | 'turret' | 'golem' | 'treant' | 'beast' | 'drake'; atPoint?: boolean;
+  element?: Element; unit?: 'clone' | 'skeleton' | 'wolf' | 'turret' | 'golem' | 'treant' | 'beast' | 'drake'; atPoint?: boolean;
   attackSpeed?: LevelValue; damageMult?: LevelValue; move?: LevelValue; lifesteal?: LevelValue; dmgShare?: LevelValue; hpShare?: number; hp?: LevelValue; dmg?: LevelValue; heal?: LevelValue; armor?: LevelValue; bastion?: boolean;
   radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;
   count?: LevelValue; spread?: number; speed?: number; range?: number; pierce?: boolean; hitRadius?: number; explodeRadius?: number;
@@ -44,7 +44,9 @@ export interface EffectDef {
   delay?: number; effects?: EffectDef[]; splash?: LevelValue; splashRadius?: number;
 }
 export interface Talent { name: string; mods?: ItemMods; ability?: { key: Ability['key']; damage?: number; cooldown?: number } }
+export type Element = 'freeze' | 'ice' | 'fire' | 'poison';
 export interface HeroDef {
+  element?: Element;
   name: string; primary: StatKey; base: Record<StatKey, number>; growth: Record<StatKey, number>;
   baseHp: number; baseMana: number; baseDamage: number; attackInterval: number; range: number;
   moveSpeed: number; baseArmor: number; skillOrder: Ability['key'][]; abilities: Ability[];
@@ -60,6 +62,7 @@ export interface HeroDef {
 export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int' | 'hpRegen' | 'manaRegen' | 'moveSpeed'
   | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura' | 'splash' | 'splashRadius' | 'bash', number>>;
 export interface ItemDef {
+  element?: Element;
   id: string; name: string; price?: number; shop: string; unique?: boolean; consumable?: boolean; stack?: number;
   recipe?: { components: string[]; cost: number }; mods?: ItemMods; use?: unknown;
   /** 1 basic, 2 composite, 3 legendary (spec 07 §2). */
@@ -85,7 +88,7 @@ export const sim = simJson;
 export const strategies = strategiesJson as StrategyDef[];
 export interface EnemyDef {
   name: string; hpMult: number; dmgMult: number; armor: number; speed: number; range: number; attackInterval: number;
-  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number; siege?: boolean; maxPerWave?: number; maxGrowEvery?: number;
+  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number; siege?: boolean; element?: Element; maxPerWave?: number; maxGrowEvery?: number;
   slowResist?: number; slowMult?: number; skillArmorPierce?: number; abilities?: EnemyAbility[];
 }
 export type EnemyAbility =

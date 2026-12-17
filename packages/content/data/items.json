@@ -2371,5 +2371,128 @@
       "critMultSet": 3.2,
       "attackSpeed": 0.546
     }
+  },
+  {
+    "id": "ember_sword",
+    "name": "Тлеющий меч",
+    "price": 1100,
+    "shop": "forge",
+    "tier": 1,
+    "element": "fire",
+    "mods": {
+      "damage": 18
+    }
+  },
+  {
+    "id": "venom_dagger",
+    "name": "Отравленный кинжал",
+    "price": 1000,
+    "shop": "forge",
+    "tier": 1,
+    "element": "poison",
+    "mods": {
+      "damage": 12,
+      "attackSpeed": 0.1
+    }
+  },
+  {
+    "id": "chill_wand",
+    "name": "Холодный жезл",
+    "price": 1000,
+    "shop": "arcane",
+    "tier": 1,
+    "element": "ice",
+    "mods": {
+      "int": 8,
+      "damage": 8
+    }
+  },
+  {
+    "id": "frost_hammer",
+    "name": "Морозный молот",
+    "price": 1300,
+    "shop": "forge",
+    "tier": 1,
+    "element": "freeze",
+    "mods": {
+      "damage": 16,
+      "str": 6
+    }
+  },
+  {
+    "id": "inferno_blade",
+    "name": "Клинок преисподней",
+    "tier": 3,
+    "element": "fire",
+    "recipe": {
+      "components": [
+        "ember_sword",
+        "fury_gauntlets"
+      ],
+      "cost": 1400
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 70,
+      "attackSpeed": 0.25,
+      "crit": 0.1
+    }
+  },
+  {
+    "id": "plague_fang",
+    "name": "Чумной клык",
+    "tier": 3,
+    "element": "poison",
+    "recipe": {
+      "components": [
+        "venom_dagger",
+        "duelist_blade"
+      ],
+      "cost": 1300
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 55,
+      "attackSpeed": 0.35,
+      "lifesteal": 0.08
+    }
+  },
+  {
+    "id": "glacier_scepter",
+    "name": "Скипетр ледника",
+    "tier": 3,
+    "element": "ice",
+    "recipe": {
+      "components": [
+        "chill_wand",
+        "moon_staff"
+      ],
+      "cost": 1300
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 40,
+      "spellPower": 0.2,
+      "damage": 30
+    }
+  },
+  {
+    "id": "winter_maul",
+    "name": "Молот вечной зимы",
+    "tier": 3,
+    "element": "freeze",
+    "recipe": {
+      "components": [
+        "frost_hammer",
+        "heavy_club"
+      ],
+      "cost": 1500
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 75,
+      "str": 25,
+      "bash": 0.08
+    }
   }
 ]

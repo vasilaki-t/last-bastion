@@ -123,10 +123,11 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <div id="lt"><button id="mmTog" type="button" title="Карта"></button><button id="invTog" type="button" title="Предметы"></button></div><div id="inv"></div><button id="shopBtn" type="button" hidden></button><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card start">
 <div class="brand"><svg class="crest" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#c38a1e"/></linearGradient></defs><path d="M32 4l24 9v17c0 15-11 25-24 30C19 55 8 45 8 30V13z" fill="#16181d" stroke="url(#cg)" stroke-width="3"/><path d="M20 44V28l3-2v-4h4v3h3v-3h4v3h3v-3h4v4l3 2v16z" fill="url(#cg)"/><path d="M29 44v-6a3 3 0 0 1 6 0v6" fill="#16181d"/></svg>
-<div><h1>Последний бастион</h1><p class="tag">Удержите крепость: 50 волн, четыре дороги, один герой.</p></div></div>
+<div><h1>Последний бастион</h1><p class="tag">Удержите крепость: волны врагов, четыре дороги, финальная битва с боссами.</p></div></div>
 <div id="nextRun" hidden></div><div id="resume" hidden></div>
 <div class="mode">
 <label class="field"><span>Сложность</span><select id="diff"></select></label>
+<label class="field"><span>Волн</span><select id="wavesSel"><option value="20">20</option><option value="30">30</option><option value="50" selected>50</option><option value="75">75</option><option value="100">100</option></select></label>
 <label class="switch"><input type="checkbox" id="adapt" checked><i></i><span>Подстройка сложности<small>Если волна далась тяжело, следующие враги слабее; если легко — сильнее.</small></span></label>
 <label class="switch"><input type="checkbox" id="endless"><i></i><span>Бесконечный режим<small>Волны не кончаются — сколько продержитесь?</small></span></label>
 </div>

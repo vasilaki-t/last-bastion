@@ -17,9 +17,9 @@ describe('ECO-2 wave strength', () => {
 });
 
 describe('GDD-6 special waves', () => {
-  it('elite on 5/15/25, boss on 10/20/30', () => {
-    expect([5, 10, 15, 20, 25, 30].map(w => E.isElite(w))).toEqual([true, false, true, false, true, false]);
-    expect([5, 10, 20].map(w => E.isBossWave(w))).toEqual([false, true, true]);
+  it('a boss every 5 waves (no separate elite waves any more)', () => {
+    expect([5, 10, 15, 20, 25, 30].map(w => E.isElite(w))).toEqual([false, false, false, false, false, false]);
+    expect([5, 7, 10, 20].map(w => E.isBossWave(w))).toEqual([true, false, true, true]);
   });
 });
 

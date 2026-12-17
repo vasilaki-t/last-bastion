@@ -159,6 +159,12 @@ export function outlineMaterial(time: { value: number }, thickness = 0.05) {
 export function summonModel(kind: string): THREE.BufferGeometry {
   const sg = summonGeo(kind); if (sg) return sg;
   switch (kind) {
+    case 'tower': { // a stone tower: plinth, shaft, crenellated top, a banner pole and a crystal (sparks show its element)
+      const st = 0xb8b0a0, dk = 0x8a8478;
+      const cren: Part[] = []; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; cren.push([at(new THREE.BoxGeometry(0.28, 0.32, 0.28), Math.cos(a) * 0.82, 3.35, Math.sin(a) * 0.82), st]); }
+      return build([[at(cyl(1.15, 1.25, 0.5, 10), 0, 0.25, 0), dk], [at(cyl(0.85, 1.0, 2.6, 10), 0, 1.8, 0), st], [at(cyl(1.0, 0.9, 0.25, 10), 0, 3.1, 0), dk], ...cren,
+        [at(new THREE.BoxGeometry(0.3, 0.5, 0.1), 0, 1.6, 0.97), 0x3a2a1a], [at(cyl(0.04, 0.04, 1.3, 5), 0.4, 3.9, 0), 0x5a3a22], [at(new THREE.BoxGeometry(0.5, 0.32, 0.03), 0.66, 4.35, 0), 0x2a5aa8],
+        [at(new THREE.OctahedronGeometry(0.28, 0), 0, 3.75, 0), 0xf2c14e]]); }
     case 'drake': { // a small dragon: scaled body, horned head, wings, tail; hovers (lifted by the renderer)
       const red = 0xc83a2a, dk = 0x8a2218, belly = 0xf2b84a;
       return build([[at(new THREE.SphereGeometry(0.42, 12, 9).scale(0.85, 0.8, 1.3), 0, 0.9, 0), red], [at(new THREE.SphereGeometry(0.28, 10, 8).scale(0.8, 0.6, 1.1), 0, 0.82, 0.12), belly],

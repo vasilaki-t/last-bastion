@@ -21,7 +21,7 @@ describe('modes', () => {
     const bosses: string[] = [];
     for (let i = 0; i < 60; i++) { g.push({ t: 'callWave' }); g.step(); for (const e of g.events) if (e.t === 'waveStarted' && e.boss) bosses.push(e.boss); g.events.length = 0; }
     expect(g.wave).toBe(60);
-    expect(bosses).toEqual(['guardian', 'swarm_queen', 'rift_lord', 'frost_titan', 'void_herald', 'guardian']);
+    expect(bosses).toEqual(['guardian', 'guardian', 'swarm_queen', 'swarm_queen', 'rift_lord', 'rift_lord', 'frost_titan', 'frost_titan', 'void_herald', 'void_herald', 'guardian', 'guardian']);
   });
   it('difficulty scales enemy HP and the Bastion (Hell vs Normal HP ratio, Bastion ×0.7)', () => {
     const n = new Game(1, 'mage'), h = new Game(1, 'mage', undefined, { difficulty: 'hell' });
@@ -29,5 +29,24 @@ describe('modes', () => {
     const a = n.spawnEnemyAt('raider', 0, 30), b = h.spawnEnemyAt('raider', 0, 30);
     expect(h.w.maxHp[b] / n.w.maxHp[a]).toBeCloseTo(2.99 / 1.3, 5); // Hell vs Normal multipliers
     expect(h.w.kind[b]).toBe(KIND.enemy);
+  });
+});
+
+describe('wave count and the final battle', () => {
+  it('a 20-wave game ends with a boss at every portal; it is won only when all fall', () => {
+    const g = new Game(1, 'warrior', undefined, { waves: 20 }), w = g.w; w.hp[g.bastionId] = w.maxHp[g.bastionId] = 1e12;
+    expect(g.lastWave).toBe(20);
+    let final: string[] = [];
+    for (let i = 0; i < 20 * 60 * 30 && g.state === 'playing' && !final.length; i++) {
+      if (g.wave < 20 && i % 20 === 0) g.push({ t: 'callWave' });
+      for (let k = 0; k < w.n; k++) if (w.alive[k] && w.kind[k] === 1 && !(w.flags[k] & 8)) g.damage(k, 1e15, g.heroId); // sweep the waves (their bosses too)
+      g.step(); for (const e of g.events) if (e.t === 'finalBattle') final = e.bosses; g.events.length = 0;
+    }
+    expect(final.length).toBe(g.c.map.gates.length);
+    expect(g.state).toBe('playing');
+    for (let k = 0; k < w.n; k++) if (w.alive[k] && w.kind[k] === 1 && (w.flags[k] & 2)) expect(w.maxHp[k]).toBeGreaterThan(w.maxHp[g.heroId] * 3);
+    for (let k = 0; k < w.n; k++) if (w.alive[k] && w.kind[k] === 1) g.damage(k, 1e15, g.heroId);
+    g.step(); g.step();
+    expect(g.state).toBe('won');
   });
 });

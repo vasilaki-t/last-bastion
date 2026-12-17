@@ -80,5 +80,7 @@
       "elite": true,
       "gold": 1.1
     }
-  ]
+  ],
+  "bossHpMult": 1.5,
+  "bossDmgMult": 1.3
 }

@@ -5,7 +5,7 @@
     "baseCount": 8,
     "perWave": 2,
     "eliteEvery": 5,
-    "bossEvery": 10,
+    "bossEvery": 5,
     "eliteCountMult": 0.6,
     "eliteHpMult": 2,
     "eliteDmgMult": 1.5,

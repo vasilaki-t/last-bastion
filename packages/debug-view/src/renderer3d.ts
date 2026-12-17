@@ -12,7 +12,8 @@ import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradi
 import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { catapult: 0x8a6a42, raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
-const DRAKE = SUMMON_TYPES.indexOf('drake');
+const DRAKE = SUMMON_TYPES.indexOf('drake'), TOWER = SUMMON_TYPES.indexOf('tower');
+const ELEM_COL = [0xffffff, 0xd8f4ff, 0x8ad8ff, 0xff7a2a, 0x8ae04a];
 const STORM_SKY = new THREE.Color(0xc89a58);
 const AFFIX_IDS = ((content.combat as unknown as { waveAffixes?: { id: string }[] }).waveAffixes ?? []).map(a => a.id);
 export const HERO_COL: Record<string, number> = { lera: 0x2a7a5a, roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
@@ -639,7 +640,9 @@ export class Renderer3D {
       else if (e.t === 'heroDied' && (e.p ?? 0) === this.me) { this.deathT = 1.2; this.burst(w.x[g.heroId], w.y[g.heroId], 0xd8d0c0, 14, 3, 2, 0.6); }
       else if (e.t === 'heroRespawned' && (e.p ?? 0) === this.me) { this.pillarT = 1; this.sparkle(w.x[g.heroId], w.y[g.heroId], 1.6, 0xfff2b0, 24, 4); }
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
+      else if (e.t === 'towerBuilt') { this.burst(e.x, e.y, 0xb8b0a0, 18, 4, 4, 0.5); this.ring(e.x, e.y, 2.5, 0xf2c14e, 0.5); this.shake(0.15); }
       else if (e.t === 'hook') { this.hookFx = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, t: 0, hit: e.target >= 0 }; if (e.target >= 0) this.burst(e.x1, e.y1, 0xd8d8e0, 8, 3, 2, 0.6); }
+      else if (e.t === 'elem' && this.pv.length < 430) { const c = ELEM_COL[e.el]; if (e.el === 1) { this.ring(e.x, e.y, 1.3, 0xd8f4ff, 0.3); this.sparkle(e.x, e.y, 0.6, 0xe8faff, 6, 1.5, 0.7); } else this.sparkle(e.x, e.y, 0.5, c, 2, 2, 0.4); }
       else if (e.t === 'bash' && this.pv.length < 450) { this.ring(e.x, e.y, 1.1, 0xfff27a, 0.18); this.sparkle(e.x, e.y, 0.5, 0xfff27a, 5, 4, 0.35); }
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = this.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       if (e.t === 'enemyAbility' && e.id >= 0) { this.abil[e.id] = 0.55; this.abilKind[e.id] = e.ability === 'stomp' || e.ability === 'fire_ring' || e.ability === 'leap' ? 1 : e.ability === 'harden' ? 2 : 0; this.atk[e.id] = 0.4; }
@@ -732,6 +735,7 @@ export class Renderer3D {
         im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, i * 1.7, moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0);
         this.col.setHex(0xffffff);
         if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
+        if (this.pv.length < 400 && Math.random() < dt * 5) { if (g.burning(i)) this.sparkle(x, y, 0.4, 0xff7a2a, 1, 2.5, 0.45); else if (g.poisoned(i)) this.sparkle(x, y, 0.4, 0x8ae04a, 1, 1.5, 0.6); } // burning / poisoned
         { const af = g.affixOf[i], aid = af >= 0 ? AFFIX_IDS[af] : ''; // wave affix looks: steel, gold, dust trails
           if (aid === 'armored') this.col.setRGB(0.78, 0.86, 1.08);
           else if (aid === 'golden') { this.col.setRGB(1.3, 1.05, 0.45); if (Math.random() < dt * 1.2 && this.pv.length < 420) this.sparkle(x, y, 0.4, 0xffd84a, 1, 2.5, 0.6); }
@@ -745,6 +749,7 @@ export class Renderer3D {
         if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d, i);
       } else if (k === KIND.summon) {
         const clone = w.type[i] === 1;
+        if (w.type[i] === TOWER && this.pv.length < 420 && Math.random() < dt * 3) this.sparkle(x, y, 0.4, ELEM_COL[g.elemOf[i]] === 0xffffff ? 0xffe6a0 : ELEM_COL[g.elemOf[i]], 1, 1.5, 0.6); // the crystal's element
         const lift = w.type[i] === DRAKE ? 1.1 + Math.sin(this.time * 3 + i) * 0.18 : 0; // drakes hover and bob
         this.m.compose(this.v.set(x + ox, bob + lift, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
         const sm = this.summonMeshes[w.type[i]];
@@ -917,6 +922,7 @@ export class Renderer3D {
       f.children[0].scale.set(1 + Math.sin(t * 9) * 0.08, k, 1 + Math.cos(t * 8) * 0.08); f.children[1].scale.set(1, 1 + Math.sin(t * 17 + 2) * 0.2, 1); f.rotation.y = t * 0.8;
       if ((this.smokeFxT -= dt) <= 0 && this.pv.length < 470) { this.smokeFxT = 0.35; this.sparkle(f.position.x, f.position.z, 0.25, 0x8a8a8a, 1, 2.2, 1.4); } }
     { const h = g.heroId; if (g.w.alive[h] && g.campBuffT > 0 && (this.buffFxT -= dt) <= 0 && this.pv.length < 480) { this.buffFxT = 0.3; this.sparkle(this.sx[h], this.sy[h], 0.9, 0xb8ff6a, 2, 2.5, 0.6); } } // «Сила рощи»
+    { const h = g.heroId; if (g.w.alive[h] && this.pv.length < 470 && Math.random() < dt * 5) { if (g.burning(h)) this.sparkle(this.sx[h], this.sy[h], 0.5, 0xff7a2a, 1, 2.5, 0.45); else if (g.poisoned(h)) this.sparkle(this.sx[h], this.sy[h], 0.5, 0x8ae04a, 1, 1.5, 0.6); } }
     { const h = g.heroId; if (g.w.alive[h] && g.w.slowT[h] > 0 && (this.slowFxT -= dt) <= 0 && this.pv.length < 500) { this.slowFxT = 0.22; this.sparkle(this.sx[h], this.sy[h], 0.7, this.theme === 'swamp' ? 0x9ac85a : 0xd8f4ff, 3, 1.2, 0.5); } } // slowed: mire bubbles / frost
     { // The Bastion shows its wounds: smoke below half health, fire below a quarter.
       const b = g.bastionId, k = w.hp[b] / w.maxHp[b], bx = this.map.bastion.x, by = this.map.bastion.y, br = this.map.bastion.radius;
@@ -934,7 +940,7 @@ export class Renderer3D {
     for (const p of this.portals) p.rotateZ(dt * 2.2);
     // Mood: evening comes with later waves; the sky reddens while a boss is alive.
     let bossAlive = false; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && w.flags[i] & FLAG.boss) { bossAlive = true; break; }
-    const dusk = Math.min(1, Math.max(0, (g.wave - 10) / (content.economy.waveCount - 10)));
+    const dusk = Math.min(1, Math.max(0, (g.wave - g.chapter.waveOffset - 10) / Math.max(10, g.lastWave - g.chapter.waveOffset - 10)));
     uWind.value = this.time;
     if (this.glowMat) this.glowMat.opacity = Math.min(0.95, 0.22 + dusk * 0.65 + (this.theme === 'winter' ? 0.15 : 0) + (bossAlive ? 0.15 : 0)) * (0.92 + Math.sin(this.time * 7.3) * 0.04 + Math.sin(this.time * 3.1) * 0.04);
     const want = this.skyDay.clone().lerp(this.skyDusk, dusk * 0.7); if (bossAlive) want.lerp(this.skyBoss, 0.6);
