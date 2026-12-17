@@ -1,6 +1,7 @@
 """Embed the owner's drawings into the single-file build.
 assets/heroes/<hero id>.jpg -> packages/debug-view/src/heroArt.ts (JPEG 256)
-assets/items/<item id>.png  -> packages/debug-view/src/itemArt.ts (WebP 112, transparent)"""
+assets/items/<item id>.png  -> packages/debug-view/src/itemArt.ts (WebP 112, transparent)
+assets/abilities/<ability id>.png -> packages/debug-view/src/abilityArt.ts (WebP 128, round)"""
 import base64, io, os
 from PIL import Image
 root = os.path.join(os.path.dirname(__file__), '..')
@@ -19,8 +20,9 @@ def emit(folder, ext, name, out, encode):
 def jpeg(im):
     b = io.BytesIO(); im.convert('RGB').resize((256, 256), Image.LANCZOS).save(b, 'JPEG', quality=80, optimize=True, progressive=True); return 'image/jpeg', b.getvalue()
 
-def webp(im):
-    b = io.BytesIO(); im.convert('RGBA').resize((112, 112), Image.LANCZOS).save(b, 'WEBP', quality=82, method=6); return 'image/webp', b.getvalue()
+def webp(im, size=112):
+    b = io.BytesIO(); im.convert('RGBA').resize((size, size), Image.LANCZOS).save(b, 'WEBP', quality=82, method=6); return 'image/webp', b.getvalue()
 
 emit('heroes', '.jpg', 'HERO_ART', 'heroArt.ts', jpeg)
 emit('items', '.png', 'ITEM_ART', 'itemArt.ts', webp)
+emit('abilities', '.png', 'ABILITY_ART', 'abilityArt.ts', lambda im: webp(im, 128))

@@ -5,6 +5,7 @@ import { ui } from './uiIcons';
 import { chapters, content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART } from './heroArt';
+import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
@@ -142,7 +143,7 @@ const ABIL_ICON: Record<string, string> = { lera_breath: 'fire', lera_drake: 'wi
 function buildSkills() {
   domLast.clear(); // fresh elements: forget cached values
   const g = game!;
-  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}"><svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg><b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
+  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
   const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   const pv = previews[cls];
@@ -202,7 +203,7 @@ let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = 
 let curAffix = '';
 function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
-function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; tip(`${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`, 4.5); }
+function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; const txt = `${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`; if (ABILITY_ART[a.id]) tipHtml(`<img class="tai" src="${ABILITY_ART[a.id]}" alt="">${escapeHtml(txt)}`, 4.5); else tip(txt, 4.5); }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
 $('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
