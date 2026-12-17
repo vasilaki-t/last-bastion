@@ -307,6 +307,17 @@ export class Game {
       delayed: this.delayed.map(d => ({ x: d.ctx.x, y: d.ctx.y, t: d.t })),
     };
   }
+  /** Read-only: area attacks of bosses that are about to go off (stomp, fire ring), for on-ground warnings.
+   *  k grows 0 → 1 over the last `lead` seconds; 1 = ready (a stomp waits for the hero to come in range). */
+  telegraphs(lead = 1.2): { x: number; y: number; r: number; k: number }[] {
+    const out: { x: number; y: number; r: number; k: number }[] = [], w = this.w;
+    for (let i = 0; i < w.n; i++) {
+      const e = this.ext[i]; if (!e || !w.alive[i] || w.kind[i] !== KIND.enemy) continue;
+      const list = this.c.enemies[this.enemyTypes[w.type[i]]]?.abilities ?? [];
+      list.forEach((a, k) => { if ((a.type === 'stomp' || a.type === 'fire_ring') && e.t[k] < lead) out.push({ x: w.x[i], y: w.y[i], r: a.radius, k: Math.min(1, 1 - e.t[k] / lead) }); });
+    }
+    return out;
+  }
   /** Rebuilds the neighbour grid now (tools and tests that act outside step()). */
   refreshGrid() { this.grid.rebuild(this.w); }
   /** Test/tooling helper: puts an enemy of `type` at (x, y) with the current wave's stats. */

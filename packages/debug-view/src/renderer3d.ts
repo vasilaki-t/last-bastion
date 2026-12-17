@@ -459,6 +459,20 @@ export class Renderer3D {
     for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
     // Zones; delayed strikes fall from the sky as meteors.
     for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: 0xe9ffd0 }); }
+    // Boss area-attack warnings: red outline at full radius, filling up until the blow lands.
+    const tg = g.telegraphs();
+    while (this.warns.length < Math.min(tg.length, 8)) {
+      const mk = (op: number) => new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: op, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), mk(0.8));
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), mk(0.25)); ring.add(fill); ring.renderOrder = 8; this.scene.add(ring); this.warns.push(ring);
+    }
+    this.warns.forEach((m, i) => {
+      const t = tg[i]; m.visible = !!t; if (!t) return;
+      m.position.set(t.x, 0.3, t.y); m.scale.setScalar(t.r);
+      const fill = m.children[0] as THREE.Mesh, pulse = t.k >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 10) : 1;
+      fill.scale.setScalar(Math.max(0.05, t.k)); (fill.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.17 * t.k * pulse;
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.4 * t.k * pulse;
+    });
     this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.time * 6) * 0.12; z.rotation.y = this.time * 0.8 * (i % 2 ? -1 : 1); } });
     for (const f of this.flashes) { if (f.t <= 0) { f.mesh.visible = false; continue; } f.t -= dt; const k = 1 - f.t / f.T; if (f.col) { f.mesh.scale.set(f.r * (1 - k * 0.6), 1, f.r * (1 - k * 0.6)); } else f.mesh.scale.setScalar(f.r * (0.4 + 0.6 * Math.sqrt(k))); (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (f.col ? 0.7 : 0.9); }
     this.meteors.forEach((mt, i) => { const d = sh.delayed[i]; mt.visible = !!d; if (d) { mt.position.set(d.x + d.t * 6, 0.8 + d.t * 26, d.y + d.t * 6); mt.rotation.x += dt * 4; } });
@@ -514,6 +528,7 @@ export class Renderer3D {
     }
     this.renderer.render(this.scene, this.camera);
   }
+  private warns: THREE.Mesh[] = [];
   private aimRing: THREE.Mesh | null = null; private aimLine: THREE.Mesh | null = null;
   /** Touch aiming marker: target circle and a line from the hero (red when the drag would cancel). */
   showAim(hx: number, hy: number, x: number, y: number, r: number, line: boolean, cancel: boolean) {
