@@ -179,6 +179,7 @@ try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? 
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 r3d?.setQualityMode(settings.q);
 function renderSettings() {
+  $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
   mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0');
 }
@@ -277,10 +278,10 @@ function handle(ev: GameEvent[]) {
       const col = e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff';
       const f = !e.crit ? float.find(o => o.tid === e.target && o.c === col && o.t > 0.5) : undefined;
       if (f) { f.n = (f.n ?? 0) + e.amount; f.s = String(Math.round(f.n)); f.t = Math.max(f.t, 0.75); }
-      else if (float.length < 60) float.push({ x: g.w.x[e.target] + (Math.random() - 0.5) * 0.8, y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: col, t: e.crit ? 1.1 : 0.8, big: e.crit, tid: e.target, n: e.amount });
+      else if (float.length < 10 || e.crit || e.target === g.heroId) float.push({ x: g.w.x[e.target] + (Math.random() - 0.5) * 0.8, y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: col, t: e.crit ? 1.1 : 0.8, big: e.crit, tid: e.target, n: e.amount });
     }
-    else if (e.t === 'gold' && settings.nums && e.x !== undefined && float.length < 60) float.push({ x: e.x, y: e.y! - 2, s: '+' + Math.round(e.amount), c: '#f2c14e', t: 1 });
-    else if (e.t === 'gold') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
+    // (No floating gold numbers: the gold counter in the HUD is enough.)
+    else if (e.t === 'gold' && e.reason !== 'kill') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
     else if (e.t === 'waveStarted') { banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : ''); if (e.boss) r3d?.shake(0.6); }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
@@ -437,7 +438,7 @@ function renderShop() {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
     return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
-  }).join('') + `<div class="pack">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : '—'}</u>`; }).join('')}</div>`;
+  }).join('') + `<div class="pack${g.hero.backpack.some(Boolean) ? '' : ' empty'}">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : '—'}</u>`; }).join('')}</div>`;
   if (sh !== shopClosed) shopClosed = null; // leaving the shop re-arms it
   if (!sh || sh === shopClosed) { el.hidden = true; return; }
   el.hidden = false;
@@ -452,10 +453,11 @@ function renderShop() {
   if (sh === 'forge' || sh === 'arcane') rows = content.items.filter(i => i.shop === sh).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     const lv = g.hero.itemLevels[i.id] ?? 1, up = i.levels && owned(i.id);
-    const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : g.itemPrice(i);
+    const plan = !up && i.recipe ? g.recipePlan(i) : null; // recipes are bought outright: missing parts included in the price
+    const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
-    const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'рецепт: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}${i.levels ? `. Улучшается до ур. ${i.levels.max}` : ''}`;
-    return tierHead + btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${ready(i) ? ' <span class="rdy">можно собрать</span>' : ''}</span></span><em>${info}</em>`, price);
+    const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}${i.levels ? `. Улучшается до ур. ${i.levels.max}` : ''}`;
+    return tierHead + btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
   }).join('');
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => btn('stat:' + st, `+2 ${STAT_NAME[st]}<em>куплено ${g.hero.statBuys[st]}</em>`, g.statPrice(st))).join('');
@@ -590,9 +592,9 @@ function hud() {
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
-  Hh('cWave', `${g.diff.name}${g.endless ? ' ∞' : ''} · Волна <b>${g.wave}</b>${g.endless ? '' : '/' + content.economy.waveCount}`);
-  T('cTimer', (g.endless || g.wave < content.economy.waveCount ? `след. через ${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);
-  Hh('cGold', `Золото <b>${Math.floor(g.gold)}</b>`);
+  Hh('cWave', `Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + content.economy.waveCount}`);
+  T('cTimer', (g.endless || g.wave < content.economy.waveCount ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);
+  Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   Wd('bastBar', w.hp[g.bastionId] / w.maxHp[g.bastionId]);
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
   T('lvl', String(g.hero.level));

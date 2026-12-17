@@ -42,9 +42,18 @@ describe('GDD-7 equipment', () => {
     expect(g.buy('boots')).toBe(false);
     expect(g.w.speed[g.heroId]).toBeCloseTo(g.hero.def.moveSpeed + 1, 5);
   });
-  it('a recipe needs its components, frees a slot and gives the artifact', () => {
+  it('a recipe item can be bought outright: missing parts are paid in the same purchase', () => {
+    const g = at('forge'); g.gold = 100000;
+    const full = g.recipePlan(g.item('reaper_blade')!).cost, before = g.gold;
+    expect(g.buy('reaper_blade')).toBe(true);
+    expect(before - g.gold).toBe(full);
+    expect(g.hero.items).toEqual(['reaper_blade']);
+    const g2 = at('forge'); g2.gold = 100000; g2.buy('battle_axe');
+    const rest = g2.recipePlan(g2.item('reaper_blade')!).cost;
+    expect(rest).toBe(full - g2.item('battle_axe')!.price!); // owned parts count
+  });
+  it('a recipe uses owned components, frees a slot and gives the artifact', () => {
     const g = at('forge');
-    expect(g.buy('reaper_blade')).toBe(false); // no components
     g.buy('battle_axe'); g.buy('predator_claws');
     expect(g.buy('reaper_blade')).toBe(true);
     expect(g.hero.items).toEqual(['reaper_blade']);

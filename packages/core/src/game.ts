@@ -875,17 +875,19 @@ export class Game {
       this.syncHero(false); return true;
     }
     if (it.unique && this.owned(id)) return this.failBuy(id, 'unique');
-    if (it.recipe && !this.hasComponents(it.recipe.components)) return this.failBuy(id, 'components');
     if (it.consumable && h.items.includes(id)) {
       if ((h.stacks[id] ?? 0) >= (it.stack ?? 1)) return this.failBuy(id, 'stack');
       if (!this.pay(id, it.price!)) return false;
       h.stacks[id]++; return true;
     }
-    // A recipe needs one free slot while assembling; a basic item goes to the backpack when the 6 slots are full.
+    // A recipe item can be bought outright: owned parts of its tree are used up, the missing ones are paid for
+    // in the same purchase (same total as buying them one by one).
+    const plan = it.recipe ? this.recipePlan(it) : { cost: this.itemPrice(it), use: [] as string[] };
+    const freed = plan.use.filter(x => h.items.includes(x)).length;
     const toBackpack = !it.recipe && !it.consumable && h.items.length >= 6 && h.backpack.length < 3;
-    if (h.items.length >= 6 && !toBackpack) return this.failBuy(id, 'slots');
-    if (!this.pay(id, this.itemPrice(it))) return false;
-    if (it.recipe) for (const x of it.recipe.components) { const i = h.items.indexOf(x); if (i >= 0) h.items.splice(i, 1); else h.backpack.splice(h.backpack.indexOf(x), 1); delete h.itemLevels[x]; }
+    if (h.items.length - freed >= 6 && !toBackpack) return this.failBuy(id, 'slots');
+    if (!this.pay(id, plan.cost)) return false;
+    for (const x of plan.use) { const i = h.items.indexOf(x); if (i >= 0) h.items.splice(i, 1); else h.backpack.splice(h.backpack.indexOf(x), 1); if (!this.owned(x)) delete h.itemLevels[x]; }
     (toBackpack ? h.backpack : h.items).push(id);
     if (it.consumable) h.stacks[id] = 1;
     this.syncHero(false);
@@ -902,6 +904,16 @@ export class Game {
     this.gold += gold; this.events.push({ t: 'sold', item: id, gold });
     this.syncHero(false);
     return true;
+  }
+  /** Price of a recipe item bought now: its recipe cost plus every missing part of its tree; owned parts are used up. */
+  recipePlan(it: ItemDef): { cost: number; use: string[] } {
+    const pool = [...this.hero.items, ...this.hero.backpack], use: string[] = [];
+    const part = (cid: string): number => {
+      const i = pool.indexOf(cid); if (i >= 0) { pool.splice(i, 1); use.push(cid); return 0; }
+      const c = this.item(cid)!; return c.recipe ? c.recipe.cost + c.recipe.components.reduce((a, x) => a + part(x), 0) : c.price!;
+    };
+    const cost = it.recipe ? it.recipe.cost + it.recipe.components.reduce((a, x) => a + part(x), 0) : this.itemPrice(it);
+    return { cost, use };
   }
   private owned(id: string) { return this.hero.items.includes(id) || this.hero.backpack.includes(id); }
   private hasComponents(list: string[]) {

@@ -8,7 +8,8 @@ export interface SaveMeta { seed: number; hero: string; difficulty: string; endl
 interface SaveData extends SaveMeta { v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
 /** Content fingerprint: a save only replays correctly against the same balance data. */
-const BUILD = (() => { const s = JSON.stringify(content); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
+const RULES = 'buy-outright-1'; // bump when core rules change how commands play out
+const BUILD = (() => { const s = RULES + JSON.stringify(content); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
 
 /** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
 const memStore = new Map<string, string>();

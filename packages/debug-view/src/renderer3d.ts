@@ -94,7 +94,7 @@ export class Renderer3D {
     this.skeletons = this.summonMeshes[0]!;
     // Gold rune ring under elite enemies.
     { const rg = new THREE.RingGeometry(0.8, 1, 6, 1).rotateX(-Math.PI / 2);
-      this.eliteRings = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }), 200); this.eliteRings.renderOrder = 2;
+      this.eliteRings = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false }), 200); this.eliteRings.renderOrder = 2;
       this.eliteRings.count = 0; this.eliteRings.frustumCulled = false; this.scene.add(this.eliteRings); }
     this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), CAPACITY); this.shadows.count = 0;
     this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
@@ -145,9 +145,9 @@ export class Renderer3D {
       const n = Math.sin(x * 0.13) * Math.cos(z * 0.11) + Math.sin(x * 0.041 + z * 0.057) * 0.8;
       const rd = roadDist(x, z), onRoad = rd < 3.6;
       pos.setY(i, (onRoad ? 0 : (r() - 0.5) * 0.25) + edge * edge * 0.04 + edge * (0.5 + n * 0.3));
-      tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.6)).offsetHSL(0, 0, (r() - 0.5) * 0.05);
+      tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.25)).offsetHSL(0, 0, (r() - 0.5) * 0.015);
       if (edge > 4) tmp.lerp(rock, Math.min(1, (edge - 4) / 10));
-      if (rd < 4.2) tmp.lerp(rd < 2.4 ? dirt : dirtD, rd < 2.4 ? 1 : Math.max(0, (4.2 - rd) / 1.8)).offsetHSL(0, 0, (r() - 0.5) * 0.04);
+      if (rd < 4.2) tmp.lerp(rd < 2.4 ? dirt : dirtD, rd < 2.4 ? 1 : Math.max(0, (4.2 - rd) / 1.8));
       gcol[i * 3] = tmp.r; gcol[i * 3 + 1] = tmp.g; gcol[i * 3 + 2] = tmp.b;
     }
     gGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
@@ -176,19 +176,19 @@ export class Renderer3D {
         }
       }
     }
-    edgeStones.count = ne; edgeStones.receiveShadow = true; this.scene.add(edgeStones);
+    edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; this.scene.add(edgeStones); // only a few stones: keep the roads clean
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), mat(0xc8b48a)); plaza.position.y = 0.05; plaza.receiveShadow = true; this.scene.add(plaza);
-    for (let k = 0; k < 3; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xa8946a })); ringStone.position.y = 0.16; this.scene.add(ringStone); }
+    for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xa8946a })); ringStone.position.y = 0.16; this.scene.add(ringStone); }
     const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; this.scene.add(curb);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; add(lanternGeo(), Math.cos(a) * (m.plazaRadius - 0.8), Math.sin(a) * (m.plazaRadius - 0.8)); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; add(lanternGeo(), Math.cos(a) * (m.plazaRadius - 0.8), Math.sin(a) * (m.plazaRadius - 0.8)); }
     const f = m.fountain;
     add(fountainGeo(f.radius), f.x, f.y);
     const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.9, 24).rotateX(-Math.PI / 2), mat(0x5ab0ff, { emissive: 0x1a4a8a, transparent: true, opacity: 0.7 })); water.position.set(f.x, 0.42, f.y);
     this.scene.add(water); this.water = water;
     for (const s of m.shops) { const x = s.x * 1.25, z = s.y * 1.25; add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new THREE.InstancedMesh(coniferGeo(), vmat(), 700), rounds = new THREE.InstancedMesh(roundTreeGeo(), vmat(), 350);
-    const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 250), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 160);
+    const conifers = new THREE.InstancedMesh(coniferGeo(), vmat(), 420), rounds = new THREE.InstancedMesh(roundTreeGeo(), vmat(), 140);
+    const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 50), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 40);
     let nc = 0, nr = 0, nb = 0, k = 0;
     for (let i = 0; i < 6000; i++) {
       const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
@@ -196,29 +196,16 @@ export class Renderer3D {
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6), h = edge * edge * 0.04 + edge * 0.5;
       const sc = 0.7 + r() * 0.7, roll = r();
       this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
-      this.col.setHSL(0.25 + r() * 0.08, 0.25, 0.85 + r() * 0.15);
-      if (roll < 0.5 && nc < 700) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); }
-      else if (roll < 0.8 && nr < 350 && edge < 14) { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
-      else if (nb < 250 && edge < 6) { bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
-      if (k < 160 && r() < 0.1) { this.m.compose(this.v.set(x + 2, h + 0.3, y + 1), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
+      this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
+      if (roll < 0.6 && nc < 420) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); }
+      else if (roll < 0.8 && nr < 140 && edge < 14) { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
+      else if (nb < 50 && edge < 6) { bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
+      if (k < 40 && r() < 0.05) { this.m.compose(this.v.set(x + 2, h + 0.3, y + 1), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     bushes.castShadow = false;
     for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
-    // Grass tufts and flowers (instanced, decoration only).
-    const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 3).translate(0, 0.3, 0), mat(0xffffff), 2200);
-    const flowers = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).translate(0, 0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 400);
-    let nt = 0, nf = 0;
-    for (let i = 0; i < 8000 && nt < 2200; i++) {
-      const x = (r() - 0.5) * (m.size + 40), y = (r() - 0.5) * (m.size + 40);
-      if (Math.hypot(x, y) < m.plazaRadius + 1 || roadDist(x, y) < 2.6) continue;
-      const sc = 0.6 + r() * 0.9;
-      this.m.compose(this.v.set(x, 0, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc, sc));
-      tufts.setMatrixAt(nt, this.m); tufts.setColorAt(nt++, this.col.setHSL(0.26 + r() * 0.08, 0.5, 0.28 + r() * 0.12));
-      if (nf < 400 && r() < 0.07) { this.m.compose(this.v.set(x + 0.3, 0, y), this.q.identity(), this.s.setScalar(1)); flowers.setMatrixAt(nf, this.m); flowers.setColorAt(nf++, this.col.setHex([0xffe066, 0xff8ab0, 0xffffff, 0xb08aff][Math.floor(r() * 4)])); }
-    }
-    tufts.count = nt; flowers.count = nf;
-    this.scene.add(tufts, flowers); this.deco = [tufts, flowers];
+    // (No grass tufts or flowers: a calmer, more laconic ground.)
   }
   private buildBastion() {
     const g = new THREE.Group(), r = content.map.bastion.radius, geo = bastionGeo(r);
@@ -337,7 +324,7 @@ export class Renderer3D {
     for (const e of ev) {
       if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (e.source === g.heroId) this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
-      else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 8); }
+      else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = content.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
@@ -381,8 +368,8 @@ export class Renderer3D {
     for (let i = 0; i < w.n; i++) {
       if (!w.alive[i]) continue;
       const k = w.kind[i], x = w.x[i], y = w.y[i], r = w.r[i];
-      if (k === KIND.bastion) { bar(x, y, 12.5, 8, w.hp[i] / w.maxHp[i], 0xf2c14e); continue; }
-      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.lunge[i] = 0; this.flash[i] = 0; if (k === KIND.enemy && spawnFx++ < 4 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
+      if (k === KIND.bastion) continue; // its health is in the HUD
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.lunge[i] = 0; this.flash[i] = 0; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
       // Face the direction of movement (attacks set the angle from events).
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
@@ -463,7 +450,7 @@ export class Renderer3D {
       this.aura.visible = nComp + nLeg >= 2 || nLeg > 0;
       if (this.aura.visible) {
         this.aura.position.set(w.x[h], 0.08, w.y[h]); this.aura.scale.setScalar(2.2 + power * 1.6 + Math.sin(this.time * 3) * 0.15);
-        const am = this.aura.material as THREE.MeshBasicMaterial; am.color.setHex(nLeg > 0 ? 0xffd36a : HERO_COL[cls] ?? 0x9fd8ff); am.opacity = 0.55 + power * 0.45;
+        const am = this.aura.material as THREE.MeshBasicMaterial; am.color.setHex(nLeg > 0 ? 0xffd36a : HERO_COL[cls] ?? 0x9fd8ff); am.opacity = 0.3 + power * 0.3;
       }
       if (nLeg > 0 && (this.auraT -= dt) <= 0) { this.auraT = 0.3 / nLeg; this.sparkle(w.x[h], w.y[h], 1.3, 0xffe08a, 2, 2.5, 0.9); }
       (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
