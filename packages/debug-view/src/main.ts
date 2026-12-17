@@ -522,7 +522,7 @@ function frame(now: number) {
     // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
     pushMove(); net.receive(transport!.peers());
     acc += dt * game.speed; const lim = net.limit(); let steps = 0;
-    while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
+    while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
     if (game.tick >= lim) acc = Math.min(acc, game.dt);
     if (steps > 0) waitT = 0; else waitT += dt; // "waiting" only when the game has not moved at all (a slower partner just sets the pace)
     if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
@@ -532,8 +532,9 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (acc >= game.dt) { acc -= game.dt; game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; }
+    while (acc >= game.dt) { acc -= game.dt; r3d?.beforeStep(game); game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; }
   }
+  if (r3d && game) r3d.alpha = Math.min(1, Math.max(0, acc / game.dt)); // draw between the last two ticks
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
   for (const b of bolts) b.t -= dt; bolts = bolts.filter(b => b.t > 0);

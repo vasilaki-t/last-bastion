@@ -422,6 +422,14 @@ export class Renderer3D {
   }
   /** Sparks rising and floating (no gravity), for magic. */
   /** Little dust (or snow) puffs at the hero's steps. */
+  /** Positions before the latest simulation step and how far the clock is into the next one (set by the game loop). */
+  private ipx = new Float32Array(CAPACITY); private ipy = new Float32Array(CAPACITY); private ipTick = -1; alpha = 1;
+  beforeStep(g: Game) { this.ipx.set(g.w.x); this.ipy.set(g.w.y); this.ipTick = g.tick + 1; }
+  private lerpPos(i: number, x: number, y: number, tick: number) {
+    const px = this.ipx[i], py = this.ipy[i];
+    if (this.ipTick === tick && Math.abs(x - px) + Math.abs(y - py) < 4) { this.sx[i] = px + (x - px) * this.alpha; this.sy[i] = py + (y - py) * this.alpha; }
+    else { this.sx[i] = x; this.sy[i] = y; }
+  }
   private puffs: { x: number; z: number; t: number; a: number }[] = []; private puffMesh: THREE.InstancedMesh | null = null;
   private puff(x: number, z: number) {
     if (!this.puffMesh) { this.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), 48); this.puffMesh.frustumCulled = false; this.scene.add(this.puffMesh); }
@@ -556,7 +564,7 @@ export class Renderer3D {
       const k = w.kind[i], r = w.r[i]; let x = w.x[i], y = w.y[i];
       if (k === KIND.bastion) continue; // its health is in the HUD
       if (k === KIND.hero) { // heroes: only the smoothed draw position here (their rigs animate below)
-        if (this.gen[i] !== w.gen[i] || Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
+        this.lerpPos(i, x, y, g.tick);
         continue;
       }
       if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; this.born[i] = this.time; this.abil[i] = 0; this.trail[i] = 2; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
@@ -564,8 +572,8 @@ export class Renderer3D {
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
       this.px[i] = x; this.py[i] = y;
-      // Draw between simulation ticks: ease toward the true position (snaps on teleports), plus a short knockback.
-      if (Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
+      // Draw between simulation ticks (interpolated from the previous tick; snaps on teleports), plus a short knockback.
+      this.lerpPos(i, x, y, g.tick);
       if (this.atk[i] > 0) this.atk[i] -= dt;
       let kb = 0; if (this.kbT[i] > 0) { this.kbT[i] -= dt; kb = Math.sin(Math.max(0, this.kbT[i]) / 0.16 * Math.PI); }
       x = this.sx[i] + this.kbx[i] * kb; y = this.sy[i] + this.kby[i] * kb;
@@ -573,7 +581,7 @@ export class Renderer3D {
       if (this.flash[i] > 0) this.flash[i] -= dt;
       const lungeOff = this.lunge[i] > 0 ? Math.sin((0.18 - this.lunge[i]) / 0.18 * Math.PI) * 0.45 : 0;
       const ox = Math.sin(this.angle[i]) * lungeOff, oz = Math.cos(this.angle[i]) * lungeOff;
-      const moving = mdx * mdx + mdy * mdy > 1e-5;
+      const moving = this.ipTick === g.tick ? Math.abs(w.x[i] - this.ipx[i]) + Math.abs(w.y[i] - this.ipy[i]) > 0.004 : mdx * mdx + mdy * mdy > 1e-5; // per tick, not per frame (no flicker at x1)
       // Ability tells: a jump and slam (stomp, fire ring, leap), a crouch (shield wall) or a rearing pose (spells).
       let tell = 0, squash = 1;
       if (this.abil[i] > 0) { this.abil[i] -= dt; const k = 1 - Math.max(0, this.abil[i]) / 0.55, kind = this.abilKind[i];
@@ -618,7 +626,7 @@ export class Renderer3D {
         let o = this.others.get(p);
         if (!o) { const rig = heroRig(g.heroClassOf(p), 0); const parts: THREE.Mesh[] = []; rig.root.traverse(x => { if ((x as THREE.Mesh).isMesh) parts.push(x as THREE.Mesh); }); for (const x of parts) { x.castShadow = true; x.add(new THREE.Mesh(x.geometry, this.heroOutline)); } rig.root.scale.setScalar(1.3); this.scene.add(rig.root); o = { rig, walk: 0, ang: 0, px: w.x[id], py: w.y[id] }; this.others.set(p, o); }
         const alive = w.alive[id] === 1; o.rig.root.visible = alive; if (!alive) return;
-        const mv = Math.hypot(w.x[id] - o.px, w.y[id] - o.py) > 1e-3, tg = w.validTarget(id);
+        const mv = (this.ipTick === g.tick ? Math.hypot(w.x[id] - this.ipx[id], w.y[id] - this.ipy[id]) > 0.008 : Math.hypot(w.x[id] - o.px, w.y[id] - o.py) > 1e-3), tg = w.validTarget(id);
         const want = !mv && tg >= 0 && w.kind[tg] === KIND.enemy ? Math.atan2(w.x[tg] - w.x[id], w.y[tg] - w.y[id]) : mv ? Math.atan2(w.x[id] - o.px, w.y[id] - o.py) : o.ang;
         let dA = want - o.ang; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); o.ang += dA * Math.min(1, dt * 14);
         { const sd = Math.hypot(this.sx[id] - (o.gx ?? this.sx[id]), this.sy[id] - (o.gy ?? this.sy[id])); o.gx = this.sx[id]; o.gy = this.sy[id]; if (mv && sd < 3) o.walk += sd * 2.3; else o.walk *= 0.85; }
@@ -648,7 +656,7 @@ export class Renderer3D {
       // Gait driven by the distance actually covered (no foot sliding); start and stop blend in and out.
       const sd = Math.hypot(this.sx[h] - this.gaitX, this.sy[h] - this.gaitY); this.gaitX = this.sx[h]; this.gaitY = this.sy[h];
       this.px[h] = w.x[h]; this.py[h] = w.y[h];
-      const moving = sd > 0.4 * dt && sd < 3;
+      const moving = (this.ipTick === g.tick && Math.hypot(w.x[h] - this.ipx[h], w.y[h] - this.ipy[h]) > 0.008) && sd < 3;
       this.walkAmp += ((moving ? 1 : 0) - this.walkAmp) * Math.min(1, dt * (moving ? 12 : 8));
       const prevStep = Math.floor(this.walk / Math.PI);
       if (moving) this.walk += sd * 2.3; else this.walk += (Math.round(this.walk / Math.PI) * Math.PI - this.walk) * Math.min(1, dt * 8); // settle feet together
