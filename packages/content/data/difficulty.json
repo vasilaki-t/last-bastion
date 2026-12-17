@@ -1,7 +1,7 @@
 {
-  "easy":      { "name": "Легко",     "enemyHp": 0.75, "enemyDmg": 0.8,  "gold": 1.15, "waveInterval": 50 },
-  "normal":    { "name": "Нормально", "enemyHp": 1.0,  "enemyDmg": 1.0,  "gold": 1.0,  "waveInterval": 45 },
-  "hard":      { "name": "Тяжело",    "enemyHp": 1.3,  "enemyDmg": 1.25, "gold": 0.95, "waveInterval": 42 },
-  "nightmare": { "name": "Кошмар",    "enemyHp": 1.7,  "enemyDmg": 1.5,  "gold": 0.9,  "waveInterval": 38, "extraEliteEvery": 3 },
-  "hell":      { "name": "Ад",        "enemyHp": 2.3,  "enemyDmg": 1.9,  "gold": 0.85, "waveInterval": 34, "extraEliteEvery": 2, "bastionHp": 0.7 }
+  "easy": {"name": "Легко", "enemyHp": 0.85, "enemyDmg": 0.87, "gold": 1.15, "waveInterval": 50},
+  "normal": {"name": "Нормально", "enemyHp": 1.13, "enemyDmg": 1.09, "gold": 1.0, "waveInterval": 45},
+  "hard": {"name": "Тяжело", "enemyHp": 1.47, "enemyDmg": 1.36, "gold": 0.95, "waveInterval": 42},
+  "nightmare": {"name": "Кошмар", "enemyHp": 1.92, "enemyDmg": 1.64, "gold": 0.9, "waveInterval": 38, "extraEliteEvery": 3},
+  "hell": {"name": "Ад", "enemyHp": 2.6, "enemyDmg": 2.07, "gold": 0.85, "waveInterval": 34, "extraEliteEvery": 2, "bastionHp": 0.7}
 }

@@ -483,14 +483,22 @@ function renderShop() {
   const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
   const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные'][t]}</div>`;
   let lastTier = 0;
-  if (sh === 'forge' || sh === 'arcane') rows = content.items.filter(i => i.shop === sh).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
-    const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
+  const goals = g.hero.def.botGoals ?? [];
+  const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
+  const recTag = (id: string) => goals.includes(id) ? ' <span class="rec">★</span>' : parts.has(id) ? ' <span class="rec part">часть ★</span>' : '';
+  const shopItem = (i: typeof content.items[number]) => {
     const lv = g.hero.itemLevels[i.id] ?? 1, up = i.levels && owned(i.id);
-    const plan = !up && i.recipe ? g.recipePlan(i) : null; // recipes are bought outright: missing parts included in the price
+    const plan = !up && i.recipe ? g.recipePlan(i) : null;
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
-    const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}${i.levels ? `. Улучшается до ур. ${i.levels.max}` : ''}`;
-    return tierHead + btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
+    const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
+    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
+  };
+  const recHere = content.items.filter(i => i.shop === sh && goals.includes(i.id) && !owned(i.id));
+  const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя</div>` + recHere.map(shopItem).join('') : '';
+  if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+    const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
+    return tierHead + shopItem(i);
   }).join('');
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +

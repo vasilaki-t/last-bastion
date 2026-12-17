@@ -23,11 +23,11 @@ describe('modes', () => {
     expect(g.wave).toBe(60);
     expect(bosses).toEqual(['guardian', 'swarm_queen', 'rift_lord', 'frost_titan', 'void_herald', 'guardian']);
   });
-  it('difficulty scales enemy HP and the Bastion (Hell: ×2.3 HP, Bastion ×0.7)', () => {
+  it('difficulty scales enemy HP and the Bastion (Hell vs Normal HP ratio, Bastion ×0.7)', () => {
     const n = new Game(1, 'mage'), h = new Game(1, 'mage', undefined, { difficulty: 'hell' });
     expect(h.w.maxHp[h.bastionId]).toBeCloseTo(n.w.maxHp[n.bastionId] * 0.7, 3);
     const a = n.spawnEnemyAt('raider', 0, 30), b = h.spawnEnemyAt('raider', 0, 30);
-    expect(h.w.maxHp[b] / n.w.maxHp[a]).toBeCloseTo(2.3, 5);
+    expect(h.w.maxHp[b] / n.w.maxHp[a]).toBeCloseTo(2.6 / 1.13, 5); // Hell vs Normal multipliers
     expect(h.w.kind[b]).toBe(KIND.enemy);
   });
 });
