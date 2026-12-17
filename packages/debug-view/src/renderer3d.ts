@@ -87,7 +87,7 @@ export class Renderer3D {
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
   private born = new Float32Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
-  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -476,7 +476,7 @@ export class Renderer3D {
   onEvents(ev: GameEvent[], g: Game) {
     const w = g.w, cls = this.heroCls;
     for (const e of ev) {
-      if (e.t === 'attack') { this.lunge[e.source] = 0.18; this.atk[e.source] = 0.4; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if ((content.heroes[this.heroCls]?.range ?? 2) <= 3) this.slashT = 0.22; if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
+      if (e.t === 'attack') { this.lunge[e.source] = 0.18; this.atk[e.source] = 0.4; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if ((content.heroes[this.heroCls]?.range ?? 2) <= 3) { this.slashT = 0.22; this.combo = (this.combo + 1) % 3; } if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12;
         { const t = e.target, src = e.source; // knockback away from the hitter (not bosses or buildings)
           if (src >= 0 && w.alive[src] && w.kind[t] !== KIND.bastion && !(w.flags[t] & FLAG.boss)) { const dx = w.x[t] - w.x[src], dy = w.y[t] - w.y[src], l = Math.hypot(dx, dy) || 1, f = w.kind[t] === KIND.hero ? 0.12 : e.crit ? 0.45 : 0.28; this.kbx[t] = dx / l * f; this.kby[t] = dy / l * f; this.kbT[t] = 0.16; }
@@ -484,6 +484,8 @@ export class Renderer3D {
       else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
+      else if (e.t === 'heroDied' && (e.p ?? 0) === this.me) { this.deathT = 1.2; this.burst(w.x[g.heroId], w.y[g.heroId], 0xd8d0c0, 14, 3, 2, 0.6); }
+      else if (e.t === 'heroRespawned' && (e.p ?? 0) === this.me) { this.pillarT = 1; this.sparkle(w.x[g.heroId], w.y[g.heroId], 1.6, 0xfff2b0, 24, 4); }
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = this.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
@@ -555,7 +557,7 @@ export class Renderer3D {
       const bob = moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0, pop = this.flash[i] > 0 ? 1.12 : 1;
       const tilt = moving ? Math.sin(this.time * 11 + i * 1.7) * 0.06 : 0;
       if (k !== KIND.hero && !this.sun.castShadow) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
-      this.q.setFromEuler(this.eu.set(lungeOff * 0.7, this.angle[i], tilt, 'YXZ')); // lean into the blow
+      this.q.setFromEuler(this.eu.set(lungeOff * 0.7 - (this.flash[i] > 0 ? this.flash[i] * 2.2 : 0), this.angle[i], tilt, 'YXZ')); // lean into the blow; rock back when hit
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
         // Newcomers grow out of the portal with a small overshoot.
@@ -603,6 +605,9 @@ export class Renderer3D {
     // Hero, its ring, shield bubble and the level-up pillar.
     const alive = w.alive[h] === 1, hero = this.hero!;
     hero.visible = this.heroRing.visible = alive;
+    // Death: the hero falls backwards and sinks instead of vanishing.
+    if (!alive && this.deathT > 0) { this.deathT -= dt; const k = 1 - Math.max(0, this.deathT) / 1.2;
+      hero.visible = true; hero.rotation.order = 'YXZ'; hero.rotation.x = -Math.min(1, k * 2.2) * 1.45; hero.position.y = -Math.max(0, k - 0.55) * 1.6; }
     if (alive) {
       const lunge = this.lunge[h] > 0 ? Math.sin((0.18 - this.lunge[h]) / 0.18 * Math.PI) * 0.5 : 0;
       const moving0 = Math.hypot(w.x[h] - this.px[h], w.y[h] - this.py[h]) > 1e-3;
@@ -624,7 +629,7 @@ export class Renderer3D {
       if (!this.slash) { this.slash = new THREE.Mesh(new THREE.RingGeometry(0.9, 2.0, 24, 1, -1.0, 2.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.scene.add(this.slash); }
       this.slash.visible = this.slashT > 0;
       if (this.slashT > 0) { this.slashT -= dt; const k = 1 - Math.max(0, this.slashT) / 0.22;
-        this.slash.position.set(hx, 1.0 - k * 0.3, hy); this.slash.rotation.y = ang - Math.PI / 2 + 0.7 - k * 1.4; this.slash.scale.setScalar(0.85 + k * 0.35);
+        this.slash.position.set(hx, 1.0 - k * 0.3, hy); const sw = this.combo === 1 ? -1 : 1; this.slash.rotation.y = ang - Math.PI / 2 + sw * (0.7 - k * 1.4); this.slash.scale.setScalar((this.combo === 2 ? 1.2 : 0.85) + k * 0.35);
         (this.slash.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.75; }
       hero.position.set(hx + Math.sin(ang) * lunge, moving ? Math.abs(Math.sin(this.walk)) * 0.12 : 0, hy + Math.cos(ang) * lunge);
       hero.rotation.order = 'YXZ'; hero.rotation.y = ang;
@@ -637,16 +642,22 @@ export class Renderer3D {
       const ranged = (content.heroes[cls]?.range ?? 2) > 3;
       this.atkT = Math.max(0, this.atkT - dt); this.castT = Math.max(0, this.castT - dt);
       const breathe = moving ? 0 : Math.sin(this.time * 2.2) * 0.06;
-      let armR = leg * 0.6 + breathe, armL = -leg * 0.6 - breathe, twist = 0, armRz = 0;
+      let armR = leg * 0.6 + breathe, armL = -leg * 0.6 - breathe, twist = 0, armRz = 0, hop = 0;
       if (this.atkT > 0) {
         const k = 1 - this.atkT / (ranged ? 0.35 : 0.32);
         if (ranged) { armR = -1.35 - (k > 0.55 ? Math.sin((k - 0.55) / 0.45 * Math.PI) * 0.35 : 0); armL = -0.5; }
-        else { armR = k < 0.35 ? 0.7 * (k / 0.35) : 0.7 - 2.6 * Math.min(1, (k - 0.35) / 0.25); twist = k < 0.35 ? 0.3 * (k / 0.35) : 0.3 - 0.75 * Math.min(1, (k - 0.35) / 0.25); armRz = -0.3 * Math.sin(k * Math.PI); armL = -0.7; }
+        else if (this.combo === 2) { // overhead: raise high, chop down, small hop
+          armR = k < 0.4 ? -2.8 * (k / 0.4) : -2.8 + 3.4 * Math.min(1, (k - 0.4) / 0.2); armL = armR * 0.8; twist = 0; armRz = 0;
+          hop = Math.sin(Math.min(1, k / 0.5) * Math.PI) * 0.25;
+        } else { // side slashes, alternating direction
+          const sgn = this.combo === 0 ? 1 : -1;
+          armR = k < 0.35 ? 0.7 * (k / 0.35) : 0.7 - 2.6 * Math.min(1, (k - 0.35) / 0.25); twist = sgn * (k < 0.35 ? 0.3 * (k / 0.35) : 0.3 - 0.75 * Math.min(1, (k - 0.35) / 0.25)); armRz = -0.3 * sgn * Math.sin(k * Math.PI); armL = -0.7; }
         twist *= 1 - Math.max(0, (k - 0.75) / 0.25);
       }
       if (this.castT > 0) { const k = Math.sin((1 - this.castT / 0.45) * Math.PI); armR = -2.5 * k + armR * (1 - k); armL = -2.5 * k + armL * (1 - k); armRz = 0.25 * k; }
       r.armR.rotation.x = armR; r.armL.rotation.x = armL; r.armR.rotation.z = armRz; r.armL.rotation.z = this.castT > 0 ? -armRz : 0;
       hero.rotation.y = ang + twist;
+      hero.position.y += hop;
       if (!moving) hero.position.y += Math.max(0, breathe) * 0.15 + (this.castT > 0 ? Math.sin((1 - this.castT / 0.45) * Math.PI) * 0.18 : 0);
       for (const m of r.mats) (m as THREE.MeshLambertMaterial).opacity = g.stealthT > 0 ? 0.35 : 1;
       // Death mark above the assassin's marked enemy.
