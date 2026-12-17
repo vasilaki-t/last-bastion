@@ -17,6 +17,38 @@ const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 /** Small screen (phone): lighter defaults. */
 const PHONE = typeof innerWidth === 'number' && Math.min(innerWidth, innerHeight) < 600;
+/** Shared by every decorated material: 1 on the winter map (snow on top faces). */
+const uSnow = { value: 0 };
+/** Stone masonry on grey walls, shingles on sloped roofs, snow on upward faces in winter — all from world position,
+ * no textures. Applied to the vertex-coloured scenery (Bastion, houses, gates, fountain, trees). */
+function decorate<M extends THREE.Material>(m: M): M {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uSnow = uSnow;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vDW; varying vec3 vDN; uniform float uSnow;
+      float dh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = mx > 0.0 ? (mx - mn) / mx : 0.0;
+        float lum = dot(c, vec3(0.299, 0.587, 0.114)); vec3 n = normalize(vDN);
+        bool green = c.g > c.r * 1.08 && c.g > c.b * 1.05;
+        if (sat < 0.34 && lum < 0.72 && lum > 0.15 && abs(n.y) < 0.5) { // masonry
+          float u = abs(n.x) > abs(n.z) ? vDW.z : vDW.x, row = floor(vDW.y / 0.42), bu = u / 0.85 + mod(row, 2.0) * 0.5;
+          float gx = min(fract(bu), 1.0 - fract(bu)) * 0.85, gy = min(fract(vDW.y / 0.42), 1.0 - fract(vDW.y / 0.42)) * 0.42;
+          c *= (0.9 + dh(vec2(floor(bu), row)) * 0.16) * mix(0.78, 1.0, smoothstep(0.015, 0.045, min(gx, gy)));
+        } else if (!green && sat > 0.12 && n.y > 0.2 && n.y < 0.97) { // shingles on sloped roofs
+          float row = floor(vDW.y / 0.32), f = fract(vDW.y / 0.32), tu = (vDW.x + vDW.z) / 0.5 + mod(row, 2.0) * 0.5;
+          c *= (0.8 + f * 0.22) * (0.94 + dh(vec2(floor(tu), row)) * 0.1);
+        }
+        if (uSnow > 0.5) c = mix(c, vec3(0.93, 0.96, 1.0), smoothstep(0.42, 0.7, n.y) * 0.88);
+        diffuseColor.rgb = c;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'decorated';
+  return m;
+}
 const mat = (color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -130,7 +162,7 @@ export class Renderer3D {
   private mapGroup = new THREE.Group();
   setMap(m: MapDef, theme: 'meadow' | 'winter') {
     if (m === this.map && theme === this.theme) return;
-    this.map = m; this.theme = theme;
+    this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
     this.mapGroup = new THREE.Group(); this.portals = []; this.water = null;
@@ -178,7 +210,7 @@ export class Renderer3D {
     const ground = new THREE.Mesh(gGeo, gm);
     ground.receiveShadow = true;
     G.add(ground);
-    const vmat = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+    const vmat = () => decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
     const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
     // Road edge stones.
     const edgeStones = new THREE.InstancedMesh(edgeStoneGeo(), vmat(), 700); let ne = 0;
@@ -284,9 +316,9 @@ export class Renderer3D {
   }
   private buildBastion() {
     const g = new THREE.Group(), r = this.map.bastion.radius, geo = bastionGeo(r);
-    const stone = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+    const stone = decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
     this.stoneMat = stone;
-    g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() })));
+    g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }))));
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1).translate(0.9, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
     flag.position.set(0, 13.2, 0); flag.name = 'flag'; g.add(flag);
     g.traverse(o => { o.castShadow = true; o.receiveShadow = true; });
