@@ -107,7 +107,8 @@ export interface Start { gid: string; seed: number; diff: string; endless: boole
 
 /** Lockstep driver for one co-op game. */
 export class Lockstep {
-  private seq = 0; private lastTick = 0;
+  private seq = 0; private lastTick = 0; private promised = 0;
+  private delay() { return DELAY * Math.max(1, this.game.speed); }
   private mine: Wire[] = [];
   private inbox: Wire[][]; private seen: number[]; private upTo: number[];
   private gone: boolean[]; private ackFrom: number[]; private lastSeen: number[];
@@ -118,7 +119,8 @@ export class Lockstep {
   }
   /** Queue one of my commands DELAY ticks ahead (never earlier than one already queued). */
   send(c: Command) {
-    const tick = Math.max(this.game.tick + DELAY, this.lastTick); this.lastTick = tick;
+    // Never at or before a tick already promised as complete (the delay grows with the shared speed).
+    const tick = Math.max(this.game.tick + this.delay(), this.lastTick, this.promised + 1); this.lastTick = tick;
     const w: Wire = [++this.seq, tick, { ...c, p: this.me }];
     this.mine.push(w); this.inbox[this.me].push(w); this.seen[this.me] = this.seq;
   }
@@ -140,7 +142,7 @@ export class Lockstep {
   }
   /** Highest tick every player has fully published. */
   limit() {
-    let m = this.game.tick + DELAY - 1;
+    let m = this.game.tick + this.delay() - 1;
     this.waitingFor = [];
     this.upTo.forEach((u, p) => { if (p !== this.me && !this.gone[p]) { if (u <= this.game.tick) this.waitingFor.push(p); m = Math.min(m, u); } });
     return m;
@@ -161,6 +163,6 @@ export class Lockstep {
     this.mine = this.mine.filter(w => w[0] > minAck); // keep everything someone may still miss
     const last = [...this.hashes].pop();
     const seen: Record<string, number> = {}; this.start.players.forEach((id, p) => { if (p !== this.me) seen[id] = this.seen[p]; });
-    this.t.set({ net: { gid: this.start.gid, upTo: this.game.tick + DELAY - 1, cmds: this.mine, ack: seen, ...(last ? { h: last } : {}) } });
+    this.t.set({ net: { gid: this.start.gid, upTo: (this.promised = Math.max(this.promised, this.game.tick + this.delay() - 1)), cmds: this.mine, ack: seen, ...(last ? { h: last } : {}) } });
   }
 }

@@ -172,14 +172,19 @@ let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = 
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
 function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; tip(`${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`, 4.5); }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
-$('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
+$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
 // ---------- settings (remembered on this device) ----------
-const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true };
+const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
+/** Phone: the item bar and the minimap fold away behind two small buttons on the left edge. */
+function applyPanels() { document.body.classList.toggle('noInv', !settings.inv); document.body.classList.toggle('noMm', !settings.mm); $('invTog').classList.toggle('on', settings.inv); $('mmTog').classList.toggle('on', settings.mm); }
+$('invTog').onclick = () => { settings.inv = !settings.inv; saveSettings(); applyPanels(); };
+$('mmTog').onclick = () => { settings.mm = !settings.mm; saveSettings(); applyPanels(); };
+applyPanels();
 r3d?.setQualityMode(settings.q);
 function renderSettings() {
   $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
@@ -303,6 +308,7 @@ function handle(ev: GameEvent[]) {
   for (const e of ev) {
     if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
     if (e.t === 'gold') run.gold += e.amount;
+    if (e.t === 'speed') { $('spd').textContent = '×' + e.v; if (net) tip(`Скорость игры ×${e.v} (игрок ${(e.p ?? 0) + 1})`, 2); }
     if (e.t === 'heroDied') { run.deaths++; vib([90, 50, 90]); }
     if (e.t === 'levelUp') vib(35);
     if (e.t === 'cast') tut.casts++;
@@ -401,7 +407,7 @@ function beginCoop(st: Start) {
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
-  $('spd').style.display = $('pause').style.display = 'none'; // one shared clock in co-op: no pause or speed-up
+  $('pause').style.display = 'none'; // one shared clock in co-op: no pause; speed is shared (a command)
   tip(`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
 }
 function lobbyUp(t: Transport) {
@@ -454,19 +460,19 @@ function doCoopStart() {
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
 }
-function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('spd').style.display = $('pause').style.display = ''; r3d?.setPlayer(0); }
+function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('pause').style.display = ''; r3d?.setPlayer(0); }
 
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (game && net && game.state === 'playing') {
     // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
     pushMove(); net.receive(transport!.peers());
-    acc += dt; const lim = net.limit(); let steps = 0;
-    while (acc >= game.dt && game.tick < lim && steps < 8) { acc -= game.dt; net.feed(); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
+    acc += dt * game.speed; const lim = net.limit(); let steps = 0;
+    while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
     if (game.tick >= lim) { acc = Math.min(acc, game.dt); waitT += dt; } else waitT = 0;
     if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
     $('netWait').hidden = waitT < 1.2;
-    if (++netPub % 2 === 0) net.publish();
+    if (++netPub % (game.speed > 1 ? 1 : 2) === 0) net.publish();
     if (net.desync && !desyncShown) { desyncShown = true; tip('Рассинхронизация с другим игроком — начните заново', 5); }
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
@@ -587,6 +593,8 @@ function renderShop() {
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
     return `<div class="slot${it?.active ? ' act' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack${g.hero.backpack.some(Boolean) ? '' : ' empty'}">Рюкзак: ${[0, 1, 2].map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : '—'}</u>`; }).join('')}</div>`;
+  { const ready = g.hero.items.filter(id => id && g.item(id)?.active && !(g.itemCds[id] > 0)).length; const t = settings.inv ? '' : ready ? String(ready) : ''; if ($('invN').textContent !== t) $('invN').textContent = t;
+    document.body.classList.toggle('invForce', !!sh); } // at a shop the items are always shown (to sell or move)
   if (sh !== shopClosed) shopClosed = null; // leaving the shop re-arms it
   if (!sh || sh === shopClosed) { el.hidden = true; return; }
   el.hidden = false;

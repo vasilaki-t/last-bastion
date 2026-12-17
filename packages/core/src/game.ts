@@ -15,6 +15,7 @@ type CommandBody =
   | { t: 'moveTo'; x: number; y: number } // click or tap on the ground
   | { t: 'attack'; target: number } // click or tap on an enemy
   | { t: 'callWave' }
+  | { t: 'speed'; v: number } // co-op: shared game speed (1-3), same tick on every page
   | { t: 'cast'; key: SkillKey; x?: number; y?: number } // x, y: aim point; omitted = auto-aim (GDD §5)
   | { t: 'learn'; key: SkillKey }
   | { t: 'pointToStat'; stat: StatKey } // spend a skill point on +2 to a stat
@@ -36,6 +37,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
   | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string }
+  | { t: 'speed'; v: number }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
   | { t: 'damage'; target: number; amount: number; crit: boolean; source: number }
   | { t: 'death'; id: number; kind: number; type: string; x: number; y: number }
@@ -81,6 +83,8 @@ export class Game {
   events: GameEvent[] = [];
 
   tick = 0;
+  /** Shared game speed in co-op (changed by a command, so every page switches on the same tick). */
+  speed = 1;
   state: 'playing' | 'won' | 'lost' = 'playing';
   wave = 0;
   nextWaveIn: number;
@@ -251,6 +255,7 @@ export class Game {
         if (bonus) { this.gold += bonus; this.events.push({ t: 'gold', amount: bonus, reason: 'earlyCall' }); }
         this.nextWaveIn = 0;
       }
+      else if (c.t === 'speed') { this.speed = Math.max(1, Math.min(3, Math.round(c.v))); this.events.push({ t: 'speed', v: this.speed }); }
       else if (c.t === 'cast') this.cast(c.key, c.x, c.y);
       else if (c.t === 'talent') { if (pickTalent(this.hero, c.tier, c.choice, this.c)) { this.syncHero(false); this.events.push({ t: 'talentPicked', tier: c.tier, choice: c.choice }); } }
       else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
