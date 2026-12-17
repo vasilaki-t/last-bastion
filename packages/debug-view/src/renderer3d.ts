@@ -58,7 +58,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -456,6 +456,16 @@ export class Renderer3D {
       this.markIcon.visible = marked >= 0;
       if (marked >= 0) { this.markIcon.position.set(w.x[marked], w.r[marked] * 2.6 + 1.6 + Math.sin(this.time * 4) * 0.2, w.y[marked]); this.markIcon.rotation.y += dt * 3; }
       this.heroRing.position.set(w.x[h], 0.06, w.y[h]);
+      // Gear aura: two or more composite items = a soft glow underfoot; a legendary = rising sparks too.
+      let nComp = 0, nLeg = 0; for (const id of g.hero.items) { const t = g.item(id)?.tier ?? 1; if (t === 2) nComp++; else if (t >= 3) nLeg++; }
+      if (!this.aura) { this.aura = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); this.aura.renderOrder = 1; this.scene.add(this.aura); }
+      const power = Math.min(1, (nComp + nLeg * 2) / 6);
+      this.aura.visible = nComp + nLeg >= 2 || nLeg > 0;
+      if (this.aura.visible) {
+        this.aura.position.set(w.x[h], 0.08, w.y[h]); this.aura.scale.setScalar(2.2 + power * 1.6 + Math.sin(this.time * 3) * 0.15);
+        const am = this.aura.material as THREE.MeshBasicMaterial; am.color.setHex(nLeg > 0 ? 0xffd36a : HERO_COL[cls] ?? 0x9fd8ff); am.opacity = 0.55 + power * 0.45;
+      }
+      if (nLeg > 0 && (this.auraT -= dt) <= 0) { this.auraT = 0.3 / nLeg; this.sparkle(w.x[h], w.y[h], 1.3, 0xffe08a, 2, 2.5, 0.9); }
       (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
       bar(w.x[h], w.y[h], 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a);
       if (this.lunge[h] > 0) this.lunge[h] -= dt;
