@@ -478,10 +478,13 @@ export class Renderer3D {
     for (const e of ev) {
       if (e.t === 'attack') { this.lunge[e.source] = 0.18; this.atk[e.source] = 0.4; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if ((content.heroes[this.heroCls]?.range ?? 2) <= 3) { this.slashT = 0.22; this.combo = (this.combo + 1) % 3; } if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12;
+        // Impact sparks where the hero's blows land (bigger and golden on a crit); limited so crowds stay cheap.
+        if (e.source === g.heroId && w.kind[e.target] === KIND.enemy && this.pv.length < 380) { const t = e.target, hh = 0.8 + w.r[t]; this.burst(w.x[t], w.y[t], e.crit ? 0xffd84a : 0xfff6e0, e.crit ? 9 : 3, e.crit ? 4 : 2.5, 2.5, hh, e.crit ? 0.35 : 0.22); }
         { const t = e.target, src = e.source; // knockback away from the hitter (not bosses or buildings)
           if (src >= 0 && w.alive[src] && w.kind[t] !== KIND.bastion && !(w.flags[t] & FLAG.boss)) { const dx = w.x[t] - w.x[src], dy = w.y[t] - w.y[src], l = Math.hypot(dx, dy) || 1, f = w.kind[t] === KIND.hero ? 0.12 : e.crit ? 0.45 : 0.28; this.kbx[t] = dx / l * f; this.kby[t] = dy / l * f; this.kbT[t] = 0.16; }
           if (t === g.heroId) this.hurtT = 0.18; } if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
-      else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
+      if (e.t === 'death' && e.kind === KIND.enemy && this.pv.length < 420) this.sparkle(e.x, e.y, 0.8, 0xffd040, 5, 3.5, 0.7); // gold glints
+      if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
       else if (e.t === 'heroDied' && (e.p ?? 0) === this.me) { this.deathT = 1.2; this.burst(w.x[g.heroId], w.y[g.heroId], 0xd8d0c0, 14, 3, 2, 0.6); }
