@@ -99,7 +99,7 @@ export class Renderer3D {
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
-  private shakeT = 0; private portals: THREE.Mesh[] = []; private water: THREE.Mesh | null = null;
+  private shakeT = 0; private portals: THREE.Mesh[] = []; private portalMat: THREE.ShaderMaterial | null = null; private water: THREE.Mesh | null = null;
   shake(v: number) { this.shakeT = Math.max(this.shakeT, v); }
 
   constructor(parent: HTMLElement) {
@@ -221,10 +221,19 @@ export class Renderer3D {
     for (const g of m.gates) {
       const gate = gateGeo(), [gx, gy] = g.road[0];
       add(gate, gx, gy, Math.atan2(-gx, -gy));
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), new THREE.MeshBasicMaterial({ color: 0xb05ae0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
-      glow.position.set(gx, 2.8, gy); glow.rotation.y = Math.atan2(-gx, -gy); G.add(glow);
-      const swirl = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.3, 24, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0xe8b0ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
-      swirl.position.set(gx, 2.8, gy); swirl.rotation.y = glow.rotation.y; this.portals.push(swirl); G.add(swirl);
+      // Portal: a swirling violet vortex inside the gate arch (shader on one quad).
+      this.portalMat ??= new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: this.uTime },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform float uTime; varying vec2 vUv;
+          void main(){ vec2 p = (vUv - 0.5) * 2.0; p.y *= 0.85; float r = length(p), a = atan(p.y, p.x);
+            float sp = sin(a * 3.0 + r * 9.0 - uTime * 3.5) * 0.5 + 0.5, sp2 = sin(a * 5.0 - r * 14.0 + uTime * 2.3) * 0.5 + 0.5;
+            vec3 c = mix(vec3(0.22, 0.04, 0.45), vec3(0.62, 0.3, 0.95), sp * 0.7 + sp2 * 0.3) + vec3(0.8, 0.6, 1.0) * smoothstep(0.3, 0.0, r) * 0.35;
+            float al = smoothstep(1.0, 0.75, r) * (0.35 + sp * 0.3);
+            gl_FragColor = vec4(c * al, al); }`,
+      });
+      const vortex = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.6), this.portalMat);
+      vortex.position.set(gx, 2.95, gy); vortex.rotation.y = Math.atan2(-gx, -gy); G.add(vortex);
       for (let i = 0; i < g.road.length - 1; i++) {
         const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], len = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / len, ny = (bx - ax) / len;
         for (let d = 0; d < len && ne < 700; d += 2.2 + r() * 1.5) for (const sd of [-1, 1]) {
