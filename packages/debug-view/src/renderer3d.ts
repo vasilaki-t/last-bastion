@@ -514,6 +514,23 @@ export class Renderer3D {
     }
     this.renderer.render(this.scene, this.camera);
   }
+  private aimRing: THREE.Mesh | null = null; private aimLine: THREE.Mesh | null = null;
+  /** Touch aiming marker: target circle and a line from the hero (red when the drag would cancel). */
+  showAim(hx: number, hy: number, x: number, y: number, r: number, line: boolean, cancel: boolean) {
+    if (!this.aimRing) {
+      const m = () => new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.75, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40).rotateX(-Math.PI / 2), m());
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(0.78, 40).rotateX(-Math.PI / 2), m()); (fill.material as THREE.MeshBasicMaterial).opacity = 0.22; this.aimRing.add(fill);
+      this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), m());
+      this.aimRing.renderOrder = this.aimLine.renderOrder = 9; this.scene.add(this.aimRing, this.aimLine);
+    }
+    const col = cancel ? 0xff5a4a : 0xfff2a0;
+    (this.aimRing.material as THREE.MeshBasicMaterial).color.setHex(col); ((this.aimRing.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(col); (this.aimLine!.material as THREE.MeshBasicMaterial).color.setHex(col);
+    this.aimRing.visible = true; this.aimRing.position.set(x, 0.2, y); this.aimRing.scale.setScalar(Math.max(1.3, r));
+    const d = Math.hypot(x - hx, y - hy);
+    this.aimLine!.visible = line || d > 0.5; this.aimLine!.position.set(hx, 0.19, hy); this.aimLine!.rotation.y = Math.atan2(x - hx, y - hy); this.aimLine!.scale.set(line ? 0.5 : 0.18, 1, d);
+  }
+  hideAim() { if (this.aimRing) { this.aimRing.visible = false; this.aimLine!.visible = false; } }
   setQualityMode(m: 'auto' | 'low' | 'mid' | 'high') { this.qmode = m; this.qApplied = ''; this.frameAcc = 0; this.frameN = 0; this.goodWindows = 0; }
   private autoQuality(dt: number) {
     this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc >= 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }

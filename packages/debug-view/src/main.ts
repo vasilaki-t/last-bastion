@@ -117,16 +117,37 @@ function buildSkills() {
   else $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) {
     const btn = $('sk' + k);
-    let hold: { id: number; timer: number; shown: boolean } | null = null;
+    let hold: { id: number; timer: number; shown: boolean; sx: number; sy: number; aiming: boolean; ax: number; ay: number; cancel: boolean } | null = null;
     btn.addEventListener('pointerdown', e => {
       e.preventDefault();
       if ((e.target as HTMLElement).classList.contains('up')) { game?.push({ t: 'learn', key: k }); return; }
       if (e.pointerType === 'mouse') { cast(k); return; }
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
-      const h = { id: e.pointerId, timer: 0, shown: false };
-      h.timer = window.setTimeout(() => { h.shown = true; showAbilityInfo(k); }, 450); hold = h;
+      // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
+      const h = { id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
+      h.timer = window.setTimeout(() => { if (!h.aiming) { h.shown = true; showAbilityInfo(k); } }, 450); hold = h;
     });
-    const end = (e: PointerEvent, ok: boolean) => { if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer); if (ok && !hold.shown) cast(k); hold = null; };
+    btn.addEventListener('pointermove', e => {
+      const h = hold, g = game; if (!h || h.id !== e.pointerId || !g || h.shown) return;
+      const a = g.ability(k)!, aimable = a.target === 'direction' || a.target === 'cluster';
+      if (!aimable || !(g.hero.skills[k] ?? 0)) return;
+      if (!h.aiming && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) < 28) return;
+      if (!h.aiming) { h.aiming = true; clearTimeout(h.timer); }
+      const rc = btn.getBoundingClientRect();
+      h.cancel = e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom;
+      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a);
+      let dx = p.x - hx, dy = p.y - hy; const l = Math.hypot(dx, dy) || 1;
+      if (l > aim.range) { dx *= aim.range / l; dy *= aim.range / l; }
+      h.ax = hx + dx; h.ay = hy + dy;
+      r3d?.showAim(hx, hy, h.ax, h.ay, aim.radius, a.target === 'direction', h.cancel);
+    });
+    const end = (e: PointerEvent, ok: boolean) => {
+      if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer);
+      const h = hold; hold = null; r3d?.hideAim();
+      if (!ok || h.shown) return;
+      if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) game.push({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip('Отменено', 1); return; }
+      cast(k);
+    };
     btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
     btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown) { clearTimeout(hold.timer); cast(k); hold = null; } });
     btn.addEventListener('contextmenu', e => e.preventDefault());
@@ -134,6 +155,15 @@ function buildSkills() {
   }
 }
 const names: Record<string, string> = { warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
+/** How far and how wide an aimable ability reaches (for the aim marker). */
+function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
+  const fx = (a.effects ?? []) as unknown as Record<string, unknown>[];
+  const num = (v: unknown) => (Array.isArray(v) ? v[v.length - 1] : v) as number;
+  const proj = fx.find(f => f.type === 'projectiles'), area = fx.find(f => f.radius !== undefined && f.type !== 'projectiles');
+  const range = a.target === 'cluster' ? (a.range ?? 12) : proj?.range !== undefined ? num(proj.range) : 10;
+  const radius = area ? num(area.radius) : proj?.explodeRadius !== undefined ? num(proj.explodeRadius) : 1.2;
+  return { range: Math.min(range, 16), radius };
+}
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
