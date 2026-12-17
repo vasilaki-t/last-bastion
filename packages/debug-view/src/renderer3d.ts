@@ -86,7 +86,7 @@ export class Renderer3D {
   // per-unit animation state (indexed by entity id)
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
-  private born = new Float32Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
+  private born = new Float32Array(CAPACITY); private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
   private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
@@ -488,7 +488,8 @@ export class Renderer3D {
       else if (e.t === 'heroRespawned' && (e.p ?? 0) === this.me) { this.pillarT = 1; this.sparkle(w.x[g.heroId], w.y[g.heroId], 1.6, 0xfff2b0, 24, 4); }
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = this.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
-      else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
+      if (e.t === 'enemyAbility' && e.id >= 0) { this.abil[e.id] = 0.55; this.abilKind[e.id] = e.ability === 'stomp' || e.ability === 'fire_ring' || e.ability === 'leap' ? 1 : e.ability === 'harden' ? 2 : 0; this.atk[e.id] = 0.4; }
+      if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : e.ability === 'harden' ? 0x9ab8d8 : e.ability === 'leap' ? 0xd8b078 : 0xff7a3a);
       else if (e.t === 'cast' && e.p !== undefined && e.p !== this.me && g.playerCount > 1) {
         // A teammate's cast: effect at their hero, in their class colour.
@@ -539,7 +540,7 @@ export class Renderer3D {
         if (this.gen[i] !== w.gen[i] || Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
         continue;
       }
-      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; this.born[i] = this.time; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; this.born[i] = this.time; this.abil[i] = 0; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
       // Face the direction of movement (attacks set the angle from events).
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
@@ -554,7 +555,13 @@ export class Renderer3D {
       const lungeOff = this.lunge[i] > 0 ? Math.sin((0.18 - this.lunge[i]) / 0.18 * Math.PI) * 0.45 : 0;
       const ox = Math.sin(this.angle[i]) * lungeOff, oz = Math.cos(this.angle[i]) * lungeOff;
       const moving = mdx * mdx + mdy * mdy > 1e-5;
-      const bob = moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0, pop = this.flash[i] > 0 ? 1.12 : 1;
+      // Ability tells: a jump and slam (stomp, fire ring, leap), a crouch (shield wall) or a rearing pose (spells).
+      let tell = 0, squash = 1;
+      if (this.abil[i] > 0) { this.abil[i] -= dt; const k = 1 - Math.max(0, this.abil[i]) / 0.55, kind = this.abilKind[i];
+        if (kind === 1) { tell = Math.sin(Math.min(1, k / 0.7) * Math.PI) * 1.4; squash = k > 0.7 ? 1 - Math.sin((k - 0.7) / 0.3 * Math.PI) * 0.25 : 1; }
+        else if (kind === 2) squash = 1 - Math.sin(k * Math.PI) * 0.2;
+        else tell = Math.sin(k * Math.PI) * 0.35; }
+      const bob = (moving ? Math.abs(Math.sin(this.time * 10 + i)) * 0.18 : 0) + tell, pop = (this.flash[i] > 0 ? 1.12 : 1);
       const tilt = moving ? Math.sin(this.time * 11 + i * 1.7) * 0.06 : 0;
       if (k !== KIND.hero && !this.sun.castShadow) { this.m.compose(this.v.set(x, 0.05, y), this.q.identity(), this.s.set(r * 1.1, 1, r * 1.1)); this.shadows.setMatrixAt(ns++, this.m); }
       this.q.setFromEuler(this.eu.set(lungeOff * 0.7 - (this.flash[i] > 0 ? this.flash[i] * 2.2 : 0), this.angle[i], tilt, 'YXZ')); // lean into the blow; rock back when hit
@@ -565,7 +572,7 @@ export class Renderer3D {
         const elite = (w.flags[i] & FLAG.elite) !== 0, sc = r * (boss ? 1.15 : elite ? 1.22 : 1.1) * pop * Math.max(0.05, grow);
         const n = this.enemyCount.get(type) ?? 0;
         if (n >= im.instanceMatrix.count) continue;
-        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc, sc, sc));
+        this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc * (2 - squash), sc * squash, sc * (2 - squash)));
         im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, i * 1.7, moving ? 1 : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0);
         this.col.setHex(0xffffff);
         if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
