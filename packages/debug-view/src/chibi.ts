@@ -150,6 +150,9 @@ export const HERO_LOOKS: Record<string, Look> = {
   engineer: { skin: 0xf1c7a0, body: 0x8a6a40, trim: 0x5a4a3a, accent: 0xff8a3a, hair: 0x8a4a20, beard: 0x8a4a20, head: 'goggles', weapon: 'wrench', back: 'pack', boots: 0x3a2a1a },
   druid: { skin: 0xf1c7a0, body: 0x4a7a3a, trim: 0x3a5a2a, accent: 0x9aff7a, hair: 0x6a4020, head: 'antlers', weapon: 'staff', robe: true, cape: 0x6a8a3a },
   huntress: { skin: 0xe8b890, body: 0x8a4a2a, trim: 0x6a3a20, accent: 0xf2c14e, hair: 0x3a2010, head: 'hood', weapon: 'spear', cape: 0x5a3a20, back: 'quiver' },
+  lancer: { skin: 0xe8b890, body: 0xb87a2a, trim: 0x7a4a1a, accent: 0xe8e2d0, hair: 0x2a1a10, head: 'helmet', weapon: 'spear', cape: 0x8a2a2a, pauldron: 0xc8b890 },
+  frostwitch: { skin: 0xf0e0e8, body: 0x8ac8f0, trim: 0xe8f4ff, accent: 0x5ad8ff, hair: 0xf4f8ff, head: 'hair', weapon: 'staff', robe: true, cape: 0x4a8ac8 },
+  stoneguard: { skin: 0xb8b0a0, body: 0x6a6a72, trim: 0x8a7a5a, accent: 0xf2a03a, hair: 0x3a3a3a, beard: 0x4a4a4a, head: 'horned', weapon: 'hammer', offhand: 'shield', pauldron: 0x5a5a62, boots: 0x3a3a3a },
   chronist: { skin: 0xf1c7a0, body: 0x3a4aa8, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe8e8f0, head: 'tall', weapon: 'hourglass', robe: true, cape: 0x2a3a8a },
 };
 export const ENEMY_LOOKS: Record<string, Look> = {

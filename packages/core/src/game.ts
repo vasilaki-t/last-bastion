@@ -64,7 +64,7 @@ type GameEventBody =
   | { t: 'gameOver'; won: boolean; wave: number };
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
-interface Missile { x: number; y: number; vx: number; vy: number; left: number; dmg: number; hitR: number; pierce: boolean; explodeR: number; hit: Set<number> }
+interface Missile { x: number; y: number; vx: number; vy: number; left: number; dmg: number; hitR: number; pierce: boolean; explodeR: number; hit: Set<number>; slow?: number; slowT?: number }
 interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean; heal: number }
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number> }
@@ -765,7 +765,7 @@ export class Game {
           const n = this.lv(e.count, ctx), spread = (e.spread ?? 0) * Math.PI / 180, base = Math.atan2(ctx.dy, ctx.dx), d = this.lv(e.amount, ctx) * sp;
           for (let i = 0; i < n; i++) {
             const ang = n > 1 ? base - spread / 2 + spread * i / (n - 1) : base;
-            this.missiles.push({ x: w.x[h], y: w.y[h], vx: Math.cos(ang) * e.speed!, vy: Math.sin(ang) * e.speed!, left: e.range!, dmg: d, hitR: e.hitRadius ?? 0.5, pierce: !!e.pierce, explodeR: e.explodeRadius ?? 0, hit: new Set() });
+            this.missiles.push({ x: w.x[h], y: w.y[h], vx: Math.cos(ang) * e.speed!, vy: Math.sin(ang) * e.speed!, left: e.range!, dmg: d, hitR: e.hitRadius ?? 0.5, pierce: !!e.pierce, explodeR: e.explodeRadius ?? 0, hit: new Set(), slow: e.slow ? this.lv(e.slow, ctx) : 0, slowT: e.slowDuration ?? 0 });
           }
           break;
         }
@@ -848,7 +848,7 @@ export class Game {
       this.forEnemiesIn(m.x, m.y, m.hitR, j => {
         if (done || m.hit.has(j)) return;
         m.hit.add(j); hitAny = true;
-        if (!m.explodeR) { this.damage(j, m.dmg, h, false, true); if (!m.pierce) done = true; }
+        if (!m.explodeR) { this.damage(j, m.dmg, h, false, true); if (m.slow && w.alive[j]) this.applySlow(j, m.slow, m.slowT!); if (!m.pierce) done = true; }
       });
       if (m.explodeR && (hitAny || done)) { const d = m.dmg; this.forEnemiesIn(m.x, m.y, m.explodeR, j => this.damage(j, d, h, false, true)); done = true; }
       if (!done) keepM.push(m);

@@ -11,8 +11,8 @@ import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradi
 import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
-export const HERO_COL: Record<string, number> = { warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
-const CAST_COL: Record<string, number> = { warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
+export const HERO_COL: Record<string, number> = { lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
+const CAST_COL: Record<string, number> = { lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 /** Small screen (phone): lighter defaults. */
@@ -475,6 +475,17 @@ export class Renderer3D {
       case 'assassin_clones': this.burst(hx, hy, 0x8a7ad8, 24, 4, 3, 1); this.glowFx(hx, hy, 2.5, 0x8a7ad8, 0.4); break;
       case 'berserk_spin': this.ring(hx, hy, 3, 0xff7a5a, 0.35); this.glowFx(hx, hy, 3, 0xff5a3a, 0.4); break;
       case 'berserk_blood': case 'berserk_frenzy': this.glowFx(hx, hy, 1.3, 0xff3a2a, 0.6, true); this.sparkle(hx, hy, 1.4, 0xff4a3a, id === 'berserk_frenzy' ? 36 : 18, 4); if (id === 'berserk_frenzy') this.shake(0.2); break;
+      case 'lancer_lunge': this.burst(hx, hy, 0xd8c8a8, 14, 3, 2, 0.5, 0.6); break;
+      case 'lancer_whirl': this.ring(hx, hy, 3.8, 0xffd08a); this.glowFx(hx, hy, 3.8, 0xffb060, 0.4); this.burst(hx, hy, 0xe8d8b8, 14, 6, 2, 0.3); break;
+      case 'lancer_skyspear': atT(0.7, () => { this.ring(x, y, 5, 0xffe9a0, 0.6); this.glowFx(x, y, 5, 0xffd84a, 0.6, true); this.burst(x, y, 0xfff2c0, 24, 7, 6, 0.4); this.shake(0.35); }); this.sparkle(x, y, 2, 0xffe9a0, 16, 6, 0.8); break;
+      case 'frost_shards': this.glowFx(hx, hy, 1.5, 0xbff0ff, 0.3); break;
+      case 'frost_ring': this.spikeRing(hx, hy, 5.5); this.ring(hx, hy, 5.5, 0xbff0ff); this.glowFx(hx, hy, 5.5, 0x9fe8ff, 0.6); this.sparkle(hx, hy, 5, 0xe8fbff, 24); break;
+      case 'frost_armor': this.sparkle(hx, hy, 1.6, 0xd8f6ff, 24, 3); this.glowFx(hx, hy, 1.5, 0xbff0ff, 0.6, true); this.ring(hx, hy, 4, 0xbff0ff, 0.5); break;
+      case 'frost_blizzard': this.ring(x, y, 7, 0xd8f6ff, 0.8); this.sparkle(x, y, 7, 0xffffff, 40, 2, 1.4); break;
+      case 'stone_slam': this.ring(hx, hy, 4, 0xd8c8a0); this.glowFx(hx, hy, 4, 0xc8a878); this.burst(hx, hy, 0x8a7a6a, 20, 6, 3, 0.3); this.shake(0.25); break;
+      case 'stone_skin': this.sparkle(hx, hy, 1.6, 0xc8c0b0, 20, 3); this.glowFx(hx, hy, 1.5, 0xd8c8a0, 0.6, true); break;
+      case 'stone_golem': this.burst(hx, hy, 0x8a7a6a, 22, 4, 4, 0.4); this.ring(hx, hy, 2.5, 0xd8c8a0); break;
+      case 'stone_quake': [0, 0.25, 0.5].forEach(d => atT(d, () => { this.ring(hx, hy, 7, 0xc8a878, 0.6); this.burst(hx, hy, 0x7a6a5a, 16, 8, 4, 0.3); })); this.shake(0.45); break;
       case 'shaman_chain': this.glowFx(hx, hy, 1.8, 0x9affff, 0.3); break;
       case 'shaman_totem': this.glowFx(x, y, 1, 0x7affc8, 0.7, true); this.sparkle(x, y, 2, 0x9affd8, 16, 3); break;
       case 'shaman_wolves': case 'huntress_beast': case 'huntress_pack': this.sparkle(hx, hy, 2.5, id === 'shaman_wolves' ? 0x9fd8ff : 0xe8c08a, 26, 3); this.ring(hx, hy, 2.5, col); break;

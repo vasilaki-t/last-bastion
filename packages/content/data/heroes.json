@@ -5391,5 +5391,1316 @@
         }
       ]
     ]
+  },
+  "lancer": {
+    "name": "Корвин",
+    "primary": "agi",
+    "base": {
+      "str": 19,
+      "agi": 22,
+      "int": 13
+    },
+    "growth": {
+      "str": 1.5,
+      "agi": 2.1,
+      "int": 0.8
+    },
+    "baseHp": 220,
+    "baseMana": 80,
+    "baseDamage": 26,
+    "attackInterval": 1.25,
+    "range": 2.6,
+    "moveSpeed": 5.3,
+    "baseArmor": 3,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "cleave": {
+      "radius": 2.2,
+      "share": 0.35
+    },
+    "botGoals": [
+      "tempest_boots",
+      "storm_herald",
+      "vampire_maw",
+      "thunder_maul",
+      "titan_plate"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 ловкости",
+          "mods": {
+            "agi": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Выпад +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Вихрь копья −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 ловкости",
+          "mods": {
+            "agi": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Небесное копьё −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Вихрь копья +30%",
+          "ability": {
+            "key": "W",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 ловкости",
+          "mods": {
+            "agi": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Выпад −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Небесное копьё +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        },
+        {
+          "name": "+50 ловкости",
+          "mods": {
+            "agi": 50
+          }
+        }
+      ]
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "lancer_lunge",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          8.0,
+          7.67,
+          7.33,
+          7.0,
+          6.67,
+          6.33,
+          6.0,
+          5.67,
+          5.33,
+          5.0
+        ],
+        "mana": [
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45
+        ],
+        "damage": [
+          80,
+          133,
+          187,
+          240,
+          293,
+          347,
+          400,
+          453,
+          507,
+          560
+        ],
+        "avgTargets": 3,
+        "target": "direction",
+        "botUse": "target",
+        "botRadius": 7,
+        "effects": [
+          {
+            "type": "dash",
+            "distance": 8,
+            "amount": "damage",
+            "width": 1.8
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "lancer_whirl",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          70,
+          120,
+          170,
+          220,
+          270,
+          320,
+          370,
+          420,
+          470,
+          520
+        ],
+        "avgTargets": 4,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 3.5,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 3.8,
+            "amount": "damage"
+          },
+          {
+            "type": "slow_area",
+            "radius": 3.8,
+            "amount": 0.35,
+            "duration": 2
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "lancer_stance",
+        "kind": "passive",
+        "maxLevel": 10,
+        "passiveMods": [
+          {
+            "attackSpeed": 0.04,
+            "crit": 0.015,
+            "damage": 5
+          },
+          {
+            "attackSpeed": 0.08,
+            "crit": 0.03,
+            "damage": 10
+          },
+          {
+            "attackSpeed": 0.12,
+            "crit": 0.045,
+            "damage": 15
+          },
+          {
+            "attackSpeed": 0.16,
+            "crit": 0.06,
+            "damage": 20
+          },
+          {
+            "attackSpeed": 0.2,
+            "crit": 0.075,
+            "damage": 25
+          },
+          {
+            "attackSpeed": 0.24,
+            "crit": 0.09,
+            "damage": 30
+          },
+          {
+            "attackSpeed": 0.28,
+            "crit": 0.105,
+            "damage": 35
+          },
+          {
+            "attackSpeed": 0.32,
+            "crit": 0.12,
+            "damage": 40
+          },
+          {
+            "attackSpeed": 0.36,
+            "crit": 0.135,
+            "damage": 45
+          },
+          {
+            "attackSpeed": 0.4,
+            "crit": 0.15,
+            "damage": 50
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "lancer_skyspear",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          45,
+          45,
+          45,
+          45,
+          45
+        ],
+        "mana": [
+          150,
+          190,
+          230,
+          270,
+          310
+        ],
+        "damage": [
+          600,
+          1000,
+          1450,
+          1900,
+          2400
+        ],
+        "avgTargets": 6,
+        "target": "cluster",
+        "range": 12,
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "delayed",
+            "delay": 0.7,
+            "effects": [
+              {
+                "type": "damage_area",
+                "radius": 5,
+                "amount": "damage"
+              },
+              {
+                "type": "stun_area",
+                "radius": 5,
+                "duration": 1.2
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "frostwitch": {
+    "name": "Ильва",
+    "primary": "int",
+    "base": {
+      "str": 15,
+      "agi": 15,
+      "int": 26
+    },
+    "growth": {
+      "str": 0.9,
+      "agi": 0.8,
+      "int": 2.25
+    },
+    "baseHp": 240,
+    "baseMana": 120,
+    "baseDamage": 17,
+    "attackInterval": 1.5,
+    "range": 8,
+    "moveSpeed": 4.9,
+    "baseArmor": 1,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "guardian_armor",
+      "titan_plate"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ледяные осколки +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Морозное кольцо −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 интеллекта",
+          "mods": {
+            "int": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Вьюга −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Морозное кольцо +30%",
+          "ability": {
+            "key": "W",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 интеллекта",
+          "mods": {
+            "int": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Ледяные осколки −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Вьюга +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        },
+        {
+          "name": "+50 интеллекта",
+          "mods": {
+            "int": 50
+          }
+        }
+      ]
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "frost_shards",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          110,
+          182,
+          254,
+          327,
+          399,
+          471,
+          543,
+          616,
+          688,
+          760
+        ],
+        "avgTargets": 3,
+        "target": "direction",
+        "botUse": "target",
+        "botRadius": 10,
+        "effects": [
+          {
+            "type": "projectiles",
+            "count": [
+              3,
+              3,
+              3,
+              4,
+              4,
+              4,
+              5,
+              5,
+              5,
+              5
+            ],
+            "spread": 24,
+            "speed": 20,
+            "range": 12,
+            "amount": "damage",
+            "hitRadius": 0.7,
+            "pierce": true,
+            "slow": 0.35,
+            "slowDuration": 2
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "frost_ring",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "mana": [
+          85,
+          85,
+          85,
+          85,
+          85,
+          85,
+          85,
+          85,
+          85,
+          85
+        ],
+        "damage": [
+          80,
+          133,
+          187,
+          240,
+          293,
+          347,
+          400,
+          453,
+          507,
+          560
+        ],
+        "avgTargets": 5,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 5,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 5.5,
+            "amount": "damage"
+          },
+          {
+            "type": "stun_area",
+            "radius": 5.5,
+            "duration": [
+              1.0,
+              1.13,
+              1.27,
+              1.4,
+              1.53,
+              1.67,
+              1.8,
+              1.93,
+              2.07,
+              2.2
+            ]
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "frost_armor",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18,
+          18
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 0,
+        "target": "self",
+        "botUse": "defend",
+        "botRadius": 0,
+        "effects": [
+          {
+            "type": "shield",
+            "amount": [
+              180,
+              260,
+              340,
+              420,
+              500,
+              580,
+              660,
+              740,
+              820,
+              900
+            ],
+            "duration": 8
+          },
+          {
+            "type": "slow_area",
+            "radius": 4,
+            "amount": 0.4,
+            "duration": 3
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "frost_blizzard",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "mana": [
+          180,
+          220,
+          260,
+          300,
+          340
+        ],
+        "damage": [
+          140,
+          220,
+          300,
+          380,
+          460
+        ],
+        "avgTargets": 7,
+        "target": "cluster",
+        "range": 12,
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 7,
+            "duration": 6,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true,
+            "slow": 0.5,
+            "slowDuration": 1
+          }
+        ]
+      }
+    ]
+  },
+  "stoneguard": {
+    "name": "Горм",
+    "primary": "str",
+    "base": {
+      "str": 25,
+      "agi": 11,
+      "int": 14
+    },
+    "growth": {
+      "str": 2.3,
+      "agi": 0.6,
+      "int": 0.9
+    },
+    "baseHp": 260,
+    "baseMana": 90,
+    "baseDamage": 30,
+    "attackInterval": 1.6,
+    "range": 2.0,
+    "moveSpeed": 4.6,
+    "baseArmor": 6,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "cleave": {
+      "radius": 2.6,
+      "share": 0.45
+    },
+    "botGoals": [
+      "tempest_boots",
+      "titan_plate",
+      "bastion_aegis",
+      "vampire_maw",
+      "thunder_maul"
+    ],
+    "talents": [
+      [
+        {
+          "name": "+15 силы",
+          "mods": {
+            "str": 15
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Сотрясение +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        },
+        {
+          "name": "+6 ОЗ/с",
+          "mods": {
+            "hpRegen": 6
+          }
+        }
+      ],
+      [
+        {
+          "name": "Каменная кожа −25% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+25 силы",
+          "mods": {
+            "str": 25
+          }
+        },
+        {
+          "name": "+15% силы умений",
+          "mods": {
+            "spellPower": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "Землетрясение −25% перезарядки",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10 брони",
+          "mods": {
+            "armor": 10
+          }
+        }
+      ],
+      [
+        {
+          "name": "Каменная кожа +30%",
+          "ability": {
+            "key": "W",
+            "damage": 0.3
+          }
+        },
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 силы",
+          "mods": {
+            "str": 40
+          }
+        },
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "Сотрясение −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+20% силы умений",
+          "mods": {
+            "spellPower": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Землетрясение +40%",
+          "ability": {
+            "key": "R",
+            "damage": 0.4
+          }
+        },
+        {
+          "name": "+15 брони",
+          "mods": {
+            "armor": 15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+30% силы умений",
+          "mods": {
+            "spellPower": 0.3
+          }
+        },
+        {
+          "name": "+50 силы",
+          "mods": {
+            "str": 50
+          }
+        }
+      ]
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "stone_slam",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9
+        ],
+        "mana": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "damage": [
+          70,
+          122,
+          174,
+          227,
+          279,
+          331,
+          383,
+          436,
+          488,
+          540
+        ],
+        "avgTargets": 4,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 3.5,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 4,
+            "amount": "damage"
+          },
+          {
+            "type": "stun_area",
+            "radius": 4,
+            "duration": [
+              0.8,
+              0.91,
+              1.02,
+              1.13,
+              1.24,
+              1.36,
+              1.47,
+              1.58,
+              1.69,
+              1.8
+            ]
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "stone_skin",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "mana": [
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70,
+          70
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 4,
+        "effects": [
+          {
+            "type": "buff",
+            "duration": 8,
+            "armor": [
+              12,
+              15,
+              18,
+              21,
+              24,
+              28,
+              31,
+              34,
+              37,
+              40
+            ],
+            "damageMult": [
+              0.15,
+              0.2,
+              0.25,
+              0.3,
+              0.35,
+              0.4,
+              0.45,
+              0.5,
+              0.55,
+              0.6
+            ],
+            "lifesteal": 0.08
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "stone_golem",
+        "kind": "active",
+        "maxLevel": 10,
+        "cooldown": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "mana": [
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "target": "self",
+        "botUse": "target",
+        "botRadius": 8,
+        "effects": [
+          {
+            "type": "summon",
+            "unit": "golem",
+            "count": 1,
+            "duration": 20,
+            "hp": [
+              500,
+              733,
+              967,
+              1200,
+              1433,
+              1667,
+              1900,
+              2133,
+              2367,
+              2600
+            ],
+            "dmg": [
+              30,
+              42,
+              54,
+              67,
+              79,
+              91,
+              103,
+              116,
+              128,
+              140
+            ],
+            "speed": 4,
+            "radius": 1.2,
+            "armor": 8,
+            "tick": 1.3
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "stone_quake",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "cooldown": [
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "mana": [
+          160,
+          200,
+          240,
+          280,
+          320
+        ],
+        "damage": [
+          160,
+          250,
+          340,
+          430,
+          520
+        ],
+        "avgTargets": 7,
+        "target": "self",
+        "botUse": "aoe",
+        "botRadius": 6,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 7,
+            "duration": 5,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true,
+            "atCaster": true,
+            "followCaster": true
+          },
+          {
+            "type": "stun_area",
+            "radius": 7,
+            "duration": 1
+          }
+        ]
+      }
+    ]
   }
 }
