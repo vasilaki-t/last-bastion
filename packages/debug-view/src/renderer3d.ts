@@ -12,6 +12,7 @@ import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradi
 import { SUMMON_TYPES } from '@lb/core';
 
 const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
+const AFFIX_IDS = ((content.combat as unknown as { waveAffixes?: { id: string }[] }).waveAffixes ?? []).map(a => a.id);
 export const HERO_COL: Record<string, number> = { roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
 const CAST_COL: Record<string, number> = { roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
@@ -197,7 +198,7 @@ export class Renderer3D {
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
-    this.mapGroup = new THREE.Group(); this.portals = []; this.water = null; this.glows = [];
+    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];
     this.buildMap();
     const winter = theme === 'winter';
     const ash = theme === 'ash';
@@ -387,10 +388,14 @@ export class Renderer3D {
       const { h } = lift(cp.x, cp.y), parts: [THREE.BufferGeometry, number][] = [];
       for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; parts.push([new THREE.DodecahedronGeometry(0.26, 0).translate(Math.cos(a) * 0.75, 0.15, Math.sin(a) * 0.75), 0x7a7470]); }
       parts.push([new THREE.CylinderGeometry(0.09, 0.09, 1.2, 5).rotateZ(Math.PI / 2).rotateY(0.6).translate(0, 0.2, 0), 0x5a3a22], [new THREE.CylinderGeometry(0.09, 0.09, 1.2, 5).rotateZ(Math.PI / 2).rotateY(-0.6).translate(0, 0.25, 0), 0x5a3a22],
-        [new THREE.ConeGeometry(0.3, 0.6, 6).translate(0, 0.45, 0), 0xff8a2a], [new THREE.ConeGeometry(2.0, 2.4, 4).rotateY(Math.PI / 4).translate(-3.6, 1.2, -2.4), 0x8a6a48], [new THREE.CylinderGeometry(0.18, 0.18, 2.6, 5).translate(3.2, 1.3, -2.8), 0x5a3a22], [new THREE.BoxGeometry(1.0, 0.7, 0.05).translate(3.75, 2.2, -2.8), 0xb03a2a]);
+        [new THREE.ConeGeometry(2.0, 2.4, 4).rotateY(Math.PI / 4).translate(-3.6, 1.2, -2.4), 0x8a6a48], [new THREE.CylinderGeometry(0.18, 0.18, 2.6, 5).translate(3.2, 1.3, -2.8), 0x5a3a22], [new THREE.BoxGeometry(1.0, 0.7, 0.05).translate(3.75, 2.2, -2.8), 0xb03a2a]);
       for (let i = 0; i < 3; i++) { const a = 0.8 + i * 2.1; parts.push([new THREE.CylinderGeometry(0.28, 0.32, 0.5, 7).rotateZ(Math.PI / 2).rotateY(a).translate(Math.cos(a) * 2.2, 0.28, Math.sin(a) * 2.2), 0x6a4a30]); }
       const o = new THREE.Mesh(merge(parts), vmat()); o.position.set(cp.x, h, cp.y); o.castShadow = o.receiveShadow = true; G.add(o);
       this.addGlow(cp.x, h + 0.7, cp.y, 2.6);
+      // Live flame: two additive tongues that flicker (animated in render), plus rising smoke.
+      const fire = new THREE.Group(), fm = (c: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+      fire.add(new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 7).translate(0, 0.45, 0), fm(0xff7a1a)), new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.6, 6).translate(0, 0.3, 0), fm(0xffe08a)));
+      fire.position.set(cp.x, h + 0.2, cp.y); G.add(fire); this.campFire = fire;
     } }
     this.buildWeather(winter, ash, swamp);
   }
@@ -510,7 +515,7 @@ export class Renderer3D {
     this.coins = this.coins.filter(c => c.t < 99); cm.count = n; cm.instanceMatrix.needsUpdate = true;
   }
   // Chain hook: a chain shoots out to the target point, then reels back to the hero.
-  private slowFxT = 0; private buffFxT = 0;
+  private slowFxT = 0; private buffFxT = 0; private campFire: THREE.Group | null = null; private smokeFxT = 0;
   private hookFx: { x0: number; y0: number; x1: number; y1: number; t: number; hit: boolean } | null = null; private hookMesh: THREE.Group | null = null;
   private drawHook(dt: number, g: Game) {
     const f = this.hookFx; if (!f && !this.hookMesh?.visible) return;
@@ -717,6 +722,10 @@ export class Renderer3D {
         im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, i * 1.7, moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0);
         this.col.setHex(0xffffff);
         if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
+        { const af = g.affixOf[i], aid = af >= 0 ? AFFIX_IDS[af] : ''; // wave affix looks: steel, gold, dust trails
+          if (aid === 'armored') this.col.setRGB(0.78, 0.86, 1.08);
+          else if (aid === 'golden') { this.col.setRGB(1.3, 1.05, 0.45); if (Math.random() < dt * 1.2 && this.pv.length < 420) this.sparkle(x, y, 0.4, 0xffd84a, 1, 2.5, 0.6); }
+          else if (aid === 'swift' && moving && Math.random() < dt * 4 && this.puffs.length < 40) this.puff(x - Math.sin(this.angle[i]) * 0.6, y - Math.cos(this.angle[i]) * 0.6); }
         if (w.slowT[i] > 0) this.col.setHex(0xa8dcff);
         if (w.stun[i] > 0) this.col.setHex(0xfff27a);
         if (this.flash[i] > 0) this.col.setRGB(2.6, 2.4, 2.2); // hit flash: over-bright tint for a few frames
@@ -888,6 +897,9 @@ export class Renderer3D {
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
     this.autoQuality(dt); this.drawPuffs(dt); this.drawCoins(dt, g); this.drawHook(dt, g);
+    if (this.campFire) { const f = this.campFire, t = this.time, k = 1 + Math.sin(t * 13) * 0.12 + Math.sin(t * 7.3 + 1) * 0.1;
+      f.children[0].scale.set(1 + Math.sin(t * 9) * 0.08, k, 1 + Math.cos(t * 8) * 0.08); f.children[1].scale.set(1, 1 + Math.sin(t * 17 + 2) * 0.2, 1); f.rotation.y = t * 0.8;
+      if ((this.smokeFxT -= dt) <= 0 && this.pv.length < 470) { this.smokeFxT = 0.35; this.sparkle(f.position.x, f.position.z, 0.25, 0x8a8a8a, 1, 2.2, 1.4); } }
     { const h = g.heroId; if (g.w.alive[h] && g.campBuffT > 0 && (this.buffFxT -= dt) <= 0 && this.pv.length < 480) { this.buffFxT = 0.3; this.sparkle(this.sx[h], this.sy[h], 0.9, 0xb8ff6a, 2, 2.5, 0.6); } } // «Сила рощи»
     { const h = g.heroId; if (g.w.alive[h] && g.w.slowT[h] > 0 && (this.slowFxT -= dt) <= 0 && this.pv.length < 500) { this.slowFxT = 0.22; this.sparkle(this.sx[h], this.sy[h], 0.7, this.theme === 'swamp' ? 0x9ac85a : 0xd8f4ff, 3, 1.2, 0.5); } } // slowed: mire bubbles / frost
     { // The Bastion shows its wounds: smoke below half health, fire below a quarter.

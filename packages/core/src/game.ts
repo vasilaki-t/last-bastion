@@ -228,6 +228,8 @@ export class Game {
   // Guards stand at the map's camp clearing and fight only heroes who come close; clearing the camp pays gold and
   // grants «Сила рощи» (+25% damage, +20% attack speed for 60 s). The camp refills two minutes later.
   campBuffT = 0;
+  /** Index of the wave affix each enemy spawned with (-1: none), for the renderer. */
+  readonly affixOf = new Int8Array(CAPACITY).fill(-1);
   private campT = 0; private campHome = new Map<number, { x: number; y: number }>();
   static readonly CAMP_BUFF = 60; static readonly CAMP_RESPAWN = 120;
   get camp() { return (this.c.map as { camp?: { x: number; y: number; radius: number } }).camp; }
@@ -488,6 +490,7 @@ export class Game {
     w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
     w.xp[id] = Math.round((boss ? boss.xp : E.killXp(wave, s.elite, ec)) * (ch.xpMult ?? 1));
     const A = s.af !== undefined && s.af >= 0 ? (c.combat as { waveAffixes?: { hp?: number; dmg?: number; speed?: number; armor?: number; gold?: number }[] }).waveAffixes?.[s.af] : undefined;
+    this.affixOf[id] = A && !boss ? s.af! : -1;
     if (A && !boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * (A.hp ?? 1); w.dmg[id] *= A.dmg ?? 1; w.speed[id] *= A.speed ?? 1; w.armor[id] *= A.armor ?? 1; w.gold[id] = Math.round(w.gold[id] * (A.gold ?? 1)); }
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
@@ -916,8 +919,8 @@ export class Game {
           if (w.team[best] === TEAM.enemies) w.setTarget(h, best);
           break;
         }
-        case 'dash': this.dash = { dx: ctx.dx, dy: ctx.dy, left: this.lv(e.distance, ctx), dmg: this.lv(e.amount, ctx) * sp, width: e.width ?? 1, hit: new Set() }; this.heroMoveTo = null; break;
-        case 'blink': {
+        case 'dash': this.anchor = null; this.dash = { dx: ctx.dx, dy: ctx.dy, left: this.lv(e.distance, ctx), dmg: this.lv(e.amount, ctx) * sp, width: e.width ?? 1, hit: new Set() }; this.heroMoveTo = null; break;
+        case 'blink': { this.anchor = null; // the new spot becomes the hero's post
           const half = this.c.map.size / 2 - 1, d = this.lv(e.distance, ctx);
           w.x[h] = Math.max(-half, Math.min(half, w.x[h] + ctx.dx * d)); w.y[h] = Math.max(-half, Math.min(half, w.y[h] + ctx.dy * d));
           this.heroMoveTo = null; break;

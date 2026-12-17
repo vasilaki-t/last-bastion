@@ -38,3 +38,13 @@ describe('neutral camp', () => {
     expect(g.campBuffT).toBeGreaterThan(50);
   });
 });
+
+describe('leash after a dash', () => {
+  it('a hero that dashed stays at the new spot instead of walking back', () => {
+    const g = new Game(5, 'lancer'), w = g.w, h = g.heroId;
+    g.hero.skills.Q = 1; g.syncHero(true); g.mana = 1e4;
+    w.x[h] = 30; w.y[h] = 30; g.facing = { x: 1, y: 0 }; g.step();
+    g.cast('Q'); for (let i = 0; i < 80; i++) g.step();
+    expect(w.x[h]).toBeGreaterThan(34);
+  });
+});
