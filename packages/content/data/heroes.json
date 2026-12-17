@@ -2959,7 +2959,9 @@
               0.6,
               0.7
             ],
-            "move": 1
+            "move": 1,
+            "splash": 0.5,
+            "splashRadius": 3
           }
         ]
       }
@@ -4281,7 +4283,9 @@
               0.7,
               0.75
             ],
-            "lifesteal": 0.1
+            "lifesteal": 0.1,
+            "splash": 0.4,
+            "splashRadius": 2.5
           }
         ]
       },

@@ -36,7 +36,7 @@ export interface EffectDef {
   radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;
   count?: LevelValue; spread?: number; speed?: number; range?: number; pierce?: boolean; hitRadius?: number; explodeRadius?: number;
   tick?: number; perTick?: boolean; perSecond?: boolean; slow?: LevelValue; slowDuration?: number; followCaster?: boolean; atCaster?: boolean;
-  delay?: number; effects?: EffectDef[];
+  delay?: number; effects?: EffectDef[]; splash?: LevelValue; splashRadius?: number;
 }
 export interface Talent { name: string; mods?: ItemMods; ability?: { key: Ability['key']; damage?: number; cooldown?: number } }
 export interface HeroDef {
@@ -53,7 +53,7 @@ export interface HeroDef {
   botGoals?: string[];
 }
 export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int' | 'hpRegen' | 'manaRegen' | 'moveSpeed'
-  | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura', number>>;
+  | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura' | 'splash' | 'splashRadius', number>>;
 export interface ItemDef {
   id: string; name: string; price?: number; shop: string; unique?: boolean; consumable?: boolean; stack?: number;
   recipe?: { components: string[]; cost: number }; mods?: ItemMods; use?: unknown;

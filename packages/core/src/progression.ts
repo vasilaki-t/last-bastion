@@ -92,10 +92,12 @@ export interface Stats {
   str: number; agi: number; int: number; hp: number; damage: number; interval: number; attackSpeed: number;
   armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number; maxMana: number; manaRegen: number; moveSpeed: number;
   bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
+  /** Splash: share of each attack's damage dealt to other enemies within splashRadius of the target. */
+  splash: number; splashRadius: number;
 }
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
-  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0 };
+  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0 };
   const itemMods = (id: string): ItemMods[] => {
     const it = c.items.find(i => i.id === id)!, lv = h.itemLevels[id] ?? 1;
     const up: ItemMods = {};
@@ -107,7 +109,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   for (const mods of sources) {
     for (const [k, v] of Object.entries(mods)) {
       const key = k as keyof ItemMods;
-      m[key] = key === 'critMultSet' ? Math.max(m[key], v) : m[key] + v;
+      m[key] = key === 'critMultSet' || key === 'splashRadius' ? Math.max(m[key], v) : m[key] + v;
     }
   }
   const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + h.pointStats[k] * st.spareStatAmount + m[k];
@@ -133,6 +135,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     moveSpeed: Math.min(st.moveSpeedCap, d.moveSpeed + m.moveSpeed),
     manaRegen: st.baseManaRegen + int * st.perInt.manaRegen + m.manaRegen,
     spellPower: 1 + int * st.perInt.spellPower + m.spellPower,
+    splash: Math.min(0.9, Math.max(m.splash, d.cleave?.share ?? 0)), splashRadius: Math.max(m.splashRadius, d.cleave?.radius ?? 0),
     cdr: m.cdr,
     bastionArmorAura: m.bastionArmorAura,
     ricochetBounces: passive('ricochetBounces'), ricochetShare: passive('ricochetShare'),

@@ -1077,5 +1077,129 @@
         }
       ]
     }
+  },
+  {
+    "id": "cleave_axe",
+    "name": "Секира раскола",
+    "recipe": {
+      "components": [
+        "battle_axe",
+        "iron_sword"
+      ],
+      "cost": 350
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "damage": 30,
+      "splash": 0.35,
+      "splashRadius": 2.5
+    }
+  },
+  {
+    "id": "blast_quiver",
+    "name": "Колчан разрывных стрел",
+    "recipe": {
+      "components": [
+        "quiver",
+        "gloves_agility"
+      ],
+      "cost": 350
+    },
+    "shop": "forge",
+    "tier": 2,
+    "mods": {
+      "agi": 8,
+      "attackSpeed": 0.1,
+      "splash": 0.4,
+      "splashRadius": 2.5
+    }
+  },
+  {
+    "id": "thunder_maul",
+    "name": "Молот грозы",
+    "recipe": {
+      "components": [
+        "cleave_axe",
+        "predator_claws"
+      ],
+      "cost": 900
+    },
+    "shop": "forge",
+    "tier": 3,
+    "mods": {
+      "damage": 70,
+      "crit": 0.12,
+      "splash": 0.6,
+      "splashRadius": 3.5
+    }
+  },
+  {
+    "id": "rally_banner",
+    "name": "Знамя натиска",
+    "recipe": {
+      "components": [
+        "iron_ring",
+        "dagger"
+      ],
+      "cost": 300
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "str": 5,
+      "damage": 10
+    },
+    "active": {
+      "cooldown": 30,
+      "target": "self",
+      "effects": [
+        {
+          "type": "buff",
+          "duration": 6,
+          "splash": 0.6,
+          "splashRadius": 3,
+          "attackSpeed": 0.2
+        }
+      ]
+    }
+  },
+  {
+    "id": "storm_censer",
+    "name": "Кадило бури",
+    "recipe": {
+      "components": [
+        "spell_tome",
+        "crystal_shard"
+      ],
+      "cost": 400
+    },
+    "shop": "arcane",
+    "tier": 2,
+    "mods": {
+      "int": 8,
+      "spellPower": 0.1
+    },
+    "active": {
+      "cooldown": 16,
+      "target": "cluster",
+      "range": 12,
+      "damage": [
+        260
+      ],
+      "effects": [
+        {
+          "type": "damage_area",
+          "radius": 4,
+          "amount": "damage"
+        },
+        {
+          "type": "slow_area",
+          "radius": 4,
+          "amount": 0.3,
+          "duration": 2
+        }
+      ]
+    }
   }
 ]

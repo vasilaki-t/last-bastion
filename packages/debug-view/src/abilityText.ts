@@ -44,7 +44,7 @@ export function describeAbility(a: Ability, level: number): string {
         case 'heal_bastion': parts.push(`ремонт Бастиона ${num(v('amount'))}`); break;
         case 'invulnerable': parts.push(`${e.bastion ? 'Бастион' : 'герой'} неуязвим ${num(v('duration'))} с`); break;
         case 'curse': parts.push(`проклятие: −${num(v('armor'))} брони на ${num(v('duration'))} с`); break;
-        case 'buff': { const b: string[] = []; if (e.damageMult) b.push(`+${pct(v('damageMult'))} урона`); if (e.attackSpeed) b.push(`+${pct(v('attackSpeed'))} скорость атаки`); if (e.move) b.push(`+${pct(v('move'))} скорость`); if (e.armor) b.push(`+${num(v('armor'))} брони`); if (e.lifesteal) b.push(`вампиризм ${pct(v('lifesteal'))}`); parts.push(`усиление на ${num(v('duration'))} с: ${b.join(', ')}`); break; }
+        case 'buff': { const b: string[] = []; if (e.damageMult) b.push(`+${pct(v('damageMult'))} урона`); if (e.attackSpeed) b.push(`+${pct(v('attackSpeed'))} скорость атаки`); if (e.move) b.push(`+${pct(v('move'))} скорость`); if (e.armor) b.push(`+${num(v('armor'))} брони`); if (e.lifesteal) b.push(`вампиризм ${pct(v('lifesteal'))}`); if (e.splash) b.push(`атаки бьют по площади ${pct(v('splash'))} (r${num(e.splashRadius as number)})`); parts.push(`усиление на ${num(v('duration'))} с: ${b.join(', ')}`); break; }
         case 'chain': parts.push(`молния по ${num(v('count'))} целям, урон ${num(v('amount'))}`); break;
       }
     }

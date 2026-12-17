@@ -53,6 +53,7 @@ type GameEventBody =
   | { t: 'used'; item: string }
   | { t: 'upgraded'; item: string; level: number }
   | { t: 'chain'; from: number; x: number; y: number }
+  | { t: 'splash'; x: number; y: number; r: number }
   | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
   | { t: 'gameOver'; won: boolean; wave: number };
 
@@ -65,7 +66,7 @@ const DASH_SPEED = 35;
 /** Summoned unit kinds (index stored in world.type for rendering). */
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast'];
 
-interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[] }
+interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number }
 interface Spawn { at: number; type: number; gate: number; elite: boolean }
 
 export class Game {
@@ -105,7 +106,7 @@ export class Game {
   // 07-B hero effects
   stealthT = 0; empowerT = 0; empowerMult = 1; shield = 0; shieldT = 0; invulnT = 0; invulnBastion = false;
   /** Timed self-buff (07-D): extra attack speed, damage multiplier, move speed, armor, lifesteal. */
-  buff = { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0 };
+  buff = { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 };
   private summonLife = new Float32Array(CAPACITY);
   private vuln = new Float32Array(CAPACITY); private vulnT = new Float32Array(CAPACITY);
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
@@ -151,7 +152,7 @@ export class Game {
   }
   private freshPlayer(c: Content) {
     Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
-      stealthT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0 },
+      stealthT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
   }
 
@@ -408,7 +409,7 @@ export class Game {
   private attack(id: number, t: number) {
     const w = this.w;
     w.atkCd[id] = w.atkInt[id];
-    let dmg = w.dmg[id], crit = false, bounces = 0, share = 0;
+    let dmg = w.dmg[id], crit = false, bounces = 0, share = 0, spl = 0, splR = 0;
     if (id === this.heroId) {
       const fury = this.furyT > 0 ? this.furyBuff() : null;
       if (fury) { dmg *= 1 + fury.damageMult; w.atkCd[id] = w.atkInt[id] / (1 + fury.attackSpeed); }
@@ -417,18 +418,18 @@ export class Game {
       this.stealthT = 0; // attacking reveals the hero
       if (this.rng() < this.stats.crit) { dmg *= this.stats.critMult; crit = true; }
       bounces = this.stats.ricochetBounces; share = this.stats.ricochetShare;
+      const bs = this.buff.t > 0 ? this.buff.splash : 0; spl = Math.min(0.9, this.stats.splash + bs); splR = Math.max(this.stats.splashRadius, this.buff.t > 0 ? this.buff.splashR : 0);
       const p = this.passive('stunChance');
       if (p && w.stun[t] > 0) dmg *= 1 + p.a.bonusVsStunned![p.level - 1];
       if (p && this.rng() < p.a.stunChance![p.level - 1]) this.applyStun(t, p.a.stunDuration ?? 0.6);
     }
     const ranged = w.projSpeed[id] > 0;
     this.events.push({ t: 'attack', source: id, target: t, ranged });
-    if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t] });
+    if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t], splash: spl, splashR: splR });
     else {
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, dmg, id, crit);
-      const cl = id === this.heroId ? this.hero.def.cleave : undefined;
-      if (cl) this.forEnemiesIn(tx, ty, cl.radius, j => { if (j !== t) this.damage(j, dmg * cl.share, id); });
+      if (spl > 0 && splR > 0) { this.forEnemiesIn(tx, ty, splR, j => { if (j !== t) this.damage(j, dmg * spl, id); }); if (!this.hero.def.cleave || spl > this.hero.def.cleave.share) this.events.push({ t: 'splash', x: tx, y: ty, r: splR }); } // splash: cleave, items, buffs
     }
   }
   /** Applies armor (GDD §4.1), lifesteal, and handles death. Returns damage dealt. */
@@ -618,6 +619,7 @@ export class Game {
       if (this.slots.length > 1) this.view(w.team[p.source] === TEAM.defenders && w.kind[p.source] !== KIND.bastion ? this.owner[p.source] : this.nearestPlayer(t)); // credit the shooter's player
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, p.dmg, p.source, p.crit);
+      if (p.splash && p.splashR) { const sp = p.splash; this.forEnemiesIn(tx, ty, p.splashR, j => { if (j !== t) this.damage(j, p.dmg * sp, p.source); }); this.events.push({ t: 'splash', x: tx, y: ty, r: p.splashR }); }
       if (p.bounces > 0) { // archer «Рикошет»: bounce to the nearest enemy not hit yet, within 6 m
         let best = -1, bd = 6;
         this.grid.query(tx, ty, 6, j => {
@@ -625,7 +627,7 @@ export class Game {
           const dd = Math.hypot(w.x[j] - tx, w.y[j] - ty);
           if (dd < bd) { bd = dd; best = j; }
         });
-        if (best >= 0) keep.push({ ...p, x: tx, y: ty, target: best, gen: w.gen[best], dmg: p.dmg * p.share, crit: false, bounces: p.bounces - 1, hit: [...p.hit, best] });
+        if (best >= 0) keep.push({ ...p, x: tx, y: ty, target: best, gen: w.gen[best], dmg: p.dmg * p.share, crit: false, bounces: p.bounces - 1, hit: [...p.hit, best], splash: 0, splashR: 0 });
       }
     }
     this.projectiles = keep;
@@ -754,6 +756,7 @@ export class Game {
           const b = this.buff, d = this.lv(e.duration, ctx);
           b.t = Math.max(b.t, d); b.attackSpeed = this.lv(e.attackSpeed, ctx); b.damage = this.lv(e.damageMult, ctx);
           b.move = this.lv(e.move, ctx); b.armor = this.lv(e.armor, ctx); b.lifesteal = this.lv(e.lifesteal, ctx);
+          b.splash = this.lv(e.splash, ctx); b.splashR = e.splashRadius ?? 0;
           break;
         }
         case 'chain': { // lightning that jumps from enemy to enemy, losing 12% per jump

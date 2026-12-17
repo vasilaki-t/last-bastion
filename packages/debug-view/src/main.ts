@@ -206,7 +206,7 @@ function renderStats() {
     cell(`Броня · −${armRed}% урона`, f1(s.armor)) + cell('Вампиризм', pc(s.lifesteal)) +
     '<h4>Атака</h4>' +
     cell('Урон', f1(s.damage)) + cell('Атак в секунду', f1(aps)) + cell('Урон в секунду', f1(s.damage * aps * (1 + s.crit * (s.critMult - 1)))) +
-    cell('Шанс крита', pc(s.crit)) + cell('Множитель крита', '×' + f1(s.critMult)) + cell('Дальность', f1(g.hero.def.range)) +
+    cell('Урон по площади', s.splash > 0 ? `${pc(s.splash)} · r${f1(s.splashRadius)}` : '—') + cell('Шанс крита', pc(s.crit)) + cell('Множитель крита', '×' + f1(s.critMult)) + cell('Дальность', f1(g.hero.def.range)) +
     '<h4>Умения и прочее</h4>' +
     cell('Мана', `${Math.floor(g.mana)} / ${Math.floor(g.maxMana())}`) + cell('Регенерация маны', f1(s.manaRegen) + '/с') +
     cell('Сила умений', pc(s.spellPower)) + cell('Сокращение перезарядки', pc(s.cdr)) + cell('Скорость бега', f1(s.moveSpeed));
@@ -528,7 +528,7 @@ const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интелл
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
 let shopKey = '', shopClosed: string | null = null;
 function modsText(m: Record<string, number> = {}) {
-  const n: Record<string, string> = { damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони' };
+  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони' };
   return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${v < 1 && k !== 'critMultSet' ? '+' + Math.round(v * 100) + '%' : '+' + v}`).join(', ');
 }
 function renderShop() {
