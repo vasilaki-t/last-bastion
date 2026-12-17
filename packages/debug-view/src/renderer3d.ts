@@ -464,6 +464,26 @@ export class Renderer3D {
     if (this.ipTick === tick && Math.abs(x - px) + Math.abs(y - py) < 4) { this.sx[i] = px + (x - px) * this.alpha; this.sy[i] = py + (y - py) * this.alpha; }
     else { this.sx[i] = x; this.sy[i] = y; }
   }
+  // Loot coins: pop out of a fallen enemy, bounce once, then fly into the hero.
+  private coins: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; s: number }[] = []; private coinMesh: THREE.InstancedMesh | null = null;
+  private dropCoins(x: number, z: number, n: number) {
+    if (!this.coinMesh) { this.coinMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.4, 0.1, 12).rotateX(Math.PI / 2.6), new THREE.MeshBasicMaterial({ color: 0xf0a400, toneMapped: false }), 64); this.coinMesh.frustumCulled = false; this.coinMesh.count = 0; this.scene.add(this.coinMesh); }
+    for (let k = 0; k < n && this.coins.length < 64; k++) { const a = Math.random() * 6.28, sp = 1.2 + Math.random() * 1.6; this.coins.push({ x, y: 0.8, z, vx: Math.cos(a) * sp, vy: 4 + Math.random() * 2, vz: Math.sin(a) * sp, t: 0, s: Math.random() * 6 }); }
+  }
+  private drawCoins(dt: number, g: Game) {
+    const cm = this.coinMesh; if (!cm) return;
+    const h = g.heroId, hx = this.sx[h], hz = this.sy[h]; let n = 0;
+    for (const c of this.coins) {
+      c.t += dt;
+      if (c.t < 0.7) { c.vy -= 16 * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.y += c.vy * dt; if (c.y < 0.15) { c.y = 0.15; c.vy = Math.abs(c.vy) * 0.45; c.vx *= 0.6; c.vz *= 0.6; } }
+      else { // homing: speeds up towards the hero's chest
+        const dx = hx - c.x, dy = 1.4 - c.y, dz = hz - c.z, d = Math.hypot(dx, dy, dz), sp = Math.min(d / dt, 5 + (c.t - 0.7) * 34);
+        if (d < 0.5 || !g.w.alive[h] || c.t > 2.5) { if (d < 0.5 && this.pv.length < 500) this.sparkle(c.x, c.z, 0.4, 0xffe066, 2, 2, 0.35); c.t = 99; continue; }
+        c.x += dx / d * sp * dt; c.y += dy / d * sp * dt; c.z += dz / d * sp * dt; }
+      this.m.compose(this.v.set(c.x, c.y, c.z), this.q.setFromAxisAngle(UP, c.s + c.t * 12), this.s.setScalar(1)); cm.setMatrixAt(n++, this.m);
+    }
+    this.coins = this.coins.filter(c => c.t < 99); cm.count = n; cm.instanceMatrix.needsUpdate = true;
+  }
   private puffs: { x: number; z: number; t: number; a: number }[] = []; private puffMesh: THREE.InstancedMesh | null = null;
   private puff(x: number, z: number) {
     if (!this.puffMesh) { this.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), 48); this.puffMesh.frustumCulled = false; this.scene.add(this.puffMesh); }
@@ -550,6 +570,7 @@ export class Renderer3D {
         { const t = e.target, src = e.source; // knockback away from the hitter (not bosses or buildings)
           if (src >= 0 && w.alive[src] && w.kind[t] !== KIND.bastion && !(w.flags[t] & FLAG.boss)) { const dx = w.x[t] - w.x[src], dy = w.y[t] - w.y[src], l = Math.hypot(dx, dy) || 1, f = w.kind[t] === KIND.hero ? 0.12 : e.crit ? 0.45 : 0.28; this.kbx[t] = dx / l * f; this.kby[t] = dy / l * f; this.kbT[t] = 0.16; }
           if (t === g.heroId) this.hurtT = 0.18; } if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
+      if (e.t === 'death' && e.kind === KIND.enemy && w.alive[g.heroId] && Math.hypot(e.x - w.x[g.heroId], e.y - w.y[g.heroId]) < 22) this.dropCoins(e.x, e.y, (w.flags[e.id] & FLAG.boss) ? 10 : 2);
       if (e.t === 'death' && e.kind === KIND.enemy && this.pv.length < 420) this.sparkle(e.x, e.y, 0.8, 0xffd040, 5, 3.5, 0.7); // gold glints
       if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
@@ -641,7 +662,7 @@ export class Renderer3D {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
         // Newcomers grow out of the portal with a small overshoot.
         const age = Math.min(1, (this.time - this.born[i]) / 0.4), grow = age >= 1 ? 1 : 1 + 2.2 * (age - 1) ** 3 + 1.2 * (age - 1) ** 2;
-        const elite = (w.flags[i] & FLAG.elite) !== 0, sc = r * (boss ? 1.15 : elite ? 1.22 : 1.1) * pop * Math.max(0.05, grow);
+        const elite = (w.flags[i] & FLAG.elite) !== 0, sc = r * (boss ? 1.2 : elite ? 1.38 : 1.26) * pop * Math.max(0.05, grow);
         const n = this.enemyCount.get(type) ?? 0;
         if (n >= im.instanceMatrix.count) continue;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc * (2 - squash), sc * squash, sc * (2 - squash)));
@@ -818,7 +839,7 @@ export class Renderer3D {
     this.marker.visible = this.markerT > 0;
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
-    this.autoQuality(dt); this.drawPuffs(dt);
+    this.autoQuality(dt); this.drawPuffs(dt); this.drawCoins(dt, g);
     { // The Bastion shows its wounds: smoke below half health, fire below a quarter.
       const b = g.bastionId, k = w.hp[b] / w.maxHp[b], bx = this.map.bastion.x, by = this.map.bastion.y, br = this.map.bastion.radius;
       if (k < 0.5 && (this.smokeT -= dt) <= 0) { this.smokeT = k < 0.25 ? 0.06 : 0.14;
@@ -851,7 +872,7 @@ export class Renderer3D {
     this.corpses = this.corpses.filter(c => (c.t += dt) < CT);
     for (const c of this.corpses) {
       const im = this.enemyMesh.get(c.type), n = this.enemyCount.get(c.type) ?? 0; if (!im || n >= im.instanceMatrix.count) continue;
-      const k = c.t / CT, fall = Math.min(1, k * 2.2), sc = c.r * (c.boss ? 1.15 : 1.1) * (1 - Math.max(0, k - 0.5) * 1.6);
+      const k = c.t / CT, fall = Math.min(1, k * 2.2), sc = c.r * (c.boss ? 1.2 : 1.26) * (1 - Math.max(0, k - 0.5) * 1.6);
       this.q.setFromEuler(this.eu.set(-fall * 1.45, c.a, 0, 'YXZ'));
       this.m.compose(this.v.set(c.x, -Math.max(0, k - 0.45) * 1.2, c.y), this.q, this.s.set(sc, sc, sc));
       im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, 0, 0, 0); im.setColorAt(n, this.col.setRGB(1 - k * 0.5, 1 - k * 0.6, 1 - k * 0.6));

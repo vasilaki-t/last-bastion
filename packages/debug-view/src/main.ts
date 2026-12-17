@@ -127,7 +127,7 @@ const ICON: Record<string, string> = {
   smoke: '<path d="M4 16a4 4 0 0 1 4-4 5 5 0 0 1 9 0 3 3 0 0 1 0 6H6a2 2 0 0 1-2-2z"/>', clones: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-4 2-6 5-6s5 2 5 6M11 20c0-4 2-6 5-6s5 2 5 6"/>',
   sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>', aura: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', crown: '<path d="M3 18l2-10 5 5 2-7 2 7 5-5 2 10z"/>',
   skull: '<path d="M5 11a7 7 0 0 1 14 0v4h-3v4H8v-4H5z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/>', curse: '<path d="M12 2l3 7h7l-6 4 3 8-7-5-7 5 3-8-6-4h7z"/>',
-  spear: '<path d="M3 21L19 5M15 3h6v6"/>', army: '<path d="M4 21v-8l3-3 3 3v8M14 21v-8l3-3 3 3v8"/>', counter: '<path d="M4 12h10M10 6l6 6-6 6M20 4v16"/>',
+  spear: '<path d="M3 21L19 5M15 3h6v6"/>', army: '<path d="M4 21v-8l3-3 3 3v8M14 21v-8l3-3 3 3v8"/>', counter: '<path d="M4 20L16 8M13 5l6 0 0 6M20 20L13 13M4 4l5 5M8 3L3 8"/>',
 };
 const ABIL_ICON: Record<string, string> = { lancer_lunge: 'spear', lancer_whirl: 'burst', lancer_stance: 'aura', lancer_skyspear: 'meteor', frost_shards: 'fan', frost_ring: 'frost', frost_armor: 'shield', frost_blizzard: 'rain', stone_slam: 'hammer', stone_skin: 'shield', stone_golem: 'army', stone_quake: 'burst', warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
   mage_fireball: 'fire', mage_nova: 'frost', mage_blink: 'blink', mage_meteor: 'meteor', assassin_backstab: 'dagger', assassin_mark: 'eye', assassin_shadowstep: 'smoke', assassin_clones: 'clones',
