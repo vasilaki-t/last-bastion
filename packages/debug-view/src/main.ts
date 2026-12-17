@@ -1,3 +1,4 @@
+declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { content } from '@lb/content';
@@ -6,7 +7,7 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
-import { DELAY, Lockstep, claudeTransport, localTransport, type NetPeer, type Start, type Transport } from './net';
+import { DELAY, Lockstep, claudeTransport, localTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command } from '@lb/core';
@@ -380,7 +381,7 @@ function renderLobby() {
     : canAuto ? `Все готовы — старт через ${left}…`
     : ps.length <= 1 ? `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
-  $('coopNet').textContent = `${transport.kind === 'claude' ? 'claude.ai' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
 }
 const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
@@ -403,9 +404,9 @@ function beginCoop(st: Start) {
   tip(`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
 }
 $('coopBtn').onclick = async () => {
-  $('coopOv').hidden = false; $('coopMsg').textContent = 'Подключение…'; $('coopList').innerHTML = '';
+  $('coopOv').hidden = false; $('coopMsg').textContent = 'Подключение…'; $('coopList').innerHTML = ''; $('coopNet').textContent = `Версия ${__BUILD__} · подключение к комнате…`;
   if (!transport) transport = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
-  if (!transport) { $('coopMsg').textContent = 'Кооператив работает только внутри claude.ai для вошедших в аккаунт людей, которым открыта эта страница (участники организации или приглашённые). По публичной ссылке друзья подключиться не смогут.'; return; }
+  if (!transport) { $('coopMsg').textContent = 'Подключиться к общей комнате не удалось. Кооператив работает только внутри claude.ai для вошедших в аккаунт людей, которым открыта эта страница.'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
   transport.onPeers(onPeers); lobbyPublish(); renderLobby();
   clearInterval(lobbyTimer); lobbyTimer = window.setInterval(() => { if (!$('coopOv').hidden) renderLobby(); }, 300);
 };
@@ -737,3 +738,5 @@ function hud() {
     $('sk' + k).classList.toggle('off', !lv || (!!a.effects && (g.cds[k] > 0 || g.mana < g.manaCost(k))));
   }
 }
+
+$('ver').textContent = 'версия ' + __BUILD__;

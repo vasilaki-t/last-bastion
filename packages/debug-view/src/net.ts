@@ -8,11 +8,15 @@ export interface NetPeer { id: string; me: boolean; state: Record<string, unknow
 export interface Transport { kind: 'claude' | 'local'; me: string; connected(): boolean; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
 
 /** claude.ai room: the page's shared room (everyone who has this artifact open). null when this view cannot use rooms at all. */
+/** Why the last claudeTransport() returned null (shown in the lobby). */
+export let roomWhy = '';
 export async function claudeTransport(): Promise<Transport | null> {
   let err = '';
   try {
-    const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude; if (!c?.use) return null;
-    const room = await c.use('room') as RoomLike | null; if (!room) return null;
+    const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude; if (!c?.use) { roomWhy = 'страница открыта не внутри claude.ai (нет window.claude)'; return null; }
+    const room = await Promise.race([c.use('room'), new Promise(r => setTimeout(() => r('timeout'), 15000))]) as RoomLike | null | 'timeout';
+    if (room === 'timeout') { roomWhy = 'платформа не ответила за 15 с'; return null; }
+    if (!room) { roomWhy = 'платформа не даёт этому просмотру подключиться к комнате (вход не выполнен, публичная ссылка или приложение без поддержки)'; return null; }
     let me = '';
     const conv = (ps: readonly RoomPeer[]): NetPeer[] => ps.filter(p => p.kind !== 'agent').map(p => { if (p.sameTab) me = p.peer; return { id: p.peer, me: !!p.sameTab, state: (p.presence ?? {}) as Record<string, unknown> }; });
     conv(room.peers());
@@ -26,7 +30,7 @@ export async function claudeTransport(): Promise<Transport | null> {
       diag: () => `всего на странице: ${room.peers().length}${err ? ' · ошибка: ' + err : ''}`,
     };
     return t;
-  } catch (e) { err = String((e as { code?: string })?.code ?? e); return null; }
+  } catch (e) { err = String((e as { code?: string })?.code ?? e); roomWhy = 'ошибка: ' + err; return null; }
 }
 interface RoomPeer { peer: string; sameTab: boolean; kind: string; presence: Record<string, unknown> }
 interface RoomLike { connected(): boolean; peers(): readonly RoomPeer[]; presence(p: Record<string, unknown>): Promise<void>; onPeers(fn: (c: { peers: readonly RoomPeer[] }) => void, onError?: (e: { code: string }) => void): void; onConnection(fn: (c: boolean) => void, onError?: (e: { code: string }) => void): void }
