@@ -200,6 +200,7 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } sendCmd({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
 let curAffix = '';
+function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
 function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; tip(`${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`, 4.5); }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
@@ -405,7 +406,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
-    else if (e.t === 'bought') tip(`Куплено за ${e.cost}`);
+    else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
     else if (e.t === 'talentPicked') tip('Талант выбран');
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
@@ -584,7 +585,7 @@ function frame(now: number) {
   for (const f of float) { f.t -= dt; f.y -= dt * 1.5; } float = float.filter(f => f.t > 0);
   for (const r of rings) r.t -= dt; rings = rings.filter(r => r.t > 0);
   for (const b of bolts) b.t -= dt; bolts = bolts.filter(b => b.t > 0);
-  if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
+  if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0'; if (itemCardT > 0 && (itemCardT -= dt) <= 0) $('itemCard').hidden = true;
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = '0';
   let tRender = performance.now();
   if (view3d && game && r3d) { if (r3d.map !== game.c.map) r3d.setMap(game.c.map, game.chapter.theme); r3d.render(game, dt); tRender = performance.now(); drawOverlay(); } else draw();
@@ -733,7 +734,7 @@ function renderShop() {
     const plan = !up && i.recipe ? g.recipePlan(i) : null;
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
-    const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
+    const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
   };
   const recHere = content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id && goals.includes(i.id) && !owned(i.id));
@@ -770,16 +771,35 @@ $('inv').addEventListener('pointerdown', e => {
   if (t.dataset.sell) { sendCmd({ t: 'sell', slot: +t.dataset.sell }); return; }
   if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
   const fr = t.closest('[data-from]') as HTMLElement | null;
-  if (fr) { if (g.hero.backpack[+fr.dataset.from!]) sendCmd({ t: 'fromBackpack', slot: +fr.dataset.from! }); return; }
+  if (fr) { const bid = g.hero.backpack[+fr.dataset.from!]; if (!bid) return;
+    if (e.pointerType === 'mouse') { sendCmd({ t: 'fromBackpack', slot: +fr.dataset.from! }); return; }
+    const timer = window.setTimeout(() => { invHold = null; showItemCard(bid, 'В рюкзаке бонусы не действуют'); }, 450);
+    invHold = { id: e.pointerId, slot: -1 - +fr.dataset.from!, timer }; return; }
   const s = t.closest('.slot') as HTMLElement | null; if (!s || !g.hero.items[+s.dataset.i!]) return;
   const slot = +s.dataset.i!;
   if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
   // Touch: tap uses the item, a long press shows what it does.
-  const id = g.hero.items[slot], timer = window.setTimeout(() => { invHold = null; const it = g.item(id)!, lv = g.hero.itemLevels[id] ?? 1; tip(`${it.name}${lv > 1 ? ` (ур. ${lv})` : ''}: ${it.consumable ? 'расходник' : modsText(it.mods as Record<string, number>)}${it.active ? '. Нажмите, чтобы применить' : ''}`, 4.5); }, 450);
+  const id = g.hero.items[slot], timer = window.setTimeout(() => { invHold = null; showItemCard(id, g.item(id)?.active ? 'Нажмите, чтобы применить' : ''); }, 450);
   invHold = { id: e.pointerId, slot, timer };
 });
 let invHold: { id: number; slot: number; timer: number } | null = null;
-addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); sendCmd({ t: 'use', slot: invHold.slot }); invHold = null; } });
+addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); sendCmd(invHold.slot < 0 ? { t: 'fromBackpack', slot: -1 - invHold.slot } : { t: 'use', slot: invHold.slot }); invHold = null; } });
+// ---------- item card (long press on an inventory or backpack slot) ----------
+const TIER_LABEL = ['', 'Базовый', 'Составной', 'Легендарный', 'Мифический', 'Божественный', 'Первородный', 'Солнечный'];
+function showItemCard(id: string, hint = '') {
+  const g = game; const it = g?.item(id); if (!g || !it) return;
+  const lv = g.hero.itemLevels[id] ?? 1, t = it.tier ?? 1;
+  const comps = it.recipe?.components ?? [];
+  $('itemCard').className = 't' + t;
+  $('itemCard').innerHTML = `<div class="icArt">${itemIcon(id, t)}</div><div class="icTxt"><b>${escapeHtml(it.name)}${lv > 1 ? ` <s>ур. ${lv}</s>` : ''}</b>
+    <small>${TIER_LABEL[t] ?? ''}${it.element ? ' · ' + ELEM_NAME[it.element] : ''}${it.consumable ? ' · расходник' : ''}${it.active ? ' · активный' : ''}</small>
+    ${it.consumable ? '' : `<p>${modsText(it.mods as Record<string, number>)}</p>`}
+    ${comps.length ? `<div class="icRec">из ${comps.map(c => `<span title="${escapeHtml(g.item(c)?.name ?? c)}">${itemIcon(c, g.item(c)?.tier)}</span>`).join('<i>+</i>')}</div>` : ''}
+    ${hint ? `<em>${hint}</em>` : ''}</div>`;
+  $('itemCard').hidden = false; itemCardT = 5;
+}
+let itemCardT = 0;
+addEventListener('pointerdown', () => { if (itemCardT > 0 && itemCardT < 4.6) { itemCardT = 0; $('itemCard').hidden = true; } }, true);
 addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); invHold = null; } });
 addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyM'].indexOf(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
 
