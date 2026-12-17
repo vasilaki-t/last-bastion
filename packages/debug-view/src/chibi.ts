@@ -14,9 +14,9 @@ function paint(g: THREE.BufferGeometry, color: number) {
   return geo;
 }
 export function merge(parts: Part[]): THREE.BufferGeometry {
-  const g = mergeGeometries(parts.map(([geo, col]) => paint(geo, col)))!;
-  g.computeVertexNormals();
-  return g;
+  // Keep each primitive's own normals: spheres and capsules stay round (recomputing on split triangles made
+  // every head and body look faceted); boxes keep their crisp edges.
+  return mergeGeometries(parts.map(([geo, col]) => paint(geo, col)))!;
 }
 const T = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
 const S = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.scale(x, y, z);

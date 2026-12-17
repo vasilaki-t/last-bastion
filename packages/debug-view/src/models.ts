@@ -80,9 +80,17 @@ export function skeletonModel(): THREE.BufferGeometry {
  *  in the left) and two legs. Pivots sit at shoulders and hips so rotating them swings the limb. */
 export interface HeroRig { root: THREE.Group; legL: THREE.Object3D; legR: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; mats: THREE.Material[] }
 export function heroRig(cls: string, _color?: number): HeroRig {
-  return buildRig(HERO_LOOKS[cls] ?? HERO_LOOKS.warrior, vc);
+  return buildRig(HERO_LOOKS[cls] ?? HERO_LOOKS.warrior, vc, 22); // heroes: smoother, more detailed than crowds
 }
-function vc() { return withRim(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), transparent: true })); }
+function vc() { return withRim(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: heroRamp(), transparent: true })); }
+/** Softer four-step ramp for heroes: gentle shadows on faces and cloth instead of hard dark bands. */
+let hramp: THREE.DataTexture | null = null;
+function heroRamp(): THREE.DataTexture {
+  if (hramp) return hramp;
+  hramp = new THREE.DataTexture(new Uint8Array([120, 120, 120, 255, 175, 175, 175, 255, 220, 220, 220, 255, 255, 255, 255, 255]), 4, 1, THREE.RGBAFormat);
+  hramp.minFilter = hramp.magFilter = THREE.NearestFilter; hramp.needsUpdate = true;
+  return hramp;
+}
 
 /** Walk animation on the GPU for instanced units: vertices below the hips (y < 0.56 in model space)
  *  swing forward/back; left and right legs (and a hound's front/back pairs) move in opposite phase.

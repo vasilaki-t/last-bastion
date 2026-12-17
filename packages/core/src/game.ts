@@ -464,9 +464,14 @@ export class Game {
       const k = perGate.get(gate) ?? 0; perGate.set(gate, k + 1);
       this.queue.push({ at: k * c.combat.spawnStagger, type, gate, elite, af });
     };
+    const capped = new Map<number, number>(); // types with a per-wave limit (catapults): how many so far
     for (let k = 0, n = Math.round(E.enemyCount(w, ec) * (A?.count ?? 1)); k < n; k++) {
       let r = this.rng() * total, pick = pool[0];
       for (const e of pool) { r -= e.d.weight; if (r <= 0) { pick = e; break; } }
+      if (pick.d.maxPerWave !== undefined) {
+        const cap = pick.d.maxPerWave + Math.floor(Math.max(0, w - pick.d.fromWave) / (pick.d.maxGrowEvery ?? 1e9)), had = capped.get(pick.i) ?? 0;
+        if (had >= cap) pick = pool[0]; else capped.set(pick.i, had + 1);
+      }
       pushSpawn(pick.i);
     }
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.

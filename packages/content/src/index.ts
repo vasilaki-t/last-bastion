@@ -85,7 +85,7 @@ export const sim = simJson;
 export const strategies = strategiesJson as StrategyDef[];
 export interface EnemyDef {
   name: string; hpMult: number; dmgMult: number; armor: number; speed: number; range: number; attackInterval: number;
-  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number; siege?: boolean;
+  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number; siege?: boolean; maxPerWave?: number; maxGrowEvery?: number;
   slowResist?: number; slowMult?: number; skillArmorPierce?: number; abilities?: EnemyAbility[];
 }
 export type EnemyAbility =

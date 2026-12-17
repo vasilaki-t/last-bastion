@@ -94,9 +94,12 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
   // Target: close to the hero and to the Bastion. Chasing only the enemy nearest the Bastion makes melee
   // heroes run around while the Bastion finishes those enemies first.
   let best = -1, bd = Infinity, score = Infinity;
+  // Break catapults only while the Bastion is not swarmed (a player would not leave the wall to a crowd).
+  let crowd = 0; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && !(w.flags[i] & 8) && w.gap(i, b) < 8) crowd++;
+  const huntSiege = process.env.CATAPULT !== 'nochase' && crowd <= 2;
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.kind[i] !== KIND.enemy || (w.flags[i] & 8)) continue; // camp guards are optional
-    const siege = g.enemyTypes[w.type[i]] === 'catapult'; // a catapult outranges the Bastion: go and break it first
+    const siege = huntSiege && g.enemyTypes[w.type[i]] === 'catapult'; // a catapult outranges the Bastion: go and break it first
     const db = w.dist(i, b), sc = w.dist(i, h) + 0.5 * db - (siege && db < 24 ? 40 : 0);
     if (db < bd) bd = db;
     if (sc < score) { score = sc; best = i; }
@@ -132,7 +135,7 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
     }
   }
   if (best < 0) out.push({ t: 'moveTo', x: g.c.map.fountain.x, y: g.c.map.fountain.y });
-  else if (g.enemyTypes[w.type[best]] === 'catapult') out.push({ t: 'attack', target: best });
+  else if (huntSiege && g.enemyTypes[w.type[best]] === 'catapult') out.push({ t: 'attack', target: best });
   else out.push(w.gap(h, best) > w.range[h] + 4 ? { t: 'moveTo', x: w.x[best], y: w.y[best] } : { t: 'move', dx: 0, dy: 0 });
   return out;
 }
