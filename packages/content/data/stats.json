@@ -25,7 +25,7 @@
     60,
     80
   ],
-  "maxLevel": 100,
+  "maxLevel": 300,
   "normalLevelStep": 3,
   "spareStatAmount": 2,
   "talentLevels": [

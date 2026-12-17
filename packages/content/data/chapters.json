@@ -1,0 +1,21 @@
+[
+  {
+    "id": 1,
+    "name": "Зелёная долина",
+    "map": "map",
+    "theme": "meadow",
+    "waveOffset": 0
+  },
+  {
+    "id": 2,
+    "name": "Ледяной перевал",
+    "map": "map2",
+    "theme": "winter",
+    "waveOffset": 0,
+    "hpMult": 6,
+    "dmgMult": 3.5,
+    "armor": 12,
+    "goldMult": 5,
+    "xpMult": 4
+  }
+]

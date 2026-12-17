@@ -20,20 +20,23 @@ describe('07-C items', () => {
   });
   it('every recipe item can be built from its tree, ending as a single item', () => {
     for (const it of content.items.filter(i => i.recipe)) {
-      const g = new Game(1, 'warrior'); g.gold = 1e7;
+      const g = new Game(1, 'warrior', undefined, { chapter: it.chapter ?? 1 }); g.gold = 1e7;
       expect(craft(g, it.id), it.id).toBe(true);
       expect(g.hero.items, it.id).toEqual([it.id]);
     }
   });
   it('every active item works and then waits for its cooldown', () => {
     for (const it of content.items.filter(i => i.active && !i.consumable)) {
-      const g = new Game(1, 'mage'); g.gold = 1e7;
+      const g = new Game(1, 'mage', undefined, { chapter: it.chapter ?? 1 }); g.gold = 1e7;
       craft(g, it.id);
       const e = g.spawnEnemyAt('raider', g.w.x[g.heroId] + 3, g.w.y[g.heroId]); g.w.hp[e] = g.w.maxHp[e] = 1e6; g.refreshGrid();
       expect(g.use(g.hero.items.indexOf(it.id)), it.id).toBe(true);
       expect(g.itemCds[it.id], it.id).toBeGreaterThan(0);
       expect(g.use(g.hero.items.indexOf(it.id)), it.id).toBe(false);
     }
+  });
+  it('chapter-2 items are not sold on the first map', () => {
+    const g = new Game(1, 'warrior'); g.gold = 1e7; expect(craft(g, 'frost_blade')).toBe(false);
   });
   it('the fire bomb hits the cluster and uses up a charge', () => {
     const g = new Game(1, 'warrior'); g.gold = 1e5; goTo(g, 'arcane');

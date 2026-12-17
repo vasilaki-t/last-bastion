@@ -1,14 +1,17 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
+import { obstacles, type Obstacle } from './props';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
+export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastion?: Record<string, number> }
+const structuredCloneLite = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export type Command = CommandBody & { p?: number };
 type CommandBody =
   | { t: 'move'; dx: number; dy: number } // joystick / WASD vector; (0, 0) stops
@@ -26,6 +29,7 @@ type CommandBody =
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome' } // Altar of experience
+  | { t: 'buyBook'; id: string } // chapter 2+: great books (flat stats or whole levels)
   | { t: 'buyStat'; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
   | { t: 'bastion'; upgrade: BastionUpgrade }; // at the Bastion
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
@@ -87,6 +91,8 @@ export class Game {
   speed = 1;
   state: 'playing' | 'won' | 'lost' = 'playing';
   wave = 0;
+  /** Campaign chapter (map) and the last wave of this game (offset + waveCount). */
+  readonly chapter: ChapterDef; readonly lastWave: number;
   nextWaveIn: number;
   gold: number;
   kills = 0;
@@ -160,8 +166,11 @@ export class Game {
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
   }
 
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[] } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[] } = {}) {
+    this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
+    if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
     this.c = c;
+    this.wave = this.chapter.waveOffset; this.lastWave = this.chapter.waveOffset + c.economy.waveCount;
     this.dt = 1 / c.combat.tickRate;
     this.endless = !!opts.endless;
     this.diff = c.difficulty[opts.difficulty ?? 'normal'] ?? c.difficulty.normal;
@@ -170,6 +179,7 @@ export class Game {
     this.enemyTypes = Object.keys(c.enemies);
     this.roads = c.map.gates.map(g => g.road as [number, number][]);
     this.nextWaveIn = c.combat.firstWaveDelay;
+    this.buildObstacles();
     this.gold = c.waves.startGold;
 
     const w = this.w, m = c.map;
@@ -188,6 +198,7 @@ export class Game {
       const def = c.heroes[cls];
       if (!def) throw new Error(`unknown hero ${cls}`);
       this.hero = newHero(def, c, opts.autoLearn ?? false);
+      const cr = opts.carry?.[p]; if (cr && cr.heroClass === cls) { Object.assign(this.hero, structuredCloneLite(cr.hero)); this.gold = cr.gold; }
       const h = this.heroId = w.spawn(); this.owner[h] = p;
       w.kind[h] = KIND.hero; w.team[h] = TEAM.defenders; w.r[h] = c.combat.heroRadius;
       w.x[h] = m.heroSpawn.x + (p ? (p % 2 ? 2.4 : -2.4) * Math.ceil(p / 2) : 0); w.y[h] = m.heroSpawn.y;
@@ -197,8 +208,39 @@ export class Game {
       this.cur = p;
     });
     if (classes.length > 1) { this.saveSlot(this.cur); this.loadSlot(0); this.cur = 0; }
+    // The Bastion keeps its upgrades from the previous chapter.
+    const bl = opts.carry?.[0]?.bastion;
+    if (bl) { const cb = c.bastion; for (const u of ['hp', 'armor', 'dps'] as const) this.bastionLevels[u] = bl[u] ?? 0;
+      w.maxHp[b] = w.hp[b] = (cb.hp * (this.diff.bastionHp ?? 1)) + this.bastionLevels.hp * cb.hp * cb.upgrades.hp;
+      w.armor[b] = cb.armor + this.bastionLevels.armor * cb.upgrades.armor; w.dmg[b] = cb.dps * (1 + this.bastionLevels.dps * cb.upgrades.dps) * m.bastion.attackInterval; }
   }
   private coopHp = 1;
+  /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
+  private obs = new Map<number, Obstacle[]>();
+  private buildObstacles() {
+    for (const o of obstacles(this.c.map)) {
+      for (let cx = Math.floor((o.x - o.r) / 8); cx <= Math.floor((o.x + o.r) / 8); cx++) for (let cy = Math.floor((o.y - o.r) / 8); cy <= Math.floor((o.y + o.r) / 8); cy++) {
+        const k = cx * 1000 + cy; let l = this.obs.get(k); if (!l) this.obs.set(k, l = []); if (!l.includes(o)) l.push(o);
+      }
+    }
+  }
+  /** Push a moving unit out of walls, houses and trees (heroes also out of the Bastion's outer wall). */
+  private unblock(i: number) {
+    const w = this.w, l = this.obs.get(Math.floor(w.x[i] / 8) * 1000 + Math.floor(w.y[i] / 8)); if (!l) return;
+    const hero = w.kind[i] === KIND.hero || w.kind[i] === KIND.summon;
+    for (const o of l) {
+      if (o.heroOnly && !hero) continue;
+      const dx = w.x[i] - o.x, dy = w.y[i] - o.y, rr = o.r + w.r[i], d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1e-3; w.x[i] = o.x + (d2 ? dx / d : 1) * rr; w.y[i] = o.y + (d2 ? dy / d : 0) * rr;
+    }
+  }
+  /** Everything a player takes to the next chapter: the hero's growth, items and gold (one entry per player). */
+  carryOut(): Carry[] {
+    const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1, out: Carry[] = [];
+    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastion: { ...this.bastionLevels } }); }
+    this.view(me); return out;
+  }
 
   push(cmd: Command) { this.cmds.push(cmd); }
 
@@ -250,7 +292,7 @@ export class Game {
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.focus = -1; } }
       else if (c.t === 'moveTo') { this.heroMoveTo = { x: c.x, y: c.y }; this.focus = -1; }
       else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }
-      else if (c.t === 'callWave' && (this.endless || this.wave < this.c.economy.waveCount)) {
+      else if (c.t === 'callWave' && (this.endless || this.wave < this.lastWave)) {
         const bonus = E.earlyCallBonus(this.nextWaveIn, this.c.economy);
         if (bonus) { this.gold += bonus; this.events.push({ t: 'gold', amount: bonus, reason: 'earlyCall' }); }
         this.nextWaveIn = 0;
@@ -265,6 +307,7 @@ export class Game {
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
       else if (c.t === 'buyTome') this.buyTome();
+      else if (c.t === 'buyBook') this.buyBook(c.id);
       else if (c.t === 'buyStat') this.buyStat(c.stat, c.amount);
       else if (c.t === 'bastion') this.upgradeBastion(c.upgrade);
       else if (c.t === 'learn') { if (learn(this.hero, c.key, this.c)) this.events.push({ t: 'learned', key: c.key, level: this.hero.skills[c.key] }); }
@@ -275,7 +318,7 @@ export class Game {
   // ---------- waves (GDD §6) ----------
   private waves() {
     const c = this.c;
-    if (this.endless || this.wave < c.economy.waveCount) {
+    if (this.endless || this.wave < this.lastWave) {
       this.nextWaveIn -= this.dt;
       if (this.nextWaveIn <= 0) this.startWave();
     }
@@ -289,8 +332,8 @@ export class Game {
     const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
     for (let p = 0; p < n; p++) { // every player: interest on savings, then the wave bonus; tome limit resets
       this.view(p);
-      if (this.wave > 0) {
-        const i = E.interest(this.gold, this.wave, ec), b = E.waveBonus(this.wave, ec);
+      if (this.wave > this.chapter.waveOffset) {
+        const i = E.interest(this.gold, this.wave, ec), b = Math.round(E.waveBonus(this.wave, ec) * (this.chapter.goldMult ?? 1));
         this.gold += i + b;
         if (i) this.events.push({ t: 'gold', amount: i, reason: 'interest' });
         this.events.push({ t: 'gold', amount: b, reason: 'wave' });
@@ -299,7 +342,7 @@ export class Game {
     }
     this.view(me);
     const w = ++this.wave;
-    this.nextWaveIn = w < ec.waveCount || this.endless ? this.diff.waveInterval : Infinity;
+    this.nextWaveIn = w < this.lastWave || this.endless ? this.diff.waveInterval : Infinity;
     const dirs = [...c.waves.directions].reverse().find(d => w >= d.fromWave)!;
     const open = c.map.gateOrder.slice(0, dirs.count).map(id => c.map.gates.findIndex(g => g.id === id));
     const pool = this.enemyTypes.map((id, i) => ({ i, d: c.enemies[id] })).filter(e => !e.d.boss && e.d.fromWave <= w);
@@ -334,14 +377,16 @@ export class Game {
     w.r[id] = d.radius; w.speed[id] = d.speed; w.range[id] = d.range; w.atkInt[id] = d.attackInterval; w.projSpeed[id] = d.projectileSpeed ?? 0;
     const eliteHp = s.elite ? ec.enemies.eliteHpMult : 1, eliteDmg = s.elite ? ec.enemies.eliteDmgMult : 1;
     // Beyond the campaign (endless mode) enemies grow faster; difficulty scales HP and damage.
-    const over = Math.max(0, wave - ec.waveCount), dh = this.diff.enemyHp * this.coopHp * ec.endless.extraHpGrowth ** over, dd = this.diff.enemyDmg * ec.endless.extraDmgGrowth ** over;
+    // Later chapters add their own growth over waves past the first campaign; endless growth only past this game's last wave.
+    const ch = this.chapter, inCh = Math.max(0, Math.min(wave, this.lastWave) - ec.waveCount), over = Math.max(0, wave - this.lastWave);
+    const dh = (ch.hpMult ?? 1) * this.diff.enemyHp * this.coopHp * (ch.hpGrowth ?? 1) ** inCh * ec.endless.extraHpGrowth ** over, dd = (ch.dmgMult ?? 1) * this.diff.enemyDmg * (ch.dmgGrowth ?? 1) ** inCh * ec.endless.extraDmgGrowth ** over;
     const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(d.boss!, ec) : 1;
     w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
     w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
-    w.armor[id] = d.armor + E.armorBonus(wave, ec);
+    w.armor[id] = d.armor + E.armorBonus(wave, ec) + (ch.armor ?? 0);
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
-    w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold);
-    w.xp[id] = boss ? boss.xp : E.killXp(wave, s.elite, ec);
+    w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
+    w.xp[id] = Math.round((boss ? boss.xp : E.killXp(wave, s.elite, ec)) * (ch.xpMult ?? 1));
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
       aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1, hard: 0, hardArmor: 0 };
@@ -509,7 +554,7 @@ export class Game {
       }
       return;
     }
-    const f = c.map.fountain, inFountain = Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius;
+    const f = c.map.fountain, inFountain = Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius + 2; // stand at the basin's rim
     w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + this.stats.hpRegen * (inFountain ? f.regenMult : 1) * this.dt);
     w.atkCd[h] -= this.dt;
     this.mana = Math.min(this.stats.maxMana, this.mana + this.stats.manaRegen * (inFountain ? f.regenMult : 1) * this.dt);
@@ -610,6 +655,7 @@ export class Game {
         if (w.speed[j] === 0) { w.x[i] -= dx * push; w.y[i] -= dy * push; return; } // buildings do not move
         w.x[i] -= dx * push / 2; w.y[i] -= dy * push / 2; w.x[j] += dx * push / 2; w.y[j] += dy * push / 2;
       });
+      this.unblock(i);
       w.x[i] = Math.max(-half, Math.min(half, w.x[i])); w.y[i] = Math.max(-half, Math.min(half, w.y[i]));
     }
   }
@@ -823,7 +869,7 @@ export class Game {
 
   // ---------- enemy abilities (spec 02 §2–3) ----------
   private enemyDef(id: number) { return this.c.enemies[this.enemyTypes[this.w.type[id]]]; }
-  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m; }
+  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m * (this.chapter.dmgMult ?? 1); }
   private eliteAuras() {
     const w = this.w, c = this.c.combat;
     this.auraSpd.fill(0, 0, w.n); this.auraArm.fill(0, 0, w.n);
@@ -953,7 +999,7 @@ export class Game {
   private failBuy(what: string, reason: BuyFail) { this.events.push({ t: 'buyFailed', what, reason }); return false; }
   buy(id: string): boolean {
     const it = this.item(id), h = this.hero;
-    if (!it) return this.failBuy(id, 'unknown');
+    if (!it || (it.chapter ?? 1) > this.chapter.id) return this.failBuy(id, 'unknown');
     if (!this.atShop(it.shop as ShopId)) return this.failBuy(id, 'tooFar');
     if (it.levels && this.owned(id)) { // buying an owned upgradable item again upgrades it
       const lv = h.itemLevels[id] ?? 1;
@@ -1060,6 +1106,23 @@ export class Game {
     if (addXp(this.hero, xp, this.c)) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
     return true;
   }
+  /** Great books of later chapters: fixed price that grows per purchase of the same book. */
+  books() { return this.c.economy.shops.books.filter(b => b.chapter <= this.chapter.id); }
+  bookPrice(id: string) { const b = this.c.economy.shops.books.find(x => x.id === id); return b ? Math.round(b.price * b.growth ** (this.hero.books?.[id] ?? 0)) : 0; }
+  buyBook(id: string): boolean {
+    const b = this.books().find(x => x.id === id), h = this.hero;
+    if (!b) return this.failBuy(id, 'unknown');
+    if (!this.atShop(b.levels ? 'xp_altar' : 'training')) return this.failBuy(id, 'tooFar');
+    if (b.levels && h.level >= this.c.stats.maxLevel) return this.failBuy(id, 'maxed');
+    if (!this.pay(id, this.bookPrice(id))) return false;
+    h.books = { ...h.books, [id]: (h.books?.[id] ?? 0) + 1 };
+    if (b.stats) { const bs = { ...h.bookStats }; for (const [k, v] of Object.entries(b.stats)) bs[k as StatKey] = (bs[k as StatKey] ?? 0) + (v as number); h.bookStats = bs; this.syncHero(false); }
+    if (b.levels) {
+      let xp = 0; for (let k = 0; k < b.levels; k++) xp += E.xpToNext(Math.min(this.c.stats.maxLevel, h.level + k), this.c.economy);
+      const before = h.level; if (addXp(h, xp, this.c)) { this.syncHero(false); for (let l = before + 1; l <= h.level; l++) this.events.push({ t: 'levelUp', level: l }); }
+    }
+    return true;
+  }
   statPrice(stat: StatKey, amount = this.c.economy.shops.stat.amount) {
     return amount === this.c.economy.shops.stat.amount ? E.statPrice(this.hero.statBuys[stat], this.c.economy) : E.statTomePrice(this.hero.statBuys[stat], amount, this.c.economy);
   }
@@ -1091,7 +1154,7 @@ export class Game {
 
   private checkEnd() {
     if (this.state !== 'playing') return;
-    if (!this.endless && this.wave >= this.c.economy.waveCount && !this.queue.length && this.enemyCountAlive() === 0) {
+    if (!this.endless && this.wave >= this.lastWave && !this.queue.length && this.enemyCountAlive() === 0) {
       this.state = 'won';
       this.events.push({ t: 'gameOver', won: true, wave: this.wave });
     }

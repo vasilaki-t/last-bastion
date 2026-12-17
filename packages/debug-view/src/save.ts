@@ -1,14 +1,14 @@
 // Run save/resume by command log: the core is deterministic (seeded RNG, fixed tick, command-driven),
 // so a run is fully described by its seed, options and the commands with the tick they were issued on.
 import { content } from '@lb/content';
-import { Game, type Command } from '@lb/core';
+import { Game, type Carry, type Command } from '@lb/core';
 
 const KEY = 'lb_run_v1';
-export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean }
+export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[] }
 interface SaveData extends SaveMeta { v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
 /** Content fingerprint: a save only replays correctly against the same balance data. */
-const RULES = 'buy-outright-1'; // bump when core rules change how commands play out
+const RULES = 'chapters-1'; // bump when core rules change how commands play out
 const BUILD = (() => { const s = RULES + JSON.stringify(content); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
 
 /** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
@@ -80,7 +80,7 @@ export function savedRun(): (SaveData & { compatible: boolean }) | null {
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
 export async function resume(onProgress: (k: number) => void): Promise<Game | null> {
   const d = savedRun(); if (!d || !d.compatible) return null;
-  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless });
+  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry });
   let i = 0;
   while (g.tick < d.tick && g.state === 'playing') {
     const until = performance.now() + 30;
@@ -92,6 +92,6 @@ export async function resume(onProgress: (k: number) => void): Promise<Game | nu
     await new Promise(r => setTimeout(r, 0));
   }
   while (i < d.cmds.length) g.push(d.cmds[i++][1]); // commands issued after the last step
-  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless }, d.cmds.slice());
+  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry }, d.cmds.slice());
   return g;
 }

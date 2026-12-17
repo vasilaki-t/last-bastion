@@ -80,10 +80,14 @@ export function shopGeo(id: string): THREE.BufferGeometry {
   return merge(p);
 }
 
-export function coniferGeo(): THREE.BufferGeometry {
+const SNOW = 0xf4f8fc;
+export function coniferGeo(winter = false): THREE.BufferGeometry {
+  if (winter) return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x24483e], [T(cone(1.45, 0.5, 7), 0, 2.55, 0), SNOW], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x2c5446], [T(cone(1.1, 0.45, 7), 0, 3.5, 0), SNOW], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x34604e], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), SNOW]]);
   return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x2f6a3a], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x3a7a42], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x468a4a], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), 0x52985a]]);
 }
-export function roundTreeGeo(): THREE.BufferGeometry {
+export function roundTreeGeo(winter = false): THREE.BufferGeometry {
+  if (winter) return merge([[T(cyl(0.22, 0.35, 1.8, 6), 0, 0.9, 0), 0x5a4a40], [T(RZ(cyl(0.1, 0.14, 0.9, 5), 0.8), 0.4, 1.7, 0), 0x5a4a40], [T(RZ(cyl(0.06, 0.09, 1.0, 5), -0.7), -0.4, 2.2, 0), 0x5a4a40],
+    [T(lump(1.2), 0, 2.9, 0), 0xdfe8f2], [T(lump(0.85), 0.9, 2.5, 0.3), 0xeef3f8], [T(lump(0.8), -0.8, 2.6, -0.3), 0xc8d6e6], [T(lump(0.7), 0.1, 3.6, 0.2), SNOW]]);
   return merge([[T(cyl(0.22, 0.35, 1.8, 6), 0, 0.9, 0), WOOD], [T(RZ(cyl(0.1, 0.14, 0.9, 5), 0.8), 0.4, 1.7, 0), WOOD],
     [T(lump(1.35), 0, 2.9, 0), 0x5a9a3e], [T(lump(0.95), 0.9, 2.5, 0.3), 0x6aaa48], [T(lump(0.9), -0.8, 2.6, -0.3), 0x4a8a36], [T(lump(0.8), 0.1, 3.7, 0.2), 0x7aba52]]);
 }

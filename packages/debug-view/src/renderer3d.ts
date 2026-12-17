@@ -2,7 +2,8 @@
 // draws the map, the Bastion, units (one InstancedMesh per model), projectiles, ability effects and HP bars.
 // The game logic never sees it.
 import * as THREE from 'three';
-import { content } from '@lb/content';
+import { roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
+import { content, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
 import { glowTexture, runeTexture } from './fx';
 import { bastionGeo, bushGeo, coniferGeo, edgeStoneGeo, fountainGeo, gateGeo, lanternGeo, roundTreeGeo, shopGeo } from './env';
@@ -124,21 +125,26 @@ export class Renderer3D {
     this.resize();
   }
 
+  /** Current map and theme; setMap() rebuilds the scenery for another chapter. */
+  map: MapDef = content.map; theme: 'meadow' | 'winter' = 'meadow';
+  private mapGroup = new THREE.Group();
+  setMap(m: MapDef, theme: 'meadow' | 'winter') {
+    if (m === this.map && theme === this.theme) return;
+    this.map = m; this.theme = theme;
+    this.scene.remove(this.mapGroup);
+    this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
+    this.mapGroup = new THREE.Group(); this.portals = []; this.water = null;
+    this.buildMap();
+    const winter = theme === 'winter';
+    this.skyDay.set(winter ? 0xbcd2e8 : 0x9fc7e6); this.skyDusk.set(winter ? 0x9a8ac8 : 0xe8a070);
+  }
   private buildMap() {
-    const m = content.map, r = rng(7), halfMap = m.size / 2;
-    const roadDist = (x: number, y: number) => {
-      let best = 1e9;
-      for (const g of m.gates) for (let i = 0; i < g.road.length - 1; i++) {
-        const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l));
-        best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
-      }
-      return best;
-    };
+    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter'; this.scene.add(G);
+    const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 120, m.size + 120, 150, 150).rotateX(-Math.PI / 2);
-    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(0x6aa84f), c2 = new THREE.Color(0x4f8a3c), c3 = new THREE.Color(0x8ab85a), tmp = new THREE.Color();
-    const dirt = new THREE.Color(0xc0a070), dirtD = new THREE.Color(0x9a7a50), rock = new THREE.Color(0x7a8a5a);
+    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(winter ? 0xe6edf4 : 0x6aa84f), c2 = new THREE.Color(winter ? 0xc9d6e4 : 0x4f8a3c), c3 = new THREE.Color(winter ? 0xf7fafd : 0x8ab85a), tmp = new THREE.Color();
+    const dirt = new THREE.Color(winter ? 0x9a8e86 : 0xc0a070), dirtD = new THREE.Color(winter ? 0xb8bcc4 : 0x9a7a50), rock = new THREE.Color(winter ? 0x7d8796 : 0x7a8a5a);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
@@ -154,18 +160,18 @@ export class Renderer3D {
     gGeo.computeVertexNormals();
     const ground = new THREE.Mesh(gGeo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    G.add(ground);
     const vmat = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
-    const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; this.scene.add(o); return o; };
+    const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
     // Road edge stones.
     const edgeStones = new THREE.InstancedMesh(edgeStoneGeo(), vmat(), 700); let ne = 0;
     for (const g of m.gates) {
       const gate = gateGeo(), [gx, gy] = g.road[0];
       add(gate, gx, gy, Math.atan2(-gx, -gy));
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), new THREE.MeshBasicMaterial({ color: 0xb05ae0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
-      glow.position.set(gx, 2.8, gy); glow.rotation.y = Math.atan2(-gx, -gy); this.scene.add(glow);
+      glow.position.set(gx, 2.8, gy); glow.rotation.y = Math.atan2(-gx, -gy); G.add(glow);
       const swirl = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.3, 24, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0xe8b0ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
-      swirl.position.set(gx, 2.8, gy); swirl.rotation.y = glow.rotation.y; this.portals.push(swirl); this.scene.add(swirl);
+      swirl.position.set(gx, 2.8, gy); swirl.rotation.y = glow.rotation.y; this.portals.push(swirl); G.add(swirl);
       for (let i = 0; i < g.road.length - 1; i++) {
         const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], len = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / len, ny = (bx - ax) / len;
         for (let d = 0; d < len && ne < 700; d += 2.2 + r() * 1.5) for (const sd of [-1, 1]) {
@@ -176,11 +182,11 @@ export class Renderer3D {
         }
       }
     }
-    edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; this.scene.add(edgeStones); // only a few stones: keep the roads clean
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), mat(0xc8b48a)); plaza.position.y = 0.05; plaza.receiveShadow = true; this.scene.add(plaza);
-    for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xa8946a })); ringStone.position.y = 0.16; this.scene.add(ringStone); }
-    const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; this.scene.add(curb);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; add(lanternGeo(), Math.cos(a) * (m.plazaRadius - 0.8), Math.sin(a) * (m.plazaRadius - 0.8)); }
+    edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; G.add(edgeStones); // only a few stones: keep the roads clean
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), mat(winter ? 0xb8bcc6 : 0xc8b48a)); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
+    for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: winter ? 0x9aa0ac : 0xa8946a })); ringStone.position.y = 0.16; G.add(ringStone); }
+    const curb = new THREE.Mesh(new THREE.TorusGeometry(m.plazaRadius + 0.3, 0.3, 5, 64).rotateX(Math.PI / 2), mat(0xa8a090)); curb.position.y = 0.12; curb.receiveShadow = true; G.add(curb);
+    for (const l of lanternsOf(m)) add(lanternGeo(), l.x, l.y);
     const f = m.fountain;
     add(fountainGeo(f.radius), f.x, f.y);
     // Water: slow concentric ripples and a soft sky highlight (tiny shader, no textures).
@@ -194,31 +200,34 @@ export class Renderer3D {
           c += vec3(0.9, 0.97, 1.0) * smoothstep(0.93, 1.0, rip) * 0.12;
           gl_FragColor = vec4(c, 0.88); }`,
     })); water.position.set(f.x, 0.42, f.y);
-    this.scene.add(water); this.water = water;
-    for (const s of m.shops) { const x = s.x * 1.25, z = s.y * 1.25; add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
+    G.add(water); this.water = water;
+    for (const s of m.shops) { const { x, y: z } = housePos(s); add(shopGeo(s.id), x, z, Math.atan2(-x, -z)); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new THREE.InstancedMesh(coniferGeo(), vmat(), 420), rounds = new THREE.InstancedMesh(roundTreeGeo(), vmat(), 140);
+    const conifers = new THREE.InstancedMesh(coniferGeo(winter), vmat(), 420), rounds = new THREE.InstancedMesh(roundTreeGeo(winter), vmat(), 140);
     const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 50), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 40);
     let nc = 0, nr = 0, nb = 0, k = 0;
-    for (let i = 0; i < 6000; i++) {
+    const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: edge * edge * 0.04 + edge * 0.5 }; };
+    for (const t of treesOf(m)) { // the same trees the simulation collides with
+      const { h } = lift(t.x, t.y), sc = t.s;
+      this.m.compose(this.v.set(t.x, h, t.y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
+      if (winter) this.col.setHSL(0.58, 0.1, 0.92 + r() * 0.08); else this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
+      if (!t.round) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); } else { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
+    }
+    for (let i = 0; i < 3000 && (nb < 50 || k < 40); i++) { // bushes and rocks: decoration only, walkable
       const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
-      if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || m.shops.some(sh => Math.hypot(x - sh.x * 1.25, y - sh.y * 1.25) < 6.5)) continue;
-      const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6), h = edge * edge * 0.04 + edge * 0.5;
-      const sc = 0.7 + r() * 0.7, roll = r();
-      this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
-      this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
-      if (roll < 0.6 && nc < 420) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); }
-      else if (roll < 0.8 && nr < 140 && edge < 14) { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
-      else if (nb < 50 && edge < 6) { bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
-      if (k < 40 && r() < 0.05) { this.m.compose(this.v.set(x + 2, h + 0.3, y + 1), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.7, sc)); rocks.setMatrixAt(k++, this.m); }
+      if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6) continue;
+      const { edge, h } = lift(x, y), sc = 0.7 + r() * 0.7;
+      this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.8, sc));
+      if (nb < 50 && edge < 6 && r() < 0.5) { this.col.setHSL(winter ? 0.58 : 0.3, winter ? 0.2 : 0.08, 0.94); bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
+      else if (k < 40 && r() < 0.1) rocks.setMatrixAt(k++, this.m);
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     bushes.castShadow = false;
-    for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
+    for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; G.add(im); }
     // (No grass tufts or flowers: a calmer, more laconic ground.)
   }
   private buildBastion() {
-    const g = new THREE.Group(), r = content.map.bastion.radius, geo = bastionGeo(r);
+    const g = new THREE.Group(), r = this.map.bastion.radius, geo = bastionGeo(r);
     const stone = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
     this.stoneMat = stone;
     g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() })));
@@ -338,7 +347,7 @@ export class Renderer3D {
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
-      else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = content.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
+      else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = this.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : e.ability === 'harden' ? 0x9ab8d8 : e.ability === 'leap' ? 0xd8b078 : 0xff7a3a);
       else if (e.t === 'cast' && e.p !== undefined && e.p !== this.me && g.playerCount > 1) {

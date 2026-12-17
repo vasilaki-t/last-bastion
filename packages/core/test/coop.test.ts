@@ -50,3 +50,28 @@ describe('co-op', () => {
     expect(duo.w.maxHp[b] / solo.w.maxHp[a]).toBeCloseTo(1.6, 5);
   });
 });
+
+describe('chapters', () => {
+  it('chapter 2 keeps the hero, gold and Bastion upgrades, on its own map', async () => {
+    const { Game } = await import('../src/game');
+    const g1 = new Game(3, 'warrior', undefined, { autoLearn: true });
+    g1.hero.items.push('iron_sword'); g1.gold = 5000; g1.bastionLevels.armor = 2;
+    const { addXp } = await import('../src/progression'); addXp(g1.hero, 50000);
+    const carry = g1.carryOut();
+    const g2 = new Game(4, 'warrior', undefined, { chapter: 2, carry });
+    expect(g2.hero.level).toBe(g1.hero.level);
+    expect(g2.hero.items).toContain('iron_sword');
+    expect(g2.gold).toBe(5000);
+    expect(g2.bastionLevels.armor).toBe(2);
+    expect(g2.c.map.gates[0].id).toBe('nw');
+    expect(g2.chapter.id).toBe(2);
+  });
+  it('heroes cannot walk into the fountain or the Bastion', async () => {
+    const { Game } = await import('../src/game');
+    const g = new Game(1, 'warrior'); const f = g.c.map.fountain;
+    for (let i = 0; i < 100; i++) { g.push({ t: 'moveTo', x: f.x, y: f.y }); g.step(); }
+    expect(Math.hypot(g.w.x[g.heroId] - f.x, g.w.y[g.heroId] - f.y)).toBeGreaterThanOrEqual(f.radius);
+    for (let i = 0; i < 100; i++) { g.push({ t: 'moveTo', x: 0, y: 0 }); g.step(); }
+    expect(Math.hypot(g.w.x[g.heroId], g.w.y[g.heroId])).toBeGreaterThanOrEqual(g.c.map.bastion.radius + 1.2);
+  });
+});

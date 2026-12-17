@@ -24,15 +24,21 @@ function owns(g: Game, id: string): boolean {
 function nextPurchase(g: Game, cat: Cat): Plan | null {
   const h = g.hero, w = g.w;
   if (cat === 'xp') {
-    if (g.tomesThisWave >= g.c.economy.shops.tome.maxPerWave || h.level >= g.c.stats.maxLevel) return null;
+    if (h.level >= g.c.stats.maxLevel) return null;
+    if (g.tomesThisWave >= g.c.economy.shops.tome.maxPerWave) { const b = g.books().find(x => x.levels); return b ? { cat, shop: 'xp_altar', cmd: { t: 'buyBook', id: b.id }, price: g.bookPrice(b.id) } : null; }
     return { cat, shop: 'xp_altar', cmd: { t: 'buyTome' }, price: g.tomePrice() };
   }
-  if (cat === 'stats') { const st = h.def.primary; return { cat, shop: 'training', cmd: { t: 'buyStat', stat: st }, price: g.statPrice(st) }; }
+  if (cat === 'stats') { const st = h.def.primary, b = g.books().find(x => x.stats && Object.keys(x.stats).length === 1 && st in x.stats);
+    if (b && g.bookPrice(b.id) < g.statPrice(st) * 12) return { cat, shop: 'training', cmd: { t: 'buyBook', id: b.id }, price: g.bookPrice(b.id) };
+    return { cat, shop: 'training', cmd: { t: 'buyStat', stat: st }, price: g.statPrice(st) }; }
   if (cat === 'bastion') {
     if (w.hp[g.bastionId] < w.maxHp[g.bastionId] * 0.6) return { cat, shop: 'bastion', cmd: { t: 'bastion', upgrade: 'repair' }, price: g.bastionPrice('repair')! };
     const u = (['armor', 'hp', 'dps'] as const).filter(k => g.bastionLevels[k] < 5).sort((a, b) => g.bastionLevels[a] - g.bastionLevels[b])[0];
     return u ? { cat, shop: 'bastion', cmd: { t: 'bastion', upgrade: u }, price: g.bastionPrice(u)! } : null;
   }
+  // Later chapters: turn owned legendaries into their mythic versions first.
+  for (const it of g.c.items) if ((it.chapter ?? 1) <= g.chapter.id && (it.tier ?? 1) >= 4 && !h.items.includes(it.id) && it.recipe?.components.every(c => h.items.includes(c)))
+    return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: it.id }, price: g.itemPrice(it) };
   // Goal items: walk each recipe tree against what the hero holds and buy the next missing step.
   if (h.def.botGoals) {
     const pool = [...h.items, ...h.backpack];
@@ -143,4 +149,20 @@ export function playHeadless(seed: number, hero: string, strategy = 'none', maxT
     g.events.length = 0;
   }
   return { state: g.state, wave: g.wave, level: g.hero.level, kills: g.kills, ticks: g.tick, bastionHp: g.w.hp[g.bastionId], casts, spent: bot.spent, items: [...g.hero.items] };
+}
+
+/** Plays chapter 1, then (if won) chapter 2 with the hero carried over. */
+export function playCampaign(seed: number, hero: string, strategy = 'balanced', c: Content = content) {
+  const strat = c.strategies.find(s => s.id === strategy)!;
+  const out: { state: string; wave: number; level: number; items: string[] }[] = [];
+  let carry: ReturnType<Game['carryOut']> | undefined;
+  for (const chapter of [1, 2]) {
+    const g = new Game(seed + chapter * 1000, hero, c, { autoLearn: true, chapter, carry });
+    const bot = newBot(strat, seed + chapter);
+    while (g.state === 'playing' && g.tick < 260_000) { for (const cm of botCommands(g, bot)) g.push(cm); g.step(); g.events.length = 0; }
+    out.push({ state: g.state, wave: g.wave, level: g.hero.level, items: [...g.hero.items], gold: Math.round(g.gold), bastion: Math.round(g.w.hp[g.bastionId]), bl: JSON.stringify(g.bastionLevels) } as never);
+    if (g.state !== 'won') break;
+    carry = g.carryOut();
+  }
+  return out;
 }

@@ -41,7 +41,8 @@ export const bossGold = (w: number, c: EconomyConfig = defaultConfig): number =>
 export const killXp = (w: number, elite = false, c: EconomyConfig = defaultConfig) =>
   Math.round(c.xp.killBase * c.xp.killGrowth ** (w - 1) * (elite ? c.xp.eliteKillMult : 1));
 /** ECO-3.7: xp needed to go from level L to L+1. */
-export const xpToNext = (L: number, c: EconomyConfig = defaultConfig) => Math.round(c.xp.levelBase * L ** c.xp.levelExp);
+/** Past level `lateFrom` every level costs `lateGrowth` times more on top (levels to 300 stay a long climb). */
+export const xpToNext = (L: number, c: EconomyConfig = defaultConfig) => Math.round(c.xp.levelBase * L ** c.xp.levelExp * c.xp.lateGrowth ** Math.max(0, L - c.xp.lateFrom));
 
 /** ECO-4.1: experience tome — xp given and price at hero level L. */
 export const tomeXp = (L: number, c: EconomyConfig = defaultConfig) => Math.round(xpToNext(L, c) * c.shops.tome.xpShare);

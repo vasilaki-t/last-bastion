@@ -1,14 +1,14 @@
 declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
-import { content } from '@lb/content';
+import { chapters, content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
-import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
+import { clearSave, persist, resume, savedRun, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command } from '@lb/core';
 
@@ -48,13 +48,24 @@ $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  const meta = { seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked };
-  game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless }); float = [];
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked });
+  if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
+  tut.step = tutDone() ? -1 : 0; tut.casts = 0; if (game) { tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId]; }
+});
+function startRun(meta: SaveMeta) {
+  game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
-  if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
-  tut.step = tutDone() ? -1 : 0; tut.casts = 0; tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId];
-});
+  if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip('Новая карта: герой, предметы и золото с вами. В магазинах — мифические предметы и великие книги.', 5); }
+}
+/** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
+$('nextMap').onclick = () => {
+  if (!game || game.state !== 'won') return;
+  if (net) { doCoopNext(); return; }
+  const g = game, diff = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
+  run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut() });
+};
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 /** Per-hero personal best for the chosen difficulty and mode, under each hero card. */
 function renderRecords() {
@@ -343,6 +354,9 @@ function handle(ev: GameEvent[]) {
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
       $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      const next = e.won && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
+      $('nextMap').hidden = !next || (!!net && transport?.me !== hostId()); if (next) $('nextMap').textContent = `Дальше: ${chapters.find(c => c.id === g.chapter.id + 1)!.name} →`;
+      if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
     }
   }
@@ -394,16 +408,17 @@ function renderLobby() {
 const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady } }); }
 function onPeers(peers: NetPeer[]) {
-  if (net) { net.receive(peers); return; }
+  if (net && game?.state === 'playing') { net.receive(peers); return; }
   renderLobby();
   // A start from the host that lists me begins the game here too.
   const host = peers.find(p => p.id === hostId()), st = host?.state.start as Start | undefined;
-  if (st && st.gid !== startedGid && st.players.includes(transport!.me) && !$('coopOv').hidden) beginCoop(st);
+  if (st && st.gid !== startedGid && st.players.includes(transport!.me) && (!$('coopOv').hidden || (st.carryFrom === startedGid && game?.state === 'won'))) beginCoop(st);
 }
 function beginCoop(st: Start) {
   startedGid = st.gid; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes }); game.view(me); float = [];
+  const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
+  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
@@ -460,6 +475,12 @@ function doCoopStart() {
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
 }
+function doCoopNext() {
+  if (!transport || !game || !net || transport.me !== hostId()) return;
+  const prev = net.start;
+  const st: Start = { ...prev, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, endless: false, chapter: game.chapter.id + 1, carryFrom: prev.gid };
+  transport.set({ start: st }); beginCoop(st);
+}
 function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('pause').style.display = ''; r3d?.setPlayer(0); }
 
 function frame(now: number) {
@@ -484,7 +505,7 @@ function frame(now: number) {
   for (const b of bolts) b.t -= dt; bolts = bolts.filter(b => b.t > 0);
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0';
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = '0';
-  if (view3d && game && r3d) { r3d.render(game, dt); drawOverlay(); } else draw();
+  if (view3d && game && r3d) { if (r3d.map !== game.c.map) r3d.setMap(game.c.map, game.chapter.theme); r3d.render(game, dt); drawOverlay(); } else draw();
   hud();
   requestAnimationFrame(frame);
 }
@@ -532,7 +553,7 @@ function draw() {
   if (!game) return;
   const g = game, w = g.w, s = scale(), hx = w.x[g.heroId], hy = w.y[g.heroId];
   c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - hx * s), dpr * (H / 2 - hy * s));
-  const m = content.map, half = m.size / 2;
+  const m = (game?.c.map ?? content.map), half = m.size / 2;
   c.fillStyle = '#243520'; c.fillRect(-half, -half, m.size, m.size);
   c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#6b5a3a'; c.lineWidth = 4;
   for (const gt of m.gates) { c.beginPath(); gt.road.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); }
@@ -601,10 +622,10 @@ function renderShop() {
   let rows = '';
   const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
   const owned = (id: string) => g.hero.items.includes(id) || g.hero.backpack.includes(id);
-  const tierName = ['', '', 'составной · ', 'легендарный · '];
+  const tierName = ['', '', 'составной · ', 'легендарный · ', 'мифический · '];
   const pool = [...g.hero.items, ...g.hero.backpack];
   const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
-  const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные'][t]}</div>`;
+  const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические'][t]}</div>`;
   let lastTier = 0;
   const goals = g.hero.def.botGoals ?? [];
   const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
@@ -617,15 +638,16 @@ function renderShop() {
     const info = `${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => g.item(c)!.name).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
   };
-  const recHere = content.items.filter(i => i.shop === sh && goals.includes(i.id) && !owned(i.id));
+  const recHere = content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id && goals.includes(i.id) && !owned(i.id));
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
-  if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
+  const bookRows = (lv: boolean) => { const bs = g.books().filter(b => !!b.levels === lv); return bs.length ? `<div class="thead">Великие книги · ${escapeHtml(g.chapter.name)}</div>` + bs.map(b => btn('book:' + b.id, `${b.name}<em>${b.levels ? `+${b.levels} уровня целиком` : Object.entries(b.stats ?? {}).map(([k, v]) => `+${v} ${STAT_NAME[k as 'str']}`).join(', ')}${g.hero.books?.[b.id] ? ` · куплено ${g.hero.books[b.id]}` : ''}</em>`, g.bookPrice(b.id))).join('') : ''; };
+  if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave) + bookRows(true);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +
-    content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('');
+    content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('') + bookRows(false);
   if (sh === 'bastion') rows = (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('');
   el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${rows}</div>`;
 }
@@ -635,6 +657,7 @@ $('shop').addEventListener('click', e => {
   if (a === 'close') { shopClosed = game.nearShop() ?? null; shopKey = ''; renderShop(); return; }
   if (a === 'buy') sendCmd({ t: 'buy', item: v });
   if (a === 'tome') sendCmd({ t: 'buyTome' });
+  if (a === 'book') sendCmd({ t: 'buyBook', id: v });
   if (a === 'stat') sendCmd({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
   if (a === 'bu') sendCmd({ t: 'bastion', upgrade: v as BastionUpgrade });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
@@ -679,13 +702,14 @@ const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let mmT = 0;
 function minimap() {
   const g = game; if (!g || ++mmT % 3) return;
-  const S = mm.width, half = content.map.size / 2, k = S / content.map.size, P = (v: number) => (v + half) * k;
-  mmc.fillStyle = '#2f4a26'; mmc.fillRect(0, 0, S, S);
-  mmc.strokeStyle = '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
+  const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
+  const winter = g.chapter.theme === 'winter';
+  mmc.fillStyle = winter ? '#5a6a7e' : '#2f4a26'; mmc.fillRect(0, 0, S, S);
+  mmc.strokeStyle = winter ? '#c8d2de' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
-  const open = new Set(content.map.gateOrder.slice(0, dirs.count));
-  for (const gt of content.map.gates) {
+  const open = new Set((game?.c.map ?? content.map).gateOrder.slice(0, dirs.count));
+  for (const gt of (game?.c.map ?? content.map).gates) {
     mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();
     const [gx, gy] = gt.road[0];
     mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
@@ -704,8 +728,8 @@ function minimap() {
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation(); if (!game) return;
-  const r = mm.getBoundingClientRect(), half = content.map.size / 2;
-  const x = (e.clientX - r.left) / r.width * content.map.size - half, y = (e.clientY - r.top) / r.height * content.map.size - half;
+  const r = mm.getBoundingClientRect(), half = (game?.c.map ?? content.map).size / 2;
+  const x = (e.clientX - r.left) / r.width * (game?.c.map ?? content.map).size - half, y = (e.clientY - r.top) / r.height * (game?.c.map ?? content.map).size - half;
   sendCmd({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
 });
 
@@ -758,7 +782,7 @@ function hud() {
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
-  Hh('cWave', `Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + content.economy.waveCount}`);
+  Hh('cWave', `${g.chapter.id > 1 ? 'Карта ' + g.chapter.id + ' · ' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + content.economy.waveCount}`);
   T('cTimer', (g.endless || g.wave < content.economy.waveCount ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   Wd('bastBar', w.hp[g.bastionId] / w.maxHp[g.bastionId]);

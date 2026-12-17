@@ -1201,5 +1201,147 @@
         }
       ]
     }
+  },
+  {
+    "id": "frost_blade",
+    "name": "Клинок стужи",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "storm_herald"
+      ],
+      "cost": 12000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 160,
+      "attackSpeed": 0.45,
+      "crit": 0.2,
+      "splash": 0.3,
+      "splashRadius": 3
+    }
+  },
+  {
+    "id": "glacier_plate",
+    "name": "Ледниковый доспех",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "titan_plate"
+      ],
+      "cost": 12000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 45,
+      "str": 60,
+      "hpRegen": 30
+    }
+  },
+  {
+    "id": "winter_fang",
+    "name": "Клык метели",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "vampire_maw"
+      ],
+      "cost": 12000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 120,
+      "lifesteal": 0.4,
+      "agi": 40
+    }
+  },
+  {
+    "id": "avalanche_maul",
+    "name": "Молот лавины",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "thunder_maul"
+      ],
+      "cost": 14000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 170,
+      "crit": 0.15,
+      "splash": 0.8,
+      "splashRadius": 4.5
+    }
+  },
+  {
+    "id": "snow_veil",
+    "name": "Снежный покров",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "shadow_veil"
+      ],
+      "cost": 12000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 70,
+      "crit": 0.2,
+      "armor": 15
+    },
+    "active": {
+      "cooldown": 25,
+      "target": "self",
+      "effects": [
+        {
+          "type": "stealth",
+          "duration": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": "aurora_staff",
+    "name": "Посох сияния",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "eternity_staff"
+      ],
+      "cost": 12000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 80,
+      "spellPower": 0.7,
+      "cdr": 0.2
+    }
+  },
+  {
+    "id": "frost_crown",
+    "name": "Венец зимы",
+    "chapter": 2,
+    "tier": 4,
+    "recipe": {
+      "components": [
+        "sage_crown"
+      ],
+      "cost": 12000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 60,
+      "str": 30,
+      "agi": 30,
+      "spellPower": 0.6,
+      "cdr": 0.15,
+      "manaRegen": 15
+    }
   }
 ]

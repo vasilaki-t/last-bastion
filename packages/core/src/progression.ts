@@ -5,6 +5,8 @@ import * as E from '@lb/economy';
 export interface HeroState {
   def: HeroDef; level: number; xp: number; points: number;
   /** Inventory, max 6 slots (GDD §7). A consumable takes one slot; its count lives in `stacks`. */
+  /** Chapter-2 books: purchases per book and the flat stats they gave (absent in older saves). */
+  books?: Record<string, number>; bookStats?: Partial<Record<StatKey, number>>;
   skills: Record<string, number>; statBuys: Record<StatKey, number>; items: string[]; stacks: Record<string, number>;
   /** Skill points turned into stats (+2 each, spec 08 §3). */
   pointStats: Record<StatKey, number>;
@@ -112,7 +114,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
       m[key] = key === 'critMultSet' || key === 'splashRadius' ? Math.max(m[key], v) : m[key] + v;
     }
   }
-  const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + h.pointStats[k] * st.spareStatAmount + m[k];
+  const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + h.pointStats[k] * st.spareStatAmount + (h.bookStats?.[k] ?? 0) + m[k];
   const str = attr('str'), agi = attr('agi'), int = attr('int');
   const prim = { str, agi, int }[d.primary];
   const passive = (field: 'critChance' | 'critMult' | 'attackDpsMult' | 'ricochetBounces' | 'ricochetShare') => {

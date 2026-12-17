@@ -54,18 +54,18 @@ describe('simulator', () => {
   });
 });
 
-describe('spec 08 levels up to 100', () => {
-  it('reaches level 100 and no further; abilities go to 10, the ultimate to 5', () => {
+describe('levels up to 300', () => {
+  it('reaches level 300 and no further; abilities go to 10, the ultimate to 5', () => {
     const h = newHero(content.heroes.warrior!);
     addXp(h, 1e9);
-    expect(h.level).toBe(100);
+    expect(h.level).toBe(300);
     expect(Math.max(h.skills.Q, h.skills.W, h.skills.E)).toBe(10);
     expect(h.skills.R).toBe(5);
   });
   it('spare points become +2 to the primary stat for bots once abilities are maxed', () => {
     const h = newHero(content.heroes.mage!);
     addXp(h, 1e9);
-    expect(h.pointStats.int).toBe(100 - 35); // 1 point at level 1 + 99 level-ups; abilities take 35
+    expect(h.pointStats.int).toBe(300 - 35); // 1 point at level 1 + 299 level-ups; abilities take 35
     expect(h.points).toBe(0);
   });
 });

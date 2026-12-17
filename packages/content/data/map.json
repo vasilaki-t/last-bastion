@@ -9,8 +9,8 @@
     "shopRadius": 2.5
   },
   "heroSpawn": {
-    "x": 0,
-    "y": 9
+    "x": 8,
+    "y": 6
   },
   "plazaRadius": 18,
   "gates": [
@@ -149,7 +149,7 @@
   ],
   "fountain": {
     "x": 0,
-    "y": 12,
+    "y": 13,
     "radius": 5,
     "regenMult": 5
   },

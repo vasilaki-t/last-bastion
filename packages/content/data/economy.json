@@ -32,13 +32,15 @@
     }
   },
   "xp": {
-    "killBase": 12,
+    "killBase": 18,
     "killGrowth": 1.086,
     "eliteKillMult": 2,
     "shareRadius": 12,
     "levelBase": 10,
     "levelExp": 1.2,
-    "maxLevel": 100
+    "maxLevel": 300,
+    "lateFrom": 100,
+    "lateGrowth": 1.04
   },
   "shops": {
     "tome": {
@@ -77,7 +79,59 @@
       "repairBase": 80,
       "repairPerWave": 15,
       "repairShare": 0.25
-    }
+    },
+    "books": [
+      {
+        "id": "book_str",
+        "name": "Том силы великана",
+        "chapter": 2,
+        "stats": {
+          "str": 25
+        },
+        "price": 15000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_agi",
+        "name": "Том ловкости ветра",
+        "chapter": 2,
+        "stats": {
+          "agi": 25
+        },
+        "price": 15000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_int",
+        "name": "Том разума звёзд",
+        "chapter": 2,
+        "stats": {
+          "int": 25
+        },
+        "price": 15000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_all",
+        "name": "Том героя",
+        "chapter": 2,
+        "stats": {
+          "str": 15,
+          "agi": 15,
+          "int": 15
+        },
+        "price": 25000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_xp",
+        "name": "Великий том опыта",
+        "chapter": 2,
+        "levels": 2,
+        "price": 20000,
+        "growth": 1.1
+      }
+    ]
   },
   "armor": {
     "factor": 0.06

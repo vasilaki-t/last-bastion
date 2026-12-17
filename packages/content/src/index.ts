@@ -7,6 +7,8 @@ import wavesJson from '../data/waves.json';
 import simJson from '../data/sim.json';
 import strategiesJson from '../data/strategies.json';
 import mapJson from '../data/map.json';
+import map2Json from '../data/map2.json';
+import chaptersJson from '../data/chapters.json';
 import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
@@ -59,6 +61,8 @@ export interface ItemDef {
   recipe?: { components: string[]; cost: number }; mods?: ItemMods; use?: unknown;
   /** 1 basic, 2 composite, 3 legendary (spec 07 §2). */
   tier?: number;
+  /** Sold only from this chapter (map) on; default 1. */
+  chapter?: number;
   /** Upgrade by buying the recipe again at the shop (spec 07 §2). */
   levels?: { max: number; upgradeCost: number[]; perLevel: ItemMods };
   /** Active use: same effect library as abilities. */
@@ -95,6 +99,12 @@ export type EnemyAbility =
   | { type: 'harden'; every: number; armor: number; duration: number };
 export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
+/** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
+export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter'; waveOffset: number; hpGrowth?: number; dmgGrowth?: number;
+  /** Enemy strength and rewards of the whole chapter relative to the first. */
+  hpMult?: number; dmgMult?: number; armor?: number; goldMult?: number; xpMult?: number }
+export const chapters = chaptersJson as ChapterDef[];
+export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef };
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;
 export interface DifficultyDef { name: string; enemyHp: number; enemyDmg: number; gold: number; waveInterval: number; extraEliteEvery?: number; bastionHp?: number }

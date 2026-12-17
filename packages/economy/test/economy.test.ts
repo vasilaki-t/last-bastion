@@ -43,7 +43,7 @@ describe('ECO-3 income', () => {
   it('xp curve', () => {
     expect(E.xpToNext(1)).toBe(10); // spec 08: X(L) = 10·L^1.2
     expect(E.xpToNext(10)).toBe(158);
-    expect(E.killXp(1)).toBe(12);
+    expect(E.killXp(1)).toBe(18);
   });
 });
 
