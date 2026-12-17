@@ -158,7 +158,24 @@ export class Renderer3D {
     }
     gGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
     gGeo.computeVertexNormals();
-    const ground = new THREE.Mesh(gGeo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
+    const gm = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+    // Ground detail without textures: two octaves of value noise, slow cloud shadows, and glints on snow.
+    gm.onBeforeCompile = sh => {
+      sh.uniforms.uTime = this.uTime; sh.uniforms.uSnow = { value: winter ? 1 : 0 };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec2 vW; uniform float uTime; uniform float uSnow;
+        float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        float dn = vn(vW * 0.85) * 0.45 + vn(vW * 2.7) * 0.25 + vn(vW * 0.16) * 0.6;
+        diffuseColor.rgb *= 0.84 + dn * 0.2;
+        float cl = smoothstep(0.5, 0.78, vn(vW * 0.03 + vec2(uTime * 0.011, uTime * 0.006)) * 0.7 + vn(vW * 0.07 - vec2(uTime * 0.008, 0.0)) * 0.3);
+        diffuseColor.rgb *= 1.0 - cl * 0.17;
+        if (uSnow > 0.5) { vec2 c = floor(vW * 5.0); float tw = step(0.992, h21(c + floor(uTime * 1.5 + h21(c) * 7.0))); diffuseColor.rgb += tw * 0.35; }`);
+    };
+    const ground = new THREE.Mesh(gGeo, gm);
     ground.receiveShadow = true;
     G.add(ground);
     const vmat = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
@@ -225,6 +242,27 @@ export class Renderer3D {
     bushes.castShadow = false;
     for (const im of [conifers, rounds, bushes, rocks]) { if (im !== bushes) im.castShadow = true; im.receiveShadow = true; G.add(im); }
     // (No grass tufts or flowers: a calmer, more laconic ground.)
+    this.buildWeather(winter);
+  }
+  /** Falling snow (winter) or drifting pollen (meadow) in a box that wraps around the camera's target. */
+  private weather: THREE.Points | null = null; private wCenter = { value: new THREE.Vector3() };
+  private buildWeather(winter: boolean) {
+    const n = winter ? (PHONE ? 420 : 900) : (PHONE ? 90 : 180), pos = new Float32Array(n * 3), r = rng(11);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (r() - 0.5) * 70; pos[i * 3 + 1] = r() * 26; pos[i * 3 + 2] = (r() - 0.5) * 70; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uTime: this.uTime, uC: this.wCenter, uFall: { value: winter ? 2.2 : 0.25 }, uSize: { value: (winter ? 4.0 : 3.5) * Math.min(2, devicePixelRatio) }, uCol: { value: new THREE.Color(winter ? 0xffffff : 0xfff2b0) }, uA: { value: winter ? 0.85 : 0.55 } },
+      vertexShader: `uniform float uTime, uFall, uSize; uniform vec3 uC; varying float vA;
+        void main() { vec3 p = position; float k = 0.6 + 0.4 * fract(p.x * 7.13);
+          p.y = mod(p.y - uTime * uFall * k, 26.0); p.x += sin(uTime * 0.8 + p.z * 0.3) * 0.9; p.z += cos(uTime * 0.6 + p.x * 0.2) * 0.6;
+          p.xz = uC.xz + mod(p.xz - uC.xz + 35.0, 70.0) - 35.0;
+          vA = smoothstep(0.0, 2.0, p.y) * smoothstep(26.0, 20.0, p.y);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); gl_PointSize = uSize * k; }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uA; varying float vA;
+        void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(uCol, uA * vA * smoothstep(0.5, 0.15, d)); }`,
+    });
+    this.weather = new THREE.Points(geo, mat); this.weather.frustumCulled = false; this.weather.renderOrder = 5; this.mapGroup.add(this.weather);
   }
   private buildBastion() {
     const g = new THREE.Group(), r = this.map.bastion.radius, geo = bastionGeo(r);
@@ -285,6 +323,19 @@ export class Renderer3D {
     f.t = f.T = T; f.r = r; f.mesh.visible = true; f.mesh.position.set(x, col ? 0 : 0.35, y); (f.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
   }
   /** Sparks rising and floating (no gravity), for magic. */
+  /** Little dust (or snow) puffs at the hero's steps. */
+  private puffs: { x: number; z: number; t: number; a: number }[] = []; private puffMesh: THREE.InstancedMesh | null = null;
+  private puff(x: number, z: number) {
+    if (!this.puffMesh) { this.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), 48); this.puffMesh.frustumCulled = false; this.scene.add(this.puffMesh); }
+    (this.puffMesh.material as THREE.MeshBasicMaterial).color.setHex(this.theme === 'winter' ? 0xffffff : 0xd8c49a);
+    for (let k = 0; k < 2 && this.puffs.length < 48; k++) this.puffs.push({ x: x + (Math.random() - 0.5) * 0.5, z: z + (Math.random() - 0.5) * 0.5, t: 0.55, a: Math.random() * 6 });
+  }
+  private drawPuffs(dt: number) {
+    const pm = this.puffMesh; if (!pm) return;
+    let n = 0; for (const p of this.puffs) { p.t -= dt; if (p.t <= 0) continue; const k = 1 - p.t / 0.55;
+      this.m.compose(this.v.set(p.x + Math.cos(p.a) * k * 0.4, 0.15 + k * 0.35, p.z + Math.sin(p.a) * k * 0.4), this.q.identity(), this.s.setScalar((0.6 + k * 1.4) * (1 - k * 0.7))); pm.setMatrixAt(n++, this.m); }
+    this.puffs = this.puffs.filter(p => p.t > 0); pm.count = n; pm.instanceMatrix.needsUpdate = true;
+  }
   private sparkle(x: number, y: number, r: number, color: number, n: number, up = 3, life = 0.8) {
     for (let i = 0; i < n && this.pv.length < 600; i++) {
       const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r;
@@ -376,7 +427,7 @@ export class Renderer3D {
     this.target.lerp(this.v.set(tx + this.lead.x, 0, ty + this.lead.y), 1 - Math.exp(-dt * 9));
     const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
     this.camera.position.set(this.target.x + 40 + (Math.random() - 0.5) * sk, 46 + (Math.random() - 0.5) * sk, this.target.z + 40 + (Math.random() - 0.5) * sk);
-    this.camera.lookAt(this.target);
+    this.camera.lookAt(this.target); this.wCenter.value.copy(this.target);
     this.sun.position.set(this.target.x + 22, 48, this.target.z + 12); this.sun.target.position.copy(this.target);
     const camQ = this.camera.quaternion;
     const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
@@ -465,7 +516,9 @@ export class Renderer3D {
       const ang = this.heroAng;
       const moving = Math.hypot(w.x[h] - this.px[h], w.y[h] - this.py[h]) > 1e-3;
       this.px[h] = w.x[h]; this.py[h] = w.y[h];
+      const prevStep = Math.floor(this.walk / Math.PI);
       this.walk = moving ? this.walk + dt * 11 : this.walk * 0.85;
+      if (moving && Math.floor(this.walk / Math.PI) !== prevStep) this.puff(w.x[h] - Math.sin(ang) * 0.3, w.y[h] - Math.cos(ang) * 0.3);
       const leg = moving ? Math.sin(this.walk) * 0.65 : 0;
       hero.position.set(w.x[h] + Math.sin(ang) * lunge, moving ? Math.abs(Math.sin(this.walk)) * 0.08 : 0, w.y[h] + Math.cos(ang) * lunge);
       hero.rotation.y = ang;
@@ -552,7 +605,7 @@ export class Renderer3D {
     this.marker.visible = this.markerT > 0;
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
-    this.autoQuality(dt);
+    this.autoQuality(dt); this.drawPuffs(dt);
     for (const p of this.portals) p.rotateZ(dt * 2.2);
     // Mood: evening comes with later waves; the sky reddens while a boss is alive.
     let bossAlive = false; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && w.flags[i] & FLAG.boss) { bossAlive = true; break; }
