@@ -86,7 +86,7 @@ export class Renderer3D {
   // per-unit animation state (indexed by entity id)
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
-  private born = new Float32Array(CAPACITY); private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
+  private born = new Float32Array(CAPACITY); private trail = new Float32Array(CAPACITY); private hpTr!: THREE.InstancedMesh; private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
   private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
@@ -143,6 +143,8 @@ export class Renderer3D {
     this.hpBg = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0x111111, depthTest: false, transparent: true }), CAPACITY); this.hpBg.count = 0; this.hpBg.renderOrder = 10;
     const fg = new THREE.PlaneGeometry(1, 0.1); fg.translate(0.5, 0, 0);
     this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }), CAPACITY); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
+    // Lost-health trail: a pale segment behind the bar that drains after the hit.
+    this.hpTr = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xfff0c8, depthTest: false, transparent: true, opacity: 0.85 }), CAPACITY); this.hpTr.count = 0; this.hpTr.renderOrder = 10.5; this.hpTr.frustumCulled = false; this.scene.add(this.hpTr);
     this.parts = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 600); this.parts.count = 0;
     for (const im of [this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) { im.frustumCulled = false; this.scene.add(im); }
 
@@ -529,8 +531,10 @@ export class Renderer3D {
 
     for (const k of this.enemyCount.keys()) this.enemyCount.set(k, 0);
     let ns = 0, nh = 0, ncl = 0; const sc2 = this.summonMeshes.map(() => 0);
-    const bar = (x: number, y: number, top: number, width: number, frac: number, color: number) => {
+    const bar = (x: number, y: number, top: number, width: number, frac: number, color: number, id = -1) => {
       this.m.compose(this.v.set(x, top, y), camQ, this.s.set(width, 1, 1)); this.hpBg.setMatrixAt(nh, this.m);
+      let tr = frac; if (id >= 0) { tr = this.trail[id]; if (!(tr >= frac) || tr > 1) tr = frac; else tr = Math.max(frac, tr - Math.max(0.5 * dt, (tr - frac) * dt * 3)); this.trail[id] = tr; }
+      this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, tr), 1, 1)); this.hpTr.setMatrixAt(nh, this.m);
       this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
       this.hpFg.setMatrixAt(nh, this.m); this.hpFg.setColorAt(nh, this.col.setHex(color)); nh++;
     };
@@ -543,7 +547,7 @@ export class Renderer3D {
         if (this.gen[i] !== w.gen[i] || Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
         continue;
       }
-      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; this.born[i] = this.time; this.abil[i] = 0; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; this.born[i] = this.time; this.abil[i] = 0; this.trail[i] = 2; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
       // Face the direction of movement (attacks set the angle from events).
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
@@ -585,13 +589,13 @@ export class Renderer3D {
         im.setColorAt(n, this.col);
         if (elite && ne < 200) { this.m.compose(this.v.set(x, 0.12, y), this.q.setFromAxisAngle(UP, this.time * 1.5 + i), this.s.setScalar(r * 1.5)); this.eliteRings.setMatrixAt(ne++, this.m); }
         this.enemyCount.set(type, n + 1);
-        if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d);
+        if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d, i);
       } else if (k === KIND.summon) {
         const clone = w.type[i] === 1;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
         const sm = this.summonMeshes[w.type[i]];
         if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, moving ? 1 : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
-        if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a);
+        if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a, i);
       }
     }
     // Teammates' heroes (co-op): their own rigs, walking and facing their targets.
@@ -610,7 +614,7 @@ export class Renderer3D {
         const leg = mv ? Math.sin(o.walk) * 0.65 : 0, swing = this.lunge[id] > 0 ? -1.4 * Math.sin((0.18 - this.lunge[id]) / 0.18 * Math.PI) : leg * 0.6;
         o.rig.legL.rotation.x = leg; o.rig.legR.rotation.x = -leg; o.rig.armL.rotation.x = -leg * 0.6; o.rig.armR.rotation.x = swing;
         o.rig.root.position.set(this.sx[id], mv ? (1 - Math.cos(2 * o.walk)) * 0.065 : 0, this.sy[id]); o.rig.root.rotation.y = o.ang;
-        bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff);
+        bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff, id);
       });
     }
     // Hero, its ring, shield bubble and the level-up pillar.
@@ -690,7 +694,7 @@ export class Renderer3D {
       }
       if (nLeg > 0 && (this.auraT -= dt) <= 0) { this.auraT = 0.3 / nLeg; this.sparkle(w.x[h], w.y[h], 1.3, 0xffe08a, 2, 2.5, 0.9); }
       (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
-      bar(hx, hy, 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a);
+      bar(hx, hy, 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a, h);
       if (this.lunge[h] > 0) this.lunge[h] -= dt;
     }
     const shielded = alive && ((g.shieldT > 0 && g.shield > 0) || g.invulnT > 0);
@@ -770,7 +774,7 @@ export class Renderer3D {
     for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
     this.heroOutline.visible = ol2;
     this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
-    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.parts.count = npar;
+    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; this.hpTr.instanceMatrix.needsUpdate = true; this.parts.count = npar;
     for (const a of this.walkAttr.values()) a.needsUpdate = true;
     for (const im of [...this.enemyMesh.values(), ...this.summonMeshes, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
       if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;

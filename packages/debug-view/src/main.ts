@@ -551,7 +551,7 @@ function drawOverlay() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); const small = Math.min(W, H) < 600;
   if (!game || !r3d) return;
   c.textAlign = 'center'; c.font = 'bold 15px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)';
-  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); c.font = f.big ? `bold ${small ? 19 : 24}px system-ui,sans-serif` : `bold ${small ? 12 : 15}px system-ui,sans-serif`; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
+  for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); const age = (f.big ? 1.1 : 0.8) - f.t, pop = age < 0.14 ? 1.7 - age / 0.14 * 0.7 : 1; /* numbers pop in big, then settle */ c.font = `bold ${Math.round((f.big ? (small ? 19 : 24) : (small ? 12 : 15)) * pop)}px system-ui,sans-serif`; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
   c.globalAlpha = 1;
   for (const r of rings) {
     const p0 = r3d.project(r.x, r.y), p1 = r3d.project(r.x + r.r, r.y);
