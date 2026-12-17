@@ -87,7 +87,7 @@ export class Renderer3D {
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
   private born = new Float32Array(CAPACITY); private trail = new Float32Array(CAPACITY); private hpTr!: THREE.InstancedMesh; private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
-  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private idleT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -274,6 +274,18 @@ export class Renderer3D {
     for (const l of lanternsOf(m)) { add(lanternGeo(), l.x, l.y); this.addGlow(l.x, 2.75, l.y, 2.6); }
     const f = m.fountain;
     add(fountainGeo(f.radius), f.x, f.y);
+    // Fountain jet: droplets thrown up from the centre that arc back into the basin.
+    { const n = 46, a = new Float32Array(n * 3), rr = rng(5); for (let i = 0; i < n; i++) { a[i * 3] = rr() * 6.283; a[i * 3 + 1] = 0.6 + rr() * 0.6; a[i * 3 + 2] = rr(); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(a, 3));
+      const spray = new THREE.Points(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: this.uTime, uC: { value: new THREE.Vector3(f.x, 0, f.y) }, uS: { value: 5.5 * Math.min(2, devicePixelRatio) } },
+        vertexShader: `uniform float uTime, uS; uniform vec3 uC; varying float vA;
+          void main() { float t = fract(uTime * 0.7 + position.z); float r = t * 1.7 * position.y;
+            vec3 p = uC + vec3(cos(position.x) * r, 1.55 + t * 2.4 * position.y - t * t * 3.0, sin(position.x) * r);
+            vA = 1.0 - t; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); gl_PointSize = uS; }`,
+        fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(0.85, 0.95, 1.0, vA * 0.8 * smoothstep(0.5, 0.1, d)); }` }));
+      spray.frustumCulled = false; G.add(spray); }
+    // Bastion windows glow with the lanterns.
+    { const br = m.bastion.radius, d = br * 0.58 + 0.35; for (let i = 0; i < 4; i++) for (const j of [-1, 1]) { const a = i * Math.PI / 2; this.addGlow(m.bastion.x + Math.sin(a) * d + Math.cos(a) * j * 0.8, 6.4, m.bastion.y + Math.cos(a) * d - Math.sin(a) * j * 0.8, 1.4); } }
     // Water: slow concentric ripples and a soft sky highlight (tiny shader, no textures).
     const water = new THREE.Mesh(new THREE.CircleGeometry(f.radius * 0.9, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       transparent: true, uniforms: { uTime: this.uTime },
@@ -660,7 +672,10 @@ export class Renderer3D {
       const ranged = (content.heroes[cls]?.range ?? 2) > 3;
       this.atkT = Math.max(0, this.atkT - dt); this.castT = Math.max(0, this.castT - dt);
       const breathe = moving ? 0 : Math.sin(this.time * 2.2) * 0.06;
-      let armR = leg * 0.85 + breathe, armL = -leg * 0.85 - breathe, twist = 0, armRz = 0, hop = 0;
+      // Idle fidgets after a few calm seconds: look around, then heft the weapon.
+      this.idleT = moving || this.atkT > 0 || this.castT > 0 ? 0 : this.idleT + dt;
+      const fg = this.idleT > 4 ? (this.idleT - 4) % 7 : -1, look = fg >= 0 && fg < 1.6 ? Math.sin(fg / 1.6 * Math.PI * 2) * 0.55 : 0, heft = fg >= 3.5 && fg < 4.4 ? Math.sin((fg - 3.5) / 0.9 * Math.PI) : 0;
+      let armR = leg * 0.85 + breathe - heft * 1.3, armL = -leg * 0.85 - breathe, twist = look, armRz = -heft * 0.3, hop = 0;
       if (this.atkT > 0) {
         const k = 1 - this.atkT / (ranged ? 0.35 : 0.32);
         if (ranged) { armR = -1.35 - (k > 0.55 ? Math.sin((k - 0.55) / 0.45 * Math.PI) * 0.35 : 0); armL = -0.5; }
