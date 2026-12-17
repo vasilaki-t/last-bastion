@@ -50,7 +50,25 @@
     "stat": {
       "amount": 2,
       "basePrice": 120,
-      "growth": 1.073
+      "growth": 1.073,
+      "tomes": [
+        {
+          "amount": 2,
+          "discount": 0
+        },
+        {
+          "amount": 5,
+          "discount": 0
+        },
+        {
+          "amount": 10,
+          "discount": 0.05
+        },
+        {
+          "amount": 100,
+          "discount": 0.15
+        }
+      ]
     },
     "bastion": {
       "basePrice": 300,

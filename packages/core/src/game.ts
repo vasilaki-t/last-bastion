@@ -23,7 +23,7 @@ export type Command =
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome' } // Altar of experience
-  | { t: 'buyStat'; stat: StatKey } // Training circle
+  | { t: 'buyStat'; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
   | { t: 'bastion'; upgrade: BastionUpgrade }; // at the Bastion
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
 export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
@@ -208,7 +208,7 @@ export class Game {
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
       else if (c.t === 'buyTome') this.buyTome();
-      else if (c.t === 'buyStat') this.buyStat(c.stat);
+      else if (c.t === 'buyStat') this.buyStat(c.stat, c.amount);
       else if (c.t === 'bastion') this.upgradeBastion(c.upgrade);
       else if (c.t === 'learn') { if (learn(this.hero, c.key, this.c)) this.events.push({ t: 'learned', key: c.key, level: this.hero.skills[c.key] }); }
     }
@@ -972,11 +972,15 @@ export class Game {
     if (addXp(this.hero, xp, this.c)) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
     return true;
   }
-  statPrice(stat: StatKey) { return E.statPrice(this.hero.statBuys[stat], this.c.economy); }
-  buyStat(stat: StatKey): boolean {
+  statPrice(stat: StatKey, amount = this.c.economy.shops.stat.amount) {
+    return amount === this.c.economy.shops.stat.amount ? E.statPrice(this.hero.statBuys[stat], this.c.economy) : E.statTomePrice(this.hero.statBuys[stat], amount, this.c.economy);
+  }
+  buyStat(stat: StatKey, amount = this.c.economy.shops.stat.amount): boolean {
+    const st = this.c.economy.shops.stat;
+    if (amount !== st.amount && !st.tomes.some(t => t.amount === amount)) return this.failBuy('stat_' + stat, 'unknown');
     if (!this.atShop('training')) return this.failBuy('stat_' + stat, 'tooFar');
-    if (!this.pay('stat_' + stat, this.statPrice(stat))) return false;
-    this.hero.statBuys[stat]++; this.syncHero(false);
+    if (!this.pay('stat_' + stat, this.statPrice(stat, amount))) return false;
+    this.hero.statBuys[stat] += amount / st.amount; this.syncHero(false);
     return true;
   }
   bastionPrice(u: BastionUpgrade): number | null {

@@ -51,6 +51,11 @@ export function tomePrice(L: number, c: EconomyConfig = defaultConfig): number {
 }
 /** ECO-4.2: price of the (k+1)-th purchase of the same stat. */
 export const statPrice = (k: number, c: EconomyConfig = defaultConfig) => Math.round(c.shops.stat.basePrice * c.shops.stat.growth ** k);
+/** Stat tome (+amount) after k earlier +2 steps: the same as `amount / 2` single buys in a row, minus the tome's bulk discount. */
+export const statTomePrice = (k: number, amount: number, c: EconomyConfig = defaultConfig) => {
+  const st = c.shops.stat, steps = amount / st.amount, disc = st.tomes.find(t => t.amount === amount)?.discount ?? 0;
+  return Math.round(st.basePrice * st.growth ** k * (st.growth ** steps - 1) / (st.growth - 1) * (1 - disc));
+};
 /** ECO-4.3: Bastion upgrade from level k to k+1; null when maxed. */
 export function bastionUpgradePrice(k: number, c: EconomyConfig = defaultConfig): number | null {
   const b = c.shops.bastion;

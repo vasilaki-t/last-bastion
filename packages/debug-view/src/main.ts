@@ -4,10 +4,11 @@ import { content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
+
 import { getRecord, submitRecord, syncRecords } from './records';
 import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, canLearn, canPickTalent, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
+import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -186,6 +187,31 @@ function renderSettings() {
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
 $('cfg2').onclick = () => { renderSettings(); $('settings').hidden = false; };
+// ---------- hero stats sheet (tap the portrait) ----------
+let pausedByStats = false;
+function renderStats() {
+  const g = game; if (!g) return;
+  const s = heroStats(g.hero, g.c), w = g.w, h = g.heroId, prim = g.hero.def.primary, eco = g.c.economy;
+  const armRed = Math.round(armorReduction(s.armor, eco) * 100), aps = (1 + s.attackSpeed) / s.interval;
+  const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ru'), pc = (v: number) => Math.round(v * 100) + '%';
+  const cell = (label: string, v: string, cls = '') => `<div class="${cls}"><b>${v}</b>${label}</div>`;
+  $('stTitle').textContent = `${g.hero.def.name} · ур. ${g.hero.level}`;
+  $('stGrid').innerHTML = '<h4>Атрибуты</h4>' +
+    cell('Сила' + (prim === 'str' ? ' ★ основная' : ''), f1(s.str), prim === 'str' ? 'prim' : '') +
+    cell('Ловкость' + (prim === 'agi' ? ' ★ основная' : ''), f1(s.agi), prim === 'agi' ? 'prim' : '') +
+    cell('Интеллект' + (prim === 'int' ? ' ★ основная' : ''), f1(s.int), prim === 'int' ? 'prim' : '') +
+    '<h4>Выживаемость</h4>' +
+    cell('Здоровье', `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}`) + cell('Регенерация здоровья', f1(s.hpRegen) + '/с') +
+    cell(`Броня · −${armRed}% урона`, f1(s.armor)) + cell('Вампиризм', pc(s.lifesteal)) +
+    '<h4>Атака</h4>' +
+    cell('Урон', f1(s.damage)) + cell('Атак в секунду', f1(aps)) + cell('Урон в секунду', f1(s.damage * aps * (1 + s.crit * (s.critMult - 1)))) +
+    cell('Шанс крита', pc(s.crit)) + cell('Множитель крита', '×' + f1(s.critMult)) + cell('Дальность', f1(g.hero.def.range)) +
+    '<h4>Умения и прочее</h4>' +
+    cell('Мана', `${Math.floor(g.mana)} / ${Math.floor(g.maxMana())}`) + cell('Регенерация маны', f1(s.manaRegen) + '/с') +
+    cell('Сила умений', pc(s.spellPower)) + cell('Сокращение перезарядки', pc(s.cdr)) + cell('Скорость бега', f1(s.moveSpeed));
+}
+$('portrait').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!game) return; renderStats(); $('statsOv').hidden = false; if (!paused) { pausedByStats = true; paused = true; setAudioPaused(true); } });
+$('stClose').onclick = () => { $('statsOv').hidden = true; if (pausedByStats) { pausedByStats = false; paused = false; setAudioPaused(false); } };
 $('setClose').onclick = () => { $('settings').hidden = true; if (pausedBySettings) { pausedBySettings = false; paused = false; setAudioPaused(false); } };
 $('settings').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (!b?.dataset.v) return;
@@ -460,17 +486,18 @@ function renderShop() {
     return tierHead + btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
   }).join('');
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave);
-  if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => btn('stat:' + st, `+2 ${STAT_NAME[st]}<em>куплено ${g.hero.statBuys[st]}</em>`, g.statPrice(st))).join('');
+  if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +
+    content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('');
   if (sh === 'bastion') rows = (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('');
   el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${rows}</div>`;
 }
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
-  const [a, v] = b.dataset.act!.split(':');
+  const [a, v, n] = b.dataset.act!.split(':');
   if (a === 'close') { shopClosed = game.nearShop() ?? null; shopKey = ''; renderShop(); return; }
   if (a === 'buy') game.push({ t: 'buy', item: v });
   if (a === 'tome') game.push({ t: 'buyTome' });
-  if (a === 'stat') game.push({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int' });
+  if (a === 'stat') game.push({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
   if (a === 'bu') game.push({ t: 'bastion', upgrade: v as BastionUpgrade });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
 });
