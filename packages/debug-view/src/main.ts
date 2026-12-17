@@ -243,6 +243,13 @@ $('settings').addEventListener('click', e => {
 $('setTut').onclick = () => { try { localStorage.removeItem('lb_tut'); } catch { /* ignore */ } if (game) { tut.step = 0; tut.shown = ''; } tip('Обучение начнётся заново', 2); };
 setView(view3d);
 
+// ---------- no page zoom (the game zooms itself) ----------
+// iOS Safari ignores user-scalable=no: block its pinch gestures, two-finger page moves and ctrl+wheel (trackpad pinch).
+// Double-tap zoom is already off through touch-action (none / pan-y) on the page.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 // ---------- input ----------
 const toWorld = (sx: number, sy: number) => { if (view3d && r3d) return r3d.screenToWorld(sx, sy); const s = scale(), h = game!.heroId, w = game!.w; return { x: w.x[h] + (sx - W / 2) / s, y: w.y[h] + (sy - H / 2) / s }; };
 // Touch: left side = joystick, tap on the right = move/attack (on release), two fingers = pinch zoom.
