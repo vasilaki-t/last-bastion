@@ -91,7 +91,7 @@ export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
-interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number }
+interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
 
 export class Game {
   readonly c: Content;
@@ -550,8 +550,15 @@ export class Game {
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
     const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
     const bw = w <= last ? (bossWaves.includes(w) ? w : E.isBossWave(w, ec) ? bossWaves.find(x => x > w) ?? -1 : -1) : E.isBossWave(w, ec) ? bossWaves[(Math.ceil(w / 10) - 1) % bossWaves.length] : -1; // endless: the cycle restarts
-    const bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
-    if (bossType >= 0) pushSpawn(bossType);
+    let bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
+    if (bossType >= 0) {
+      // Story: the chapter's own Вестник steps out on its last boss wave, with that wave's strength.
+      let lastBoss = !this.endless && w <= this.lastWave;
+      for (let x = w + 1; lastBoss && x <= this.lastWave; x++) if (E.isBossWave(x, ec)) lastBoss = false;
+      const mb = lastBoss && this.chapter.mainBoss ? this.enemyTypes.indexOf(this.chapter.mainBoss) : -1;
+      if (mb >= 0 && mb !== bossType) { pushSpawn(mb); this.queue[this.queue.length - 1].bossAs = bw; bossType = mb; }
+      else pushSpawn(bossType);
+    }
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
     this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
   }
@@ -559,7 +566,8 @@ export class Game {
     const c = this.c, ec = c.economy, w = this.w, wave = this.wave;
     const d: EnemyDef = c.enemies[this.enemyTypes[s.type]];
     const id = this.lastSpawned = w.spawn(), road = this.roads[s.gate];
-    const boss = (c.waves.bosses as Record<string, { hp: number; xp: number }>)[String(d.boss)];
+    const bossN = s.bossAs ?? d.boss, boss = (c.waves.bosses as Record<string, { hp: number; xp: number }>)[String(bossN)];
+    const slotDef = s.bossAs !== undefined ? Object.values(c.enemies).find(e => e.boss === s.bossAs) ?? d : d;
     w.kind[id] = KIND.enemy; w.team[id] = TEAM.enemies; w.type[id] = s.type; w.gate[id] = s.gate; w.wp[id] = 1;
     w.x[id] = road[0][0] + (this.rng() - 0.5) * 2; w.y[id] = road[0][1] + (this.rng() - 0.5) * 2;
     w.r[id] = d.radius; w.speed[id] = d.speed; w.range[id] = d.range; w.atkInt[id] = d.attackInterval; w.projSpeed[id] = d.projectileSpeed ?? 0;
@@ -568,14 +576,14 @@ export class Game {
     // Later chapters add their own growth over waves past the first campaign; endless growth only past this game's last wave.
     const ch = this.chapter, inCh = Math.max(0, Math.min(wave, this.lastWave) - ec.waveCount), over = Math.max(0, wave - this.lastWave);
     const dh = (ch.hpMult ?? 1) * this.diff.enemyHp * this.coopHp * (ch.hpGrowth ?? 1) ** inCh * ec.endless.extraHpGrowth ** over, dd = (ch.dmgMult ?? 1) * this.diff.enemyDmg * (ch.dmgGrowth ?? 1) ** inCh * ec.endless.extraDmgGrowth ** over;
-    const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(d.boss!, ec) : 1;
+    const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(bossN!, ec) : 1;
     w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
     w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
     if (boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * ((c.combat as { bossHpMult?: number }).bossHpMult ?? 1); w.dmg[id] *= (c.combat as { bossDmgMult?: number }).bossDmgMult ?? 1; }
     if (this.adapt !== 1) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * this.adapt; w.dmg[id] *= this.adapt; }
-    w.armor[id] = d.armor + E.armorBonus(wave, ec) + (ch.armor ?? 0);
+    w.armor[id] = slotDef.armor + E.armorBonus(wave, ec) + (ch.armor ?? 0);
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
-    w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
+    w.gold[id] = Math.round((boss ? E.bossGold(bossN!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
     w.xp[id] = Math.round((boss ? boss.xp : E.killXp(wave, s.elite, ec)) * (ch.xpMult ?? 1));
     if (this.adapt > 1) w.gold[id] = Math.round(w.gold[id] * this.adapt); // harder enemies (adaptive) pay more
     const A = s.af !== undefined && s.af >= 0 ? (c.combat as { waveAffixes?: { hp?: number; dmg?: number; speed?: number; armor?: number; gold?: number }[] }).waveAffixes?.[s.af] : undefined;

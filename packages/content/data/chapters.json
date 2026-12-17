@@ -1,74 +1,79 @@
 [
-  {
-    "id": 1,
-    "name": "Зелёная долина",
-    "map": "map",
-    "theme": "meadow",
-    "waveOffset": 0
+ {
+  "id": 1,
+  "name": "Зелёная долина",
+  "map": "map",
+  "theme": "meadow",
+  "waveOffset": 0,
+  "mainBoss": "guardian"
+ },
+ {
+  "id": 2,
+  "name": "Ледяной перевал",
+  "map": "map2",
+  "theme": "winter",
+  "waveOffset": 0,
+  "hpMult": 6,
+  "dmgMult": 3.5,
+  "armor": 12,
+  "goldMult": 5,
+  "xpMult": 4,
+  "onHit": {
+   "slow": 0.15,
+   "t": 0.8,
+   "name": "Холод: удары врагов ненадолго замедляют героя."
   },
-  {
-    "id": 2,
-    "name": "Ледяной перевал",
-    "map": "map2",
-    "theme": "winter",
-    "waveOffset": 0,
-    "hpMult": 6,
-    "dmgMult": 3.5,
-    "armor": 12,
-    "goldMult": 5,
-    "xpMult": 4,
-    "onHit": {
-      "slow": 0.15,
-      "t": 0.8,
-      "name": "Холод: удары врагов ненадолго замедляют героя."
-    }
+  "mainBoss": "swarm_queen"
+ },
+ {
+  "id": 3,
+  "name": "Огненные пустоши",
+  "map": "map3",
+  "theme": "ash",
+  "waveOffset": 0,
+  "hpMult": 22,
+  "dmgMult": 8.5,
+  "armor": 25,
+  "goldMult": 22,
+  "xpMult": 14,
+  "mainBoss": "rift_lord"
+ },
+ {
+  "id": 4,
+  "name": "Гнилые топи",
+  "map": "map4",
+  "theme": "swamp",
+  "waveOffset": 0,
+  "hpMult": 80,
+  "dmgMult": 24,
+  "armor": 40,
+  "goldMult": 90,
+  "xpMult": 45,
+  "onHit": {
+   "slow": 0.3,
+   "t": 1.2,
+   "name": "Тина: удары врагов вязнут — герой заметно замедляется."
   },
-  {
-    "id": 3,
-    "name": "Огненные пустоши",
-    "map": "map3",
-    "theme": "ash",
-    "waveOffset": 0,
-    "hpMult": 22,
-    "dmgMult": 8.5,
-    "armor": 25,
-    "goldMult": 22,
-    "xpMult": 14
+  "mainBoss": "frost_titan"
+ },
+ {
+  "id": 5,
+  "name": "Песчаные дюны",
+  "map": "map5",
+  "theme": "desert",
+  "waveOffset": 0,
+  "hpMult": 280,
+  "dmgMult": 65,
+  "armor": 60,
+  "goldMult": 320,
+  "xpMult": 150,
+  "storm": {
+   "every": 75,
+   "duration": 15,
+   "enemySpeed": 1.25,
+   "bastionSlow": 1.5,
+   "name": "Песчаная буря: враги быстрее, Бастион стреляет медленнее"
   },
-  {
-    "id": 4,
-    "name": "Гнилые топи",
-    "map": "map4",
-    "theme": "swamp",
-    "waveOffset": 0,
-    "hpMult": 80,
-    "dmgMult": 24,
-    "armor": 40,
-    "goldMult": 90,
-    "xpMult": 45,
-    "onHit": {
-      "slow": 0.3,
-      "t": 1.2,
-      "name": "Тина: удары врагов вязнут — герой заметно замедляется."
-    }
-  },
-  {
-    "id": 5,
-    "name": "Песчаные дюны",
-    "map": "map5",
-    "theme": "desert",
-    "waveOffset": 0,
-    "hpMult": 280,
-    "dmgMult": 65,
-    "armor": 60,
-    "goldMult": 320,
-    "xpMult": 150,
-    "storm": {
-      "every": 75,
-      "duration": 15,
-      "enemySpeed": 1.25,
-      "bastionSlow": 1.5,
-      "name": "Песчаная буря: враги быстрее, Бастион стреляет медленнее"
-    }
-  }
+  "mainBoss": "void_herald"
+ }
 ]

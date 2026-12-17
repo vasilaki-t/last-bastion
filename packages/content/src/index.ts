@@ -12,6 +12,7 @@ import map3Json from '../data/map3.json';
 import map4Json from '../data/map4.json';
 import map5Json from '../data/map5.json';
 import chaptersJson from '../data/chapters.json';
+import storyJson from '../data/story.json';
 import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
@@ -108,8 +109,14 @@ export const map: MapDef = mapJson;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
 export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; storm?: { every: number; duration: number; enemySpeed: number; bastionSlow: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
   /** Enemy strength and rewards of the whole chapter relative to the first. */
-  hpMult?: number; dmgMult?: number; armor?: number; goldMult?: number; xpMult?: number }
+  hpMult?: number; dmgMult?: number; armor?: number; goldMult?: number; xpMult?: number;
+  /** The chapter's own Вестник: steps out on the chapter's last boss wave (with that wave's strength). */
+  mainBoss?: string }
 export const chapters = chaptersJson as ChapterDef[];
+/** Story line (spec/09-story.md): a scene is a list of [speaker, line]. */
+export type StoryLine = [string, string];
+export interface StoryDef { speakers: Record<string, { name: string; role: string }>; prologue: StoryLine[]; chapters: Record<string, { intro: StoryLine[]; boss: string; win: StoryLine[] }>; final: string; epilogue: StoryLine[]; endless: string; heroes: Record<string, string> }
+export const story = storyJson as unknown as StoryDef;
 export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef, map5: map5Json as MapDef };
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;

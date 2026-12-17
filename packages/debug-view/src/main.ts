@@ -2,7 +2,7 @@ declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
-import { chapters, content } from '@lb/content';
+import { chapters, content, story } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART } from './heroArt';
 import { ABILITY_ART } from './abilityArt';
@@ -62,6 +62,7 @@ function startRun(meta: SaveMeta) {
   game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
+  storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 5 ? 'солнечные' : game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
@@ -210,7 +211,7 @@ function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) {
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
 // ---------- settings (remembered on this device) ----------
-const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false };
+const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 /** Phone: the item bar and the minimap fold away behind two small buttons on the left edge. */
@@ -223,7 +224,7 @@ function renderSettings() {
   $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
   $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave);
-  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0');
+  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0'); renderStoryLog();
 }
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
@@ -241,7 +242,7 @@ function renderStats() {
   const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ru'), pc = (v: number) => Math.round(v * 100) + '%';
   const cell = (label: string, v: string, cls = '') => `<div class="${cls}"><b>${v}</b>${label}</div>`;
   const hid = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? '';
-  $('stTitle').innerHTML = (HERO_ART[hid] ? `<img class="stArt" src="${HERO_ART[hid]}" alt="">` : '') + `<span>${g.hero.def.name} · ур. ${g.hero.level}<small>${ROLE[hid]?.[0] ?? ''}</small></span>`;
+  $('stTitle').innerHTML = (HERO_ART[hid] ? `<img class="stArt" src="${HERO_ART[hid]}" alt="">` : '') + `<span>${g.hero.def.name} · ур. ${g.hero.level}<small>${ROLE[hid]?.[0] ?? ''}</small>${story.heroes[hid] ? `<em class="why">${story.heroes[hid]}</em>` : ''}</span>`;
   $('stGrid').innerHTML = '<h4>Атрибуты</h4>' +
     cell('Сила' + (prim === 'str' ? ' ★ основная' : ''), f1(s.str), prim === 'str' ? 'prim' : '') +
     cell('Ловкость' + (prim === 'agi' ? ' ★ основная' : ''), f1(s.agi), prim === 'agi' ? 'prim' : '') +
@@ -267,6 +268,7 @@ $('settings').addEventListener('click', e => {
   if (grp === 'setQ') { settings.q = v as typeof settings.q; r3d?.setQualityMode(settings.q); }
   if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
   if (grp === 'setV') settings.vib = v === '1';
+  if (grp === 'setStory') settings.story = v === '1';
   if (grp === 'setN') settings.nums = v === '1';
   if (grp === 'setP') { settings.perf = v === '1'; perfReset(); }
   saveSettings(); renderSettings();
@@ -405,7 +407,8 @@ function handle(ev: GameEvent[]) {
       const af = e.affix ? (content.combat as unknown as { waveAffixes: { id: string; name: string; desc: string }[] }).waveAffixes.find(x => x.id === e.affix) : undefined;
       banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : '');
       if (af) tip(`${af.name}: ${af.desc}`, 4);
-      curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6); }
+      curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
+      if (e.boss && settings.story && e.boss === g.chapter.mainBoss) { const sb = story.chapters[String(g.chapter.id)]?.boss; if (sb) tip(sb, 5); } }
     else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
@@ -419,7 +422,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
-    else if (e.t === 'finalBattle') { banner('Финальная битва', 'боссы у каждого портала — победите их всех'); tip(`Из порталов вышли ${e.bosses.length} босса, каждый сильнее героя. Победите всех, чтобы выиграть.`, 6); r3d?.shake(0.8); }
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'боссы у каждого портала — победите их всех'); tip(`Из порталов вышли ${e.bosses.length} босса, каждый сильнее героя. Победите всех, чтобы выиграть.`, 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
@@ -442,6 +445,7 @@ function handle(ev: GameEvent[]) {
       // Remember the way forward, so the next map can also be started later from the start screen.
       if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
+      storyOnEnd(g, e.won);
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
     }
   }
@@ -507,6 +511,7 @@ function beginCoop(st: Start) {
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
+  storyOnStart(st.chapter ?? 1, st.heroes[me] ?? st.heroes[0], !!st.endless);
   $('pause').style.display = 'none'; // one shared clock in co-op: no pause; speed is shared (a command)
   tip(`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
 }
@@ -790,6 +795,62 @@ $('inv').addEventListener('pointerdown', e => {
 });
 let invHold: { id: number; slot: number; timer: number } | null = null;
 addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); sendCmd(invHold.slot < 0 ? { t: 'fromBackpack', slot: -1 - invHold.slot } : { t: 'use', slot: invHold.slot }); invHold = null; } });
+// ---------- story line (spec/09-story.md) ----------
+type Scene = { key: string; title: string; lines: [string, string][] };
+const storySeen = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem('lb_story') ?? '[]')); } catch { return new Set(); } };
+const markSeen = (k: string) => { const s = storySeen(); s.add(k); try { localStorage.setItem('lb_story', JSON.stringify([...s])); } catch { /* ignore */ } };
+const chName = (id: number) => chapters.find(c => c.id === id)?.name ?? '';
+function allScenes(): Scene[] {
+  const out: Scene[] = [{ key: 'prologue', title: 'Пролог', lines: story.prologue }];
+  for (const c of chapters) { const sc = story.chapters[String(c.id)]; if (!sc) continue;
+    out.push({ key: `c${c.id}i`, title: `${chName(c.id)} — начало`, lines: sc.intro }, { key: `c${c.id}w`, title: `${chName(c.id)} — победа`, lines: sc.win }); }
+  out.push({ key: 'epilogue', title: 'Эпилог', lines: story.epilogue });
+  return out;
+}
+let sceneQ: [string, string][] = [], sceneI = 0, pausedByStory = false;
+function playScene(lines: [string, string][], keys: string[] = []) {
+  if (!lines.length) return;
+  keys.forEach(markSeen);
+  sceneQ = lines; sceneI = 0; $('storyOv').hidden = false; document.body.classList.add('inStory'); showLine();
+  if (game && game.state === 'playing' && !net && !paused) { pausedByStory = true; paused = true; setAudioPaused(true); }
+}
+function showLine() {
+  const [who, text] = sceneQ[sceneI], sp = story.speakers[who] ?? story.speakers.narrator, nar = !sp.name;
+  $('storyOv').className = 'ov who-' + who;
+  $('stWho').innerHTML = nar ? '' : `<i class="av">${who === 'kairen' ? '◐' : sp.name.split(' ').pop()![0]}</i><b>${sp.name}</b><small>${sp.role}</small>`;
+  $('stText').textContent = text; $('stText').classList.toggle('nar', nar);
+  $('stNext').textContent = sceneI < sceneQ.length - 1 ? 'Дальше' : 'В бой';
+  $('stDots').innerHTML = sceneQ.map((_, i) => `<s class="${i === sceneI ? 'on' : ''}"></s>`).join('');
+}
+function endScene() { $('storyOv').hidden = true; document.body.classList.remove('inStory'); sceneQ = []; if (pausedByStory) { pausedByStory = false; paused = false; setAudioPaused(false); } }
+$('stNext').onclick = e => { e.stopPropagation(); if (++sceneI >= sceneQ.length) endScene(); else showLine(); };
+$('stSkip').onclick = e => { e.stopPropagation(); endScene(); };
+$('storyOv').addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) return; $('stNext').click(); });
+/** New run or next chapter: the prologue (first time) and the chapter's opening, once each. */
+function storyOnStart(ch: number, hero: string, endless: boolean) {
+  if (!settings.story) return;
+  if (endless) { tip(story.endless, 4); return; }
+  const seen = storySeen(), lines: [string, string][] = [], keys: string[] = [];
+  if (ch === 1 && !seen.has('prologue')) { lines.push(...story.prologue); keys.push('prologue');
+    const h = content.heroes[hero], why = story.heroes[hero]; if (h && why) lines.push(['narrator', `${h.name}: ${why}`]); }
+  const sc = story.chapters[String(ch)]; if (sc && !seen.has(`c${ch}i`)) { lines.push(...sc.intro); keys.push(`c${ch}i`); }
+  if (lines.length) window.setTimeout(() => playScene(lines, keys), 350);
+}
+/** End screen: the chapter's victory scene in a few lines, and after the last chapter the epilogue. */
+function storyOnEnd(g: Game, won: boolean) {
+  const sc = story.chapters[String(g.chapter.id)];
+  const show = settings.story && won && !g.endless && !!sc;
+  $('endStory').hidden = !show;
+  if (!show) return;
+  $('endStory').innerHTML = sc.win.map(([who, t]) => { const sp = story.speakers[who]; return `<p class="${sp?.name ? '' : 'nar'}">${sp?.name ? `<b>${sp.name.split(' ').pop()}:</b> ` : ''}${escapeHtml(t)}</p>`; }).join('');
+  markSeen(`c${g.chapter.id}w`);
+  if (!chapters.some(c => c.id === g.chapter.id + 1) && !storySeen().has('epilogue')) window.setTimeout(() => playScene(story.epilogue, ['epilogue']), 1200);
+}
+function renderStoryLog() {
+  const seen = storySeen(), sc = allScenes().filter(x => seen.has(x.key));
+  $('storyLog').innerHTML = sc.length ? sc.map(x => `<button type="button" data-scene="${x.key}">${x.title}</button>`).join('') : '<small>Пока ничего — сцены появятся по ходу игры.</small>';
+}
+$('storyLog').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('[data-scene]') as HTMLElement | null; if (!b) return; const x = allScenes().find(s => s.key === b.dataset.scene); if (x) { $('setClose').click(); playScene(x.lines); } });
 // ---------- «Дары»: pick one of three after a boss wave ----------
 const BOON_PATH: Record<string, string> = {
   fist: '<path d="M7 11V7a1.5 1.5 0 0 1 3 0v3M10 10V6a1.5 1.5 0 0 1 3 0v4M13 10V7a1.5 1.5 0 0 1 3 0v4M16 11V9a1.5 1.5 0 0 1 3 0v4c0 5-3 8-7 8s-6-2-7-5l-1-4a1.5 1.5 0 0 1 3-1z"/>',
