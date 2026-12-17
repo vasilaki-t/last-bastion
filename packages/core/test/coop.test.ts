@@ -66,6 +66,13 @@ describe('chapters', () => {
     expect(g2.c.map.gates[0].id).toBe('nw');
     expect(g2.chapter.id).toBe(2);
   });
+  it('standing at the fountain heals quickly', async () => {
+    const { Game } = await import('../src/game');
+    const g = new Game(1, 'warrior'), f = g.c.map.fountain, h = g.heroId;
+    g.w.x[h] = f.x + f.radius + 1; g.w.y[h] = f.y; g.w.hp[h] = 10;
+    for (let i = 0; i < 100; i++) { g.w.x[h] = f.x + f.radius + 1; g.w.y[h] = f.y; g.step(); } // 5 s
+    expect(g.w.hp[h]).toBeGreaterThan(g.w.maxHp[h] * 0.29);
+  });
   it('heroes cannot walk into the fountain or the Bastion', async () => {
     const { Game } = await import('../src/game');
     const g = new Game(1, 'warrior'); const f = g.c.map.fountain;

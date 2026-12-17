@@ -87,7 +87,7 @@ export class Renderer3D {
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
   private born = new Float32Array(CAPACITY); private trail = new Float32Array(CAPACITY); private hpTr!: THREE.InstancedMesh; private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
-  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private idleT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private healFxT = 0; private idleT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -712,6 +712,9 @@ export class Renderer3D {
       this.markIcon.visible = marked >= 0;
       if (marked >= 0) { this.markIcon.position.set(w.x[marked], w.r[marked] * 2.6 + 1.6 + Math.sin(this.time * 4) * 0.2, w.y[marked]); this.markIcon.rotation.y += dt * 3; }
       this.heroRing.position.set(hx, 0.06, hy);
+      { // healing at the fountain: green motes rising around the hero
+        const f = this.map.fountain, near = Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius + 2;
+        if (near && (w.hp[h] < w.maxHp[h] || g.mana < g.maxMana()) && (this.healFxT -= dt) <= 0) { this.healFxT = 0.12; this.sparkle(hx, hy, 1.1, 0x7dff9a, 2, 2.2, 0.9); } }
       // Gear aura: two or more composite items = a soft glow underfoot; a legendary = rising sparks too.
       let nComp = 0, nLeg = 0; for (const id of g.hero.items) { const t = g.item(id)?.tier ?? 1; if (t === 2) nComp++; else if (t >= 3) nLeg++; }
       if (!this.aura) { this.aura = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); this.aura.renderOrder = 1; this.scene.add(this.aura); }

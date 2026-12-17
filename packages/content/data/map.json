@@ -151,7 +151,8 @@
     "x": -24,
     "y": 24,
     "radius": 5,
-    "regenMult": 5
+    "regenMult": 5,
+    "healPct": 0.06
   },
   "reserved": [
     {

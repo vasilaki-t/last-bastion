@@ -555,9 +555,11 @@ export class Game {
       return;
     }
     const f = c.map.fountain, inFountain = Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius + 2; // stand at the basin's rim
-    w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + this.stats.hpRegen * (inFountain ? f.regenMult : 1) * this.dt);
+    // At the fountain: a strong heal (a share of max health and mana per second) on top of boosted regeneration.
+    const fh = inFountain ? (f.healPct ?? 0) : 0;
+    w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + (this.stats.hpRegen * (inFountain ? f.regenMult : 1) + w.maxHp[h] * fh) * this.dt);
     w.atkCd[h] -= this.dt;
-    this.mana = Math.min(this.stats.maxMana, this.mana + this.stats.manaRegen * (inFountain ? f.regenMult : 1) * this.dt);
+    this.mana = Math.min(this.stats.maxMana, this.mana + (this.stats.manaRegen * (inFountain ? f.regenMult : 1) + this.stats.maxMana * fh) * this.dt);
     for (const o of this.hots) { const k = Math.min(this.dt, o.t) ; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + o.hp * k); this.mana = Math.min(this.stats.maxMana, this.mana + o.mana * k); o.t -= this.dt; }
     this.hots = this.hots.filter(o => o.t > 1e-9);
     if (this.furyT > 0) this.furyT -= this.dt;
