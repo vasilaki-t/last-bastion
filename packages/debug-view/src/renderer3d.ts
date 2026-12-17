@@ -81,6 +81,8 @@ export class Renderer3D {
   // per-unit animation state (indexed by entity id)
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
+  private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -118,7 +120,7 @@ export class Renderer3D {
     this.bastion = this.buildBastion(); this.scene.add(this.bastion);
 
     const vc = () => walkMaterial({ vertexColors: true }, this.uTime);
-    const withWalk = (im: THREE.InstancedMesh, n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); im.geometry.setAttribute('aWalk', a); this.walkAttr.set(im, a); };
+    const withWalk = (im: THREE.InstancedMesh, n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.geometry.setAttribute('aWalk', a); this.walkAttr.set(im, a); };
     for (const [type, e] of Object.entries(content.enemies)) {
       const n = e.boss ? 8 : 400, im = new THREE.InstancedMesh(enemyModel(type, TYPE_COL[type] ?? 0xc04a3a), vc(), n);
       withWalk(im, n); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.enemyMesh.set(type, im); this.scene.add(im); this.addOutline(im, e.boss ? 0.07 : 0.05);
@@ -442,8 +444,11 @@ export class Renderer3D {
   onEvents(ev: GameEvent[], g: Game) {
     const w = g.w, cls = this.heroCls;
     for (const e of ev) {
-      if (e.t === 'attack') { this.lunge[e.source] = 0.18; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
-      else if (e.t === 'damage') { this.flash[e.target] = 0.12; if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
+      if (e.t === 'attack') { this.lunge[e.source] = 0.18; this.atk[e.source] = 0.4; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if ((content.heroes[this.heroCls]?.range ?? 2) <= 3) this.slashT = 0.22; if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
+      else if (e.t === 'damage') { this.flash[e.target] = 0.12;
+        { const t = e.target, src = e.source; // knockback away from the hitter (not bosses or buildings)
+          if (src >= 0 && w.alive[src] && w.kind[t] !== KIND.bastion && !(w.flags[t] & FLAG.boss)) { const dx = w.x[t] - w.x[src], dy = w.y[t] - w.y[src], l = Math.hypot(dx, dy) || 1, f = w.kind[t] === KIND.hero ? 0.12 : e.crit ? 0.45 : 0.28; this.kbx[t] = dx / l * f; this.kby[t] = dy / l * f; this.kbT[t] = 0.16; }
+          if (t === g.heroId) this.hurtT = 0.18; } if (e.target === g.bastionId && e.amount > 0) this.bastionHurt = 0.25; }
       else if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
       else if (e.t === 'levelUp') this.pillarT = 1;
@@ -466,7 +471,7 @@ export class Renderer3D {
   render(g: Game, dt: number) {
     this.time += dt; this.uTime.value = this.time;
     const w = g.w, h = g.heroId;
-    const tx = w.alive[h] ? w.x[h] : 0, ty = w.alive[h] ? w.y[h] : 0;
+    const tx = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sx[h] : w.x[h]) : 0, ty = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sy[h] : w.y[h]) : 0;
     // Camera: frame-rate independent follow, leading a little in the direction of travel so you see where you go.
     if (dt > 0) {
       const vx = (tx - this.camPrev.x) / dt, vy = (ty - this.camPrev.y) / dt, sp = Math.hypot(vx, vy);
@@ -493,13 +498,22 @@ export class Renderer3D {
     let spawnFx = 0, ne = 0;
     for (let i = 0; i < w.n; i++) {
       if (!w.alive[i]) continue;
-      const k = w.kind[i], x = w.x[i], y = w.y[i], r = w.r[i];
+      const k = w.kind[i], r = w.r[i]; let x = w.x[i], y = w.y[i];
       if (k === KIND.bastion) continue; // its health is in the HUD
-      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.lunge[i] = 0; this.flash[i] = 0; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
+      if (k === KIND.hero) { // heroes: only the smoothed draw position here (their rigs animate below)
+        if (this.gen[i] !== w.gen[i] || Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
+        continue;
+      }
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
       // Face the direction of movement (attacks set the angle from events).
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
       this.px[i] = x; this.py[i] = y;
+      // Draw between simulation ticks: ease toward the true position (snaps on teleports), plus a short knockback.
+      if (Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
+      if (this.atk[i] > 0) this.atk[i] -= dt;
+      let kb = 0; if (this.kbT[i] > 0) { this.kbT[i] -= dt; kb = Math.sin(Math.max(0, this.kbT[i]) / 0.16 * Math.PI); }
+      x = this.sx[i] + this.kbx[i] * kb; y = this.sy[i] + this.kby[i] * kb;
       if (this.lunge[i] > 0) this.lunge[i] -= dt;
       if (this.flash[i] > 0) this.flash[i] -= dt;
       const lungeOff = this.lunge[i] > 0 ? Math.sin((0.18 - this.lunge[i]) / 0.18 * Math.PI) * 0.45 : 0;
@@ -515,7 +529,7 @@ export class Renderer3D {
         const n = this.enemyCount.get(type) ?? 0;
         if (n >= im.instanceMatrix.count) continue;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc, sc, sc));
-        im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXY(n, i * 1.7, moving ? 1 : 0);
+        im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, i * 1.7, moving ? 1 : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0);
         this.col.setHex(0xffffff);
         if (w.flags[i] & FLAG.elite) this.col.setHex(0xffe08a);
         if (w.slowT[i] > 0) this.col.setHex(0xa8dcff);
@@ -529,7 +543,7 @@ export class Renderer3D {
         const clone = w.type[i] === 1;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
         const sm = this.summonMeshes[w.type[i]];
-        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXY(n2, i * 1.7, moving ? 1 : 0); sm.setMatrixAt(n2, this.m); }
+        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, moving ? 1 : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
         if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a);
       }
     }
@@ -547,8 +561,8 @@ export class Renderer3D {
         o.px = w.x[id]; o.py = w.y[id]; o.walk = mv ? o.walk + dt * 11 : o.walk * 0.85;
         const leg = mv ? Math.sin(o.walk) * 0.65 : 0, swing = this.lunge[id] > 0 ? -1.4 * Math.sin((0.18 - this.lunge[id]) / 0.18 * Math.PI) : leg * 0.6;
         o.rig.legL.rotation.x = leg; o.rig.legR.rotation.x = -leg; o.rig.armL.rotation.x = -leg * 0.6; o.rig.armR.rotation.x = swing;
-        o.rig.root.position.set(w.x[id], mv ? Math.abs(Math.sin(o.walk)) * 0.08 : 0, w.y[id]); o.rig.root.rotation.y = o.ang;
-        bar(w.x[id], w.y[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff);
+        o.rig.root.position.set(this.sx[id], mv ? Math.abs(Math.sin(o.walk)) * 0.12 : 0, this.sy[id]); o.rig.root.rotation.y = o.ang;
+        bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff);
       });
     }
     // Hero, its ring, shield bubble and the level-up pillar.
@@ -570,8 +584,17 @@ export class Renderer3D {
       this.walk = moving ? this.walk + dt * 11 : this.walk * 0.85;
       if (moving && Math.floor(this.walk / Math.PI) !== prevStep) this.puff(w.x[h] - Math.sin(ang) * 0.3, w.y[h] - Math.cos(ang) * 0.3);
       const leg = moving ? Math.sin(this.walk) * 0.65 : 0;
-      hero.position.set(w.x[h] + Math.sin(ang) * lunge, moving ? Math.abs(Math.sin(this.walk)) * 0.08 : 0, w.y[h] + Math.cos(ang) * lunge);
-      hero.rotation.y = ang;
+      const hx = this.sx[h], hy = this.sy[h];
+      // Melee swing: a bright arc that sweeps across the front of the hero.
+      if (!this.slash) { this.slash = new THREE.Mesh(new THREE.RingGeometry(0.9, 2.0, 24, 1, -1.0, 2.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.scene.add(this.slash); }
+      this.slash.visible = this.slashT > 0;
+      if (this.slashT > 0) { this.slashT -= dt; const k = 1 - Math.max(0, this.slashT) / 0.22;
+        this.slash.position.set(hx, 1.0 - k * 0.3, hy); this.slash.rotation.y = ang - Math.PI / 2 + 0.7 - k * 1.4; this.slash.scale.setScalar(0.85 + k * 0.35);
+        (this.slash.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.75; }
+      hero.position.set(hx + Math.sin(ang) * lunge, moving ? Math.abs(Math.sin(this.walk)) * 0.12 : 0, hy + Math.cos(ang) * lunge);
+      hero.rotation.order = 'YXZ'; hero.rotation.y = ang;
+      // Lean into the run, flinch back when hit.
+      this.hurtT = Math.max(0, this.hurtT - dt); this.lean += ((moving ? 0.16 : 0) - this.hurtT * 1.2 - this.lean) * Math.min(1, dt * 10); hero.rotation.x = this.lean;
       const r = this.rig!;
       r.legL.rotation.x = leg; r.legR.rotation.x = -leg;
       // Attack: melee = wind-up, fast slash and a body twist; ranged = raise the weapon and recoil.
@@ -595,19 +618,19 @@ export class Renderer3D {
       const marked = g.markedEnemy();
       this.markIcon.visible = marked >= 0;
       if (marked >= 0) { this.markIcon.position.set(w.x[marked], w.r[marked] * 2.6 + 1.6 + Math.sin(this.time * 4) * 0.2, w.y[marked]); this.markIcon.rotation.y += dt * 3; }
-      this.heroRing.position.set(w.x[h], 0.06, w.y[h]);
+      this.heroRing.position.set(hx, 0.06, hy);
       // Gear aura: two or more composite items = a soft glow underfoot; a legendary = rising sparks too.
       let nComp = 0, nLeg = 0; for (const id of g.hero.items) { const t = g.item(id)?.tier ?? 1; if (t === 2) nComp++; else if (t >= 3) nLeg++; }
       if (!this.aura) { this.aura = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); this.aura.renderOrder = 1; this.scene.add(this.aura); }
       const power = Math.min(1, (nComp + nLeg * 2) / 6);
       this.aura.visible = nComp + nLeg >= 2 || nLeg > 0;
       if (this.aura.visible) {
-        this.aura.position.set(w.x[h], 0.08, w.y[h]); this.aura.scale.setScalar(2.2 + power * 1.6 + Math.sin(this.time * 3) * 0.15);
+        this.aura.position.set(hx, 0.08, hy); this.aura.scale.setScalar(2.2 + power * 1.6 + Math.sin(this.time * 3) * 0.15);
         const am = this.aura.material as THREE.MeshBasicMaterial; am.color.setHex(nLeg > 0 ? 0xffd36a : HERO_COL[cls] ?? 0x9fd8ff); am.opacity = 0.3 + power * 0.3;
       }
       if (nLeg > 0 && (this.auraT -= dt) <= 0) { this.auraT = 0.3 / nLeg; this.sparkle(w.x[h], w.y[h], 1.3, 0xffe08a, 2, 2.5, 0.9); }
       (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
-      bar(w.x[h], w.y[h], 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a);
+      bar(hx, hy, 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a);
       if (this.lunge[h] > 0) this.lunge[h] -= dt;
     }
     const shielded = alive && ((g.shieldT > 0 && g.shield > 0) || g.invulnT > 0);
@@ -676,7 +699,7 @@ export class Renderer3D {
       const k = c.t / CT, fall = Math.min(1, k * 2.2), sc = c.r * (c.boss ? 1.15 : 1.1) * (1 - Math.max(0, k - 0.5) * 1.6);
       this.q.setFromEuler(this.eu.set(-fall * 1.45, c.a, 0, 'YXZ'));
       this.m.compose(this.v.set(c.x, -Math.max(0, k - 0.45) * 1.2, c.y), this.q, this.s.set(sc, sc, sc));
-      im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXY(n, 0, 0); im.setColorAt(n, this.col.setRGB(1 - k * 0.5, 1 - k * 0.6, 1 - k * 0.6));
+      im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, 0, 0, 0); im.setColorAt(n, this.col.setRGB(1 - k * 0.5, 1 - k * 0.6, 1 - k * 0.6));
       this.enemyCount.set(c.type, n + 1);
     }
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;

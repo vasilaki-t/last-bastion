@@ -100,12 +100,20 @@ const WALK_GLSL = `
         if (aWalk.y > 0.0 && abs(transformed.x) > 0.72 && transformed.y > 0.8 && transformed.y < 1.7) {
           float side2 = transformed.x >= 0.0 ? 1.0 : -1.0;
           transformed.z -= sin(uTime * 11.0 + aWalk.x) * side2 * 0.25 * aWalk.y;
+        }
+        // Attack (aWalk.z = progress 0..1): arms and weapon rise in a wind-up, then slash forward and down.
+        if (aWalk.z > 0.0 && abs(transformed.x) > 0.6 && transformed.y > 0.7) {
+          float a = aWalk.z, up = a < 0.4 ? a / 0.4 : 1.0 - smoothstep(0.4, 0.62, a);
+          float fw = smoothstep(0.38, 0.6, a) * (1.0 - smoothstep(0.7, 1.0, a));
+          float reach = clamp((transformed.y - 0.7) / 0.9, 0.0, 1.4);
+          transformed.y += up * 0.38 * reach - fw * 0.25 * reach;
+          transformed.z += -up * 0.22 * reach + fw * 0.75 * reach;
         }`;
 function injectWalk(m: THREE.Material, time: { value: number }, extra = '') {
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = time;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aWalk;\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aWalk;\nuniform float uTime;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WALK_GLSL + extra);
   };
 }
