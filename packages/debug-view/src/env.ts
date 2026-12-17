@@ -81,12 +81,18 @@ export function shopGeo(id: string): THREE.BufferGeometry {
 }
 
 const SNOW = 0xf4f8fc;
-export function coniferGeo(winter = false, ash = false): THREE.BufferGeometry {
+export function coniferGeo(winter = false, ash = false, swamp = false): THREE.BufferGeometry {
+  if (swamp) return merge([[T(cyl(0.18, 0.32, 1.6, 6), 0, 0.8, 0), 0x3a3024], [T(cone(1.5, 1.9, 7), 0, 2.0, 0), 0x2a4a34], [T(cone(1.2, 0.35, 7), 0, 2.55, 0), 0x6a7a3a], [T(cone(1.1, 1.7, 7), 0, 2.95, 0), 0x30523a], [T(cone(0.7, 1.4, 7), 0, 3.8, 0), 0x385a40], [T(cone(0.32, 0.8, 7), 0, 4.5, 0), 0x40624a]]); // dark spruce with moss bands
   if (ash) return merge([[T(cyl(0.2, 0.3, 1.6, 6), 0, 0.8, 0), 0x2a2220], [T(cone(1.4, 1.8, 6), 0, 2.0, 0), 0x3a302c], [T(cone(1.05, 1.6, 6), 0, 3.0, 0), 0x463830], [T(cone(0.6, 1.2, 6), 0, 3.9, 0), 0x52403a], [T(cone(0.25, 0.5, 6), 0, 4.6, 0), 0xc0582a]]);
   if (winter) return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x24483e], [T(cone(1.45, 0.5, 7), 0, 2.55, 0), SNOW], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x2c5446], [T(cone(1.1, 0.45, 7), 0, 3.5, 0), SNOW], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x34604e], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), SNOW]]);
   return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x2f6a3a], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x3a7a42], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x468a4a], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), 0x52985a]]);
 }
-export function roundTreeGeo(winter = false, ash = false): THREE.BufferGeometry {
+export function roundTreeGeo(winter = false, ash = false, swamp = false): THREE.BufferGeometry {
+  if (swamp) { // weeping willow: crooked trunk, a crown and curtains of drooping branches
+    const parts: [THREE.BufferGeometry, number][] = [[T(RZ(cyl(0.22, 0.4, 2.2, 6), 0.12), 0.1, 1.1, 0), 0x4a3c2a], [T(lump(1.2), 0.2, 2.9, 0), 0x5a7a3a], [T(lump(0.9), -0.6, 2.7, 0.4), 0x6a8a42]];
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; parts.push([T(cone(0.32, 1.8, 5).rotateX(Math.PI), Math.cos(a) * 1.15, 2.0, Math.sin(a) * 1.15), i % 2 ? 0x587a36 : 0x6e8e44]); }
+    return merge(parts);
+  }
   if (ash) return merge([[T(cyl(0.22, 0.35, 2.4, 6), 0, 1.2, 0), 0x2a2220], [T(RZ(cyl(0.1, 0.14, 1.4, 5), 0.8), 0.5, 2.2, 0), 0x2a2220], [T(RZ(cyl(0.08, 0.11, 1.2, 5), -0.7), -0.5, 2.5, 0), 0x2a2220], [T(RZ(cyl(0.06, 0.08, 0.8, 5), 0.3), 0.1, 3.0, 0.3), 0x3a2e28]]); // dead, burnt trunk
   if (winter) return merge([[T(cyl(0.22, 0.35, 1.8, 6), 0, 0.9, 0), 0x5a4a40], [T(RZ(cyl(0.1, 0.14, 0.9, 5), 0.8), 0.4, 1.7, 0), 0x5a4a40], [T(RZ(cyl(0.06, 0.09, 1.0, 5), -0.7), -0.4, 2.2, 0), 0x5a4a40],
     [T(lump(1.2), 0, 2.9, 0), 0xdfe8f2], [T(lump(0.85), 0.9, 2.5, 0.3), 0xeef3f8], [T(lump(0.8), -0.8, 2.6, -0.3), 0xc8d6e6], [T(lump(0.7), 0.1, 3.6, 0.2), SNOW]]);

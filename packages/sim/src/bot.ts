@@ -156,7 +156,7 @@ export function playCampaign(seed: number, hero: string, strategy = 'balanced', 
   const strat = c.strategies.find(s => s.id === strategy)!;
   const out: { state: string; wave: number; level: number; items: string[] }[] = [];
   let carry: ReturnType<Game['carryOut']> | undefined;
-  for (const chapter of [1, 2, 3]) {
+  for (const chapter of [1, 2, 3, 4]) {
     const g = new Game(seed + chapter * 1000, hero, c, { autoLearn: true, chapter, carry, adaptive: process.env.ADAPT === '1' });
     const bot = newBot(strat, seed + chapter);
     while (g.state === 'playing' && g.tick < 260_000) { for (const cm of botCommands(g, bot)) g.push(cm); g.step(); g.events.length = 0; }

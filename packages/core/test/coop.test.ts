@@ -52,6 +52,14 @@ describe('co-op', () => {
 });
 
 describe('chapters', () => {
+  it('chapter 4 «Гнилые топи» runs on its own map, and first-born items need it', () => {
+    const g = new Game(4, 'warrior', undefined, { chapter: 4 });
+    expect(g.chapter.theme).toBe('swamp'); expect(g.c.map.gates[0].road[0]).toEqual([-30, -76]);
+    const first = g.c.items.find(i => i.tier === 6)!;
+    expect(first.chapter).toBe(4);
+    const g3 = new Game(4, 'warrior', undefined, { chapter: 3 }); g3.gold = 1e9;
+    expect(g3.buy(first.id)).toBe(false);
+  });
   it('chapter 2 keeps the hero, gold and Bastion upgrades, on its own map', async () => {
     const { Game } = await import('../src/game');
     const g1 = new Game(3, 'warrior', undefined, { autoLearn: true });

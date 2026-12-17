@@ -168,6 +168,44 @@
         "levels": 4,
         "price": 90000,
         "growth": 1.1
+      },
+      {
+        "id": "book_str4",
+        "name": "Книга корней",
+        "chapter": 4,
+        "stats": {
+          "str": 220
+        },
+        "price": 300000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_agi4",
+        "name": "Книга тумана",
+        "chapter": 4,
+        "stats": {
+          "agi": 220
+        },
+        "price": 300000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_int4",
+        "name": "Книга болотных огней",
+        "chapter": 4,
+        "stats": {
+          "int": 220
+        },
+        "price": 300000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_xp4",
+        "name": "Топкий том опыта",
+        "chapter": 4,
+        "levels": 6,
+        "price": 380000,
+        "growth": 1.1
       }
     ]
   },

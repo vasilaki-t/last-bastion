@@ -189,9 +189,9 @@ export class Renderer3D {
   }
 
   /** Current map and theme; setMap() rebuilds the scenery for another chapter. */
-  map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' = 'meadow';
+  map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' | 'swamp' = 'meadow';
   private mapGroup = new THREE.Group();
-  setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash') {
+  setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp') {
     if (m === this.map && theme === this.theme) return;
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
@@ -200,15 +200,16 @@ export class Renderer3D {
     this.buildMap();
     const winter = theme === 'winter';
     const ash = theme === 'ash';
-    this.skyDay.set(winter ? 0xbcd2e8 : ash ? 0xc89a80 : 0x9fc7e6); this.skyDusk.set(winter ? 0x9a8ac8 : ash ? 0x8a4a3a : 0xe8a070);
+    const swamp = theme === 'swamp';
+    this.skyDay.set(swamp ? 0xa4b49a : winter ? 0xbcd2e8 : ash ? 0xc89a80 : 0x9fc7e6); this.skyDusk.set(swamp ? 0x6a7a5a : winter ? 0x9a8ac8 : ash ? 0x8a4a3a : 0xe8a070);
   }
   private buildMap() {
-    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash'; this.scene.add(G);
+    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash', swamp = this.theme === 'swamp'; this.scene.add(G);
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
-    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
-    const dirt = new THREE.Color(winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
+    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
+    const dirt = new THREE.Color(swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
@@ -283,7 +284,7 @@ export class Renderer3D {
       }
     }
     edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; G.add(edgeStones); // only a few stones: keep the roads clean
-    const pm = mat(winter ? 0xb8bcc6 : ash ? 0x8a7a70 : 0xc8b48a);
+    const pm = mat(swamp ? 0x9a967e : winter ? 0xb8bcc6 : ash ? 0x8a7a70 : 0xc8b48a);
     // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
     pm.onBeforeCompile = sh => {
       sh.uniforms.uSnow = { value: winter ? 1 : 0 };
@@ -334,14 +335,14 @@ export class Renderer3D {
     G.add(water); this.water = water;
     for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new Chunked(coniferGeo(winter, ash), vmat()), rounds = new Chunked(roundTreeGeo(winter, ash), vmat());
+    const conifers = new Chunked(coniferGeo(winter, ash, swamp), vmat()), rounds = new Chunked(roundTreeGeo(winter, ash, swamp), vmat());
     const bushes = new Chunked(bushGeo(), vmat()), rocks = new Chunked(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a));
     let nc = 0, nr = 0, nb = 0, k = 0;
     const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: Math.min(18, edge * edge * 0.04 + edge * 0.5) }; };
     for (const t of treesOf(m)) { // the same trees the simulation collides with
       const { h } = lift(t.x, t.y), sc = t.s;
       this.m.compose(this.v.set(t.x, h, t.y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
-      if (winter) this.col.setHSL(0.58, 0.1, 0.92 + r() * 0.08); else if (ash) this.col.setHSL(0.06, 0.1, 0.85 + r() * 0.15); else this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
+      if (swamp) this.col.setHSL(0.2, 0.16, 0.74 + r() * 0.16); else if (winter) this.col.setHSL(0.58, 0.1, 0.92 + r() * 0.08); else if (ash) this.col.setHSL(0.06, 0.1, 0.85 + r() * 0.15); else this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
       if (!t.round) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); } else { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
     }
     for (let i = 0; i < 3000 && (nb < 50 || k < 40); i++) { // bushes and rocks: decoration only, walkable
@@ -354,20 +355,34 @@ export class Renderer3D {
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     // Beyond the battlefield: a dense, taller forest on the rim hills (decoration only, out of reach, no shadows).
-    { const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash), vmat()); let nf = 0;
+    { const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp), vmat()); let nf = 0;
       for (let i = 0; i < n * 6 && nf < n; i++) {
         const x = (r() - 0.5) * (m.size + 230), y = (r() - 0.5) * (m.size + 230), d = Math.max(Math.abs(x), Math.abs(y));
         if (d < halfMap + 36 || roadDist(x, y) < 8) continue;
         const { h } = lift(x, y), sc = 1.3 + r() * 0.9;
         this.m.compose(this.v.set(x, h - 0.2, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.9 + r() * 0.5), sc));
-        if (winter) this.col.setHSL(0.58, 0.1, 0.85 + r() * 0.12); else if (ash) this.col.setHSL(0.06, 0.1, 0.8 + r() * 0.15); else this.col.setHSL(0.3, 0.12, 0.75 + r() * 0.2);
+        if (swamp) this.col.setHSL(0.2, 0.16, 0.74 + r() * 0.16); else if (winter) this.col.setHSL(0.58, 0.1, 0.85 + r() * 0.12); else if (ash) this.col.setHSL(0.06, 0.1, 0.8 + r() * 0.15); else this.col.setHSL(0.3, 0.12, 0.75 + r() * 0.2);
         far.setMatrixAt(nf, this.m); far.setColorAt(nf++, this.col);
       }
       far.count = nf; far.build(G, false, true); }
     // Split into map cells so the camera and the shadow map skip whatever is off screen.
     conifers.build(G, true, true); rounds.build(G, true, true); bushes.build(G, false, true); rocks.build(G, true, true);
     // (No grass tufts or flowers: a calmer, more laconic ground.)
-    this.buildWeather(winter, ash);
+    if (swamp) { // murky pools with lily pads along the boardwalks and in the grass (decoration, walkable)
+      const n = 70, pool = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c4438, transparent: true, opacity: 0.88, depthWrite: false }), n);
+      const lily = new THREE.InstancedMesh(new THREE.CircleGeometry(0.28, 8, 0.4, Math.PI * 1.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5e8a3a }), n * 3);
+      let np = 0, nl = 0;
+      for (let i = 0; i < 4000 && np < n; i++) {
+        const x = (r() - 0.5) * (m.size - 8), y = (r() - 0.5) * (m.size - 8), rd = roadDist(x, y);
+        if (Math.hypot(x, y) < m.plazaRadius + 5 || rd < 4.5 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 5 || m.shops.some(sh => Math.hypot(x - sh.x, y - sh.y) < 8)) continue;
+        if (rd > 14 && r() < 0.6) continue; // most pools hug the roads
+        const sc = 1.4 + r() * 2.4, { h } = lift(x, y);
+        this.m.compose(this.v.set(x, h + 0.05, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, 1, sc * (0.6 + r() * 0.5))); pool.setMatrixAt(np++, this.m);
+        for (let k = 0; k < 3 && nl < n * 3; k++) if (r() < 0.6) { const a = r() * 6.28, d = r() * sc * 0.6; this.m.compose(this.v.set(x + Math.cos(a) * d, h + 0.07, y + Math.sin(a) * d), this.q.setFromAxisAngle(UP, r() * 6), this.s.setScalar(0.7 + r() * 0.7)); lily.setMatrixAt(nl++, this.m); }
+      }
+      pool.count = np; lily.count = nl; pool.receiveShadow = true; G.add(pool, lily);
+    }
+    this.buildWeather(winter, ash, swamp);
   }
   /** Warm light around lanterns and windows; brighter at dusk (sprites, no real lights). */
   private glows: THREE.Sprite[] = [];
@@ -378,13 +393,13 @@ export class Renderer3D {
   }
   /** Falling snow (winter) or drifting pollen (meadow) in a box that wraps around the camera's target. */
   private weather: THREE.Points | null = null; private wCenter = { value: new THREE.Vector3() };
-  private buildWeather(winter: boolean, ash = false) {
-    const n = winter ? (PHONE ? 420 : 900) : ash ? (PHONE ? 220 : 420) : (PHONE ? 90 : 180), pos = new Float32Array(n * 3), r = rng(11);
+  private buildWeather(winter: boolean, ash = false, swamp = false) {
+    const n = swamp ? (PHONE ? 140 : 260) : winter ? (PHONE ? 420 : 900) : ash ? (PHONE ? 220 : 420) : (PHONE ? 90 : 180), pos = new Float32Array(n * 3), r = rng(11);
     for (let i = 0; i < n; i++) { pos[i * 3] = (r() - 0.5) * 70; pos[i * 3 + 1] = r() * 26; pos[i * 3 + 2] = (r() - 0.5) * 70; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uTime: this.uTime, uC: this.wCenter, uFall: { value: winter ? 2.2 : ash ? 0.7 : 0.25 }, uSize: { value: (winter ? 4.0 : 3.5) * Math.min(2, devicePixelRatio) }, uCol: { value: new THREE.Color(winter ? 0xffffff : ash ? 0xff8a3a : 0xfff2b0) }, uA: { value: winter ? 0.85 : ash ? 0.8 : 0.55 } },
+      uniforms: { uTime: this.uTime, uC: this.wCenter, uFall: { value: swamp ? 0.08 : winter ? 2.2 : ash ? 0.7 : 0.25 }, uSize: { value: (swamp ? 5.0 : winter ? 4.0 : 3.5) * Math.min(2, devicePixelRatio) }, uCol: { value: new THREE.Color(swamp ? 0xd8ff6a : winter ? 0xffffff : ash ? 0xff8a3a : 0xfff2b0) }, uA: { value: swamp ? 0.95 : winter ? 0.85 : ash ? 0.8 : 0.55 } },
       vertexShader: `uniform float uTime, uFall, uSize; uniform vec3 uC; varying float vA;
         void main() { vec3 p = position; float k = 0.6 + 0.4 * fract(p.x * 7.13);
           p.y = mod(p.y - uTime * uFall * k, 26.0); p.x += sin(uTime * 0.8 + p.z * 0.3) * 0.9; p.z += cos(uTime * 0.6 + p.x * 0.2) * 0.6;

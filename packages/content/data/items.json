@@ -1959,5 +1959,211 @@
       "critMultSet": 3.2,
       "attackSpeed": 0.3
     }
+  },
+  {
+    "id": "bog_blade",
+    "name": "Клинок трясины",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "ember_blade"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 988,
+      "attackSpeed": 0.84,
+      "crit": 0.35,
+      "splash": 0.56,
+      "splashRadius": 3.5
+    }
+  },
+  {
+    "id": "mire_plate",
+    "name": "Доспех топей",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "magma_plate"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 234,
+      "str": 338,
+      "hpRegen": 182
+    }
+  },
+  {
+    "id": "hydra_fang",
+    "name": "Клык гидры",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "phoenix_fang"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 780,
+      "lifesteal": 0.45,
+      "agi": 234
+    }
+  },
+  {
+    "id": "root_maul",
+    "name": "Корневой молот",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "volcano_maul"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 1040,
+      "crit": 0.28,
+      "splash": 0.7,
+      "splashRadius": 5
+    }
+  },
+  {
+    "id": "mist_veil",
+    "name": "Покров тумана",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "cinder_veil"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 416,
+      "crit": 0.42,
+      "armor": 78
+    }
+  },
+  {
+    "id": "willow_staff",
+    "name": "Посох плакучей ивы",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "sun_staff"
+      ],
+      "cost": 260000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 468,
+      "spellPower": 4,
+      "cdr": 0.35
+    }
+  },
+  {
+    "id": "moss_crown",
+    "name": "Мшистый венец",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "flame_crown"
+      ],
+      "cost": 260000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 338,
+      "str": 182,
+      "agi": 182,
+      "spellPower": 3,
+      "cdr": 0.28,
+      "manaRegen": 91
+    }
+  },
+  {
+    "id": "swamp_heart",
+    "name": "Сердце болот",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "dragon_heart"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 884,
+      "attackSpeed": 0.98,
+      "lifesteal": 0.45
+    }
+  },
+  {
+    "id": "ancient_bulwark",
+    "name": "Древний оплот",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "titan_bulwark"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 286,
+      "str": 286,
+      "hpRegen": 208,
+      "bastionArmorAura": 52
+    }
+  },
+  {
+    "id": "moon_bog_throne",
+    "name": "Трон лунной топи",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "star_throne"
+      ],
+      "cost": 260000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 520,
+      "spellPower": 4,
+      "cdr": 0.308
+    }
+  },
+  {
+    "id": "marsh_eye",
+    "name": "Око трясины",
+    "chapter": 4,
+    "tier": 6,
+    "recipe": {
+      "components": [
+        "tempest_eye"
+      ],
+      "cost": 260000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 494,
+      "crit": 0.45,
+      "critMultSet": 3.2,
+      "attackSpeed": 0.42
+    }
   }
 ]

@@ -29,5 +29,17 @@
     "armor": 25,
     "goldMult": 22,
     "xpMult": 14
+  },
+  {
+    "id": 4,
+    "name": "Гнилые топи",
+    "map": "map4",
+    "theme": "swamp",
+    "waveOffset": 0,
+    "hpMult": 130,
+    "dmgMult": 34,
+    "armor": 40,
+    "goldMult": 90,
+    "xpMult": 45
   }
 ]
