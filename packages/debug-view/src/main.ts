@@ -6,9 +6,10 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
+import { DELAY, Lockstep, claudeTransport, localTransport, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, syncFromCloud, track } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade } from '@lb/core';
+import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -27,7 +28,7 @@ addEventListener('resize', resize); resize();
 // 3D view by default; the top-down scheme stays available for checking mechanics.
 let r3d: Renderer3D | null = null, view3d = true;
 try { r3d = new Renderer3D(document.body); } catch { view3d = false; }
-(window as unknown as { __r3d?: unknown; __g?: () => unknown }).__r3d = r3d; (window as unknown as { __g?: () => unknown }).__g = () => game; if (r3d) { r3d.zoom = zoom; r3d.resize(); }
+(window as unknown as { __r3d?: unknown; __g?: () => unknown }).__r3d = r3d; (window as unknown as { __g?: () => unknown }).__g = () => game; (window as unknown as { __net?: () => unknown }).__net = () => net; if (r3d) { r3d.zoom = zoom; r3d.resize(); }
 addEventListener('resize', () => r3d?.resize());
 function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.display = view3d ? 'block' : 'none'; cv.classList.toggle('overlay', view3d); $('view').textContent = view3d ? 'Схема' : '3D'; }
 
@@ -65,7 +66,7 @@ function renderRecords() {
 }
 $('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
 renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
-$('again').onclick = () => { $('end').hidden = true; $('start').hidden = false; game = null; clearSave(); showResume(); };
+$('again').onclick = () => { const wasCoop = !!net; $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(); showResume(); } };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
@@ -121,7 +122,7 @@ function buildSkills() {
     let hold: { id: number; timer: number; shown: boolean; sx: number; sy: number; aiming: boolean; ax: number; ay: number; cancel: boolean } | null = null;
     btn.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if ((e.target as HTMLElement).classList.contains('up')) { game?.push({ t: 'learn', key: k }); return; }
+      if ((e.target as HTMLElement).classList.contains('up')) { sendCmd({ t: 'learn', key: k }); return; }
       if (e.pointerType === 'mouse') { cast(k); return; }
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
       // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
@@ -146,7 +147,7 @@ function buildSkills() {
       if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer);
       const h = hold; hold = null; r3d?.hideAim();
       if (!ok || h.shown) return;
-      if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) game.push({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip('Отменено', 1); return; }
+      if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) sendCmd({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip('Отменено', 1); return; }
       cast(k);
     };
     btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
@@ -165,11 +166,11 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
   const radius = area ? num(area.radius) : proj?.explodeRadius !== undefined ? num(proj.explodeRadius) : 1.2;
   return { range: Math.min(range, 16), radius };
 }
-function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } g.push({ t: 'cast', key: k }); }
+function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } sendCmd({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
 function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; tip(`${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`, 4.5); }
-$('wave').onclick = () => game?.push({ t: 'callWave' });
+$('wave').onclick = () => sendCmd({ t: 'callWave' });
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
@@ -237,7 +238,7 @@ cv.addEventListener('pointerdown', e => {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 2) {
       pinch = { d0: touchDist(), z0: zoom }; pendingTap = null;
-      if (joy) { joy = null; game.push({ t: 'move', dx: 0, dy: 0 }); }
+      if (joy) { joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); }
       return;
     }
     if (touches.size > 2 || pinch) return;
@@ -263,17 +264,17 @@ function tapAt(cx: number, cy: number) {
   const p = toWorld(cx, cy), w = game.w;
   let best = -1, bd = 1.5;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
-  game.push(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
+  sendCmd(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
   if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
 }
 addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; } });
-const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { joy = null; game?.push({ t: 'move', dx: 0, dy: 0 }); } };
+const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
 addEventListener('keydown', e => {
   if (!game) return;
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-  if (n >= 0) { if (e.shiftKey) game.push({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
-  if (e.code === 'KeyN') game.push({ t: 'callWave' });
+  if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
+  if (e.code === 'KeyN') sendCmd({ t: 'callWave' });
   if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); return; }
   keys[e.code] = true;
 });
@@ -286,7 +287,7 @@ function pushMove() {
   if (joy) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy); if (l > 8) { dx = jx / Math.max(l, 50); dy = jy / Math.max(l, 50); } }
   dx = Math.round(dx * 10) / 10; dy = Math.round(dy * 10) / 10; // coarse steps keep the saved command log small
   const k = dx.toFixed(1) + ',' + dy.toFixed(1);
-  if (k !== lastMove) { lastMove = k; game.push({ t: 'move', dx, dy }); }
+  if (k !== lastMove) { lastMove = k; sendCmd({ t: 'move', dx, dy }); }
 }
 
 // ---------- loop ----------
@@ -351,9 +352,78 @@ $('pauseOv').addEventListener('pointerdown', e => { e.preventDefault(); setPause
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 let vibT = 0;
 function vib(p: number | number[], gap = 0) { const now = performance.now(); if (!settings.vib || now < vibT || !('vibrate' in navigator)) return; vibT = now + gap; try { navigator.vibrate(p); } catch { /* not allowed */ } }
+// ---------- co-op ----------
+let desyncShown = false;
+let net: Lockstep | null = null, me = 0, transport: Transport | null = null, netPub = 0, waitT = 0;
+/** Every UI command goes through here: straight into the game alone, through lockstep in co-op. */
+function sendCmd(c: Command) { if (!game) return; if (net) net.send(c); else game.push(c); }
+/** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
+const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned']);
+const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
+let lobbyHero = 'warrior', lobbyReady = false, startedGid = '';
+function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
+function hostId(): string { const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
+function renderLobby() {
+  if (!transport) return;
+  const ps = lobbyPeers().sort((a, b) => a.id < b.id ? -1 : 1), host = hostId();
+  $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
+    return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
+  const iAmHost = transport.me === host, allReady = ps.length > 0 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
+  $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
+  $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
+  $('coopMsg').textContent = ps.length > 4 ? 'Не больше 4 игроков.' : iAmHost ? 'Вы ведущий: когда все готовы — нажмите «Начать игру». Сложность и режим берутся с экрана выбора.' : 'Выберите героя и нажмите «Готов». Игру запускает ведущий.';
+}
+const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady } }); }
+function onPeers(peers: NetPeer[]) {
+  if (net) { net.receive(peers); return; }
+  renderLobby();
+  // A start from the host that lists me begins the game here too.
+  const host = peers.find(p => p.id === hostId()), st = host?.state.start as Start | undefined;
+  if (st && st.gid !== startedGid && st.players.includes(transport!.me) && !$('coopOv').hidden) beginCoop(st);
+}
+function beginCoop(st: Start) {
+  startedGid = st.gid; me = st.players.indexOf(transport!.me);
+  unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes }); game.view(me); float = [];
+  net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
+  r3d?.setPlayer(me);
+  $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
+  $('spd').style.display = $('pause').style.display = 'none'; // one shared clock in co-op: no pause or speed-up
+  tip(`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
+}
+$('coopBtn').onclick = async () => {
+  $('coopOv').hidden = false; $('coopMsg').textContent = 'Подключение…'; $('coopList').innerHTML = '';
+  if (!transport) transport = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
+  if (!transport) { $('coopMsg').textContent = 'Кооператив работает только внутри claude.ai для вошедших в аккаунт людей, которым открыта эта страница (участники организации или приглашённые). По публичной ссылке друзья подключиться не смогут.'; return; }
+  transport.onPeers(onPeers); lobbyPublish(); renderLobby();
+};
+$('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
+$('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyPublish(); renderLobby(); });
+$('coopReady').onclick = () => { lobbyReady = !lobbyReady; lobbyPublish(); renderLobby(); };
+$('coopBack').onclick = () => { $('coopOv').hidden = true; lobbyReady = false; transport?.set({ lobby: null }); };
+$('coopStart').onclick = () => {
+  if (!transport || transport.me !== hostId()) return;
+  const ps = lobbyPeers().sort((a, b) => a.id < b.id ? -1 : 1);
+  const st: Start = { gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked,
+    players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
+  transport.set({ start: st }); beginCoop(st);
+};
+function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('spd').style.display = $('pause').style.display = ''; r3d?.setPlayer(0); }
+
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (game && game.state === 'playing' && !paused) {
+  if (game && net && game.state === 'playing') {
+    // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
+    pushMove(); net.receive(transport!.peers());
+    acc += dt; const lim = net.limit(); let steps = 0;
+    while (acc >= game.dt && game.tick < lim && steps < 8) { acc -= game.dt; net.feed(); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
+    if (game.tick >= lim) { acc = Math.min(acc, game.dt); waitT += dt; } else waitT = 0;
+    if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
+    $('netWait').hidden = waitT < 1.2;
+    if (++netPub % 2 === 0) net.publish();
+    if (net.desync && !desyncShown) { desyncShown = true; tip('Рассинхронизация с другим игроком — начните заново', 5); }
+  } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
     while (acc >= game.dt) { acc -= game.dt; game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; }
@@ -510,28 +580,28 @@ $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v, n] = b.dataset.act!.split(':');
   if (a === 'close') { shopClosed = game.nearShop() ?? null; shopKey = ''; renderShop(); return; }
-  if (a === 'buy') game.push({ t: 'buy', item: v });
-  if (a === 'tome') game.push({ t: 'buyTome' });
-  if (a === 'stat') game.push({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
-  if (a === 'bu') game.push({ t: 'bastion', upgrade: v as BastionUpgrade });
+  if (a === 'buy') sendCmd({ t: 'buy', item: v });
+  if (a === 'tome') sendCmd({ t: 'buyTome' });
+  if (a === 'stat') sendCmd({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
+  if (a === 'bu') sendCmd({ t: 'bastion', upgrade: v as BastionUpgrade });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
 });
 $('inv').addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement, g = game; if (!g) return;
-  if (t.dataset.sell) { g.push({ t: 'sell', slot: +t.dataset.sell }); return; }
-  if (t.dataset.bp) { g.push({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
-  if (t.dataset.from) { g.push({ t: 'fromBackpack', slot: +t.dataset.from }); return; }
+  if (t.dataset.sell) { sendCmd({ t: 'sell', slot: +t.dataset.sell }); return; }
+  if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
+  if (t.dataset.from) { sendCmd({ t: 'fromBackpack', slot: +t.dataset.from }); return; }
   const s = t.closest('.slot') as HTMLElement | null; if (!s || !g.hero.items[+s.dataset.i!]) return;
   const slot = +s.dataset.i!;
-  if (e.pointerType === 'mouse') { g.push({ t: 'use', slot }); return; }
+  if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
   // Touch: tap uses the item, a long press shows what it does.
   const id = g.hero.items[slot], timer = window.setTimeout(() => { invHold = null; const it = g.item(id)!, lv = g.hero.itemLevels[id] ?? 1; tip(`${it.name}${lv > 1 ? ` (ур. ${lv})` : ''}: ${it.consumable ? 'расходник' : modsText(it.mods as Record<string, number>)}${it.active ? '. Нажмите, чтобы применить' : ''}`, 4.5); }, 450);
   invHold = { id: e.pointerId, slot, timer };
 });
 let invHold: { id: number; slot: number; timer: number } | null = null;
-addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); game?.push({ t: 'use', slot: invHold.slot }); invHold = null; } });
+addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); sendCmd({ t: 'use', slot: invHold.slot }); invHold = null; } });
 addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); invHold = null; } });
-addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyM'].indexOf(e.code); if (n >= 0) game.push({ t: 'use', slot: n }); });
+addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyM'].indexOf(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
 
 let growKey = '';
 function renderGrow() {
@@ -547,8 +617,8 @@ function renderGrow() {
 }
 $('grow').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
-  if (b.dataset.tal) { const [t, k] = b.dataset.tal.split(':').map(Number); game.push({ t: 'talent', tier: t, choice: k as 0 | 1 }); }
-  if (b.dataset.pt) game.push({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
+  if (b.dataset.tal) { const [t, k] = b.dataset.tal.split(':').map(Number); sendCmd({ t: 'talent', tier: t, choice: k as 0 | 1 }); }
+  if (b.dataset.pt) sendCmd({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
 });
 
 // ---------- minimap ----------
@@ -576,13 +646,14 @@ function minimap() {
     if (kd === KIND.enemy) { mmc.fillStyle = w.flags[i] & FLAG.boss ? '#ff3aff' : '#ff5a3a'; const s = w.flags[i] & FLAG.boss ? 6 : 3; mmc.fillRect(P(w.x[i]) - s / 2, P(w.y[i]) - s / 2, s, s); }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
+  if (g.playerCount > 1) for (const id of g.heroIds()) if (id !== g.heroId && w.alive[id]) { mmc.fillStyle = '#5ab0ff'; mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), 3.5, 0, 7); mmc.fill(); }
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation(); if (!game) return;
   const r = mm.getBoundingClientRect(), half = content.map.size / 2;
   const x = (e.clientX - r.left) / r.width * content.map.size - half, y = (e.clientY - r.top) / r.height * content.map.size - half;
-  game.push({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
+  sendCmd({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
 });
 
 // ---------- first-run tutorial: a few steps, each cleared by doing it ----------

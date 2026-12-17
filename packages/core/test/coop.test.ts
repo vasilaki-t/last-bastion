@@ -1,0 +1,52 @@
+// Co-op: several heroes in one deterministic simulation, each player with their own state.
+import { describe, expect, it } from 'vitest';
+import { Game, KIND, type Command } from '../src/index';
+
+const two = () => new Game(11, 'warrior', undefined, { coop: ['warrior', 'mage'] });
+
+describe('co-op', () => {
+  it('spawns a hero per player with separate state', () => {
+    const g = two(), ids = g.heroIds();
+    expect(ids.length).toBe(2); expect(ids[0]).not.toBe(ids[1]);
+    expect(g.heroClassOf(0)).toBe('warrior'); expect(g.heroClassOf(1)).toBe('mage');
+    expect(g.w.kind[ids[1]]).toBe(KIND.hero);
+    g.view(1); expect(g.heroId).toBe(ids[1]); expect(g.hero.def.name).not.toBe(''); g.view(0);
+  });
+  it('commands move only the hero of their player', () => {
+    const g = two(), [a, b] = g.heroIds(), ax = g.w.x[a], bx = g.w.x[b];
+    g.push({ t: 'moveTo', x: 20, y: 9, p: 1 });
+    for (let i = 0; i < 20; i++) g.step();
+    expect(g.w.x[a]).toBeCloseTo(ax, 3);
+    expect(g.w.x[b]).toBeGreaterThan(bx + 3);
+  });
+  it('each player has their own gold; wave bonus goes to everyone', () => {
+    const g = two(); g.view(0); const g0 = g.gold; g.view(1); const g1 = g.gold;
+    g.view(1); g.gold += 500; g.view(0); expect(g.gold).toBe(g0);
+    g.push({ t: 'callWave' }); g.step(); g.push({ t: 'callWave' }); g.step();
+    g.view(0); expect(g.gold).toBeGreaterThan(g0); g.view(1); expect(g.gold).toBeGreaterThan(g1 + 500);
+  });
+  it('enemies go for the nearest hero', () => {
+    const g = two(), [a, b] = g.heroIds(), w = g.w;
+    w.x[a] = -30; w.y[a] = -30; w.x[b] = 30; w.y[b] = 30; w.dmg[a] = w.dmg[b] = 0;
+    const e = g.spawnEnemyAt('raider', 33, 30); g.refreshGrid();
+    for (let i = 0; i < 10; i++) g.step();
+    expect(w.validTarget(e)).toBe(b);
+  });
+  it('is deterministic: same seed and commands give the same state', () => {
+    const run = () => {
+      const g = two(); const cmds: [number, Command][] = [[2, { t: 'callWave' }], [5, { t: 'moveTo', x: 5, y: -10, p: 1 }], [40, { t: 'learn', key: 'Q', p: 1 }], [60, { t: 'cast', key: 'Q', p: 1 }], [70, { t: 'moveTo', x: -8, y: 0 }]];
+      for (let t = 0; t < 600; t++) { for (const [at, c] of cmds) if (at === t) g.push(c); g.step(); g.events.length = 0; }
+      return g.stateHash();
+    };
+    expect(run()).toBe(run());
+  });
+  it('events are tagged with the player they belong to', () => {
+    const g = two(); g.push({ t: 'learn', key: 'Q', p: 1 }); g.step();
+    const ev = g.events.find(e => e.t === 'learned'); expect(ev?.p).toBe(1);
+  });
+  it('enemies are tougher with more players', () => {
+    const solo = new Game(11, 'warrior'), duo = two();
+    const a = solo.spawnEnemyAt('raider', 0, 30), b = duo.spawnEnemyAt('raider', 0, 30);
+    expect(duo.w.maxHp[b] / solo.w.maxHp[a]).toBeCloseTo(1.6, 5);
+  });
+});

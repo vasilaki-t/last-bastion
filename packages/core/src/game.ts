@@ -8,7 +8,9 @@ import type { StatKey, ItemDef } from '@lb/content';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 
-export type Command =
+/** p: the co-op player who issued it (0 = the first/only player). */
+export type Command = CommandBody & { p?: number };
+type CommandBody =
   | { t: 'move'; dx: number; dy: number } // joystick / WASD vector; (0, 0) stops
   | { t: 'moveTo'; x: number; y: number } // click or tap on the ground
   | { t: 'attack'; target: number } // click or tap on an enemy
@@ -30,7 +32,9 @@ export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
 export type BuyFail = 'tooFar' | 'gold' | 'slots' | 'unique' | 'components' | 'stack' | 'maxed' | 'tomeLimit' | 'full' | 'unknown';
 export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 
-export type GameEvent =
+/** p: set on every event to the player whose context produced it (co-op: hero-specific events belong to that player). */
+export type GameEvent = GameEventBody & { p?: number };
+type GameEventBody =
   | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
   | { t: 'damage'; target: number; amount: number; crit: boolean; source: number }
@@ -83,8 +87,8 @@ export class Game {
   kills = 0;
 
   readonly enemyTypes: string[];
-  readonly hero: HeroState;
-  readonly heroId: number;
+  hero!: HeroState;
+  heroId!: number;
   readonly bastionId: number;
   private stats!: Stats;
   private heroMove = { dx: 0, dy: 0 };
@@ -119,7 +123,39 @@ export class Game {
 
   readonly endless: boolean;
   readonly diff: import('@lb/content').DifficultyDef;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string } = {}) {
+  // ---------- co-op: per-player state swapped in and out of these fields ----------
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds',
+    'stealthT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold'] as const;
+  private slots: Record<string, unknown>[] = [];
+  /** Player whose state is in the fields right now (0 in single player). */
+  cur = 0;
+  private owner = new Int8Array(CAPACITY);
+  private evTag = 0;
+  get playerCount() { return Math.max(1, this.slots.length); }
+  private saveSlot(p: number) { const o = this.slots[p] ?? (this.slots[p] = {}); for (const k of Game.PF) o[k] = (this as unknown as Record<string, unknown>)[k]; }
+  private loadSlot(p: number) { const o = this.slots[p]; for (const k of Game.PF) (this as unknown as Record<string, unknown>)[k] = o[k]; }
+  private tagEvents() { if (this.evTag > this.events.length) this.evTag = 0; for (let i = this.evTag; i < this.events.length; i++) if (this.events[i].p === undefined) this.events[i].p = this.cur; this.evTag = this.events.length; }
+  /** Puts player p's state into the fields (read the HUD after `view(me)`). */
+  view(p: number) { if (p === this.cur || !this.slots[p]) return; this.tagEvents(); this.saveSlot(this.cur); this.loadSlot(p); this.cur = p; }
+  /** Player who owns a hero or summon (0 otherwise). */
+  ownerOf(id: number) { return this.owner[id] ?? 0; }
+  /** Hero entity ids of all players. */
+  heroIds(): number[] { if (this.slots.length <= 1) return [this.heroId]; this.saveSlot(this.cur); return this.slots.map(o => o.heroId as number); }
+  heroClassOf(p: number): string { const hs = (p === this.cur ? this.hero : this.slots[p]?.hero) as HeroState | undefined; return hs ? Object.keys(this.c.heroes).find(k => this.c.heroes[k] === hs.def) ?? '' : ''; }
+  /** The player whose living hero is nearest to entity i (enemy logic then sees that hero as "the hero"). */
+  private nearestPlayer(i: number) {
+    if (this.slots.length <= 1) return 0;
+    const w = this.w; let best = this.cur, bd = Infinity;
+    for (let p = 0; p < this.slots.length; p++) { const h = (p === this.cur ? this.heroId : this.slots[p].heroId) as number; if (!w.alive[h]) continue; const d = (w.x[h] - w.x[i]) ** 2 + (w.y[h] - w.y[i]) ** 2; if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
+  private freshPlayer(c: Content) {
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
+      stealthT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0 },
+      heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
+  }
+
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[] } = {}) {
     this.c = c;
     this.dt = 1 / c.combat.tickRate;
     this.endless = !!opts.endless;
@@ -139,16 +175,25 @@ export class Game {
     w.atkInt[b] = m.bastion.attackInterval; w.dmg[b] = c.bastion.dps * m.bastion.attackInterval;
     w.range[b] = m.bastion.attackRange; w.speed[b] = 0;
 
-    const def = c.heroes[heroClass];
-    if (!def) throw new Error(`unknown hero ${heroClass}`);
-    this.hero = newHero(def, c, opts.autoLearn ?? false);
-    const h = this.heroId = w.spawn();
-    w.kind[h] = KIND.hero; w.team[h] = TEAM.defenders; w.r[h] = c.combat.heroRadius;
-    w.x[h] = m.heroSpawn.x; w.y[h] = m.heroSpawn.y;
-    w.projSpeed[h] = def.range > 3 ? c.combat.heroProjectileSpeed : 0;
-    this.syncHero(true);
-    this.mana = this.stats.maxMana;
+    // Co-op: opts.coop lists every player's hero (player 0 first); enemies get tougher per extra player.
+    const classes = opts.coop?.length ? opts.coop : [heroClass];
+    this.coopHp = 1 + c.combat.coopHpPerPlayer * (classes.length - 1);
+    classes.forEach((cls, p) => {
+      if (p > 0) { this.saveSlot(p - 1); this.freshPlayer(c); }
+      const def = c.heroes[cls];
+      if (!def) throw new Error(`unknown hero ${cls}`);
+      this.hero = newHero(def, c, opts.autoLearn ?? false);
+      const h = this.heroId = w.spawn(); this.owner[h] = p;
+      w.kind[h] = KIND.hero; w.team[h] = TEAM.defenders; w.r[h] = c.combat.heroRadius;
+      w.x[h] = m.heroSpawn.x + (p ? (p % 2 ? 2.4 : -2.4) * Math.ceil(p / 2) : 0); w.y[h] = m.heroSpawn.y;
+      w.projSpeed[h] = def.range > 3 ? c.combat.heroProjectileSpeed : 0;
+      this.syncHero(true);
+      this.mana = this.stats.maxMana;
+      this.cur = p;
+    });
+    if (classes.length > 1) { this.saveSlot(this.cur); this.loadSlot(0); this.cur = 0; }
   }
+  private coopHp = 1;
 
   push(cmd: Command) { this.cmds.push(cmd); }
 
@@ -157,20 +202,23 @@ export class Game {
     if (this.state !== 'playing') return;
     this.tick++;
     this.grid.rebuild(this.w); // first, so commands (casts) see this tick's positions
+    this.evTag = this.events.length;
+    const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
     this.applyCommands();
-    this.waves();
-    this.heroUpdate();
-    this.eliteAuras();
+    this.view(0); this.waves();
+    for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
+    this.view(0); this.eliteAuras();
     for (let i = 0; i < this.w.n; i++) {
       if (!this.w.alive[i]) continue;
-      if (this.w.kind[i] === KIND.enemy) this.enemyUpdate(i);
-      else if (this.w.kind[i] === KIND.summon) this.summonUpdate(i);
-      else if (this.w.kind[i] === KIND.bastion) this.bastionUpdate(i);
+      if (this.w.kind[i] === KIND.enemy) { this.view(this.nearestPlayer(i)); this.enemyUpdate(i); }
+      else if (this.w.kind[i] === KIND.summon) { this.view(this.owner[i]); this.summonUpdate(i); }
+      else if (this.w.kind[i] === KIND.bastion) { this.view(0); this.bastionUpdate(i); }
     }
     this.separate();
     this.updateProjectiles();
-    this.updateSkills();
+    for (let p = 0; p < n; p++) { this.view(p); this.updateSkills(); }
     this.checkEnd();
+    this.view(me); this.tagEvents();
   }
   /** Runs n ticks; returns and clears the events produced. */
   run(n: number): GameEvent[] { for (let i = 0; i < n && this.state === 'playing'; i++) this.step(); const e = this.events; this.events = []; return e; }
@@ -184,13 +232,16 @@ export class Game {
     const f = new Float32Array(1), u = new Uint32Array(f.buffer);
     const put = (x: number) => { f[0] = x; mix(u[0]); };
     for (let i = 0; i < this.w.n; i++) if (this.w.alive[i]) { mix(i); put(this.w.x[i]); put(this.w.y[i]); put(this.w.hp[i]); }
-    put(this.gold); mix(this.wave); mix(this.tick); mix(this.hero.level);
+    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { put(o.gold as number); mix((o.hero as HeroState).level); } } // every player, whoever is viewing
+    else { put(this.gold); mix(this.hero.level); }
+    mix(this.wave); mix(this.tick);
     return (h >>> 0).toString(16);
   }
 
   // ---------- commands ----------
   private applyCommands() {
     for (const c of this.cmds) {
+      this.view(c.p ?? 0);
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.focus = -1; } }
       else if (c.t === 'moveTo') { this.heroMoveTo = { x: c.x, y: c.y }; this.focus = -1; }
       else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }
@@ -229,14 +280,19 @@ export class Game {
   }
   private startWave() {
     const c = this.c, ec = c.economy;
-    if (this.wave > 0) { // reward for the finished wave: interest on savings, then the wave bonus
-      const i = E.interest(this.gold, this.wave, ec), b = E.waveBonus(this.wave, ec);
-      this.gold += i + b;
-      if (i) this.events.push({ t: 'gold', amount: i, reason: 'interest' });
-      this.events.push({ t: 'gold', amount: b, reason: 'wave' });
+    const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
+    for (let p = 0; p < n; p++) { // every player: interest on savings, then the wave bonus; tome limit resets
+      this.view(p);
+      if (this.wave > 0) {
+        const i = E.interest(this.gold, this.wave, ec), b = E.waveBonus(this.wave, ec);
+        this.gold += i + b;
+        if (i) this.events.push({ t: 'gold', amount: i, reason: 'interest' });
+        this.events.push({ t: 'gold', amount: b, reason: 'wave' });
+      }
+      this.tomesThisWave = 0;
     }
+    this.view(me);
     const w = ++this.wave;
-    this.tomesThisWave = 0;
     this.nextWaveIn = w < ec.waveCount || this.endless ? this.diff.waveInterval : Infinity;
     const dirs = [...c.waves.directions].reverse().find(d => w >= d.fromWave)!;
     const open = c.map.gateOrder.slice(0, dirs.count).map(id => c.map.gates.findIndex(g => g.id === id));
@@ -272,7 +328,7 @@ export class Game {
     w.r[id] = d.radius; w.speed[id] = d.speed; w.range[id] = d.range; w.atkInt[id] = d.attackInterval; w.projSpeed[id] = d.projectileSpeed ?? 0;
     const eliteHp = s.elite ? ec.enemies.eliteHpMult : 1, eliteDmg = s.elite ? ec.enemies.eliteDmgMult : 1;
     // Beyond the campaign (endless mode) enemies grow faster; difficulty scales HP and damage.
-    const over = Math.max(0, wave - ec.waveCount), dh = this.diff.enemyHp * ec.endless.extraHpGrowth ** over, dd = this.diff.enemyDmg * ec.endless.extraDmgGrowth ** over;
+    const over = Math.max(0, wave - ec.waveCount), dh = this.diff.enemyHp * this.coopHp * ec.endless.extraHpGrowth ** over, dd = this.diff.enemyDmg * ec.endless.extraDmgGrowth ** over;
     const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(d.boss!, ec) : 1;
     w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
     w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
@@ -379,6 +435,7 @@ export class Game {
   damage(t: number, raw: number, source: number, crit = false, skill = false): number {
     const w = this.w;
     if (!w.alive[t]) return 0;
+    if (w.kind[t] === KIND.hero && t !== this.heroId) { const back = this.cur; this.view(this.owner[t]); const d = this.damage(t, raw, source, crit, skill); this.view(back); return d; }
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
     let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0) + (t === this.heroId && this.buff.t > 0 ? this.buff.armor : 0);
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
@@ -403,11 +460,15 @@ export class Game {
       this.kills++;
       this.gold += w.gold[id];
       this.events.push({ t: 'gold', amount: w.gold[id], reason: w.flags[id] & FLAG.boss ? 'boss' : 'kill', x: w.x[id], y: w.y[id] });
-      const h = this.heroId;
-      if (w.alive[h] && w.dist(h, id) <= c.combat.xpShareRadius) {
-        const before = this.hero.level, ups = addXp(this.hero, w.xp[id], c);
-        if (ups) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
+      const back = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
+      for (let p = 0; p < n; p++) { // experience to every hero near the kill
+        this.view(p); const h = this.heroId;
+        if (w.alive[h] && w.dist(h, id) <= c.combat.xpShareRadius) {
+          const before = this.hero.level, ups = addXp(this.hero, w.xp[id], c);
+          if (ups) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
+        }
       }
+      this.view(back);
       w.remove(id);
     } else if (w.kind[id] === KIND.summon) {
       w.remove(id);
@@ -554,6 +615,7 @@ export class Game {
       if (!w.alive[t] || w.gen[t] !== p.gen) continue;
       const dx = w.x[t] - p.x, dy = w.y[t] - p.y, d = Math.hypot(dx, dy), s = p.speed * this.dt;
       if (d > s + w.r[t]) { p.x += dx / d * s; p.y += dy / d * s; keep.push(p); continue; }
+      if (this.slots.length > 1) this.view(w.team[p.source] === TEAM.defenders && w.kind[p.source] !== KIND.bastion ? this.owner[p.source] : this.nearestPlayer(t)); // credit the shooter's player
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, p.dmg, p.source, p.crit);
       if (p.bounces > 0) { // archer «Рикошет»: bounce to the nearest enemy not hit yet, within 6 m
@@ -675,7 +737,7 @@ export class Game {
           for (let i = 0; i < n; i++) {
             const id = w.spawn(), ang = (i / n) * Math.PI * 2;
             const unit = e.unit ?? 'skeleton', clone = unit === 'clone';
-            w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf(unit);
+            w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf(unit); this.owner[id] = this.cur;
             const sx = e.atPoint ? ctx.x : w.x[h], sy = e.atPoint ? ctx.y : w.y[h];
             w.x[id] = sx + Math.cos(ang) * 1.5; w.y[id] = sy + Math.sin(ang) * 1.5;
             w.r[id] = clone ? w.r[h] : e.radius ?? 0.55; w.speed[id] = clone ? w.speed[h] : e.speed ?? 4.5;

@@ -58,7 +58,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private me = 0; private others = new Map<number, { rig: HeroRig; walk: number; ang: number; px: number; py: number }>(); private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -340,6 +340,11 @@ export class Renderer3D {
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = content.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
       else if (e.t === 'enemyAbility') this.ring(e.x, e.y, Math.max(1.5, e.r), e.ability === 'heal_allies' ? 0x5ac070 : e.ability === 'spit' ? 0x9fd8ff : e.ability === 'harden' ? 0x9ab8d8 : e.ability === 'leap' ? 0xd8b078 : 0xff7a3a);
+      else if (e.t === 'cast' && e.p !== undefined && e.p !== this.me && g.playerCount > 1) {
+        // A teammate's cast: effect at their hero, in their class colour.
+        const ocls = g.heroClassOf(e.p), hid = g.heroIds()[e.p], a = content.heroes[ocls]?.abilities.find(x => x.key === e.key);
+        if (a && hid !== undefined) this.abilityFx(a.id, w.x[hid], w.y[hid], e.x, e.y, CAST_COL[ocls] ?? 0xffffff);
+      }
       else if (e.t === 'cast') {
         const a = g.ability(e.key);
         if (a) { this.abilityFx(a.id, w.x[g.heroId], w.y[g.heroId], e.x, e.y, CAST_COL[cls] ?? 0xffffff); this.castT = 0.45; if (Math.hypot(e.x - w.x[g.heroId], e.y - w.y[g.heroId]) > 0.5) { this.faceAng = Math.atan2(e.x - w.x[g.heroId], e.y - w.y[g.heroId]); this.faceT = 0.6; } }
@@ -416,6 +421,24 @@ export class Renderer3D {
         if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXY(n2, i * 1.7, moving ? 1 : 0); sm.setMatrixAt(n2, this.m); }
         if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a);
       }
+    }
+    // Teammates' heroes (co-op): their own rigs, walking and facing their targets.
+    if (g.playerCount > 1) {
+      const ids = g.heroIds();
+      ids.forEach((id, p) => {
+        if (p === this.me) return;
+        let o = this.others.get(p);
+        if (!o) { const rig = heroRig(g.heroClassOf(p), 0); const parts: THREE.Mesh[] = []; rig.root.traverse(x => { if ((x as THREE.Mesh).isMesh) parts.push(x as THREE.Mesh); }); for (const x of parts) { x.castShadow = true; x.add(new THREE.Mesh(x.geometry, this.heroOutline)); } rig.root.scale.setScalar(1.3); this.scene.add(rig.root); o = { rig, walk: 0, ang: 0, px: w.x[id], py: w.y[id] }; this.others.set(p, o); }
+        const alive = w.alive[id] === 1; o.rig.root.visible = alive; if (!alive) return;
+        const mv = Math.hypot(w.x[id] - o.px, w.y[id] - o.py) > 1e-3, tg = w.validTarget(id);
+        const want = !mv && tg >= 0 && w.kind[tg] === KIND.enemy ? Math.atan2(w.x[tg] - w.x[id], w.y[tg] - w.y[id]) : mv ? Math.atan2(w.x[id] - o.px, w.y[id] - o.py) : o.ang;
+        let dA = want - o.ang; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); o.ang += dA * Math.min(1, dt * 14);
+        o.px = w.x[id]; o.py = w.y[id]; o.walk = mv ? o.walk + dt * 11 : o.walk * 0.85;
+        const leg = mv ? Math.sin(o.walk) * 0.65 : 0, swing = this.lunge[id] > 0 ? -1.4 * Math.sin((0.18 - this.lunge[id]) / 0.18 * Math.PI) : leg * 0.6;
+        o.rig.legL.rotation.x = leg; o.rig.legR.rotation.x = -leg; o.rig.armL.rotation.x = -leg * 0.6; o.rig.armR.rotation.x = swing;
+        o.rig.root.position.set(w.x[id], mv ? Math.abs(Math.sin(o.walk)) * 0.08 : 0, w.y[id]); o.rig.root.rotation.y = o.ang;
+        bar(w.x[id], w.y[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff);
+      });
     }
     // Hero, its ring, shield bubble and the level-up pillar.
     const alive = w.alive[h] === 1, hero = this.hero!;
@@ -574,6 +597,8 @@ export class Renderer3D {
     this.aimLine!.visible = line || d > 0.5; this.aimLine!.position.set(hx, 0.19, hy); this.aimLine!.rotation.y = Math.atan2(x - hx, y - hy); this.aimLine!.scale.set(line ? 0.5 : 0.18, 1, d);
   }
   hideAim() { if (this.aimRing) { this.aimRing.visible = false; this.aimLine!.visible = false; } }
+  /** Which co-op player this page plays (0 alone); forgets teammates' rigs from an earlier game. */
+  setPlayer(p: number) { this.me = p; for (const o of this.others.values()) this.scene.remove(o.rig.root); this.others.clear(); }
   setQualityMode(m: 'auto' | 'low' | 'mid' | 'high') { this.qmode = m; this.qApplied = ''; this.frameAcc = 0; this.frameN = 0; this.goodWindows = 0; }
   private autoQuality(dt: number) {
     this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc >= 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }

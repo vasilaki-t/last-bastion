@@ -1,0 +1,113 @@
+// Co-op networking: a presence-only transport and lockstep on top of the deterministic core.
+// Each player publishes (as presence, absolute state) the commands they issued, each scheduled DELAY ticks ahead,
+// plus `upTo`: the last tick for which all their commands are published. Every page steps the same Game and only
+// up to the smallest `upTo` among players, so all pages apply the same commands on the same ticks.
+import type { Command, Game } from '@lb/core';
+
+export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
+export interface Transport { kind: 'claude' | 'local'; me: string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
+
+/** claude.ai room (named room "lb-coop"); null when this view cannot connect (signed out, public link, outside claude.ai). */
+export async function claudeTransport(): Promise<Transport | null> {
+  try {
+    const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude; if (!c?.use) return null;
+    const lobby = await c.use('room') as { join(n: string): Promise<RoomLike> } | null; if (!lobby) return null;
+    const room = await lobby.join('lb-coop');
+    let me = '';
+    const conv = (ps: readonly RoomPeer[]): NetPeer[] => ps.filter(p => p.kind === 'viewer').map(p => { if (p.sameTab) me = p.peer; return { id: p.peer, me: p.sameTab, state: (p.presence ?? {}) as Record<string, unknown> }; });
+    conv(room.peers());
+    const t: Transport = {
+      kind: 'claude', get me() { return me; },
+      set: patch => { void room.presence(patch).catch(() => undefined); },
+      onPeers: fn => { room.onPeers(ch => fn(conv(ch.peers))); },
+      peers: () => conv(room.peers()),
+    };
+    return t;
+  } catch { return null; }
+}
+interface RoomPeer { peer: string; sameTab: boolean; kind: string; presence: Record<string, unknown> }
+interface RoomLike { peers(): readonly RoomPeer[]; presence(p: Record<string, unknown>): Promise<void>; onPeers(fn: (c: { peers: readonly RoomPeer[] }) => void): void }
+
+/** Same-browser transport over BroadcastChannel (tabs of one browser): for local testing with #coop-local. */
+export function localTransport(): Transport {
+  const ch = new BroadcastChannel('lb-coop'), me = Math.random().toString(36).slice(2, 10);
+  let mine: Record<string, unknown> = {}; const others = new Map<string, { state: Record<string, unknown>; at: number }>();
+  const fns: ((p: NetPeer[]) => void)[] = [];
+  const list = (): NetPeer[] => [{ id: me, me: true, state: mine }, ...[...others].map(([id, o]) => ({ id, me: false, state: o.state }))];
+  const notify = () => { const l = list(); for (const f of fns) f(l); };
+  const send = () => ch.postMessage({ id: me, state: mine });
+  ch.onmessage = e => { const d = e.data as { id: string; state: Record<string, unknown>; bye?: boolean }; if (d.bye) others.delete(d.id); else others.set(d.id, { state: d.state, at: Date.now() }); notify(); };
+  setInterval(() => { send(); const now = Date.now(); let ch2 = false; for (const [id, o] of others) if (now - o.at > 3000) { others.delete(id); ch2 = true; } if (ch2) notify(); }, 500);
+  addEventListener('pagehide', () => ch.postMessage({ id: me, bye: true }));
+  let pending = false;
+  return {
+    kind: 'local', me,
+    set: patch => { mine = { ...mine, ...patch }; for (const k of Object.keys(patch)) if (patch[k] === null) delete mine[k]; if (!pending) { pending = true; queueMicrotask(() => { pending = false; send(); notify(); }); } },
+    onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
+    peers: list,
+  };
+}
+
+export const DELAY = 8; // ticks of input delay (0.4 s at 20 Hz): hides network latency
+type Wire = [number, number, Command]; // [seq, tick, command]
+export interface Start { gid: string; seed: number; diff: string; endless: boolean; players: string[]; heroes: string[] }
+
+/** Lockstep driver for one co-op game. */
+export class Lockstep {
+  private seq = 0; private lastTick = 0;
+  private mine: Wire[] = [];
+  private inbox: Wire[][]; private seen: number[]; private upTo: number[];
+  private gone: boolean[]; private ackFrom: number[]; private lastSeen: number[];
+  hashes = new Map<number, string>(); desync = false; waitingFor: number[] = [];
+  constructor(readonly game: Game, readonly start: Start, readonly me: number, private t: Transport) {
+    const n = start.players.length;
+    this.inbox = Array.from({ length: n }, () => []); this.seen = Array(n).fill(0); this.upTo = Array(n).fill(0); this.gone = Array(n).fill(false); this.ackFrom = Array(n).fill(0); this.lastSeen = Array(n).fill(Date.now());
+  }
+  /** Queue one of my commands DELAY ticks ahead (never earlier than one already queued). */
+  send(c: Command) {
+    const tick = Math.max(this.game.tick + DELAY, this.lastTick); this.lastTick = tick;
+    const w: Wire = [++this.seq, tick, { ...c, p: this.me }];
+    this.mine.push(w); this.inbox[this.me].push(w); this.seen[this.me] = this.seq;
+  }
+  /** Read the others' published state. */
+  receive(peers: NetPeer[]) {
+    const byId = new Map(peers.map(p => [p.id, p]));
+    this.start.players.forEach((id, p) => {
+      if (p === this.me) return;
+      const peer = byId.get(id);
+      if (!peer) { if (Date.now() - this.lastSeen[p] > 4000) this.gone[p] = true; return; } // away for 4 s: left, no longer waited for
+      this.lastSeen[p] = Date.now(); this.gone[p] = false;
+      const net = peer.state.net as { gid: string; upTo: number; cmds: Wire[]; ack?: Record<string, number>; h?: [number, string] } | undefined;
+      if (!net || net.gid !== this.start.gid) return;
+      this.ackFrom[p] = Math.max(this.ackFrom[p], net.ack?.[this.start.players[this.me]] ?? 0);
+      for (const w of net.cmds) if (w[0] > this.seen[p]) { this.inbox[p].push(w); this.seen[p] = w[0]; }
+      this.upTo[p] = Math.max(this.upTo[p], net.upTo);
+      if (net.h) { const mineH = this.hashes.get(net.h[0]); if (mineH && mineH !== net.h[1]) this.desync = true; }
+    });
+  }
+  /** Highest tick every player has fully published. */
+  limit() {
+    let m = this.game.tick + DELAY - 1;
+    this.waitingFor = [];
+    this.upTo.forEach((u, p) => { if (p !== this.me && !this.gone[p]) { if (u <= this.game.tick) this.waitingFor.push(p); m = Math.min(m, u); } });
+    return m;
+  }
+  /** Feed this tick's commands (all players, fixed order) before stepping. */
+  feed() {
+    const t = this.game.tick;
+    for (let p = 0; p < this.inbox.length; p++) {
+      const q = this.inbox[p]; q.sort((a, b) => a[0] - b[0]);
+      while (q.length && q[0][1] <= t) { const w = q.shift()!; this.game.push(w[2]); }
+    }
+  }
+  /** After a step: remember the state hash now and then, to spot a desync. */
+  stepped() { if (this.game.tick % 100 === 0) { this.hashes.set(this.game.tick, this.game.stateHash()); if (this.hashes.size > 20) this.hashes.delete(this.hashes.keys().next().value!); } }
+  /** Publish my commands that some player may not have yet, and my upTo. */
+  publish() {
+    const minAck = Math.min(...this.start.players.map((_, p) => p === this.me || this.gone[p] ? Infinity : this.ackFrom[p]));
+    this.mine = this.mine.filter(w => w[0] > minAck); // keep everything someone may still miss
+    const last = [...this.hashes].pop();
+    const seen: Record<string, number> = {}; this.start.players.forEach((id, p) => { if (p !== this.me) seen[id] = this.seen[p]; });
+    this.t.set({ net: { gid: this.start.gid, upTo: this.game.tick + DELAY - 1, cmds: this.mine, ack: seen, ...(last ? { h: last } : {}) } });
+  }
+}
