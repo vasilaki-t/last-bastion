@@ -96,10 +96,12 @@ export interface Stats {
   bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
   /** Splash: share of each attack's damage dealt to other enemies within splashRadius of the target. */
   splash: number; splashRadius: number;
+  /** Micro-bash: chance per basic attack of a very short stun plus bonus damage. */
+  bash: number;
 }
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
-  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0 };
+  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0, bash: 0 };
   const itemMods = (id: string): ItemMods[] => {
     const it = c.items.find(i => i.id === id)!, lv = h.itemLevels[id] ?? 1;
     const up: ItemMods = {};
@@ -141,6 +143,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     cdr: m.cdr,
     bastionArmorAura: m.bastionArmorAura,
     ricochetBounces: passive('ricochetBounces'), ricochetShare: passive('ricochetShare'),
+    bash: Math.min(st.microBash?.cap ?? 0.5, (d.range > 3 ? st.microBash?.ranged ?? 0 : st.microBash?.melee ?? 0) + m.bash),
   };
 }
 

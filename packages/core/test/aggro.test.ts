@@ -13,6 +13,17 @@ describe('enemy targeting', () => {
     for (let i = 0; i < 3; i++) g.step();
     expect(w.validTarget(e)).toBe(h);
   });
+  it('heroes come first: a hero within reach is attacked even when the Bastion is closer', () => {
+    const g = new Game(5, 'warrior'), w = g.w, h = g.heroId, b = g.bastionId;
+    w.dmg[h] = 0; w.dmg[b] = 0;
+    const e = g.spawnEnemyAt('raider', 0, w.r[b] + 1.5); g.refreshGrid();
+    w.x[h] = 30; w.y[h] = 30;
+    for (let i = 0; i < 20; i++) g.step();
+    expect(w.validTarget(e)).toBe(b);
+    w.x[h] = w.x[e] + 5; w.y[h] = w.y[e] + 2; // ~5.4 m away: farther than the wall, but within reach
+    for (let i = 0; i < 3; i++) g.step();
+    expect(w.validTarget(e)).toBe(h);
+  });
   it('a far-away hero does not pull enemies off the Bastion', () => {
     const g = new Game(5, 'warrior'), w = g.w, h = g.heroId, b = g.bastionId;
     w.x[h] = 30; w.y[h] = 30; w.dmg[h] = 0; w.dmg[b] = 0;

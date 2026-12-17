@@ -1,6 +1,7 @@
 declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
+import { ui } from './uiIcons';
 import { chapters, content } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { itemIcon } from './itemIcons';
@@ -44,17 +45,17 @@ const ROLE: Record<string, [string, string]> = {
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews = heroPreviews();
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
-  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<small>${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i></span></button>`).join('');
+  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<br><small class="${h.primary}">${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i></span></button>`).join('');
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn() });
   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
   tut.step = tutDone() ? -1 : 0; tut.casts = 0; if (game) { tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId]; }
 });
 function startRun(meta: SaveMeta) {
-  game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry }); float = [];
+  game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.`, 5); }
@@ -66,7 +67,7 @@ $('nextMap').onclick = () => {
   if (net) { doCoopNext(); return; }
   const g = game, diff = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut() });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive });
 };
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 /** Per-hero personal best for the chosen difficulty and mode, under each hero card. */
@@ -86,14 +87,14 @@ setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
 const NEXT_KEY = 'lb_next_v1';
-type NextRun = { hero: string; difficulty: string; chapter: number; carry: SaveMeta['carry']; level: number };
+type NextRun = { hero: string; difficulty: string; chapter: number; carry: SaveMeta['carry']; level: number; adaptive?: boolean };
 function nextRun(): NextRun | null { try { const r = store().getItem(NEXT_KEY); return r ? JSON.parse(r) as NextRun : null; } catch { return null; } }
 function showNextRun() {
   const n = nextRun(), el = $('nextRun'), ch = n && chapters.find(c => c.id === n.chapter);
   if (!n || !ch) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `<button id="nextGo" class="go">▶ ${escapeHtml(ch.name)}: продолжить героем ${escapeHtml(content.heroes[n.hero]?.name ?? n.hero)} · ур. ${n.level}</button>`;
-  document.getElementById('nextGo')!.onclick = () => { unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now(); try { store().removeItem(NEXT_KEY); } catch { /* ignore */ } startRun({ seed: (Math.random() * 1e9) | 0, hero: n.hero, difficulty: n.difficulty, endless: false, chapter: n.chapter, carry: n.carry }); };
+  el.innerHTML = `<button id="nextGo" class="go">${ui('play')}${escapeHtml(ch.name)}: продолжить героем ${escapeHtml(content.heroes[n.hero]?.name ?? n.hero)} · ур. ${n.level}</button>`;
+  document.getElementById('nextGo')!.onclick = () => { unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now(); try { store().removeItem(NEXT_KEY); } catch { /* ignore */ } startRun({ seed: (Math.random() * 1e9) | 0, hero: n.hero, difficulty: n.difficulty, endless: false, chapter: n.chapter, carry: n.carry, adaptive: n.adaptive ?? adaptOn() }); };
 }
 function showResume() {
   showNextRun();
@@ -102,7 +103,7 @@ function showResume() {
   const name = content.heroes[d.hero]?.name ?? d.hero, diff = content.difficulty[d.difficulty]?.name ?? d.difficulty;
   el.hidden = false;
   el.innerHTML = d.compatible
-    ? `<button id="resumeGo" class="go">▶ Продолжить: ${name} · ур. ${d.level} · волна ${d.wave} · ${diff}${d.endless ? ' · бесконечный' : ''}</button><button id="resumeDel">Удалить</button>`
+    ? `<button id="resumeGo" class="go">${ui('play')}Продолжить: ${name} · ур. ${d.level} · волна ${d.wave} · ${diff}${d.endless ? ' · бесконечный' : ''}</button><button id="resumeDel">Удалить</button>`
     : `<span>Сохранённый забег (${name}, волна ${d.wave}) сделан в прошлой версии игры — продолжить его нельзя.</span><button id="resumeDel">Убрать</button>`;
   const del = document.getElementById('resumeDel'); if (del) del.onclick = () => { clearSave(); showResume(); };
   const go = document.getElementById('resumeGo');
@@ -401,6 +402,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
+    else if (e.t === 'adapt') tip(e.why === 'hard' ? `Тяжело — враги ослаблены (${pct(e.mult)})` : `Легко справляетесь — враги усилены (${pct(e.mult)})`, 2.5);
     else if (e.t === 'gameOver') {
       persist(true); // drop the save of a finished run right away
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
@@ -416,7 +418,7 @@ function handle(ev: GameEvent[]) {
       if (next) $('nextMap').textContent = guest ? `${nextCh!.name}: следующую карту начинает ведущий` : `Дальше: ${nextCh!.name} →`;
       $('again').classList.toggle('go', !next); // the way forward is the main button
       // Remember the way forward, so the next map can also be started later from the start screen.
-      if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
+      if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, adaptive: g.adaptive, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
     }
@@ -479,7 +481,7 @@ function beginCoop(st: Start) {
   startedGid = st.gid; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
-  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry }); game.view(me); float = [];
+  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
@@ -532,7 +534,7 @@ $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort(byLead);
-  const st: Start = { gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked,
+  const st: Start = { gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(),
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
 }
@@ -665,7 +667,7 @@ const SHOP_NAME: Record<string, string> = { xp_altar: 'Алтарь опыта',
 const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' } as const;
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
 let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
-const SHOP_ICON: Record<string, string> = { xp_altar: '📘', training: '💪', forge: '⚒', arcane: '🔮', bastion: '🏰' };
+const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
 /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
 function openShop(id: string) { shopOpen = id; shopWant = null; shopKey = ''; renderShop(); }
 /** The shop under a world point (its yard or the Bastion's walls), or null. */
@@ -676,7 +678,7 @@ function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number
   return null;
 }
 function modsText(m: Record<string, number> = {}) {
-  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони' };
+  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони', bash: 'микро-баш' };
   return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${v < 1 && k !== 'critMultSet' ? '+' + Math.round(v * 100) + '%' : '+' + v}`).join(', ');
 }
 function renderShop() {
@@ -684,7 +686,7 @@ function renderShop() {
   if (shopWant && near === shopWant) { shopOpen = shopWant; shopWant = null; }
   if (shopOpen && near !== shopOpen) shopOpen = null; // walking away closes it
   const sh = shopOpen as ShopId | null;
-  { const b = $('shopBtn'), want = near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `<span>${SHOP_ICON[want] ?? '🛒'}</span>${SHOP_NAME[want]}`; } }
+  { const b = $('shopBtn'), want = near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const key = [sh, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100)].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
@@ -864,6 +866,8 @@ function hud() {
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
   Hh('cWave', `${g.chapter.id > 1 ? 'Карта ' + g.chapter.id + ' · ' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + content.economy.waveCount}`);
+  { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
+    if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
   T('cTimer', (g.endless || g.wave < content.economy.waveCount ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   Wd('bastBar', w.hp[g.bastionId] / w.maxHp[g.bastionId]);
@@ -908,10 +912,19 @@ function perfFrame(fdt: number, sim: number, scene: number, ui: number, ticks: n
     `видеокарта и браузер ≈ ${f(Math.max(0, avg - js))} мс · шагов игры ${Math.round(perf.ticks * 1000 / perf.t)}/с`,
     r ? `качество: ${r.quality} · масштаб ${r.pr} · ${r.w}×${r.h} · тени ${r.shadows ? 'да' : 'нет'}` : '',
     r ? `вызовов ${r.calls} · треугольников ${Math.round(r.tris / 1000)} тыс. · частиц ${r.parts} · тел ${r.corpses}` : '',
-    g ? `врагов ${en} · призванных ${sm} · волна ${g.wave} · скорость ×${net ? g.speed : speed}` : '',
+    g ? `врагов ${en} · призванных ${sm} · волна ${g.wave} · скорость ×${net ? g.speed : speed}${g.adaptive ? ' · подстройка ' + pct(g.adapt) : ''}` : '',
     `${r ? escapeHtml(r.gpu.replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 48)) + ' · ' : ''}${innerWidth}×${innerHeight} @${devicePixelRatio} · ядер ${navigator.hardwareConcurrency ?? '?'}${nav.deviceMemory ? ' · ОЗУ ' + nav.deviceMemory + ' ГБ' : ''}`,
   ].filter(Boolean).map(x => `<div>${x}</div>`).join('');
   if (rows !== perf.last) { $('perf').innerHTML = rows; perf.last = rows; }
   Object.assign(perf, { n: 0, t: 0, worst: 0, slow: 0, sim: 0, scene: 0, ui: 0, ticks: 0 });
 }
 perfReset();
+
+// ---------- adaptive difficulty switch (start screen; remembered) ----------
+function adaptOn() { return ($('adapt') as HTMLInputElement).checked; }
+function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 'как задумано' : (v > 0 ? '+' : '−') + Math.abs(v) + '%'; }
+{ const cb = $('adapt') as HTMLInputElement; try { cb.checked = localStorage.getItem('lb_adapt') !== '0'; } catch { /* default on */ } cb.onchange = () => { try { localStorage.setItem('lb_adapt', cb.checked ? '1' : '0'); } catch { /* ignore */ } }; }
+
+// ---------- interface icons (SVG instead of emoji) ----------
+$('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
+$('coopBtn').innerHTML = ui('users') + 'Играть с другом'; $('cfg2').innerHTML = ui('gear') + 'Настройки';

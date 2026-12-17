@@ -1,10 +1,14 @@
 // 07-B heroes: Assassin, Paladin, Necromancer — one mechanics test per ability.
 import { describe, expect, it } from 'vitest';
 import * as E from '@lb/economy';
+import { content } from '@lb/content';
 import { Game, KIND, heroStats, type SkillKey } from '../src/index';
 
+// Mechanics tests compare exact damage: micro-bash (random bonus damage) is switched off here.
+const noBash = { ...content, stats: { ...content.stats, microBash: { ...content.stats.microBash, melee: 0, ranged: 0 } } };
+
 function setup(cls: string, skills: Partial<Record<SkillKey, number>>) {
-  const g = new Game(1, cls);
+  const g = new Game(1, cls, noBash);
   Object.assign(g.hero.skills, skills);
   g.hero.level = 30; g.syncHero(true); g.mana = 1e4;
   const h = g.heroId; g.w.x[h] = 40; g.w.y[h] = 40; g.facing = { x: 1, y: 0 };

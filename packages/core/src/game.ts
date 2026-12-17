@@ -50,6 +50,8 @@ type GameEventBody =
   | { t: 'gold'; amount: number; reason: 'kill' | 'boss' | 'wave' | 'interest' | 'earlyCall'; x?: number; y?: number }
   | { t: 'levelUp'; level: number }
   | { t: 'heroDied'; respawnIn: number }
+  | { t: 'bash'; target: number; x: number; y: number }
+  | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
   | { t: 'castFailed'; key: SkillKey; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
@@ -74,7 +76,7 @@ const DASH_SPEED = 35;
 /** Summoned unit kinds (index stored in world.type for rendering). */
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast'];
 
-interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number }
+interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean }
 interface Spawn { at: number; type: number; gate: number; elite: boolean }
 
 export class Game {
@@ -107,6 +109,8 @@ export class Game {
   private heroMove = { dx: 0, dy: 0 };
   private heroMoveTo: { x: number; y: number } | null = null;
   private focus = -1; private focusGen = 0;
+  /** Where the player left the hero (joystick released / walk finished): auto-combat stays near it and returns to it. */
+  private anchor: { x: number; y: number } | null = null;
   respawnIn = 0;
   private roads: [number, number][][];
   mana = 0;
@@ -137,7 +141,7 @@ export class Game {
   readonly endless: boolean;
   readonly diff: import('@lb/content').DifficultyDef;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
-  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds',
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds',
     'stealthT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
@@ -163,18 +167,18 @@ export class Game {
     return best;
   }
   private freshPlayer(c: Content) {
-    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
       stealthT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold });
   }
 
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[] } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean } = {}) {
     this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
     if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
     this.c = c;
     this.wave = this.chapter.waveOffset; this.lastWave = this.chapter.waveOffset + c.economy.waveCount;
     this.dt = 1 / c.combat.tickRate;
-    this.endless = !!opts.endless;
+    this.endless = !!opts.endless; this.adaptive = !!opts.adaptive;
     this.diff = c.difficulty[opts.difficulty ?? 'normal'] ?? c.difficulty.normal;
     this.rng = makeRng(seed);
     this.grid = new Grid(c.map.size, c.combat.gridCell);
@@ -217,6 +221,45 @@ export class Game {
       w.armor[b] = cb.armor + this.bastionLevels.armor * cb.upgrades.armor; w.dmg[b] = cb.dps * (1 + this.bastionLevels.dps * cb.upgrades.dps) * m.bastion.attackInterval; }
   }
   private coopHp = 1;
+  // ---------- adaptive difficulty ----------
+  // After each wave the game looks at how it went (Bastion damage, hero deaths, enemies still alive when the
+  // next wave comes, how quickly the wave was cleared) and nudges the strength of the next waves: enemy health
+  // and damage times `adapt`, within [ADAPT_MIN, ADAPT_MAX]. Derived from the simulation only, so co-op stays in step.
+  readonly adaptive: boolean;
+  /** Current enemy strength factor from adaptive difficulty (1 = as designed). */
+  adapt = 1;
+  static readonly ADAPT_MIN = 0.7; static readonly ADAPT_MAX = 1.35;
+  private waveBastionHp = -1; private waveDeaths = 0; private waveSize = 0; private waveSpawnedTick = -1; private waveClearTick = -1;
+  private adaptAfterWave() {
+    const w = this.w, b = this.bastionId, alive = this.enemyCountAlive() + this.queue.length;
+    if (this.waveBastionHp < 0) return;
+    const lost = Math.max(0, this.waveBastionHp - w.hp[b]) / w.maxHp[b];
+    const span = Math.max(1, this.diff.waveInterval / this.dt), clear = this.waveClearTick >= 0 ? (this.waveClearTick - Math.max(0, this.waveSpawnedTick)) / span : 1; // after the last enemy came
+    // Danger: heavy Bastion damage (a little chip damage is normal), a Bastion below half, hero deaths, a big leftover
+    // crowd. Ease: a clean wave, the sooner cleared the easier. Neither: drift back towards the designed strength.
+    const frac = w.hp[b] / w.maxHp[b], size = Math.max(1, this.waveSize);
+    const danger = Math.max(0, lost - 0.08) * 4 + Math.max(0, 0.5 - frac) * 2 + 0.4 * Math.min(2, this.waveDeaths) + (alive > size * 0.3 ? 0.3 : 0);
+    const ease = lost < 0.02 && this.waveDeaths === 0 && alive === 0 ? Math.max(0, 0.85 - clear) : 0;
+    const delta = danger > 0.02 ? -0.08 * Math.min(1.5, danger) : ease > 0 && this.wave >= 3 ? 0.03 * ease : (1 - this.adapt) * 0.1;
+    if (Math.abs(delta) < 0.005) return;
+    this.shiftAdapt(delta, false);
+  }
+  /** Changes the strength factor; `now` also rescales the enemies already on the map (relief in a crisis). */
+  private shiftAdapt(delta: number, now: boolean) {
+    const before = this.adapt;
+    this.adapt = Math.min(Game.ADAPT_MAX, Math.max(Game.ADAPT_MIN, this.adapt + delta));
+    if (this.adapt === before) return;
+    if (now) { const k = this.adapt / before, w = this.w; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { w.hp[i] *= k; w.maxHp[i] *= k; w.dmg[i] *= k; } }
+    this.events.push({ t: 'adapt', mult: this.adapt, delta: this.adapt - before, why: delta < 0 ? 'hard' : 'easy' });
+  }
+  private crisisHp = -1;
+  /** Every 2 s during a wave: a Bastion below 60% that is losing health fast gets help at once. */
+  private adaptCrisis() {
+    if (this.tick % 40 !== 0) return;
+    const w = this.w, b = this.bastionId, hp = w.hp[b], max = w.maxHp[b];
+    if (this.crisisHp >= 0 && hp / max < 0.6 && (this.crisisHp - hp) / max > 0.03) this.shiftAdapt(-0.05, true);
+    this.crisisHp = hp;
+  }
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
   private obs = new Map<number, Obstacle[]>();
   private buildObstacles() {
@@ -283,7 +326,7 @@ export class Game {
     for (let i = 0; i < this.w.n; i++) if (this.w.alive[i]) { mix(i); put(this.w.x[i]); put(this.w.y[i]); put(this.w.hp[i]); }
     if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { put(o.gold as number); mix((o.hero as HeroState).level); } } // every player, whoever is viewing
     else { put(this.gold); mix(this.hero.level); }
-    mix(this.wave); mix(this.tick);
+    mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
 
@@ -320,11 +363,15 @@ export class Game {
   // ---------- waves (GDD §6) ----------
   private waves() {
     const c = this.c;
+    if (this.adaptive && this.wave > this.chapter.waveOffset) this.adaptCrisis();
     if (this.endless || this.wave < this.lastWave) {
       this.nextWaveIn -= this.dt;
       if (this.nextWaveIn <= 0) this.startWave();
     }
-    if (!this.queue.length) return;
+    if (!this.queue.length) {
+      if (this.waveSpawnedTick < 0) this.waveSpawnedTick = this.tick;
+      if (this.waveClearTick < 0 && this.waveBastionHp >= 0 && this.enemyCountAlive() === 0) this.waveClearTick = this.tick;
+      return; }
     for (const s of this.queue) s.at -= this.dt;
     let alive = this.enemyCountAlive();
     while (this.queue.length && this.queue[0].at <= 0 && alive < c.combat.maxEnemiesOnMap) { this.spawnEnemy(this.queue.shift()!); alive++; }
@@ -343,6 +390,8 @@ export class Game {
       this.tomesThisWave = 0;
     }
     this.view(me);
+    if (this.adaptive) this.adaptAfterWave();
+    this.waveBastionHp = this.w.hp[this.bastionId]; this.waveDeaths = 0; this.waveSpawnedTick = -1; this.waveClearTick = -1;
     const w = ++this.wave;
     this.nextWaveIn = w < this.lastWave || this.endless ? this.diff.waveInterval : Infinity;
     const dirs = [...c.waves.directions].reverse().find(d => w >= d.fromWave)!;
@@ -366,7 +415,7 @@ export class Game {
     const bw = w <= last ? w : E.isBossWave(w, ec) ? bossWaves[((w / ec.enemies.bossEvery) - 1) % bossWaves.length] : -1;
     const bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
     if (bossType >= 0) pushSpawn(bossType);
-    this.queue.sort((a, b) => a.at - b.at);
+    this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length;
     this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined });
   }
   private spawnEnemy(s: Spawn) {
@@ -385,6 +434,7 @@ export class Game {
     const bossScale = boss ? E.hpMult(wave, ec) / E.hpMult(d.boss!, ec) : 1;
     w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
     w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
+    if (this.adapt !== 1) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * this.adapt; w.dmg[id] *= this.adapt; }
     w.armor[id] = d.armor + E.armorBonus(wave, ec) + (ch.armor ?? 0);
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
     w.gold[id] = Math.round((boss ? E.bossGold(d.boss!, ec) : E.killGold(wave, d.rewardMult, s.elite, ec)) * this.diff.gold * (ch.goldMult ?? 1));
@@ -461,7 +511,7 @@ export class Game {
   private attack(id: number, t: number) {
     const w = this.w;
     w.atkCd[id] = w.atkInt[id];
-    let dmg = w.dmg[id], crit = false, bounces = 0, share = 0, spl = 0, splR = 0;
+    let dmg = w.dmg[id], crit = false, bounces = 0, share = 0, spl = 0, splR = 0, bash = false;
     if (id === this.heroId) {
       const fury = this.furyT > 0 ? this.furyBuff() : null;
       if (fury) { dmg *= 1 + fury.damageMult; w.atkCd[id] = w.atkInt[id] / (1 + fury.attackSpeed); }
@@ -474,13 +524,15 @@ export class Game {
       const p = this.passive('stunChance');
       if (p && w.stun[t] > 0) dmg *= 1 + p.a.bonusVsStunned![p.level - 1];
       if (p && this.rng() < p.a.stunChance![p.level - 1]) this.applyStun(t, p.a.stunDuration ?? 0.6);
+      if (this.stats.bash > 0 && this.rng() < this.stats.bash) { bash = true; dmg *= 1 + (this.c.stats.microBash?.bonus ?? 0.25); }
     }
     const ranged = w.projSpeed[id] > 0;
     this.events.push({ t: 'attack', source: id, target: t, ranged });
-    if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t], splash: spl, splashR: splR });
+    if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t], splash: spl, splashR: splR, bash });
     else {
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, dmg, id, crit);
+      if (bash) this.microBash(t);
       if (spl > 0 && splR > 0) { this.forEnemiesIn(tx, ty, splR, j => { if (j !== t) this.damage(j, dmg * spl, id); }); if (!this.hero.def.cleave || spl > this.hero.def.cleave.share) this.events.push({ t: 'splash', x: tx, y: ty, r: splR }); } // splash: cleave, items, buffs
     }
   }
@@ -528,7 +580,7 @@ export class Game {
     } else if (w.kind[id] === KIND.hero) {
       w.alive[id] = 0; // the hero id is never reused
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level);
-      this.events.push({ t: 'heroDied', respawnIn: this.respawnIn });
+      this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;
     } else if (w.kind[id] === KIND.bastion) {
       w.alive[id] = 0;
       this.state = 'lost';
@@ -552,7 +604,7 @@ export class Game {
       this.respawnIn -= this.dt;
       if (this.respawnIn <= 0) {
         w.alive[h] = 1; w.hp[h] = w.maxHp[h]; w.x[h] = c.map.heroSpawn.x; w.y[h] = c.map.heroSpawn.y;
-        this.heroMoveTo = null; this.focus = -1; this.events.push({ t: 'heroRespawned' });
+        this.heroMoveTo = null; this.anchor = null; this.focus = -1; this.events.push({ t: 'heroRespawned' });
       }
       return;
     }
@@ -587,15 +639,26 @@ export class Game {
     } else if (this.heroMoveTo) {
       if (this.moveToward(h, this.heroMoveTo.x, this.heroMoveTo.y, runSpeed) < 0.2) this.heroMoveTo = null; else moving = true;
     }
-    // GDD §5: standing hero chases enemies within range + 6 m; a moving hero only hits what is already in range.
+    if (moving) this.anchor = null; else if (!this.anchor) this.anchor = { x: w.x[h], y: w.y[h] };
+    // GDD §5: a standing hero fights what comes near the spot where it was left (anchor): it steps out at most
+    // range + heroLeash from that spot, and walks back once nothing is left there. A tapped target is chased anyway.
+    const a = this.anchor, leash = w.range[h] + (c.combat.heroLeash ?? 6);
+    const nearAnchor = (e: number) => !a || Math.hypot(w.x[e] - a.x, w.y[e] - a.y) - w.r[e] <= leash;
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
     if (t < 0) {
       this.focus = -1;
       const look = moving ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
-      if (t < 0 || w.gap(h, t) > look) { t = this.nearest(h, look, TEAM.enemies); w.setTarget(h, t); }
+      if (t >= 0 && (w.gap(h, t) > look || (!moving && !nearAnchor(t)))) t = -1;
+      if (t < 0) {
+        t = this.nearest(h, look, TEAM.enemies, moving ? undefined : nearAnchor);
+        w.setTarget(h, t);
+      }
     }
-    if (t < 0) return;
+    if (t < 0) { // nothing to fight here: go back to the spot
+      if (!moving && a && Math.hypot(w.x[h] - a.x, w.y[h] - a.y) > 0.6) this.moveToward(h, a.x, a.y, runSpeed);
+      return;
+    }
     if (w.gap(h, t) <= w.range[h]) { if (w.atkCd[h] <= 0) this.attack(h, t); }
     else if (!moving) this.moveToward(h, w.x[t], w.y[t], runSpeed);
   }
@@ -614,16 +677,17 @@ export class Game {
     const buildingsOnly = (w.flags[id] & FLAG.buildingsOnly) !== 0;
     let t = w.validTarget(id);
     if (t >= 0 && t !== b && w.gap(id, t) > c.combat.enemyAggroRadius + 3) t = -1; // lost the hero
-    if (t === this.heroId && this.stealthT > 0) t = -1; // the hero vanished
-    // The hero comes first: an enemy busy with the Bastion or a summon turns on the hero when the hero is nearer.
-    if (!buildingsOnly && t >= 0 && (t === b || w.kind[t] === KIND.summon)) {
-      const hh = this.heroId;
-      if (w.alive[hh] && this.stealthT <= 0) { const gh = w.gap(id, hh); if (gh <= c.combat.enemyAggroRadius && gh < w.gap(id, t)) { t = hh; w.setTarget(id, t); } }
+    if (t >= 0 && w.kind[t] === KIND.hero && this.heroHidden(t)) t = -1; // the hero vanished
+    // Heroes come first: an enemy busy with the Bastion or a summon turns on any hero (any player's) within reach;
+    // the Bastion is hit only while no hero is near.
+    if (!buildingsOnly && (t < 0 || t === b || w.kind[t] === KIND.summon)) {
+      const hh = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => w.kind[j] === KIND.hero && !this.heroHidden(j));
+      if (hh >= 0) { t = hh; w.setTarget(id, t); }
     }
     if (this.vulnT[id] > 0) this.vulnT[id] -= this.dt;
     if (this.armorDownT[id] > 0) this.armorDownT[id] -= this.dt;
     if (t < 0) {
-      if (!buildingsOnly) t = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => (w.kind[j] === KIND.hero && this.stealthT <= 0) || w.kind[j] === KIND.summon);
+      if (!buildingsOnly) t = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => w.kind[j] === KIND.summon);
       if (t < 0 && w.gap(id, b) <= w.range[id] + 1) t = b;
       w.setTarget(id, t);
     }
@@ -637,6 +701,12 @@ export class Game {
     else this.moveToward(id, w.x[b], w.y[b], sp);
   }
 
+  /** A stealthed hero (of whichever player) cannot be picked as a target. */
+  private heroHidden(j: number) {
+    if (j === this.heroId) return this.stealthT > 0;
+    const o = this.slots[this.owner[j]] as { stealthT?: number } | undefined;
+    return (o?.stealthT ?? 0) > 0;
+  }
   private bastionUpdate(id: number) {
     const w = this.w, h = this.heroId;
     const aura = w.alive[h] && w.dist(h, id) - w.r[id] <= 8 ? this.stats.bastionArmorAura : 0;
@@ -674,6 +744,7 @@ export class Game {
       if (this.slots.length > 1) this.view(w.team[p.source] === TEAM.defenders && w.kind[p.source] !== KIND.bastion ? this.owner[p.source] : this.nearestPlayer(t)); // credit the shooter's player
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, p.dmg, p.source, p.crit);
+      if (p.bash) this.microBash(t);
       if (p.splash && p.splashR) { const sp = p.splash; this.forEnemiesIn(tx, ty, p.splashR, j => { if (j !== t) this.damage(j, p.dmg * sp, p.source); }); this.events.push({ t: 'splash', x: tx, y: ty, r: p.splashR }); }
       if (p.bounces > 0) { // archer «Рикошет»: bounce to the nearest enemy not hit yet, within 6 m
         let best = -1, bd = 6;
@@ -682,7 +753,7 @@ export class Game {
           const dd = Math.hypot(w.x[j] - tx, w.y[j] - ty);
           if (dd < bd) { bd = dd; best = j; }
         });
-        if (best >= 0) keep.push({ ...p, x: tx, y: ty, target: best, gen: w.gen[best], dmg: p.dmg * p.share, crit: false, bounces: p.bounces - 1, hit: [...p.hit, best], splash: 0, splashR: 0 });
+        if (best >= 0) keep.push({ ...p, x: tx, y: ty, target: best, gen: w.gen[best], dmg: p.dmg * p.share, crit: false, bounces: p.bounces - 1, hit: [...p.hit, best], splash: 0, splashR: 0, bash: false });
       }
     }
     this.projectiles = keep;
@@ -700,6 +771,12 @@ export class Game {
     if (v === undefined) return 0;
     if (v === 'damage') return ctx.a.damage![ctx.level - 1];
     return Array.isArray(v) ? v[ctx.level - 1] : v;
+  }
+  /** Micro-bash: a very short stun that halts the target's step and swing. */
+  private microBash(t: number) {
+    const w = this.w; if (!w.alive[t]) return;
+    this.applyStun(t, this.c.stats.microBash?.stun ?? 0.15);
+    this.events.push({ t: 'bash', target: t, x: w.x[t], y: w.y[t] });
   }
   applyStun(id: number, d: number) { const w = this.w; w.stun[id] = Math.max(w.stun[id], w.flags[id] & FLAG.boss ? d * this.c.combat.bossStunMult : d); }
   private applySlow(id: number, amount: number, d: number) { const w = this.w; if (amount >= w.slow[id] || w.slowT[id] <= 0) { w.slow[id] = amount; w.slowT[id] = Math.max(w.slowT[id], d); } }
@@ -873,7 +950,7 @@ export class Game {
 
   // ---------- enemy abilities (spec 02 §2–3) ----------
   private enemyDef(id: number) { return this.c.enemies[this.enemyTypes[this.w.type[id]]]; }
-  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m * (this.chapter.dmgMult ?? 1); }
+  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m * (this.chapter.dmgMult ?? 1) * this.adapt; }
   private eliteAuras() {
     const w = this.w, c = this.c.combat;
     this.auraSpd.fill(0, 0, w.n); this.auraArm.fill(0, 0, w.n);

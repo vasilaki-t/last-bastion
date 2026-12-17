@@ -1506,6 +1506,64 @@
     }
   },
   {
+    "id": "heavy_club",
+    "name": "Тяжёлая дубина",
+    "price": 420,
+    "shop": "forge",
+    "mods": {
+      "damage": 10,
+      "bash": 0.06
+    },
+    "tier": 1
+  },
+  {
+    "id": "iron_flail",
+    "name": "Железный кистень",
+    "tier": 2,
+    "recipe": {
+      "components": [
+        "heavy_club",
+        "war_gauntlet"
+      ],
+      "cost": 380
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 24,
+      "attackSpeed": 0.08,
+      "bash": 0.12
+    }
+  },
+  {
+    "id": "skull_crusher",
+    "name": "Сокрушитель черепов",
+    "tier": 3,
+    "recipe": {
+      "components": [
+        "iron_flail",
+        "fury_gauntlets"
+      ],
+      "cost": 1100
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 60,
+      "attackSpeed": 0.25,
+      "bash": 0.2
+    },
+    "levels": {
+      "max": 3,
+      "upgradeCost": [
+        800,
+        1100
+      ],
+      "perLevel": {
+        "damage": 15,
+        "bash": 0.03
+      }
+    }
+  },
+  {
     "id": "fortress_wall",
     "name": "Крепостная стена",
     "tier": 3,

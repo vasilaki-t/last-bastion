@@ -38,7 +38,7 @@ const ITEM_ICON: Record<string, string> = {
   cleave_axe: 'axe', blast_quiver: 'claws', thunder_maul: 'axe', rally_banner: 'horn', storm_censer: 'orb',
   frost_blade: 'sword', glacier_plate: 'mail', winter_fang: 'fang', avalanche_maul: 'axe', snow_veil: 'feather', aurora_staff: 'staff', frost_crown: 'crown',
   war_gauntlet: 'gloves', iron_helm: 'armor', hunter_charm: 'ring', moon_pendant: 'gem', knight_shield: 'shield', fury_gauntlets: 'gloves', falcon_eye: 'wing',
-  moon_staff: 'staff', troll_heart: 'drop', dragon_lance: 'reaper', fortress_wall: 'shield', hawk_crown: 'crown', moon_scepter: 'staff', troll_crown: 'crown',
+  moon_staff: 'staff', troll_heart: 'drop', dragon_lance: 'reaper', heavy_club: 'axe', iron_flail: 'axe', skull_crusher: 'axe', fortress_wall: 'shield', hawk_crown: 'crown', moon_scepter: 'staff', troll_crown: 'crown',
   dragon_fang: 'fang', eternal_bulwark: 'mail', moon_throne: 'crown', storm_eye: 'orb',
 };
 const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e', '#e07aff', '#7dffc0'];

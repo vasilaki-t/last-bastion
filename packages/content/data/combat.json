@@ -1,8 +1,9 @@
 {
   "tickRate": 20,
   "firstWaveDelay": 20,
-  "enemyAggroRadius": 6,
+  "enemyAggroRadius": 7,
   "heroChaseExtra": 6,
+  "heroLeash": 6,
   "heroProjectileSpeed": 22,
   "xpShareRadius": 12,
   "respawnBase": 4,

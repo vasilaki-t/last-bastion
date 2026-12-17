@@ -138,7 +138,7 @@ export const botCommand = (g: Game): Command | null => botCommands(g)[0] ?? null
 
 /** Plays a whole game headless with a strategy (default: no purchases). */
 export function playHeadless(seed: number, hero: string, strategy = 'none', maxTicks = 200_000, c: Content = content) {
-  const g = new Game(seed, hero, c, { autoLearn: true });
+  const g = new Game(seed, hero, c, { autoLearn: true, adaptive: process.env.ADAPT === '1' });
   const strat = c.strategies.find(s => s.id === strategy)!;
   const bot = newBot(strat, seed);
   let casts = 0;
@@ -148,7 +148,7 @@ export function playHeadless(seed: number, hero: string, strategy = 'none', maxT
     for (const e of g.events) if (e.t === 'cast') casts++;
     g.events.length = 0;
   }
-  return { state: g.state, wave: g.wave, level: g.hero.level, kills: g.kills, ticks: g.tick, bastionHp: g.w.hp[g.bastionId], casts, spent: bot.spent, items: [...g.hero.items] };
+  return { state: g.state, wave: g.wave, level: g.hero.level, kills: g.kills, ticks: g.tick, bastionHp: g.w.hp[g.bastionId], casts, spent: bot.spent, items: [...g.hero.items], adapt: Math.round(g.adapt * 100) / 100 };
 }
 
 /** Plays chapter 1, then (if won) chapter 2 with the hero carried over. */
@@ -157,10 +157,10 @@ export function playCampaign(seed: number, hero: string, strategy = 'balanced', 
   const out: { state: string; wave: number; level: number; items: string[] }[] = [];
   let carry: ReturnType<Game['carryOut']> | undefined;
   for (const chapter of [1, 2, 3]) {
-    const g = new Game(seed + chapter * 1000, hero, c, { autoLearn: true, chapter, carry });
+    const g = new Game(seed + chapter * 1000, hero, c, { autoLearn: true, chapter, carry, adaptive: process.env.ADAPT === '1' });
     const bot = newBot(strat, seed + chapter);
     while (g.state === 'playing' && g.tick < 260_000) { for (const cm of botCommands(g, bot)) g.push(cm); g.step(); g.events.length = 0; }
-    out.push({ state: g.state, wave: g.wave, level: g.hero.level, items: [...g.hero.items], gold: Math.round(g.gold), bastion: Math.round(g.w.hp[g.bastionId]), bl: JSON.stringify(g.bastionLevels) } as never);
+    out.push({ state: g.state, wave: g.wave, level: g.hero.level, items: [...g.hero.items], gold: Math.round(g.gold), bastion: Math.round(g.w.hp[g.bastionId]), bl: JSON.stringify(g.bastionLevels), adapt: Math.round(g.adapt * 100) / 100 } as never);
     if (g.state !== 'won') break;
     carry = g.carryOut();
   }

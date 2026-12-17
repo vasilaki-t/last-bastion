@@ -7,5 +7,5 @@ const hp = process.argv[4] ? Number(process.argv[4]) : undefined, dmg = process.
 const c = hp || dmg ? { ...content, difficulty: { ...content.difficulty, normal: { ...content.difficulty.normal, ...(hp ? { enemyHp: hp } : {}), ...(dmg ? { enemyDmg: dmg } : {}) } } } : content;
 for (const h of heroes) {
   const r = ['balanced', 'items_lean', 'fortress'].flatMap(st => Array.from({ length: seeds }, (_, i) => playHeadless(200 + i, h, st, 200_000, c)));
-  console.log(JSON.stringify({ hero: h, wins: r.filter(x => x.state === 'won').length, games: r.length, waves: r.map(x => x.wave) }));
+  console.log(JSON.stringify({ hero: h, wins: r.filter(x => x.state === 'won').length, games: r.length, waves: r.map(x => x.wave), adapt: r.map(x => x.adapt) }));
 }

@@ -578,6 +578,7 @@ export class Renderer3D {
       else if (e.t === 'heroDied' && (e.p ?? 0) === this.me) { this.deathT = 1.2; this.burst(w.x[g.heroId], w.y[g.heroId], 0xd8d0c0, 14, 3, 2, 0.6); }
       else if (e.t === 'heroRespawned' && (e.p ?? 0) === this.me) { this.pillarT = 1; this.sparkle(w.x[g.heroId], w.y[g.heroId], 1.6, 0xfff2b0, 24, 4); }
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
+      else if (e.t === 'bash' && this.pv.length < 450) { this.ring(e.x, e.y, 1.1, 0xfff27a, 0.18); this.sparkle(e.x, e.y, 0.5, 0xfff27a, 5, 4, 0.35); }
       else if (e.t === 'waveStarted') for (const id of e.gates) { const gt = this.map.gates.find(q => q.id === id); if (gt) { const [gx, gy] = gt.road[0]; this.glowFx(gx, gy, 2.4, e.boss ? 0xff4aff : 0xc08aff, 1.2, true); this.sparkle(gx, gy, 3, 0xe0b0ff, 16, 4, 1); } }
       if (e.t === 'enemyAbility' && e.id >= 0) { this.abil[e.id] = 0.55; this.abilKind[e.id] = e.ability === 'stomp' || e.ability === 'fire_ring' || e.ability === 'leap' ? 1 : e.ability === 'harden' ? 2 : 0; this.atk[e.id] = 0.4; }
       if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'explode' || e.ability === 'fire_ring')) this.shake(e.ability === 'explode' ? 0.25 : 0.45);
