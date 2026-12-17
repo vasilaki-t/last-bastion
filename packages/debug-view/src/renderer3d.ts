@@ -86,7 +86,7 @@ export class Renderer3D {
   // per-unit animation state (indexed by entity id)
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
-  private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
+  private born = new Float32Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
   private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private lean = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
@@ -114,8 +114,8 @@ export class Renderer3D {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x9fc7e6);
-    this.scene.fog = new THREE.Fog(0x9fc7e6, 70, 140);
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+    this.scene.fog = new THREE.Fog(0x9fc7e6, 216, 286); // camera stands 219 m from its target
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 700);
     this.hemi = new THREE.HemisphereLight(0xcfe2ff, 0x3a5a2a, 0.75); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d8, 1.9); this.sun.position.set(30, 60, 20); this.scene.add(this.sun, this.sun.target);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048);
@@ -181,7 +181,7 @@ export class Renderer3D {
     const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter'; this.scene.add(G);
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
-    const gGeo = new THREE.PlaneGeometry(m.size + 120, m.size + 120, 150, 150).rotateX(-Math.PI / 2);
+    const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
     const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(winter ? 0xe6edf4 : 0x6aa84f), c2 = new THREE.Color(winter ? 0xc9d6e4 : 0x4f8a3c), c3 = new THREE.Color(winter ? 0xf7fafd : 0x8ab85a), tmp = new THREE.Color();
     const dirt = new THREE.Color(winter ? 0x9a8e86 : 0xc0a070), dirtD = new THREE.Color(winter ? 0xb8bcc4 : 0x9a7a50), rock = new THREE.Color(winter ? 0x7d8796 : 0x7a8a5a);
     for (let i = 0; i < pos.count; i++) {
@@ -189,7 +189,7 @@ export class Renderer3D {
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
       const n = Math.sin(x * 0.13) * Math.cos(z * 0.11) + Math.sin(x * 0.041 + z * 0.057) * 0.8;
       const rd = roadDist(x, z), onRoad = rd < 3.6;
-      pos.setY(i, (onRoad ? 0 : (r() - 0.5) * 0.25) + edge * edge * 0.04 + edge * (0.5 + n * 0.3));
+      pos.setY(i, (onRoad ? 0 : (r() - 0.5) * 0.25) + Math.min(18, edge * edge * 0.04 + edge * (0.5 + n * 0.3)));
       tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.25)).offsetHSL(0, 0, (r() - 0.5) * 0.015);
       if (edge > 4) tmp.lerp(rock, Math.min(1, (edge - 4) / 10));
       if (rd < 4.2) tmp.lerp(rd < 2.4 ? dirt : dirtD, rd < 2.4 ? 1 : Math.max(0, (4.2 - rd) / 1.8));
@@ -289,7 +289,7 @@ export class Renderer3D {
     const conifers = new THREE.InstancedMesh(coniferGeo(winter), vmat(), 420), rounds = new THREE.InstancedMesh(roundTreeGeo(winter), vmat(), 140);
     const bushes = new THREE.InstancedMesh(bushGeo(), vmat(), 50), rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a), 40);
     let nc = 0, nr = 0, nb = 0, k = 0;
-    const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: edge * edge * 0.04 + edge * 0.5 }; };
+    const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: Math.min(18, edge * edge * 0.04 + edge * 0.5) }; };
     for (const t of treesOf(m)) { // the same trees the simulation collides with
       const { h } = lift(t.x, t.y), sc = t.s;
       this.m.compose(this.v.set(t.x, h, t.y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
@@ -502,7 +502,8 @@ export class Renderer3D {
     this.camPrev.x = tx; this.camPrev.y = ty;
     this.target.lerp(this.v.set(tx + this.lead.x, 0, ty + this.lead.y), 1 - Math.exp(-dt * 9));
     const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
-    this.camera.position.set(this.target.x + 40 + (Math.random() - 0.5) * sk, 46 + (Math.random() - 0.5) * sk, this.target.z + 40 + (Math.random() - 0.5) * sk);
+    // Far back along the same view line (orthographic: no change in size), so tall hills at the map's rim are never cut by the near plane.
+    this.camera.position.set(this.target.x + 120 + (Math.random() - 0.5) * sk, 138 + (Math.random() - 0.5) * sk, this.target.z + 120 + (Math.random() - 0.5) * sk);
     this.camera.lookAt(this.target); this.wCenter.value.copy(this.target); uHero.value.set(tx, w.alive[h] ? 1 : 0, ty);
     this.sun.position.set(this.target.x + 22, 48, this.target.z + 12); this.sun.target.position.copy(this.target);
     const camQ = this.camera.quaternion;
@@ -525,7 +526,7 @@ export class Renderer3D {
         if (this.gen[i] !== w.gen[i] || Math.hypot(x - this.sx[i], y - this.sy[i]) > 4) { this.sx[i] = x; this.sy[i] = y; } else { const a = Math.min(1, dt * 16); this.sx[i] += (x - this.sx[i]) * a; this.sy[i] += (y - this.sy[i]) * a; }
         continue;
       }
-      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
+      if (this.gen[i] !== w.gen[i]) { this.gen[i] = w.gen[i]; this.px[i] = x; this.py[i] = y; this.sx[i] = x; this.sy[i] = y; this.lunge[i] = 0; this.flash[i] = 0; this.atk[i] = 0; this.kbT[i] = 0; this.born[i] = this.time; if (k === KIND.enemy && spawnFx++ < 2 && Math.hypot(x, y) > 40) this.sparkle(x, y, 1.2, 0xc08aff, 6, 3, 0.6); }
       // Face the direction of movement (attacks set the angle from events).
       const mdx = x - this.px[i], mdy = y - this.py[i];
       if (mdx * mdx + mdy * mdy > 1e-4) this.angle[i] = Math.atan2(mdx, mdy);
@@ -546,7 +547,9 @@ export class Renderer3D {
       this.q.setFromEuler(this.eu.set(lungeOff * 0.7, this.angle[i], tilt, 'YXZ')); // lean into the blow
       if (k === KIND.enemy) {
         const boss = (w.flags[i] & FLAG.boss) !== 0, type = g.enemyTypes[w.type[i]], im = this.enemyMesh.get(type)!;
-        const elite = (w.flags[i] & FLAG.elite) !== 0, sc = r * (boss ? 1.15 : elite ? 1.22 : 1.1) * pop;
+        // Newcomers grow out of the portal with a small overshoot.
+        const age = Math.min(1, (this.time - this.born[i]) / 0.4), grow = age >= 1 ? 1 : 1 + 2.2 * (age - 1) ** 3 + 1.2 * (age - 1) ** 2;
+        const elite = (w.flags[i] & FLAG.elite) !== 0, sc = r * (boss ? 1.15 : elite ? 1.22 : 1.1) * pop * Math.max(0.05, grow);
         const n = this.enemyCount.get(type) ?? 0;
         if (n >= im.instanceMatrix.count) continue;
         this.m.compose(this.v.set(x + ox, bob, y + oz), this.q, this.s.set(sc, sc, sc));
@@ -662,7 +665,7 @@ export class Renderer3D {
     // Projectiles: small shards for attacks, glowing orbs for ability missiles.
     const sh = g.debugShapes();
     let np = 0, no = 0;
-    for (const p of sh.projectiles) { if (np >= 512) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
+    for (const p of sh.projectiles) { if (np >= 512) break; if (this.pv.length < 420 && Math.random() < 0.6) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.2, vz: 0, t: 0.18, c: 0xffe6a0 }); this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
     for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
     // Zones; delayed strikes fall from the sky as meteors.
     for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: 0xe9ffd0 }); }
