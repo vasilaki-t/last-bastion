@@ -25,10 +25,10 @@ describe('GDD-4.3 hero progression', () => {
     h.level = 19; expect(canLearn(h, 'R')).toBe(false);
     h.level = 20; expect(canLearn(h, 'R')).toBe(true);
   });
-  it('level 1 stats match spec 02 (728 HP, 44 damage for the warrior)', () => {
+  it('level 1 stats match spec 02 (728 HP, 46 damage for the warrior after the buff)', () => {
     const s = heroStats(newHero(content.heroes.warrior!));
     expect(s.hp).toBe(728);
-    expect(s.damage).toBe(44);
+    expect(s.damage).toBe(46);
   });
   it('xp carries over across several levels', () => {
     const h = newHero(content.heroes.archer!);

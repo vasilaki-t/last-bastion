@@ -40,9 +40,9 @@ const ITEM_ICON: Record<string, string> = {
   war_gauntlet: 'gloves', iron_helm: 'armor', hunter_charm: 'ring', moon_pendant: 'gem', knight_shield: 'shield', fury_gauntlets: 'gloves', falcon_eye: 'wing',
   moon_staff: 'staff', troll_heart: 'drop', dragon_lance: 'reaper', heavy_club: 'axe', iron_flail: 'axe', skull_crusher: 'axe', fortress_wall: 'shield', hawk_crown: 'crown', moon_scepter: 'staff', troll_crown: 'crown',
   dragon_fang: 'fang', eternal_bulwark: 'mail', moon_throne: 'crown', storm_eye: 'orb',
-  ember_blade: 'sword', magma_plate: 'mail', phoenix_fang: 'fang', volcano_maul: 'axe', cinder_veil: 'feather', sun_staff: 'staff', flame_crown: 'crown', dragon_heart: 'drop', titan_bulwark: 'shield', star_throne: 'crown', tempest_eye: 'orb', bog_blade: 'sword', mire_plate: 'mail', hydra_fang: 'fang', root_maul: 'axe', mist_veil: 'feather', willow_staff: 'staff', moss_crown: 'crown', swamp_heart: 'drop', ancient_bulwark: 'shield', moon_bog_throne: 'crown', marsh_eye: 'orb',
+  ember_blade: 'sword', magma_plate: 'mail', phoenix_fang: 'fang', volcano_maul: 'axe', cinder_veil: 'feather', sun_staff: 'staff', flame_crown: 'crown', dragon_heart: 'drop', titan_bulwark: 'shield', star_throne: 'crown', tempest_eye: 'orb', sun_scimitar: 'sword', dune_plate: 'mail', scorpion_fang: 'fang', sandstone_maul: 'axe', mirage_veil: 'feather', oasis_staff: 'staff', pharaoh_crown: 'crown', sun_heart: 'drop', pyramid_bulwark: 'shield', star_dune_throne: 'crown', sandstorm_eye: 'orb', bog_blade: 'sword', mire_plate: 'mail', hydra_fang: 'fang', root_maul: 'axe', mist_veil: 'feather', willow_staff: 'staff', moss_crown: 'crown', swamp_heart: 'drop', ancient_bulwark: 'shield', moon_bog_throne: 'crown', marsh_eye: 'orb',
 };
-const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e', '#e07aff', '#7dffc0', '#c8ff5a'];
+const TIER_COL = ['#e8dfc4', '#e8dfc4', '#7ab8ff', '#f2a64e', '#e07aff', '#7dffc0', '#c8ff5a', '#ffd23a'];
 export function itemIcon(id: string, tier = 1): string {
   const col = id === 'potion_health' || id === 'potion_big' ? '#ff6a6a' : id === 'fire_bomb' ? '#ff9a4a' : id === 'potion_mana' ? '#6aa8ff' : TIER_COL[tier] ?? TIER_COL[1];
   return `<svg class="ico" viewBox="0 0 24 24" style="stroke:${col}">${P[ITEM_ICON[id]] ?? P.gem}</svg>`;

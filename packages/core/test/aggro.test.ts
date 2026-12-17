@@ -55,3 +55,17 @@ describe('new enemy abilities', () => {
     expect(w.armor[e]).toBe(a0);
   });
 });
+
+describe('catapult', () => {
+  it('stops out of the Bastion\'s reach, smashes it from afar and ignores the hero', () => {
+    const g = new Game(5, 'warrior'), w = g.w, h = g.heroId, b = g.bastionId;
+    w.x[h] = 60; w.y[h] = 60; w.dmg[h] = 0;
+    const e = g.spawnEnemyAt('catapult', 0, 26); g.refreshGrid();
+    const hp0 = w.hp[b], ehp0 = w.hp[e];
+    for (let i = 0; i < 20 * 20; i++) g.step();
+    expect(w.alive[e]).toBe(1);
+    expect(w.gap(e, b)).toBeGreaterThan(w.range[b]); // the Bastion cannot shoot back
+    expect(w.hp[e]).toBe(ehp0);
+    expect(w.hp[b]).toBeLessThan(hp0);
+  });
+});

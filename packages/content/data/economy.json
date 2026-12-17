@@ -206,6 +206,44 @@
         "levels": 6,
         "price": 380000,
         "growth": 1.1
+      },
+      {
+        "id": "book_str5",
+        "name": "Книга барханов",
+        "chapter": 5,
+        "stats": {
+          "str": 600
+        },
+        "price": 1000000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_agi5",
+        "name": "Книга миража",
+        "chapter": 5,
+        "stats": {
+          "agi": 600
+        },
+        "price": 1000000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_int5",
+        "name": "Книга звёздного неба",
+        "chapter": 5,
+        "stats": {
+          "int": 600
+        },
+        "price": 1000000,
+        "growth": 1.15
+      },
+      {
+        "id": "book_xp5",
+        "name": "Солнечный том опыта",
+        "chapter": 5,
+        "levels": 8,
+        "price": 1300000,
+        "growth": 1.1
       }
     ]
   },

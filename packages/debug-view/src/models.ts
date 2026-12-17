@@ -33,6 +33,13 @@ export function enemyModel(type: string, color: number): THREE.BufferGeometry {
   if (ENEMY_LOOKS[type]) return buildMerged(ENEMY_LOOKS[type], 9);
   const bm = bossModel(type, color); if (bm) return bm;
   switch (type) {
+    case 'catapult': { // a siege engine on four wheels: frame, throwing arm with a sling bucket, counterweight
+      const w2 = 0x7a5432, w3 = 0x5a3c22;
+      const wheels: Part[] = [-0.75, 0.75].flatMap(x => [-0.8, 0.8].map(z => [at(rotX(cyl(0.38, 0.38, 0.16, 10), 0).rotateZ(Math.PI / 2), x, 0.38, z), w3] as Part));
+      return build([...wheels, [at(new THREE.BoxGeometry(1.3, 0.22, 2.1), 0, 0.62, 0), w2], [at(new THREE.BoxGeometry(0.14, 1.3, 0.14), -0.45, 1.3, 0.2), w2], [at(new THREE.BoxGeometry(0.14, 1.3, 0.14), 0.45, 1.3, 0.2), w2],
+        [at(new THREE.BoxGeometry(1.0, 0.12, 0.12), 0, 1.9, 0.2), w3], [at(rotX(new THREE.BoxGeometry(0.16, 0.16, 2.4), -0.55), 0, 1.75, -0.1), w2],
+        [at(new THREE.SphereGeometry(0.28, 8, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0, 2.4, -1.15), w3], [at(new THREE.DodecahedronGeometry(0.22, 0), 0, 2.45, -1.15), 0x8a8580],
+        [at(new THREE.BoxGeometry(0.6, 0.5, 0.5), 0, 1.15, 0.95), iron], [at(new THREE.BoxGeometry(0.08, 0.08, 0.6), 0, 0.85, 1.35), iron]]); }
     case 'hound': return build([[at(rotX(cyl(0.4, 0.45, 1.5), Math.PI / 2), 0, 0.6, 0), color], [at(new THREE.ConeGeometry(0.35, 0.7, 5).rotateX(Math.PI / 2), 0, 0.85, 0.95), dark],
       [at(new THREE.ConeGeometry(0.12, 0.35, 4), -0.18, 1.15, 0.75), dark], [at(new THREE.ConeGeometry(0.12, 0.35, 4), 0.18, 1.15, 0.75), dark],
       ...[[-0.3, 0.5], [0.3, 0.5], [-0.3, -0.5], [0.3, -0.5]].map(([x, z]) => [at(cyl(0.09, 0.07, 0.55, 4), x, 0.27, z), dark] as Part)]);

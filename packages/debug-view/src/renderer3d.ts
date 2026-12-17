@@ -11,7 +11,8 @@ import { bastionGeo, bushGeo, coniferGeo, edgeStoneGeo, fountainGeo, gateGeo, la
 import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradient, walkMaterial, type HeroRig } from './models';
 import { SUMMON_TYPES } from '@lb/core';
 
-const TYPE_COL: Record<string, number> = { raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
+const TYPE_COL: Record<string, number> = { catapult: 0x8a6a42, raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
+const STORM_SKY = new THREE.Color(0xc89a58);
 const AFFIX_IDS = ((content.combat as unknown as { waveAffixes?: { id: string }[] }).waveAffixes ?? []).map(a => a.id);
 export const HERO_COL: Record<string, number> = { roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
 const CAST_COL: Record<string, number> = { roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
@@ -161,6 +162,7 @@ export class Renderer3D {
       this.eliteRings = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false }), 200); this.eliteRings.renderOrder = 2;
       this.eliteRings.count = 0; this.eliteRings.frustumCulled = false; this.scene.add(this.eliteRings); }
     this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }), CAPACITY); this.shadows.count = 0;
+    this.boulders = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshToonMaterial({ color: 0x8a8278, gradientMap: toonGradient() }), 32); this.boulders.count = 0; this.boulders.frustumCulled = false; this.boulders.castShadow = true; this.scene.add(this.boulders);
     this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
     this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 256); this.orbs.count = 0;
     const bar = new THREE.PlaneGeometry(1, 0.14);
@@ -191,9 +193,9 @@ export class Renderer3D {
   }
 
   /** Current map and theme; setMap() rebuilds the scenery for another chapter. */
-  map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' | 'swamp' = 'meadow';
+  map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert' = 'meadow';
   private mapGroup = new THREE.Group();
-  setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp') {
+  setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert') {
     if (m === this.map && theme === this.theme) return;
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
@@ -202,16 +204,16 @@ export class Renderer3D {
     this.buildMap();
     const winter = theme === 'winter';
     const ash = theme === 'ash';
-    const swamp = theme === 'swamp';
-    this.skyDay.set(swamp ? 0xa4b49a : winter ? 0xbcd2e8 : ash ? 0xc89a80 : 0x9fc7e6); this.skyDusk.set(swamp ? 0x6a7a5a : winter ? 0x9a8ac8 : ash ? 0x8a4a3a : 0xe8a070);
+    const swamp = theme === 'swamp', desert = theme === 'desert';
+    this.skyDay.set(desert ? 0xe8d2a8 : swamp ? 0xa4b49a : winter ? 0xbcd2e8 : ash ? 0xc89a80 : 0x9fc7e6); this.skyDusk.set(desert ? 0xd88a5a : swamp ? 0x6a7a5a : winter ? 0x9a8ac8 : ash ? 0x8a4a3a : 0xe8a070);
   }
   private buildMap() {
-    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash', swamp = this.theme === 'swamp'; this.scene.add(G);
+    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash', swamp = this.theme === 'swamp', desert = this.theme === 'desert'; this.scene.add(G);
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
-    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
-    const dirt = new THREE.Color(swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
+    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
+    const dirt = new THREE.Color(desert ? 0xa8845a : swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(desert ? 0xb8925e : swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(desert ? 0xb08048 : swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
@@ -286,7 +288,7 @@ export class Renderer3D {
       }
     }
     edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; G.add(edgeStones); // only a few stones: keep the roads clean
-    const pm = mat(swamp ? 0x9a967e : winter ? 0xb8bcc6 : ash ? 0x8a7a70 : 0xc8b48a);
+    const pm = mat(desert ? 0xdcc8a0 : swamp ? 0x9a967e : winter ? 0xb8bcc6 : ash ? 0x8a7a70 : 0xc8b48a);
     // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
     pm.onBeforeCompile = sh => {
       sh.uniforms.uSnow = { value: winter ? 1 : 0 };
@@ -337,14 +339,14 @@ export class Renderer3D {
     G.add(water); this.water = water;
     for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new Chunked(coniferGeo(winter, ash, swamp), vmat()), rounds = new Chunked(roundTreeGeo(winter, ash, swamp), vmat());
+    const conifers = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat()), rounds = new Chunked(roundTreeGeo(winter, ash, swamp, desert), vmat());
     const bushes = new Chunked(bushGeo(), vmat()), rocks = new Chunked(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a));
     let nc = 0, nr = 0, nb = 0, k = 0;
     const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: Math.min(18, edge * edge * 0.04 + edge * 0.5) }; };
     for (const t of treesOf(m)) { // the same trees the simulation collides with
       const { h } = lift(t.x, t.y), sc = t.s;
       this.m.compose(this.v.set(t.x, h, t.y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.85 + r() * 0.4), sc));
-      if (swamp) this.col.setHSL(0.2, 0.16, 0.74 + r() * 0.16); else if (winter) this.col.setHSL(0.58, 0.1, 0.92 + r() * 0.08); else if (ash) this.col.setHSL(0.06, 0.1, 0.85 + r() * 0.15); else this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
+      if (desert) this.col.setHSL(0.12, 0.12, 0.86 + r() * 0.12); else if (swamp) this.col.setHSL(0.2, 0.16, 0.74 + r() * 0.16); else if (winter) this.col.setHSL(0.58, 0.1, 0.92 + r() * 0.08); else if (ash) this.col.setHSL(0.06, 0.1, 0.85 + r() * 0.15); else this.col.setHSL(0.3, 0.08, 0.94 + r() * 0.06);
       if (!t.round) { conifers.setMatrixAt(nc, this.m); conifers.setColorAt(nc++, this.col); } else { rounds.setMatrixAt(nr, this.m); rounds.setColorAt(nr++, this.col); }
     }
     for (let i = 0; i < 3000 && (nb < 50 || k < 40); i++) { // bushes and rocks: decoration only, walkable
@@ -357,13 +359,13 @@ export class Renderer3D {
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     // Beyond the battlefield: a dense, taller forest on the rim hills (decoration only, out of reach, no shadows).
-    { const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp), vmat()); let nf = 0;
+    { const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat()); let nf = 0;
       for (let i = 0; i < n * 6 && nf < n; i++) {
         const x = (r() - 0.5) * (m.size + 230), y = (r() - 0.5) * (m.size + 230), d = Math.max(Math.abs(x), Math.abs(y));
         if (d < halfMap + 36 || roadDist(x, y) < 8) continue;
         const { h } = lift(x, y), sc = 1.3 + r() * 0.9;
         this.m.compose(this.v.set(x, h - 0.2, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * (0.9 + r() * 0.5), sc));
-        if (swamp) this.col.setHSL(0.2, 0.16, 0.74 + r() * 0.16); else if (winter) this.col.setHSL(0.58, 0.1, 0.85 + r() * 0.12); else if (ash) this.col.setHSL(0.06, 0.1, 0.8 + r() * 0.15); else this.col.setHSL(0.3, 0.12, 0.75 + r() * 0.2);
+        if (desert) this.col.setHSL(0.12, 0.12, 0.86 + r() * 0.12); else if (swamp) this.col.setHSL(0.2, 0.16, 0.74 + r() * 0.16); else if (winter) this.col.setHSL(0.58, 0.1, 0.85 + r() * 0.12); else if (ash) this.col.setHSL(0.06, 0.1, 0.8 + r() * 0.15); else this.col.setHSL(0.3, 0.12, 0.75 + r() * 0.2);
         far.setMatrixAt(nf, this.m); far.setColorAt(nf++, this.col);
       }
       far.count = nf; far.build(G, false, true); }
@@ -397,7 +399,7 @@ export class Renderer3D {
       fire.add(new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 7).translate(0, 0.45, 0), fm(0xff7a1a)), new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.6, 6).translate(0, 0.3, 0), fm(0xffe08a)));
       fire.position.set(cp.x, h + 0.2, cp.y); G.add(fire); this.campFire = fire;
     } }
-    this.buildWeather(winter, ash, swamp);
+    this.buildWeather(winter, ash, swamp, desert);
   }
   /** Warm light around lanterns and windows; brighter at dusk (sprites, no real lights). */
   private glows: THREE.Sprite[] = [];
@@ -408,13 +410,13 @@ export class Renderer3D {
   }
   /** Falling snow (winter) or drifting pollen (meadow) in a box that wraps around the camera's target. */
   private weather: THREE.Points | null = null; private wCenter = { value: new THREE.Vector3() };
-  private buildWeather(winter: boolean, ash = false, swamp = false) {
-    const n = swamp ? (PHONE ? 140 : 260) : winter ? (PHONE ? 420 : 900) : ash ? (PHONE ? 220 : 420) : (PHONE ? 90 : 180), pos = new Float32Array(n * 3), r = rng(11);
+  private buildWeather(winter: boolean, ash = false, swamp = false, desert = false) {
+    const n = desert ? (PHONE ? 220 : 420) : swamp ? (PHONE ? 140 : 260) : winter ? (PHONE ? 420 : 900) : ash ? (PHONE ? 220 : 420) : (PHONE ? 90 : 180), pos = new Float32Array(n * 3), r = rng(11);
     for (let i = 0; i < n; i++) { pos[i * 3] = (r() - 0.5) * 70; pos[i * 3 + 1] = r() * 26; pos[i * 3 + 2] = (r() - 0.5) * 70; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uTime: this.uTime, uC: this.wCenter, uFall: { value: swamp ? 0.08 : winter ? 2.2 : ash ? 0.7 : 0.25 }, uSize: { value: (swamp ? 5.0 : winter ? 4.0 : 3.5) * Math.min(2, devicePixelRatio) }, uCol: { value: new THREE.Color(swamp ? 0xd8ff6a : winter ? 0xffffff : ash ? 0xff8a3a : 0xfff2b0) }, uA: { value: swamp ? 0.95 : winter ? 0.85 : ash ? 0.8 : 0.55 } },
+      uniforms: { uTime: this.uTime, uC: this.wCenter, uFall: { value: desert ? 0.35 : swamp ? 0.08 : winter ? 2.2 : ash ? 0.7 : 0.25 }, uSize: { value: (desert ? 3.0 : swamp ? 5.0 : winter ? 4.0 : 3.5) * Math.min(2, devicePixelRatio) }, uCol: { value: new THREE.Color(desert ? 0xf4dca8 : swamp ? 0xd8ff6a : winter ? 0xffffff : ash ? 0xff8a3a : 0xfff2b0) }, uA: { value: desert ? 0.7 : swamp ? 0.95 : winter ? 0.85 : ash ? 0.8 : 0.55 } },
       vertexShader: `uniform float uTime, uFall, uSize; uniform vec3 uC; varying float vA;
         void main() { vec3 p = position; float k = 0.6 + 0.4 * fract(p.x * 7.13);
           p.y = mod(p.y - uTime * uFall * k, 26.0); p.x += sin(uTime * 0.8 + p.z * 0.3) * 0.9; p.z += cos(uTime * 0.6 + p.x * 0.2) * 0.6;
@@ -515,6 +517,7 @@ export class Renderer3D {
     this.coins = this.coins.filter(c => c.t < 99); cm.count = n; cm.instanceMatrix.needsUpdate = true;
   }
   // Chain hook: a chain shoots out to the target point, then reels back to the hero.
+  private boulders!: THREE.InstancedMesh;
   private slowFxT = 0; private buffFxT = 0; private campFire: THREE.Group | null = null; private smokeFxT = 0;
   private hookFx: { x0: number; y0: number; x1: number; y1: number; t: number; hit: boolean } | null = null; private hookMesh: THREE.Group | null = null;
   private drawHook(dt: number, g: Game) {
@@ -615,6 +618,9 @@ export class Renderer3D {
     const w = g.w, cls = this.heroCls;
     for (const e of ev) {
       if (e.t === 'attack') { this.lunge[e.source] = 0.18; this.atk[e.source] = 0.4; if (e.source === g.heroId) { this.atkT = (content.heroes[this.heroCls]?.range ?? 2) > 3 ? 0.35 : 0.32; if ((content.heroes[this.heroCls]?.range ?? 2) <= 3) { this.slashT = 0.22; this.combo = (this.combo + 1) % 3; } if (w.alive[e.target]) { this.faceAng = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); this.faceT = 0.7; } } if (w.alive[e.target]) this.angle[e.source] = Math.atan2(w.x[e.target] - w.x[e.source], w.y[e.target] - w.y[e.source]); }
+      else if (e.t === 'damage' && e.target === g.bastionId && e.source >= 0 && w.kind[e.source] === KIND.enemy && g.enemyTypes[w.type[e.source]] === 'catapult') { // a boulder smashes into the wall
+        const a = Math.atan2(w.x[e.source] - w.x[e.target], w.y[e.source] - w.y[e.target]), r = w.r[e.target], bx = w.x[e.target] + Math.sin(a) * r, by = w.y[e.target] + Math.cos(a) * r;
+        this.burst(bx, by, 0x9a9288, 16, 5, 4, 1.5, 0.6); this.ring(bx, by, 2.4, 0xd8c8a8, 0.3); this.shake(0.35); this.bastionHurt = 0.4; }
       else if (e.t === 'damage') { this.flash[e.target] = 0.12;
         // Impact sparks where the hero's blows land (bigger and golden on a crit); limited so crowds stay cheap.
         if (e.source === g.heroId && w.kind[e.target] === KIND.enemy && this.pv.length < 380) { const t = e.target, hh = 0.8 + w.r[t]; this.burst(w.x[t], w.y[t], e.crit ? 0xffd84a : 0xfff6e0, e.crit ? 9 : 3, e.crit ? 4 : 2.5, 2.5, hh, e.crit ? 0.35 : 0.22); }
@@ -859,7 +865,12 @@ export class Renderer3D {
     // Projectiles: small shards for attacks, glowing orbs for ability missiles.
     const sh = g.debugShapes();
     let np = 0, no = 0;
-    for (const p of sh.projectiles) { if (np >= 512) break; if (this.pv.length < 420 && Math.random() < 0.6) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.2, vz: 0, t: 0.18, c: 0xffe6a0 }); this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
+    let nb = 0;
+    for (const p of sh.projectiles) if (p.h >= 0 && nb < 32) { // siege stones: tumbling boulders in a high arc, dust trailing
+      if (this.pv.length < 440 && Math.random() < 0.5) this.pv.push({ x: p.x, y: p.h, z: p.y, vx: 0, vy: 0.1, vz: 0, t: 0.3, c: 0xb8a890 });
+      this.m.compose(this.v.set(p.x, p.h, p.y), this.q.setFromEuler(this.eu.set(this.time * 5, this.time * 3, 0)), this.s.setScalar(1)); this.boulders.setMatrixAt(nb++, this.m); }
+    this.boulders.count = nb; this.boulders.instanceMatrix.needsUpdate = true;
+    for (const p of sh.projectiles) { if (p.h >= 0) continue; if (np >= 512) break; if (this.pv.length < 420 && Math.random() < 0.6) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.2, vz: 0, t: 0.18, c: 0xffe6a0 }); this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.setFromAxisAngle(UP, this.time * 10), this.s.setScalar(1)); this.shots.setMatrixAt(np++, this.m); }
     for (const p of sh.missiles) { if (Math.random() < 0.5) this.pv.push({ x: p.x, y: 1.2, z: p.y, vx: 0, vy: 0.5, vz: 0, t: 0.3, c: p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff }); if (no >= 256) break; this.m.compose(this.v.set(p.x, 1.2, p.y), this.q.identity(), this.s.setScalar(p.r > 0.3 ? 1.4 : 0.7)); this.orbs.setMatrixAt(no, this.m); this.orbs.setColorAt(no++, this.col.setHex(p.r > 0.3 ? 0xff8a3a : CAST_COL[cls] ?? 0xffffff)); }
     // Zones; delayed strikes fall from the sky as meteors.
     for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: 0xe9ffd0 }); }
@@ -922,7 +933,9 @@ export class Renderer3D {
     uWind.value = this.time;
     if (this.glowMat) this.glowMat.opacity = Math.min(0.95, 0.22 + dusk * 0.65 + (this.theme === 'winter' ? 0.15 : 0) + (bossAlive ? 0.15 : 0)) * (0.92 + Math.sin(this.time * 7.3) * 0.04 + Math.sin(this.time * 3.1) * 0.04);
     const want = this.skyDay.clone().lerp(this.skyDusk, dusk * 0.7); if (bossAlive) want.lerp(this.skyBoss, 0.6);
+    if (g.stormT > 0) want.lerp(STORM_SKY, 0.75); // sandstorm: the air turns ochre
     this.sky.lerp(want, Math.min(1, dt * 1.5));
+    if (this.weather) { const wm = this.weather.material as THREE.ShaderMaterial; wm.uniforms.uFall.value += ((g.stormT > 0 ? 3.5 : this.theme === 'desert' ? 0.35 : wm.uniforms.uFall.value) - wm.uniforms.uFall.value) * Math.min(1, dt * 2); }
     (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
     this.hemi.color.copy(this.sky).lerp(Renderer3D.SKY_TINT, 0.6); this.sun.intensity = 1.9 - dusk * 0.5 - (bossAlive ? 0.35 : 0);
 

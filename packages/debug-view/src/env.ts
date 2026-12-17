@@ -81,13 +81,24 @@ export function shopGeo(id: string): THREE.BufferGeometry {
 }
 
 const SNOW = 0xf4f8fc;
-export function coniferGeo(winter = false, ash = false, swamp = false): THREE.BufferGeometry {
+export function coniferGeo(winter = false, ash = false, swamp = false, desert = false): THREE.BufferGeometry {
+  if (desert) { // saguaro cactus: a ribbed trunk with two bent arms and a flower
+    const G = 0x5a8a4a, arm = (sx: number, y: number, h: number): [THREE.BufferGeometry, number][] => [[T(RZ(cyl(0.2, 0.2, 0.7, 7), sx * Math.PI / 2), sx * 0.45, y, 0), G], [T(cyl(0.2, 0.22, h, 7), sx * 0.8, y + h / 2, 0), G], [T(new THREE.SphereGeometry(0.2, 7, 5), sx * 0.8, y + h, 0), G]];
+    return merge([[T(cyl(0.34, 0.4, 3.6, 8), 0, 1.8, 0), 0x4e7e40], [T(new THREE.SphereGeometry(0.34, 8, 6), 0, 3.6, 0), G], ...arm(1, 1.6, 1.3), ...arm(-1, 2.2, 0.9), [T(new THREE.SphereGeometry(0.1, 6, 4), 0, 3.95, 0), 0xf26a8a]]);
+  }
   if (swamp) return merge([[T(cyl(0.18, 0.32, 1.6, 6), 0, 0.8, 0), 0x3a3024], [T(cone(1.5, 1.9, 7), 0, 2.0, 0), 0x2a4a34], [T(cone(1.2, 0.35, 7), 0, 2.55, 0), 0x6a7a3a], [T(cone(1.1, 1.7, 7), 0, 2.95, 0), 0x30523a], [T(cone(0.7, 1.4, 7), 0, 3.8, 0), 0x385a40], [T(cone(0.32, 0.8, 7), 0, 4.5, 0), 0x40624a]]); // dark spruce with moss bands
   if (ash) return merge([[T(cyl(0.2, 0.3, 1.6, 6), 0, 0.8, 0), 0x2a2220], [T(cone(1.4, 1.8, 6), 0, 2.0, 0), 0x3a302c], [T(cone(1.05, 1.6, 6), 0, 3.0, 0), 0x463830], [T(cone(0.6, 1.2, 6), 0, 3.9, 0), 0x52403a], [T(cone(0.25, 0.5, 6), 0, 4.6, 0), 0xc0582a]]);
   if (winter) return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x24483e], [T(cone(1.45, 0.5, 7), 0, 2.55, 0), SNOW], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x2c5446], [T(cone(1.1, 0.45, 7), 0, 3.5, 0), SNOW], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x34604e], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), SNOW]]);
   return merge([[T(cyl(0.2, 0.3, 1.2, 6), 0, 0.6, 0), WOOD], [T(cone(1.7, 2.0, 7), 0, 1.9, 0), 0x2f6a3a], [T(cone(1.35, 1.8, 7), 0, 2.9, 0), 0x3a7a42], [T(cone(0.95, 1.6, 7), 0, 3.8, 0), 0x468a4a], [T(cone(0.5, 1.0, 7), 0, 4.6, 0), 0x52985a]]);
 }
-export function roundTreeGeo(winter = false, ash = false, swamp = false): THREE.BufferGeometry {
+export function roundTreeGeo(winter = false, ash = false, swamp = false, desert = false): THREE.BufferGeometry {
+  if (desert) { // date palm: a leaning ringed trunk and a crown of fronds
+    const parts: [THREE.BufferGeometry, number][] = [];
+    for (let i = 0; i < 6; i++) parts.push([T(cyl(0.2 - i * 0.012, 0.22 - i * 0.012, 0.62, 6), i * 0.07, 0.31 + i * 0.6, 0), i % 2 ? 0x8a6a42 : 0x7a5a36]);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; parts.push([T(new THREE.BoxGeometry(0.42, 0.06, 1.9).translate(0, 0, 0.95).rotateX(0.5).rotateY(a), 0.42, 3.7, 0), i % 2 ? 0x5a9a3a : 0x6aaa48]); }
+    parts.push([T(new THREE.SphereGeometry(0.22, 7, 5), 0.42, 3.65, 0), 0x8a5a2a]);
+    return merge(parts);
+  }
   if (swamp) { // weeping willow: crooked trunk, a crown and curtains of drooping branches
     const parts: [THREE.BufferGeometry, number][] = [[T(RZ(cyl(0.22, 0.4, 2.2, 6), 0.12), 0.1, 1.1, 0), 0x4a3c2a], [T(lump(1.2), 0.2, 2.9, 0), 0x5a7a3a], [T(lump(0.9), -0.6, 2.7, 0.4), 0x6a8a42]];
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; parts.push([T(cone(0.32, 1.8, 5).rotateX(Math.PI), Math.cos(a) * 1.15, 2.0, Math.sin(a) * 1.15), i % 2 ? 0x587a36 : 0x6e8e44]); }

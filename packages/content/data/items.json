@@ -2165,5 +2165,211 @@
       "critMultSet": 3.2,
       "attackSpeed": 0.42
     }
+  },
+  {
+    "id": "sun_scimitar",
+    "name": "Солнечный ятаган",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "bog_blade"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 2569,
+      "attackSpeed": 1.092,
+      "crit": 0.455,
+      "splash": 0.728,
+      "splashRadius": 3.5
+    }
+  },
+  {
+    "id": "dune_plate",
+    "name": "Доспех дюн",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "mire_plate"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 608,
+      "str": 879,
+      "hpRegen": 473
+    }
+  },
+  {
+    "id": "scorpion_fang",
+    "name": "Жало скорпиона",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "hydra_fang"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 2028,
+      "lifesteal": 0.55,
+      "agi": 608
+    }
+  },
+  {
+    "id": "sandstone_maul",
+    "name": "Песчаный молот",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "root_maul"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 2704,
+      "crit": 0.364,
+      "splash": 0.8,
+      "splashRadius": 5
+    }
+  },
+  {
+    "id": "mirage_veil",
+    "name": "Покров миража",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "mist_veil"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 1082,
+      "crit": 0.546,
+      "armor": 203
+    }
+  },
+  {
+    "id": "oasis_staff",
+    "name": "Посох оазиса",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "willow_staff"
+      ],
+      "cost": 900000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 1217,
+      "spellPower": 10,
+      "cdr": 0.455
+    }
+  },
+  {
+    "id": "pharaoh_crown",
+    "name": "Венец пустынного царя",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "moss_crown"
+      ],
+      "cost": 900000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 879,
+      "str": 473,
+      "agi": 473,
+      "spellPower": 8,
+      "cdr": 0.364,
+      "manaRegen": 237
+    }
+  },
+  {
+    "id": "sun_heart",
+    "name": "Сердце солнца",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "swamp_heart"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "damage": 2298,
+      "attackSpeed": 1.274,
+      "lifesteal": 0.55
+    }
+  },
+  {
+    "id": "pyramid_bulwark",
+    "name": "Оплот пирамиды",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "ancient_bulwark"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "armor": 744,
+      "str": 744,
+      "hpRegen": 541,
+      "bastionArmorAura": 135
+    }
+  },
+  {
+    "id": "star_dune_throne",
+    "name": "Трон звёздных дюн",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "moon_bog_throne"
+      ],
+      "cost": 900000
+    },
+    "shop": "arcane",
+    "mods": {
+      "int": 1352,
+      "spellPower": 10,
+      "cdr": 0.4
+    }
+  },
+  {
+    "id": "sandstorm_eye",
+    "name": "Око бури",
+    "chapter": 5,
+    "tier": 7,
+    "recipe": {
+      "components": [
+        "marsh_eye"
+      ],
+      "cost": 900000
+    },
+    "shop": "forge",
+    "mods": {
+      "agi": 1284,
+      "crit": 0.55,
+      "critMultSet": 3.2,
+      "attackSpeed": 0.546
+    }
   }
 ]

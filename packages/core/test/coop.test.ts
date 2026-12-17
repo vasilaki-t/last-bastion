@@ -52,6 +52,14 @@ describe('co-op', () => {
 });
 
 describe('chapters', () => {
+  it('chapter 5 «Песчаные дюны»: sandstorms come and go, enemies run faster during them', () => {
+    const g = new Game(4, 'warrior', undefined, { chapter: 5 }), st = g.chapter.storm!;
+    expect(g.chapter.theme).toBe('desert');
+    g.push({ t: 'callWave' }); g.step();
+    let on = false, off = false;
+    for (let i = 0; i < (st.every + st.duration + 2) * 20; i++) { g.w.hp[g.bastionId] = g.w.maxHp[g.bastionId]; g.step(); for (const e of g.events) if (e.t === 'storm') { if (e.on) on = true; else off = true; } g.events.length = 0; }
+    expect(on).toBe(true); expect(off).toBe(true);
+  });
   it('chapter 4 «Гнилые топи» runs on its own map, and first-born items need it', () => {
     const g = new Game(4, 'warrior', undefined, { chapter: 4 });
     expect(g.chapter.theme).toBe('swamp'); expect(g.c.map.gates[0].road[0]).toEqual([-30, -76]);

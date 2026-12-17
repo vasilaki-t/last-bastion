@@ -53,6 +53,7 @@ type GameEventBody =
   | { t: 'bash'; target: number; x: number; y: number }
   | { t: 'campCleared'; gold: number; buff: number }
   | { t: 'campSpawned' }
+  | { t: 'storm'; on: boolean }
   | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
@@ -79,7 +80,7 @@ const DASH_SPEED = 35;
 /** Summoned unit kinds (index stored in world.type for rendering). */
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast'];
 
-interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean }
+interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number }
 
 export class Game {
@@ -228,6 +229,14 @@ export class Game {
   // Guards stand at the map's camp clearing and fight only heroes who come close; clearing the camp pays gold and
   // grants «Сила рощи» (+25% damage, +20% attack speed for 60 s). The camp refills two minutes later.
   campBuffT = 0;
+  /** Sandstorm (chapters with `storm`): seconds left of the current storm, and until the next one. */
+  stormT = 0; private stormNext = -1;
+  private stormStep() {
+    const st = this.chapter.storm; if (!st || this.wave <= this.chapter.waveOffset) return;
+    if (this.stormNext < 0) this.stormNext = st.every;
+    if (this.stormT > 0) { if ((this.stormT -= this.dt) <= 0) { this.stormT = 0; this.events.push({ t: 'storm', on: false }); } return; }
+    if ((this.stormNext -= this.dt) <= 0) { this.stormNext = st.every; this.stormT = st.duration; this.events.push({ t: 'storm', on: true }); }
+  }
   /** Index of the wave affix each enemy spawned with (-1: none), for the renderer. */
   readonly affixOf = new Int8Array(CAPACITY).fill(-1);
   private campT = 0; private campHome = new Map<number, { x: number; y: number }>();
@@ -342,7 +351,7 @@ export class Game {
     this.evTag = this.events.length;
     const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
     this.applyCommands();
-    this.view(0); this.waves(); this.campStep();
+    this.view(0); this.waves(); this.campStep(); this.stormStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
     this.view(0); this.eliteAuras();
     for (let i = 0; i < this.w.n; i++) {
@@ -513,7 +522,7 @@ export class Game {
   }
   private buildShapes() {
     return {
-      projectiles: this.projectiles.map(p => ({ x: p.x, y: p.y })),
+      projectiles: this.projectiles.map(p => ({ x: p.x, y: p.y, h: p.arc ? 1.6 + Math.sin(Math.min(1, Math.hypot(p.x - p.arc.x0, p.y - p.arc.y0) / p.arc.d0) * Math.PI) * p.arc.d0 * 0.35 : -1 })),
       missiles: this.missiles.map(m => ({ x: m.x, y: m.y, r: m.explodeR ? 0.5 : 0.25 })),
       zones: this.zones.map(z => ({ x: z.x, y: z.y, r: z.r })),
       delayed: this.delayed.map(d => ({ x: d.ctx.x, y: d.ctx.y, t: d.t })),
@@ -582,7 +591,8 @@ export class Game {
     }
     const ranged = w.projSpeed[id] > 0;
     this.events.push({ t: 'attack', source: id, target: t, ranged });
-    if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t], splash: spl, splashR: splR, bash });
+    const siege = w.kind[id] === KIND.enemy && this.enemyDef(id).siege; // siege stones fly in a high arc (for the renderer)
+    if (ranged) this.projectiles.push({ x: w.x[id], y: w.y[id], target: t, gen: w.gen[t], dmg, speed: w.projSpeed[id], source: id, crit, bounces, share, hit: [t], splash: spl, splashR: splR, bash, arc: siege ? { x0: w.x[id], y0: w.y[id], d0: Math.max(1, Math.hypot(w.x[t] - w.x[id], w.y[t] - w.y[id])) } : undefined });
     else {
       const tx = w.x[t], ty = w.y[t];
       this.damage(t, dmg, id, crit);
@@ -738,7 +748,7 @@ export class Game {
     let slow = w.slowT[id] > 0 ? w.slow[id] : 0;
     if (slow < (def.slowResist ?? 0)) slow = 0;
     slow *= def.slowMult ?? 1;
-    const sp = w.speed[id] * (1 - slow) * (1 + this.auraSpd[id]);
+    const sp = w.speed[id] * (1 - slow) * (1 + this.auraSpd[id]) * (this.stormT > 0 ? this.chapter.storm!.enemySpeed : 1);
     const buildingsOnly = (w.flags[id] & FLAG.buildingsOnly) !== 0;
     let t = w.validTarget(id);
     if (t >= 0 && t !== b && w.gap(id, t) > c.combat.enemyAggroRadius + 3) t = -1; // lost the hero
@@ -776,7 +786,7 @@ export class Game {
     const w = this.w, h = this.heroId;
     const aura = w.alive[h] && w.dist(h, id) - w.r[id] <= 8 ? this.stats.bastionArmorAura : 0;
     w.armor[id] = this.c.bastion.armor + this.bastionLevels.armor * this.c.bastion.upgrades.armor + aura;
-    w.atkCd[id] -= this.dt;
+    w.atkCd[id] -= this.stormT > 0 ? this.dt / this.chapter.storm!.bastionSlow : this.dt; // sand in the eyes of the archers
     if (w.atkCd[id] > 0) return;
     const t = this.nearest(id, w.range[id], TEAM.enemies);
     if (t >= 0) this.attack(id, t);

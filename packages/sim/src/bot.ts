@@ -95,8 +95,9 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
   // heroes run around while the Bastion finishes those enemies first.
   let best = -1, bd = Infinity, score = Infinity;
   for (let i = 0; i < w.n; i++) {
-    if (!w.alive[i] || w.kind[i] !== KIND.enemy) continue;
-    const db = w.dist(i, b), sc = w.dist(i, h) + 0.5 * db;
+    if (!w.alive[i] || w.kind[i] !== KIND.enemy || (w.flags[i] & 8)) continue; // camp guards are optional
+    const siege = g.enemyTypes[w.type[i]] === 'catapult'; // a catapult outranges the Bastion: go and break it first
+    const db = w.dist(i, b), sc = w.dist(i, h) + 0.5 * db - (siege && db < 24 ? 40 : 0);
     if (db < bd) bd = db;
     if (sc < score) { score = sc; best = i; }
   }
@@ -131,6 +132,7 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
     }
   }
   if (best < 0) out.push({ t: 'moveTo', x: g.c.map.fountain.x, y: g.c.map.fountain.y });
+  else if (g.enemyTypes[w.type[best]] === 'catapult') out.push({ t: 'attack', target: best });
   else out.push(w.gap(h, best) > w.range[h] + 4 ? { t: 'moveTo', x: w.x[best], y: w.y[best] } : { t: 'move', dx: 0, dy: 0 });
   return out;
 }
@@ -156,7 +158,7 @@ export function playCampaign(seed: number, hero: string, strategy = 'balanced', 
   const strat = c.strategies.find(s => s.id === strategy)!;
   const out: { state: string; wave: number; level: number; items: string[] }[] = [];
   let carry: ReturnType<Game['carryOut']> | undefined;
-  for (const chapter of [1, 2, 3, 4]) {
+  for (const chapter of [1, 2, 3, 4, 5]) {
     const g = new Game(seed + chapter * 1000, hero, c, { autoLearn: true, chapter, carry, adaptive: process.env.ADAPT === '1' });
     const bot = newBot(strat, seed + chapter);
     while (g.state === 'playing' && g.tick < 260_000) { for (const cm of botCommands(g, bot)) g.push(cm); g.step(); g.events.length = 0; }

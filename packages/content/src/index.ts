@@ -10,6 +10,7 @@ import mapJson from '../data/map.json';
 import map2Json from '../data/map2.json';
 import map3Json from '../data/map3.json';
 import map4Json from '../data/map4.json';
+import map5Json from '../data/map5.json';
 import chaptersJson from '../data/chapters.json';
 import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
@@ -84,7 +85,7 @@ export const sim = simJson;
 export const strategies = strategiesJson as StrategyDef[];
 export interface EnemyDef {
   name: string; hpMult: number; dmgMult: number; armor: number; speed: number; range: number; attackInterval: number;
-  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number;
+  radius: number; rewardMult: number; fromWave: number; weight: number; projectileSpeed?: number; buildingsOnly?: boolean; boss?: number; siege?: boolean;
   slowResist?: number; slowMult?: number; skillArmorPierce?: number; abilities?: EnemyAbility[];
 }
 export type EnemyAbility =
@@ -102,11 +103,11 @@ export type EnemyAbility =
 export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
-export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
+export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; storm?: { every: number; duration: number; enemySpeed: number; bastionSlow: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
   /** Enemy strength and rewards of the whole chapter relative to the first. */
   hpMult?: number; dmgMult?: number; armor?: number; goldMult?: number; xpMult?: number }
 export const chapters = chaptersJson as ChapterDef[];
-export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef };
+export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef, map5: map5Json as MapDef };
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;
 export interface DifficultyDef { name: string; enemyHp: number; enemyDmg: number; gold: number; waveInterval: number; extraEliteEvery?: number; bastionHp?: number }

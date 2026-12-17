@@ -51,5 +51,24 @@
       "t": 1.2,
       "name": "Тина: удары врагов вязнут — герой заметно замедляется."
     }
+  },
+  {
+    "id": 5,
+    "name": "Песчаные дюны",
+    "map": "map5",
+    "theme": "desert",
+    "waveOffset": 0,
+    "hpMult": 280,
+    "dmgMult": 65,
+    "armor": 60,
+    "goldMult": 320,
+    "xpMult": 150,
+    "storm": {
+      "every": 75,
+      "duration": 15,
+      "enemySpeed": 1.25,
+      "bastionSlow": 1.5,
+      "name": "Песчаная буря: враги быстрее, Бастион стреляет медленнее"
+    }
   }
 ]

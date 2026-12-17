@@ -1,4 +1,5 @@
 // One mechanics test per ability (spec 05, stage 2 acceptance), ids refer to spec 02 §1.
+import { content } from '@lb/content';
 import { describe, expect, it } from 'vitest';
 import * as E from '@lb/economy';
 import { Game, heroStats, type SkillKey } from '../src/index';
@@ -23,7 +24,7 @@ describe('Warrior «Бранд»', () => {
     const near = enemy(2, 0), far = enemy(7, 0);
     const mana = g.mana;
     expect(g.cast('Q')).toBe(true);
-    expect(lost(near)).toBeCloseTo(60 * sp * armor0, 2);
+    expect(lost(near)).toBeCloseTo(content.heroes.warrior!.abilities[0].damage![0] * sp * armor0, 2);
     expect(g.w.stun[near]).toBeCloseTo(1.0, 5);
     expect(lost(far)).toBe(0);
     expect(mana - g.mana).toBe(60);
