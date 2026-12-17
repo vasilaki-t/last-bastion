@@ -87,7 +87,7 @@ export class Renderer3D {
   private angle = new Float32Array(CAPACITY); private px = new Float32Array(CAPACITY); private py = new Float32Array(CAPACITY);
   private lunge = new Float32Array(CAPACITY); private flash = new Float32Array(CAPACITY); private gen = new Uint32Array(CAPACITY);
   private born = new Float32Array(CAPACITY); private trail = new Float32Array(CAPACITY); private hpTr!: THREE.InstancedMesh; private abil = new Float32Array(CAPACITY); private abilKind = new Uint8Array(CAPACITY); private sx = new Float32Array(CAPACITY); private sy = new Float32Array(CAPACITY); private atk = new Float32Array(CAPACITY);
-  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private healFxT = 0; private idleT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
+  private kbx = new Float32Array(CAPACITY); private kby = new Float32Array(CAPACITY); private kbT = new Float32Array(CAPACITY); private hurtT = 0; private healFxT = 0; private smokeT = 0; private smokes: { x: number; y: number; z: number; t: number; dark: boolean }[] = []; private smokeMesh: THREE.InstancedMesh | null = null; private idleT = 0; private castKind = 0; private lean = 0; private walkAmp = 0; private gaitX = 0; private gaitY = 0; private combo = 0; private deathT = 0; private slashT = 0; private slash: THREE.Mesh | null = null;
   private pv: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: number; g?: number }[] = [];
   private eu = new THREE.Euler(0, 0, 0, 'YXZ'); private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3(); private static readonly SKY_TINT = new THREE.Color(0xdfeeff);
   private flashes: { mesh: THREE.Mesh; t: number; T: number; r: number; col: boolean }[] = [];
@@ -509,7 +509,7 @@ export class Renderer3D {
       if (e.t === 'death' && e.kind === KIND.enemy && this.pv.length < 420) this.sparkle(e.x, e.y, 0.8, 0xffd040, 5, 3.5, 0.7); // gold glints
       if (e.t === 'death' && e.kind === KIND.enemy && this.corpses.length < 60) { this.corpses.push({ type: e.type, x: e.x, y: e.y, a: this.angle[e.id] ?? 0, r: w.r[e.id] || 0.6, boss: (w.flags[e.id] & FLAG.boss) !== 0, t: 0 }); this.burst(e.x, e.y, TYPE_COL[e.type] ?? 0xc04a3a, 5); }
       else if (e.t === 'death') this.burst(e.x, e.y, e.kind === KIND.enemy ? TYPE_COL[e.type] ?? 0xc04a3a : 0xe8e2d0, e.kind === KIND.enemy ? 10 : 6);
-      else if (e.t === 'levelUp') this.pillarT = 1;
+      else if (e.t === 'levelUp') { this.pillarT = 1; const hh = g.heroId; this.ring(w.x[hh], w.y[hh], 4.5, 0xffd84a, 0.7); this.sparkle(w.x[hh], w.y[hh], 1.4, 0xffe9a0, 16, 5, 1); }
       else if (e.t === 'heroDied' && (e.p ?? 0) === this.me) { this.deathT = 1.2; this.burst(w.x[g.heroId], w.y[g.heroId], 0xd8d0c0, 14, 3, 2, 0.6); }
       else if (e.t === 'heroRespawned' && (e.p ?? 0) === this.me) { this.pillarT = 1; this.sparkle(w.x[g.heroId], w.y[g.heroId], 1.6, 0xfff2b0, 24, 4); }
       else if (e.t === 'splash') this.ring(e.x, e.y, e.r, 0xffd9a0, 0.25);
@@ -775,6 +775,19 @@ export class Renderer3D {
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
     this.autoQuality(dt); this.drawPuffs(dt);
+    { // The Bastion shows its wounds: smoke below half health, fire below a quarter.
+      const b = g.bastionId, k = w.hp[b] / w.maxHp[b], bx = this.map.bastion.x, by = this.map.bastion.y, br = this.map.bastion.radius;
+      if (k < 0.5 && (this.smokeT -= dt) <= 0) { this.smokeT = k < 0.25 ? 0.06 : 0.14;
+        const a = Math.random() * 6.283, rr = br * (0.4 + Math.random() * 0.6);
+        this.smokes.push({ x: bx + Math.cos(a) * rr, y: 4 + Math.random() * 4, z: by + Math.sin(a) * rr, t: 0, dark: k < 0.25 });
+        if (k < 0.25) this.burst(bx + Math.cos(a) * rr, by + Math.sin(a) * rr, Math.random() < 0.5 ? 0xff7a2a : 0xffc04a, 2, 0.6, 2.5, 4 + Math.random() * 3, 0.5); }
+      if (this.smokes.length) {
+        if (!this.smokeMesh) { this.smokeMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.6, 0), new THREE.MeshBasicMaterial({ color: 0x5a5650, transparent: true, opacity: 0.45, depthWrite: false }), 80); this.smokeMesh.frustumCulled = false; this.scene.add(this.smokeMesh); }
+        let n = 0; for (const p of this.smokes) { p.t += dt; if (p.t > 2.4 || n >= 80) continue; const s2 = (0.6 + p.t * 1.1) * (1 - Math.max(0, p.t - 1.8) / 0.6);
+          this.m.compose(this.v.set(p.x + p.t * 0.8, p.y + p.t * 2.2, p.z + p.t * 0.5), this.q.setFromAxisAngle(UP, p.t), this.s.setScalar(s2)); this.smokeMesh.setMatrixAt(n, this.m); this.smokeMesh.setColorAt(n++, this.col.setHex(p.dark ? 0x3a3632 : 0x7a7670)); }
+        this.smokes = this.smokes.filter(p => p.t <= 2.4); this.smokeMesh.count = n; this.smokeMesh.instanceMatrix.needsUpdate = true; if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;
+      } else if (this.smokeMesh) this.smokeMesh.count = 0;
+    }
     for (const p of this.portals) p.rotateZ(dt * 2.2);
     // Mood: evening comes with later waves; the sky reddens while a boss is alive.
     let bossAlive = false; for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && w.flags[i] & FLAG.boss) { bossAlive = true; break; }

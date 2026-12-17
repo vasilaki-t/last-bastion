@@ -8,7 +8,7 @@ import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
-import { clearSave, persist, resume, savedRun, syncFromCloud, track, type SaveMeta } from './save';
+import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, canLearn, canPickTalent, heroStats, armorReduction, type SkillKey, type GameEvent, type BastionUpgrade, type Command } from '@lb/core';
 
@@ -61,6 +61,7 @@ function startRun(meta: SaveMeta) {
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
 $('nextMap').onclick = () => {
   if (!game || game.state !== 'won') return;
+  try { store().removeItem(NEXT_KEY); } catch { /* ignore */ }
   if (net) { doCoopNext(); return; }
   const g = game, diff = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
@@ -83,7 +84,18 @@ $('again').onclick = () => { const wasCoop = !!net; $('end').hidden = true; $('s
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
+const NEXT_KEY = 'lb_next_v1';
+type NextRun = { hero: string; difficulty: string; chapter: number; carry: SaveMeta['carry']; level: number };
+function nextRun(): NextRun | null { try { const r = store().getItem(NEXT_KEY); return r ? JSON.parse(r) as NextRun : null; } catch { return null; } }
+function showNextRun() {
+  const n = nextRun(), el = $('nextRun'), ch = n && chapters.find(c => c.id === n.chapter);
+  if (!n || !ch) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<button id="nextGo" class="go">▶ ${escapeHtml(ch.name)}: продолжить героем ${escapeHtml(content.heroes[n.hero]?.name ?? n.hero)} · ур. ${n.level}</button>`;
+  document.getElementById('nextGo')!.onclick = () => { unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now(); try { store().removeItem(NEXT_KEY); } catch { /* ignore */ } startRun({ seed: (Math.random() * 1e9) | 0, hero: n.hero, difficulty: n.difficulty, endless: false, chapter: n.chapter, carry: n.carry }); };
+}
 function showResume() {
+  showNextRun();
   const d = savedRun(), el = $('resume');
   if (!d) { el.hidden = true; return; }
   const name = content.heroes[d.hero]?.name ?? d.hero, diff = content.difficulty[d.difficulty]?.name ?? d.difficulty;
@@ -388,7 +400,12 @@ function handle(ev: GameEvent[]) {
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
       $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
       const next = e.won && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
-      $('nextMap').hidden = !next || (!!net && transport?.me !== hostId()); if (next) $('nextMap').textContent = `Дальше: ${chapters.find(c => c.id === g.chapter.id + 1)!.name} →`;
+      const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
+      $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
+      if (next) $('nextMap').textContent = guest ? `${nextCh!.name}: следующую карту начинает ведущий` : `Дальше: ${nextCh!.name} →`;
+      $('again').classList.toggle('go', !next); // the way forward is the main button
+      // Remember the way forward, so the next map can also be started later from the start screen.
+      if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
     }
@@ -438,7 +455,7 @@ function renderLobby() {
   $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
 }
-const escapeHtml = (t: string) => t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
 function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady } }); }
 function onPeers(peers: NetPeer[]) {
   if (net && game?.state === 'playing') { net.receive(peers); return; }

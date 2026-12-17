@@ -83,6 +83,7 @@ body:has(#bossBar:not([hidden])) #mm{inset:214px auto auto 8px!important}
 <style>/* phones: only the settings button at the top; pause, wave, speed and zoom live in Settings */
 @media(pointer:coarse){#ctl #pause,#ctl #view,#ctl #wave,#ctl #spd,#ctl #zout,#ctl #zin{display:none!important}#ctl #cfg{min-width:44px;min-height:44px;font-size:20px}}
 #setGame[hidden]{display:none}#setGame .setrow{display:flex;gap:8px}#setGame button{flex:1;min-height:44px}</style>
+<style>#nextRun{margin:0 0 10px}#nextRun[hidden]{display:none}#nextRun button{width:100%}#again:not(.go){background:rgba(0,0,0,.25);border:1px solid rgba(242,193,78,.5);color:#f3ecd8}#nextMap[disabled]{opacity:.7}</style>
 <div id="vig"></div>
 <div id="top"><div class="chips"><span class="chip" id="cWave"></span><span class="chip" id="cTimer"></span><span class="chip" id="cGold"></span><span class="chip" id="cBast">Бастион <i><s id="bastBar"></s></i></span></div>
 <div id="ctl"><button id="pause" title="Пауза (P)">❚❚</button><button id="cfg" title="Настройки">⚙</button><button id="view">Схема</button><button id="wave">Волна!</button><button id="spd">×1</button><button id="zout">−</button><button id="zin">+</button></div></div>
@@ -104,7 +105,7 @@ body:has(#bossBar:not([hidden])) #mm{inset:214px auto auto 8px!important}
 <h1>Последний бастион — ранняя версия</h1><div id="ver" style="font-size:11px;color:#c9c2ab;margin:-6px 0 8px"></div>
 <p>Защитите Бастион в центре карты от 50 волн, которые идут с четырёх сторон: качайте героя, изучайте умения, покупайте предметы и улучшайте Бастион. Выберите героя:</p>
 <div class="opts"><label>Сложность <select id="diff"></select></label><label><input type="checkbox" id="endless"> Бесконечный режим</label><button id="cfg2" type="button">⚙ Настройки</button><button id="coopBtn" type="button">👥 Кооператив</button></div>
-<div id="resume" hidden></div>
+<div id="nextRun" hidden></div><div id="resume" hidden></div>
 <div id="heroes"></div>
 <p class="legend">Магазины стоят вокруг площади: подойдите к домику (Опыт, Тренировка, Кузница, Лавка) или к Бастиону — откроется панель покупок. Знахари лечат врагов, колдуны кидают огонь, подрывники взрываются у Бастиона; боссы каждые 10 волн. Забег сохраняется сам — его можно продолжить после закрытия страницы.</p>
 <p class="legend"><b>Телефон:</b> левая часть экрана — джойстик, тап справа — идти или атаковать, два пальца — приближение. Касание портрета героя — его характеристики. Кнопки 1–4 — умения (удержание — описание, потянуть — прицел), зелёный «+» — изучить, ❚❚ — пауза. Ячейки внизу слева — инвентарь: тап — использовать, × — продать у магазина, ↓ — в рюкзак. На каждом 10-м уровне — выбор таланта; лишние очки можно вложить в +2 к характеристике.<br><b>Компьютер:</b> WASD/стрелки или клик — движение, клик по врагу — цель, 1–4 — умения, Shift+1–4 — изучить, N — волна, P — пауза, колесо — приближение, Z X C V B M — предметы из ячеек.<br>Кнопка ×1/×2/×4 ускоряет время.</p></div></div>
