@@ -1,6 +1,6 @@
 {
   "tickRate": 20,
-  "firstWaveDelay": 20,
+  "firstWaveDelay": 30,
   "enemyAggroRadius": 7,
   "heroChaseExtra": 6,
   "heroLeash": 6,

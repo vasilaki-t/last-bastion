@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Последний бастион — ранняя версия</title>
 <meta name="claude:search" content="Отладочный просмотр ядра игры «Последний бастион» в жанре защиты с прокачкой героя. Настоящая игровая логика работает в браузере, мир нарисован сверху простыми кругами: герой, враги, Бастион, дороги к четырём вратам. Можно выбрать героя, двигаться джойстиком или клавиатурой, применять и изучать умения, вызывать волны. Нужен для проверки механик до появления 3D-графики.">
 <style>
@@ -87,7 +87,29 @@ h1{margin:0 0 8px;font-size:26px;color:#f2c14e}p{color:#c9c2ab;margin:0 0 12px}
 #endStory{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(242,193,78,.07);border-left:3px solid #f2c14e;font-size:13.5px;line-height:1.4;color:#e8dfc4;max-height:30vh;overflow:auto}#endStory p{margin:0 0 6px}#endStory p:last-child{margin:0}#endStory p.nar{font-style:italic;color:#c9c2ab}#endStory b{color:#f2c14e}
 .setrow.col{flex-direction:column;align-items:stretch;gap:6px}#storyLog{display:flex;flex-wrap:wrap;gap:6px}#storyLog button{min-height:32px;padding:4px 10px;font-size:13px}#storyLog small{color:#9a9484}
 #stTitle em.why{display:block;font-style:italic;font-weight:400;font-size:12px;color:#c9c2ab;margin-top:3px;font-family:system-ui,sans-serif}</style>
-</head><body>
+<style>
+@media(pointer:coarse){
+  body{--base:calc(10px + env(safe-area-inset-bottom));--edge:calc(12px + env(safe-area-inset-right));--size:clamp(48px,15vw,64px);--row:calc(var(--base) + 2 * var(--size) + 30px)}
+  body #skills{bottom:var(--base)!important;right:var(--edge)!important;grid-template-columns:repeat(2,var(--size))!important;gap:14px!important}
+  #skills .sk{width:var(--size)!important;height:var(--size)!important}
+  #skills .nm{display:none}
+  #lt{bottom:var(--base);left:calc(6px + env(safe-area-inset-left))}
+  #plaza:not([hidden]){display:flex;gap:10px;position:fixed;bottom:var(--row);right:var(--edge);z-index:3}
+  #plaza button{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;color:#ffe49b;background:#33291d;border-color:#ebb84d}
+  #plaza svg.ui{width:24px;height:24px}
+  body #shopBtn,body.invForce #shopBtn,body:not(.noInv) #shopBtn{left:auto;transform:none;right:var(--edge);bottom:calc(var(--row) + 50px);font-size:12px;min-height:40px;padding:4px 10px}
+  body #inv{bottom:var(--base);left:calc(54px + env(safe-area-inset-left));grid-template-columns:repeat(3,min(46px,calc((100vw - 2 * var(--size) - 110px)/3)))}
+  body #shop{bottom:calc(var(--base) + 224px)!important;left:8px!important;right:8px!important}
+  body #grow,body #tut{bottom:calc(var(--row) + 96px);right:var(--edge)!important;left:auto;width:min(320px,86vw);transform:none}
+  body:has(#shop:not([hidden])) :is(#grow,#tut),body:has(#start:not([hidden])) #plaza,body:has(#end:not([hidden])) #plaza{display:none}
+}
+@media(pointer:coarse) and (min-width:550px){
+  body{--size:clamp(48px,8vw,64px);--row:calc(var(--base) + var(--size) + 16px)}
+  body #skills{grid-template-columns:repeat(4,var(--size))!important;gap:10px!important}
+  body #shop{left:calc(220px + env(safe-area-inset-left))!important;right:var(--edge)!important;bottom:var(--row)!important;max-height:60vh}
+  body #grow,body #tut{bottom:var(--row);right:calc(var(--edge) + 118px)!important;width:min(310px,40vw)}
+}
+</style></head><body>
 <canvas id="cv"></canvas>
 <style>@media(max-width:600px),(max-height:500px){#ctl{gap:4px}#view{display:none}#ctl button{min-height:32px;padding:2px 9px;font-size:13px;border-radius:8px}#heroPanel{top:100px;padding:4px 8px 4px 4px}#inv{grid-template-columns:repeat(3,42px);gap:4px;bottom:10px}.slot{height:38px}.slot .ico{width:24px;height:24px}#mm{width:96px;height:96px;inset:auto auto 132px 8px}#q{bottom:118px;font-size:9px}#tip{top:172px;font-size:12px;padding:4px 10px;max-width:70vw}#banner{top:24%;font-size:26px}}@media(max-width:600px){#grow{bottom:240px}}@media(max-height:500px){#end .card{padding:10px 16px}#end h1{font-size:22px;margin:0 0 4px}#endHero{grid-template-columns:52px 1fr;margin:2px 0 6px}#endHero img{width:52px;height:52px}#endS{gap:6px;margin-bottom:8px}#endS div{padding:5px 8px}#endS b{font-size:16px}#heroPanel{top:52px}#mm{width:84px;height:84px;inset:auto auto 128px 8px}#q{left:100px;bottom:130px}.sk{width:60px;height:60px}#skills{grid-template-columns:repeat(2,60px);gap:18px 12px;bottom:12px}#shop{bottom:12px;right:160px;left:160px;max-height:70vh}#tip{top:100px;left:62%;max-width:44vw}}</style>
 <style>.pauseOv{position:fixed;inset:0;z-index:4;background:rgba(0,0,0,.55);display:grid;place-items:center;font:800 40px/1.2 system-ui;color:#f2c14e;text-align:center;text-shadow:0 3px 10px #000}.pauseOv[hidden]{display:none}.pauseOv small{display:block;font-size:15px;font-weight:500;color:#f3ecd8}</style>
@@ -152,7 +174,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <div class="setrow"><button id="coopReady">Готов</button><button id="coopStart" class="go" hidden>Начать игру</button></div>
 <button id="coopBack">Назад</button></div></div><div id="netWait" hidden>Ожидание игроков…</div><div id="banner"></div><div id="pauseOv" class="pauseOv" hidden><div>Пауза<small>Коснитесь, чтобы продолжить</small></div></div>
 <div id="skills"></div><div id="tip"></div><div id="itemCard" hidden></div><div id="boonOv" hidden></div><div class="ov" id="storyOv" hidden><div class="stCard"><div id="stWho"></div><p id="stText"></p><div class="stBar"><span id="stDots"></span><button id="stSkip" type="button">Пропустить</button><button id="stNext" type="button" class="go">Дальше</button></div></div></div>
-<div id="lt"><button id="mmTog" type="button" title="Карта"></button><button id="invTog" type="button" title="Предметы"></button></div><div id="inv"></div><button id="shopBtn" type="button" hidden></button><div id="shop" hidden></div><div id="grow" hidden></div>
+<div id="lt"><button id="mmTog" type="button" title="Карта"></button><button id="invTog" type="button" title="Предметы"></button></div><div id="inv"></div><div id="plaza" hidden></div><button id="shopBtn" type="button" hidden></button><div id="shop" hidden></div><div id="grow" hidden></div>
 <div class="ov" id="start"><div class="card start">
 <div class="brand"><svg class="crest" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#c38a1e"/></linearGradient></defs><path d="M32 4l24 9v17c0 15-11 25-24 30C19 55 8 45 8 30V13z" fill="#16181d" stroke="url(#cg)" stroke-width="3"/><path d="M20 44V28l3-2v-4h4v3h3v-3h4v3h3v-3h4v4l3 2v16z" fill="url(#cg)"/><path d="M29 44v-6a3 3 0 0 1 6 0v6" fill="#16181d"/></svg>
 <div><h1>Последний бастион</h1><p class="tag">Удержите крепость: волны врагов, четыре дороги, финальная битва с боссами.</p></div></div>

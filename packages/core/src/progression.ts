@@ -94,7 +94,7 @@ export function addXp(h: HeroState, xp: number, c: Content = defaultContent): nu
 
 export interface Stats {
   str: number; agi: number; int: number; hp: number; damage: number; interval: number; attackSpeed: number;
-  armor: number; crit: number; critMult: number; lifesteal: number; hpRegen: number; spellPower: number; cdr: number; maxMana: number; manaRegen: number; moveSpeed: number;
+  armor: number; crit: number; critMult: number; lifesteal: number; spellVamp: number; hpRegen: number; spellPower: number; cdr: number; maxMana: number; manaRegen: number; moveSpeed: number;
   bastionArmorAura: number; ricochetBounces: number; ricochetShare: number;
   /** Splash: share of each attack's damage dealt to other enemies within splashRadius of the target. */
   splash: number; splashRadius: number;
@@ -103,7 +103,7 @@ export interface Stats {
 }
 export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
-  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0, bash: 0 };
+  const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellVamp: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0, bash: 0 };
   const itemMods = (id: string): ItemMods[] => {
     const it = c.items.find(i => i.id === id)!, lv = h.itemLevels[id] ?? 1;
     const up: ItemMods = {};
@@ -135,7 +135,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     armor: d.baseArmor + agi * st.perAgi.armor + m.armor,
     crit: Math.min(st.critCap, m.crit + passive('critChance')),
     critMult,
-    lifesteal: m.lifesteal,
+    lifesteal: m.lifesteal, spellVamp: m.spellVamp,
     hpRegen: st.baseHpRegen + str * st.perStr.hpRegen + m.hpRegen,
     maxMana: d.baseMana + int * st.perInt.mana,
     moveSpeed: Math.min(st.moveSpeedCap, d.moveSpeed + m.moveSpeed),

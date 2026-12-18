@@ -61,7 +61,7 @@ export interface HeroDef {
   botGoals?: string[];
 }
 export type ItemMods = Partial<Record<'damage' | 'armor' | 'str' | 'agi' | 'int' | 'hpRegen' | 'manaRegen' | 'moveSpeed'
-  | 'crit' | 'critMultSet' | 'lifesteal' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura' | 'splash' | 'splashRadius' | 'bash', number>>;
+  | 'crit' | 'critMultSet' | 'lifesteal' | 'spellVamp' | 'spellPower' | 'cdr' | 'attackSpeed' | 'bastionArmorAura' | 'splash' | 'splashRadius' | 'bash', number>>;
 export interface ItemDef {
   element?: Element;
   id: string; name: string; price?: number; shop: string; unique?: boolean; consumable?: boolean; stack?: number;

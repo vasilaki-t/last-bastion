@@ -959,6 +959,7 @@
     "tier": 3,
     "mods": {
       "int": 30,
+      "spellVamp": 0.05,
       "spellPower": 0.3,
       "cdr": 0.15
     },
@@ -1319,6 +1320,7 @@
     "shop": "arcane",
     "mods": {
       "int": 80,
+      "spellVamp": 0.05,
       "spellPower": 0.7,
       "cdr": 0.2
     }
@@ -1861,6 +1863,7 @@
     "shop": "arcane",
     "mods": {
       "int": 180,
+      "spellVamp": 0.05,
       "spellPower": 1.4,
       "cdr": 0.25
     }
@@ -2067,6 +2070,7 @@
     "shop": "arcane",
     "mods": {
       "int": 468,
+      "spellVamp": 0.05,
       "spellPower": 4,
       "cdr": 0.35
     }
@@ -2273,6 +2277,7 @@
     "shop": "arcane",
     "mods": {
       "int": 1217,
+      "spellVamp": 0.05,
       "spellPower": 10,
       "cdr": 0.455
     }

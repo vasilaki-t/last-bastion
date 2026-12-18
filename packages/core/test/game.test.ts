@@ -27,15 +27,19 @@ describe('GDD-6 waves', () => {
   });
   it('calling a wave early pays 2 gold per remaining second', () => {
     const g = new Game(1, 'warrior');
-    g.run(100); // 5 s passed, 15 s left
+    g.run(100); // 5 s passed
     const before = g.gold; g.push({ t: 'callWave' }); g.step();
-    expect(g.gold - before).toBe(E.earlyCallBonus(15 - g.dt));
+    expect(g.gold - before).toBe(E.earlyCallBonus(content.combat.firstWaveDelay - 5 - g.dt));
     expect(g.wave).toBe(1);
   });
   it('the next wave comes on the timer even if the previous one is alive', () => {
     const g = new Game(1, 'warrior');
     g.push({ t: 'callWave' }); g.step();
+    // Keep an enemy alive throughout so this tests overlapping waves, not the shopping window.
+    const survivor = g.spawnEnemyAt('raider', 60, 60);
+    g.w.speed[survivor] = 0;
     g.run(content.economy.waveInterval * content.combat.tickRate + 1); // +1: float accumulation of dt
+    expect(g.w.alive[survivor]).toBe(1);
     expect(g.wave).toBe(2);
   });
 });

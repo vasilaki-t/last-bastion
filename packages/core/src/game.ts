@@ -11,7 +11,7 @@ import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './wo
 import type { EnemyAbility } from '@lb/content';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
-export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastion?: Record<string, number> }
+export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number> }
 const structuredCloneLite = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export type Command = CommandBody & { p?: number };
 type CommandBody =
@@ -24,16 +24,16 @@ type CommandBody =
   | { t: 'learn'; key: SkillKey }
   | { t: 'pointToStat'; stat: StatKey } // spend a skill point on +2 to a stat
   | { t: 'talent'; tier: number; choice: 0 | 1 }
-  | { t: 'buy'; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
-  | { t: 'sell'; slot: number }
+  | { t: 'buy'; plaza?: boolean; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
+  | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome' } // Altar of experience
   | { t: 'buyBook'; id: string } // chapter 2+: great books (flat stats or whole levels)
   | { t: 'buyStat'; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
-  | { t: 'bastion'; upgrade: BastionUpgrade } // at the Bastion
-  | { t: 'tower'; kind: TowerKind } | { t: 'towerUp' } // towers, bought at the Bastion
+  | { t: 'bastion'; plaza?: boolean; upgrade: BastionUpgrade } // at the Bastion
+  | { t: 'tower'; plaza?: boolean; kind: TowerKind } | { t: 'towerUp'; plaza?: boolean } // towers, bought at the Bastion
   | { t: 'boon'; i: number }; // pick one of the offered «Дары»
 export type TowerKind = 'arrow' | 'fire' | 'ice' | 'poison';
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
@@ -206,7 +206,8 @@ export class Game {
     const b = this.bastionId = w.spawn();
     w.kind[b] = KIND.bastion; w.team[b] = TEAM.defenders;
     w.x[b] = m.bastion.x; w.y[b] = m.bastion.y; w.r[b] = m.bastion.radius;
-    w.maxHp[b] = w.hp[b] = c.bastion.hp * (this.diff.bastionHp ?? 1); w.armor[b] = c.bastion.armor;
+    // Scale base durability with chapter damage, independently of paid upgrades.
+    w.maxHp[b] = w.hp[b] = c.bastion.hp * (this.diff.bastionHp ?? 1) * (this.chapter.dmgMult ?? 1); w.armor[b] = c.bastion.armor;
     w.atkInt[b] = m.bastion.attackInterval; w.dmg[b] = c.bastion.dps * m.bastion.attackInterval;
     w.range[b] = m.bastion.attackRange; w.speed[b] = 0;
 
@@ -231,7 +232,8 @@ export class Game {
     // The Bastion keeps its upgrades from the previous chapter.
     const bl = opts.carry?.[0]?.bastion;
     if (bl) { const cb = c.bastion; for (const u of ['hp', 'armor', 'dps'] as const) this.bastionLevels[u] = bl[u] ?? 0;
-      w.maxHp[b] = w.hp[b] = (cb.hp * (this.diff.bastionHp ?? 1)) + this.bastionLevels.hp * cb.hp * cb.upgrades.hp;
+      w.maxHp[b] += this.bastionLevels.hp * cb.hp * cb.upgrades.hp;
+      w.hp[b] = Math.max(1, w.maxHp[b] - Math.max(0, opts.carry?.[0]?.bastionDamage ?? 0));
       w.armor[b] = cb.armor + this.bastionLevels.armor * cb.upgrades.armor; w.dmg[b] = cb.dps * (1 + this.bastionLevels.dps * cb.upgrades.dps) * m.bastion.attackInterval; }
   }
   private coopHp = 1;
@@ -402,7 +404,7 @@ export class Game {
   /** Everything a player takes to the next chapter: the hero's growth, items and gold (one entry per player). */
   carryOut(): Carry[] {
     const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1, out: Carry[] = [];
-    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastion: { ...this.bastionLevels } }); }
+    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastionDamage: this.w.maxHp[this.bastionId] - this.w.hp[this.bastionId], bastion: { ...this.bastionLevels } }); }
     this.view(me); return out;
   }
 
@@ -466,17 +468,17 @@ export class Game {
       else if (c.t === 'cast') this.cast(c.key, c.x, c.y);
       else if (c.t === 'talent') { if (pickTalent(this.hero, c.tier, c.choice, this.c)) { this.syncHero(false); this.events.push({ t: 'talentPicked', tier: c.tier, choice: c.choice }); } }
       else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
-      else if (c.t === 'buy') this.buy(c.item);
-      else if (c.t === 'sell') this.sell(c.slot);
+      else if (c.t === 'buy') this.buy(c.item, c.plaza);
+      else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
       else if (c.t === 'buyTome') this.buyTome();
       else if (c.t === 'buyBook') this.buyBook(c.id);
       else if (c.t === 'buyStat') this.buyStat(c.stat, c.amount);
-      else if (c.t === 'bastion') this.upgradeBastion(c.upgrade);
-      else if (c.t === 'tower') this.buildTower(c.kind);
-      else if (c.t === 'towerUp') this.upgradeTowers();
+      else if (c.t === 'bastion') this.upgradeBastion(c.upgrade, c.plaza);
+      else if (c.t === 'tower') this.buildTower(c.kind, c.plaza);
+      else if (c.t === 'towerUp') this.upgradeTowers(c.plaza);
       else if (c.t === 'boon') { if (this.boonOffer) this.pickBoon(this.boonOffer, c.i); }
       else if (c.t === 'learn') { if (learn(this.hero, c.key, this.c)) this.events.push({ t: 'learned', key: c.key, level: this.hero.skills[c.key] }); }
     }
@@ -488,17 +490,21 @@ export class Game {
     const c = this.c;
     if (this.adaptive && this.wave > this.chapter.waveOffset) this.adaptCrisis();
     { const b = this.bastionId, w = this.w; if (w.alive[b] && w.hp[b] < w.maxHp[b]) { const k = this.teamBoon('mason'); if (k) w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * 0.0025 * k * this.dt); } }
-    if (this.endless || this.wave < this.lastWave) {
-      this.nextWaveIn -= this.dt;
-      if (this.nextWaveIn <= 0) this.startWave();
-    }
+    const pending = this.endless || this.wave < this.lastWave;
+    const called = this.nextWaveIn === 0;
+    if (pending && !called) this.nextWaveIn -= this.dt;
     if (!this.queue.length) {
       if (this.waveSpawnedTick < 0) this.waveSpawnedTick = this.tick;
       if (this.waveClearTick < 0 && this.waveBastionHp >= 0 && this.enemyCountAlive() === 0) {
         this.waveClearTick = this.tick;
+        // Grant the opening shopping window once on clear. An explicit call wins.
+        if (pending && !called)
+          this.nextWaveIn = Math.max(this.nextWaveIn, c.combat.firstWaveDelay);
         if (this.wave > this.chapter.waveOffset && E.isBossWave(this.wave, c.economy) && this.finalStage === 0) this.offerBoons();
       }
-      return; }
+    }
+    if (pending && this.nextWaveIn <= 1e-8) this.startWave();
+    if (!this.queue.length) return;
     for (const s of this.queue) s.at -= this.dt;
     let alive = this.enemyCountAlive();
     while (this.queue.length && this.queue[0].at <= 0 && alive < c.combat.maxEnemiesOnMap) { this.spawnEnemy(this.queue.shift()!); alive++; }
@@ -680,7 +686,7 @@ export class Game {
       const th = this.boonN('thunder');
       if (th && ++this.thunderN >= 5) { // «Громовой удар»: lightning around the target
         this.thunderN = 0; const tx = w.x[t], ty = w.y[t], r = 2.5, d = dmg * (0.6 + 0.3 * (th - 1));
-        this.forEnemiesIn(tx, ty, r, j => { this.damage(j, d, id, false, true); });
+        this.forEnemiesIn(tx, ty, r, j => { this.damage(j, d, id, false, 'proc'); });
         this.events.push({ t: 'thunder', x: tx, y: ty, r });
       }
     }
@@ -697,7 +703,7 @@ export class Game {
     }
   }
   /** Applies armor (GDD §4.1), lifesteal, and handles death. Returns damage dealt. */
-  damage(t: number, raw: number, source: number, crit = false, skill = false): number {
+  damage(t: number, raw: number, source: number, crit = false, skill: boolean | 'proc' = false): number {
     const w = this.w;
     if (!w.alive[t]) return 0;
     if (w.kind[t] === KIND.hero && t !== this.heroId) { const back = this.cur; this.view(this.owner[t]); const d = this.damage(t, raw, source, crit, skill); this.view(back); return d; }
@@ -708,12 +714,17 @@ export class Game {
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
+    const lost = Math.min(w.hp[t], dealt);
     w.hp[t] -= dealt;
+    // Only ability hits leech health. Thorns and attack procs share skill armor rules.
+    if (skill === true && lost > 0 && source === this.heroId && w.alive[source] && w.hp[source] > 0 &&
+        w.kind[t] === KIND.enemy && this.stats.spellVamp > 0)
+      w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + lost * this.stats.spellVamp);
     this.events.push({ t: 'damage', target: t, amount: dealt, crit, source });
     const ls = this.stats.lifesteal + (this.buff.t > 0 ? this.buff.lifesteal : 0);
     if (!skill && source === this.heroId && ls > 0 && w.alive[source])
       w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);
-    if (t === this.heroId && source >= 0 && w.alive[source] && w.hp[source] > 0 && w.kind[source] === KIND.enemy && dealt > 0) { const k = this.boonN('thorns'); if (k) this.damage(source, dealt * 0.2 * k, t, false, true); } // «Шипы»
+    if (t === this.heroId && source >= 0 && w.alive[source] && w.hp[source] > 0 && w.kind[source] === KIND.enemy && dealt > 0) { const k = this.boonN('thorns'); if (k) this.damage(source, dealt * 0.2 * k, t, false, 'proc'); } // «Шипы»
     if (w.hp[t] <= 0) this.die(t);
     return dealt;
   }
@@ -854,9 +865,10 @@ export class Game {
     if (t >= 0 && w.kind[t] === KIND.hero && this.heroHidden(t)) t = -1; // the hero vanished
     // Heroes come first: an enemy busy with the Bastion or a summon turns on any hero (any player's) within reach;
     // the Bastion is hit only while no hero is near.
-    if (!buildingsOnly && (t < 0 || t === b || w.kind[t] === KIND.summon)) {
+    if (!buildingsOnly && (t < 0 || w.kind[t] !== KIND.hero)) {
       const hh = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => w.kind[j] === KIND.hero && !this.heroHidden(j));
       if (hh >= 0) { t = hh; w.setTarget(id, t); }
+      else if (t === b) t = -1; // reconsider summons before keeping the wall
     }
     if (this.vulnT[id] > 0) this.vulnT[id] -= this.dt;
     if (this.armorDownT[id] > 0) this.armorDownT[id] -= this.dt;
@@ -1175,7 +1187,7 @@ export class Game {
   }
   private enemyAbilities(id: number, list: EnemyAbility[]) {
     const w = this.w, h = this.heroId, e = this.ext[id]!, scale = this.abilityScale(), x = w.x[id], y = w.y[id];
-    const heroIn = (r: number) => w.alive[h] && w.gap(id, h) <= r;
+    const heroIn = (r: number) => w.alive[h] && !this.heroHidden(h) && w.gap(id, h) <= r;
     if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0; } // shield wall ends
     list.forEach((a, k) => {
       if ('every' in a) { e.t[k] -= this.dt; if (e.t[k] > 0) return; }
@@ -1266,7 +1278,13 @@ export class Game {
     if (w.gap(h, this.bastionId) <= this.c.map.bastion.shopRadius) return 'bastion';
     return null;
   }
-  private atShop(id: ShopId) { return this.nearShop() === id; }
+  inPlaza() {
+    const { w, heroId: h } = this, { bastion, plazaRadius } = this.c.map;
+    return !!w.alive[h] && Math.hypot(w.x[h] - bastion.x, w.y[h] - bastion.y) <= plazaRadius;
+  }
+  atShop(id: string, plaza = false) {
+    return this.nearShop() === id || (plaza && (id === 'forge' || id === 'bastion') && this.inPlaza());
+  }
   item(id: string): ItemDef | undefined { return this.c.items.find(i => i.id === id); }
   itemPrice(it: ItemDef) { return it.recipe ? it.recipe.cost : it.price!; }
   private pay(what: string, cost: number): boolean {
@@ -1274,10 +1292,10 @@ export class Game {
     this.gold -= cost; this.events.push({ t: 'bought', what, cost }); return true;
   }
   private failBuy(what: string, reason: BuyFail) { this.events.push({ t: 'buyFailed', what, reason }); return false; }
-  buy(id: string): boolean {
+  buy(id: string, plaza = false): boolean {
     const it = this.item(id), h = this.hero;
     if (!it || (it.chapter ?? 1) > this.chapter.id) return this.failBuy(id, 'unknown');
-    if (!this.atShop(it.shop as ShopId)) return this.failBuy(id, 'tooFar');
+    if (!this.atShop(it.shop, plaza)) return this.failBuy(id, 'tooFar');
     if (it.levels && this.owned(id)) { // buying an owned upgradable item again upgrades it
       const lv = h.itemLevels[id] ?? 1;
       if (lv >= it.levels.max) return this.failBuy(id, 'maxed');
@@ -1305,10 +1323,10 @@ export class Game {
     return true;
   }
   /** Sells for 50% of the price (a recipe item: 50% of recipe + components), only at a shop. */
-  sell(slot: number): boolean {
+  sell(slot: number, plaza = false): boolean {
     const h = this.hero, id = h.items[slot], it = id ? this.item(id) : undefined;
     if (!it) return false;
-    if (!this.nearShop() || this.nearShop() === 'bastion') return this.failBuy(id, 'tooFar');
+    if (!this.atShop('forge', plaza) && (!this.nearShop() || this.nearShop() === 'bastion')) return this.failBuy(id, 'tooFar');
     const value = (x: ItemDef): number => x.recipe ? x.recipe.cost + x.recipe.components.reduce((a, c) => a + value(this.item(c)!), 0) : x.price!;
     const gold = Math.floor(value(it) * (it.consumable ? h.stacks[id] : 1) * 0.5);
     h.items.splice(slot, 1); delete h.stacks[id];
@@ -1414,9 +1432,9 @@ export class Game {
   bastionPrice(u: BastionUpgrade): number | null {
     return u === 'repair' ? E.repairPrice(Math.max(1, this.wave), this.c.economy) : E.bastionUpgradePrice(this.bastionLevels[u], this.c.economy);
   }
-  upgradeBastion(u: BastionUpgrade): boolean {
+  upgradeBastion(u: BastionUpgrade, plaza = false): boolean {
     const what = 'bastion_' + u, w = this.w, b = this.bastionId, cb = this.c.bastion;
-    if (!this.atShop('bastion')) return this.failBuy(what, 'tooFar');
+    if (!this.atShop('bastion', plaza)) return this.failBuy(what, 'tooFar');
     const price = this.bastionPrice(u);
     if (price == null) return this.failBuy(what, 'maxed');
     if (u === 'repair' && w.hp[b] >= w.maxHp[b]) return this.failBuy(what, 'full');
@@ -1439,8 +1457,8 @@ export class Game {
   towersAlive() { return this.towerIds.filter(id => id >= 0 && this.w.alive[id] && this.w.kind[id] === KIND.summon).length; }
   towerPrice(): number | null { const n = this.towersAlive(); return n >= Game.TOWER_MAX ? null : Math.round((500 + 350 * n) * (this.chapter.goldMult ?? 1)); }
   towerUpPrice(): number | null { return this.towerLevel >= Game.TOWER_LEVEL_MAX ? null : Math.round(800 * (this.towerLevel + 1) * (this.chapter.goldMult ?? 1)); }
-  private buildTower(kind: TowerKind): boolean {
-    if (!this.atShop('bastion')) return this.failBuy('tower', 'tooFar');
+  private buildTower(kind: TowerKind, plaza = false): boolean {
+    if (!this.atShop('bastion', plaza)) return this.failBuy('tower', 'tooFar');
     const price = this.towerPrice(); if (price == null) return this.failBuy('tower', 'maxed');
     const slots = this.towerSlots(), free = slots.findIndex((_, k) => { const id = this.towerIds[k]; return id === undefined || id < 0 || !this.w.alive[id] || this.w.kind[id] !== KIND.summon; });
     if (free < 0) return this.failBuy('tower', 'maxed');
@@ -1455,8 +1473,8 @@ export class Game {
     this.events.push({ t: 'towerBuilt', kind, x: w.x[id], y: w.y[id] });
     return true;
   }
-  private upgradeTowers(): boolean {
-    if (!this.atShop('bastion')) return this.failBuy('towerUp', 'tooFar');
+  private upgradeTowers(plaza = false): boolean {
+    if (!this.atShop('bastion', plaza)) return this.failBuy('towerUp', 'tooFar');
     const price = this.towerUpPrice(); if (price == null) return this.failBuy('towerUp', 'maxed');
     if (!this.pay('towerUp', price)) return false;
     this.towerLevel++; this.refreshTowers(); return true;

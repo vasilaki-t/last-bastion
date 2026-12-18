@@ -142,6 +142,7 @@ const ABIL_ICON: Record<string, string> = { lera_breath: 'fire', lera_drake: 'wi
   paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army',
   berserk_spin: 'burst', berserk_blood: 'fire', berserk_leap: 'dash', berserk_frenzy: 'counter', shaman_chain: 'bounce', shaman_totem: 'sun', shaman_wolves: 'army', shaman_storm: 'rain', engineer_turret: 'crown', engineer_mines: 'burst', engineer_repair: 'shield', engineer_golem: 'army', druid_roots: 'curse', druid_swarm: 'smoke', druid_bear: 'shield', druid_treant: 'army', huntress_beast: 'eye', huntress_net: 'frost', huntress_mark: 'eye', huntress_pack: 'army', chrono_slow: 'frost', chrono_rewind: 'roll', chrono_haste: 'dash', chrono_stop: 'aura' };
 function buildSkills() {
+  shopOpen = shopWant = null; shopKey = '';
   domLast.clear(); // fresh elements: forget cached values
   const g = game!;
   $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
@@ -249,7 +250,7 @@ function renderStats() {
     cell('Интеллект' + (prim === 'int' ? ' ★ основная' : ''), f1(s.int), prim === 'int' ? 'prim' : '') +
     '<h4>Выживаемость</h4>' +
     cell('Здоровье', `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}`) + cell('Регенерация здоровья', f1(s.hpRegen) + '/с') +
-    cell(`Броня · −${armRed}% урона`, f1(s.armor)) + cell('Вампиризм', pc(s.lifesteal)) +
+    cell(`Броня · −${armRed}% урона`, f1(s.armor)) + cell('Вампиризм', pc(s.lifesteal)) + cell('Магический вампиризм', pc(s.spellVamp ?? 0)) +
     '<h4>Атака</h4>' +
     cell('Урон', f1(s.damage)) + cell('Атак в секунду', f1(aps)) + cell('Урон в секунду', f1(s.damage * aps * (1 + s.crit * (s.critMult - 1)))) +
     cell('Урон по площади', s.splash > 0 ? `${pc(s.splash)} · r${f1(s.splashRadius)}` : '—') + cell('Шанс крита', pc(s.crit)) + cell('Множитель крита', '×' + f1(s.critMult)) + cell('Дальность', f1(g.hero.def.range)) + cell('Стихия атаки', ['обычная', 'мороз — шанс заморозить', 'лёд — замедление', 'огонь — поджог', 'яд — долгий урон'][g.elemOf[h]] ?? 'обычная') +
@@ -323,7 +324,7 @@ function tapAt(cx: number, cy: number) {
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
   const s = best < 0 ? shopAt(p) : null;
   if (s) { // a tap on a shop: open it here, or walk up to it and open on arrival
-    if (game.nearShop() === s.id) { openShop(s.id); return; }
+    if (game.atShop(s.id, touch)) { openShop(s.id); return; }
     const h = game.heroId, l = Math.hypot(w.x[h] - s.x, w.y[h] - s.y) || 1, k = Math.max(0, s.r - 1.2) / l;
     shopWant = s.id; sendCmd({ t: 'moveTo', x: s.x + (w.x[h] - s.x) * k, y: s.y + (w.y[h] - s.y) * k }); return;
   }
@@ -698,7 +699,22 @@ let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null
 const ELEM_NAME: Record<string, string> = { fire: 'огонь: поджог', poison: 'яд: долгий урон', ice: 'лёд: замедление', freeze: 'мороз: шанс заморозить' };
 const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
 /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
-function openShop(id: string) { shopOpen = id; shopWant = null; shopKey = ''; renderShop(); }
+for (const id of ['forge', 'bastion']) {
+  const button = document.createElement('button');
+  button.innerHTML = SHOP_ICON[id];
+  button.title = SHOP_NAME[id]; button.setAttribute('aria-label', SHOP_NAME[id]);
+  // A second finger on a held joystick does not synthesize a click.
+  button.onpointerdown = e => {
+    if (e.pointerType === 'touch' && !e.isPrimary) { e.preventDefault(); openShop(id); }
+  };
+  button.onclick = () => openShop(id);
+  $('plaza').append(button);
+}
+function openShop(id: string) {
+  if (!game?.atShop(id, touch)) return;
+  $('shop').scrollTop = 0;
+  shopOpen = id; shopWant = null; shopKey = ''; renderShop();
+}
 /** The shop under a world point (its yard or the Bastion's walls), or null. */
 function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number; r: number } | null {
   const g = game!, w = g.w, b = g.bastionId;
@@ -707,16 +723,20 @@ function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number
   return null;
 }
 function modsText(m: Record<string, number> = {}) {
-  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони', bash: 'микро-баш' };
+  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellVamp: 'магический вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони', bash: 'микро-баш' };
   return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${v < 1 && k !== 'critMultSet' ? '+' + Math.round(v * 100) + '%' : '+' + v}`).join(', ');
 }
 function renderShop() {
   const g = game!, near = g.nearShop();
-  if (shopWant && near === shopWant) { shopOpen = shopWant; shopWant = null; }
-  if (shopOpen && near !== shopOpen) shopOpen = null; // walking away closes it
+  if (shopWant && g.atShop(shopWant, touch)) { $('shop').scrollTop = 0; shopOpen = shopWant; shopWant = null; }
+  const plaza = touch && g.inPlaza();
+  const browsing = touch && shopOpen === 'forge' && !!g.w.alive[g.heroId] && g.state === 'playing';
+  if (shopOpen && !browsing && !g.atShop(shopOpen, touch)) shopOpen = null;
+  $('plaza').hidden = !plaza || !!shopOpen;
   const sh = shopOpen as ShopId | null;
-  { const b = $('shopBtn'), want = near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
-  const key = [sh, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel].join('|');
+  { const b = $('shopBtn'), want = near && !shopOpen && !(plaza && (near === 'forge' || near === 'bastion')) ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
+  const canTrade = !!sh && g.atShop(sh, touch);
+  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
@@ -730,14 +750,19 @@ function renderShop() {
   if (!sh) { el.hidden = true; return; }
   el.hidden = false;
   let rows = '';
-  const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
+  const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${!canTrade || price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
   const owned = (id: string) => g.hero.items.includes(id) || g.hero.backpack.includes(id);
   const tierName = ['', '', 'составной · ', 'легендарный · ', 'мифический · ', 'божественный · ', 'первородный · ', 'солнечный · '];
   const pool = [...g.hero.items, ...g.hero.backpack];
   const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
   const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические', 'Божественные', 'Первородные', 'Солнечные'][t]}</div>`;
   let lastTier = 0;
-  const goals = g.hero.def.botGoals ?? [];
+  // Follow each hero's recipe line to this chapter's version of the item.
+  let goals = g.hero.def.botGoals ?? [];
+  for (let chapter = 2; chapter <= g.chapter.id; chapter++) {
+    const upgrades = content.items.filter(i => i.chapter === chapter);
+    goals = goals.map(id => upgrades.find(i => i.recipe?.components.includes(id))?.id ?? id);
+  }
   const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
   const recTag = (id: string) => goals.includes(id) ? ' <span class="rec">★</span>' : parts.has(id) ? ' <span class="rec part">часть ★</span>' : '';
   const shopItem = (i: typeof content.items[number]) => {
@@ -748,9 +773,10 @@ function renderShop() {
     const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
   };
-  const recHere = content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id && goals.includes(i.id) && !owned(i.id));
-  const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  const recHere = content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id && goals.includes(i.id))
+    .sort((a, b) => (b.chapter ?? 1) - (a.chapter ?? 1) || goals.indexOf(a.id) - goals.indexOf(b.id));
+  const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(g.chapter.name)}</div>` + recHere.map(shopItem).join('') : '';
+  if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -762,24 +788,24 @@ function renderShop() {
     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
-  el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${rows}</div>`;
+  el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${canTrade ? '' : '<div class="thead">Для покупки вернитесь на площадь</div>'}${rows}</div>`;
 }
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v, n] = b.dataset.act!.split(':');
   if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
-  if (a === 'buy') sendCmd({ t: 'buy', item: v });
+  if (a === 'buy') sendCmd({ t: 'buy', plaza: touch, item: v });
   if (a === 'tome') sendCmd({ t: 'buyTome' });
   if (a === 'book') sendCmd({ t: 'buyBook', id: v });
   if (a === 'stat') sendCmd({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
-  if (a === 'bu') sendCmd({ t: 'bastion', upgrade: v as BastionUpgrade });
-  if (a === 'tw') sendCmd({ t: 'tower', kind: v as TowerKind });
-  if (a === 'twup') sendCmd({ t: 'towerUp' });
+  if (a === 'bu') sendCmd({ t: 'bastion', plaza: touch, upgrade: v as BastionUpgrade });
+  if (a === 'tw') sendCmd({ t: 'tower', plaza: touch, kind: v as TowerKind });
+  if (a === 'twup') sendCmd({ t: 'towerUp', plaza: touch });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
 });
 $('inv').addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement, g = game; if (!g) return;
-  if (t.dataset.sell) { sendCmd({ t: 'sell', slot: +t.dataset.sell }); return; }
+  if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: touch, slot: +t.dataset.sell }); return; }
   if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
   const fr = t.closest('[data-from]') as HTMLElement | null;
   if (fr) { const bid = g.hero.backpack[+fr.dataset.from!]; if (!bid) return;

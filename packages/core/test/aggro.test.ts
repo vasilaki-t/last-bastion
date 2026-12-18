@@ -69,3 +69,15 @@ describe('catapult', () => {
     expect(w.hp[b]).toBeLessThan(hp0);
   });
 });
+
+it('a nearby hero draws a raider but never the catapult, then stealth restores fallback', () => {
+  const g = new Game(5, 'warrior'), w = g.w, h = g.heroId, b = g.bastionId;
+  w.x[h] = 4; w.y[h] = 6; w.dmg[h] = w.dmg[b] = 0;
+  const r = g.spawnEnemyAt('raider', 0, 5.5), cat = g.spawnEnemyAt('catapult', 2, 8);
+  w.setTarget(r, b); g.step();
+  expect(w.validTarget(r)).toBe(h);
+  expect(w.validTarget(cat)).toBe(b);
+  g.stealthT = 5; g.step();
+  expect(w.validTarget(r)).toBe(b);
+  expect(w.validTarget(cat)).toBe(b);
+});
