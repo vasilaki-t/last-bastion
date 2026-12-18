@@ -401,6 +401,7 @@ const ENEMY_AB_TIP: Record<string, string> = {
   leap: 'Гончая прыгает на героя издалека', harden: 'Латник поднял стену щитов: броня выше на 3 с', enrage: 'Раненый налётчик в ярости: бьёт быстрее',
   spit: 'Болт арбалетчика замедляет героя', heal_allies: 'Знахарь лечит врагов — бейте его первым', fireball: 'Колдун бросает огонь в героя или Бастион', explode: 'Подрывник взрывается у Бастиона — перехватывайте',
 };
+let farmAlarmGame: Game | null = null, farmAlarmUntil = 0;
 function handle(ev: GameEvent[]) {
   const g = game!;
   let raised = 0;
@@ -411,7 +412,10 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'heroDied') { run.deaths++; vib([90, 50, 90]); }
     if (e.t === 'levelUp') vib(35);
     if (e.t === 'cast') tut.casts++;
-    if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) vib(20, 1500);
+    if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) {
+      vib(20, 1500);
+      if (atFarm(g)) { farmAlarmGame = g; farmAlarmUntil = performance.now() + 4000; }
+    }
     if (e.t === 'damage' && settings.nums && (e.source === g.heroId || e.target === g.heroId)) {
       // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
       const col = e.target === g.heroId ? '#ff7070' : e.crit ? '#ffd040' : '#fff';
@@ -423,7 +427,10 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'gold' && e.reason !== 'kill') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
     else if (e.t === 'waveStarted') {
       const af = e.affix ? (content.combat as unknown as { waveAffixes: { id: string; name: string; desc: string }[] }).waveAffixes.find(x => x.id === e.affix) : undefined;
-      banner(`Волна ${e.wave}`, e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : '');
+      if (e.objective === 'siege') catapultSeen = g;
+      const task = e.objective === 'rush' ? 'Перехватите быстрых гончих!'
+        : e.objective === 'siege' ? (g.guardId >= 0 ? 'Голем держит строй. Разбейте катапульту!' : 'Прорвитесь к катапульте!') : '';
+      banner(`Волна ${e.wave}`, task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''));
       if (af) tip(`${af.name}: ${af.desc}`, 4);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
       if (e.boss && settings.story && e.boss === g.chapter.mainBoss) { const sb = story.chapters[String(g.chapter.id)]?.boss; if (sb) tip(sb, 5); } }
@@ -1092,7 +1099,13 @@ function hud() {
   if (game) warnCatapult(game);
   bossHud(); tutorial();
   const g = game; if (!g) return;
-  T('farmBtn', atFarm(g) ? (g.farmCooldown > 0 ? `К кузнице · ${Math.ceil(g.farmCooldown)} с` : 'К кузнице') : `Ферма +${g.farmGold} з.`);
+  const farming = atFarm(g), alarm = farming && farmAlarmGame === g && performance.now() < farmAlarmUntil;
+  const health = Math.ceil(g.w.hp[g.bastionId]) + '/' + Math.ceil(g.w.maxHp[g.bastionId]);
+  const countdown = g.farmCooldown > 0 ? ` · ${Math.ceil(g.farmCooldown)} с` : '';
+  $('farmBtn').classList.toggle('alarm', alarm);
+  T('farmBtn', farming
+    ? `${alarm ? 'На бастион напали!' : 'Бастион'}\n${health} ОЗ\nК кузнице${countdown}`
+    : `Ферма +${g.farmGold} з.`);
   $('farmBtn').hidden = g.state !== 'playing' || !g.w.alive[g.heroId] || !!shopOpen;
   renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';

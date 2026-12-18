@@ -299,6 +299,8 @@ body:has(#start:not([hidden])) #lt,body:has(#end:not([hidden])) #lt,body:has(#st
   body.invForce #shop{bottom:234px;max-height:min(46vh,calc(100vh - 300px))}
 }
 #farmBtn{position:fixed;top:150px;left:120px;z-index:3;min-height:44px;max-width:130px;padding:4px 9px;background:#282414ed;border-color:#e2b34c;color:#ffe38a;font:700 13px system-ui;border-radius:14px}
+#farmBtn{white-space:pre-line;overflow-wrap:anywhere}
+#farmBtn.alarm{color:white;background:#961e19;border-color:#ffbf70;box-shadow:0 0 0 2px #421408;font-size:13px}
 body:has(#start:not([hidden])) #farmBtn,body:has(#end:not([hidden])) #farmBtn,body:has(#shop:not([hidden])) #farmBtn{display:none}
 @media(pointer:coarse){
   #farmBtn{top:var(--map-top);left:calc(var(--left) + 164px);max-width:calc(100vw - var(--left) - var(--edge) - 164px)}
@@ -321,7 +323,7 @@ body:has(#start:not([hidden])) #plaza,body:has(#end:not([hidden])) #plaza{displa
 @media(max-height:680px){
   #plaza:not([hidden]){grid-template-columns:repeat(2,44px)}
   body:not(.invForce) #mm,body.noInv:not(.invForce) #mm,body:not(.invForce):has(#bossBar:not([hidden])) #mm{left:calc(var(--left,6px) + 98px)!important}
-  #farmBtn{left:calc(var(--left,6px) + 206px);padding:3px;font-size:11px}
+  #farmBtn{left:calc(var(--left,6px) + 206px);max-width:min(130px,calc(100vw - var(--left,6px) - 212px));padding:3px;font-size:12px}
 }
 @media(max-height:500px){
   body:not(.noInv):not(.invForce) #inv{left:calc(var(--left,6px) + 154px);bottom:var(--row,80px)}

@@ -48,7 +48,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
   | { t: 'boonOffer'; options: string[] } | { t: 'boonPicked'; id: string } | { t: 'thunder'; x: number; y: number; r: number }
-  | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string }
+  | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string; objective?: 'rush' | 'siege' }
   | { t: 'speed'; v: number }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
   | { t: 'damage'; target: number; amount: number; crit: boolean; source: number }
@@ -313,6 +313,8 @@ export class Game {
   farmCooldown = 0;
   farmClears = 0;
   previousThroughTick = -1;
+  // Replay commands from pre-objective saves with their original gold and spawn rules.
+  classicThroughTick = -1;
   onFarm(h = this.heroId) {
     return !!this.w.alive[h] && Math.hypot(this.w.x[h] - this.farm.x, this.w.y[h] - this.farm.y) <= farm.radius + 3;
   }
@@ -320,7 +322,11 @@ export class Game {
     return this.playerCount > 1 ? this.heroIds().some(h => this.onFarm(h)) : this.onFarm();
   }
   get farm() { return farm.positions[this.chapter.map as keyof typeof farm.positions]; }
-  get farmGold() { return Math.round((this.farmClears && this.tick > this.previousThroughTick ? farm.repeatGold : farm.gold) * (this.chapter.goldMult ?? 1)); }
+  get farmGold() {
+    const classic = this.farmClears && this.tick > this.previousThroughTick ? 2 : 35;
+    const reward = farm.gold + Math.floor(farm.goldPerDoubling * Math.log2(1 + this.farmClears));
+    return (this.tick <= this.classicThroughTick ? classic : reward) * (this.chapter.goldMult ?? 1);
+  }
   private farmStep() {
     if (this.farmHome.size || this.tick <= this.legacyThroughTick) return;
     const old = this.tick <= this.previousThroughTick;
@@ -579,7 +585,15 @@ export class Game {
     // Wave affix (from waveAffixFrom, not on boss waves): one twist for the whole wave, e.g. faster or golden.
     const affs = (c.combat as { waveAffixes?: { id: string; elite?: boolean; count?: number }[] }).waveAffixes ?? [];
     let af = -1;
-    if (affs.length && w >= ((c.combat as { waveAffixFrom?: number }).waveAffixFrom ?? 5) && !E.isBossWave(w, ec) && this.rng() < ((c.combat as { waveAffixChance?: number }).waveAffixChance ?? 0.4)) af = Math.floor(this.rng() * affs.length);
+    // Keep bosses, unit unlocks and size budgets intact. Stagger the objectives across maps.
+    const slot = (w - this.chapter.waveOffset) % 5;
+    const late = this.chapter.id % 2 === 0;
+    const available = (id: string) => pool.find(e => this.enemyTypes[e.i] === id);
+    const hound = available('hound'), siege = available('catapult'), raider = available('raider');
+    const objective = this.tick <= this.classicThroughTick || E.isBossWave(w, ec) ? undefined
+      : slot === (late ? 4 : 3) && hound ? 'rush'
+      : slot === (late ? 2 : 1) && siege ? 'siege' : undefined;
+    if (!objective && affs.length && w >= ((c.combat as { waveAffixFrom?: number }).waveAffixFrom ?? 5) && !E.isBossWave(w, ec) && this.rng() < ((c.combat as { waveAffixChance?: number }).waveAffixChance ?? 0.4)) af = Math.floor(this.rng() * affs.length);
     const A = af >= 0 ? affs[af] : null;
     const elite = E.isElite(w, ec) || (!!ee && w % ee === 0 && !E.isBossWave(w, ec)) || !!A?.elite, perGate = new Map<number, number>();
     const pushSpawn = (type: number) => {
@@ -591,6 +605,12 @@ export class Game {
     for (let k = 0, n = Math.round(E.enemyCount(w, ec) * (A?.count ?? 1)); k < n; k++) {
       let r = this.rng() * total, pick = pool[0];
       for (const e of pool) { r -= e.d.weight; if (r <= 0) { pick = e; break; } }
+      // Replace, never append. The existing cap also applies to the guaranteed siege engine.
+      if (objective === 'rush' && hound && k % 3 === 0) pick = hound;
+      if (objective === 'siege') {
+        if (k === 0 && siege) pick = siege;
+        else if (k % 4 === 1 && raider) pick = raider;
+      }
       if (pick.d.maxPerWave !== undefined) {
         const cap = pick.d.maxPerWave + Math.floor(Math.max(0, w - pick.d.fromWave) / (pick.d.maxGrowEvery ?? 1e9)), had = capped.get(pick.i) ?? 0;
         if (had >= cap) pick = pool[0]; else capped.set(pick.i, had + 1);
@@ -610,7 +630,7 @@ export class Game {
       else pushSpawn(bossType);
     }
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
-    this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
+    this.events.push({ t: 'waveStarted', wave: w, objective, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
   }
   private spawnEnemy(s: Spawn, home?: { x: number; y: number }) {
     const c = this.c, ec = c.economy, w = this.w, wave = this.wave;

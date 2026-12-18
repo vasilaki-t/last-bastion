@@ -50,7 +50,7 @@ it('continues farming, preserving partial groups, and stops rewards on exit or d
     for (const id of [...g.farmHome.keys()]) g.damage(id, 1000, h);
     g.run(farm.respawnSeconds * content.combat.tickRate);
   }
-  expect(g.gold - start).toBe(farm.count * (farm.gold + 2 * farm.repeatGold));
+  expect(g.gold - start).toBe(81 + 87 + 90);
   const [first, second] = [...g.farmHome.keys()];
   g.damage(first, 1000, h);
   g.damage(second, 10, h);

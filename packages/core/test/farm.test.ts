@@ -22,8 +22,8 @@ it.each(chapters.map(ch => ch.id))('chapter %i has one accessible farm away from
   g.run(10 * content.combat.tickRate);
   expect(g.nearShop()).toBe('forge');
   if (chapter === 1) {
-    expect(g.buy('iron_sword')).toBe(true);
-    expect(g.hero.items).toContain('iron_sword');
+    expect(g.buy('leather_armor')).toBe(true);
+    expect(g.hero.items).toContain('leather_armor');
     g.push({ t: 'moveTo', ...m.heroSpawn });
     g.push({ t: 'callWave' });
     g.run(32 * content.combat.tickRate);
@@ -71,4 +71,32 @@ it('keeps failed purchases out of ownership and handles selling a recommended it
   expect(g.hero.items).toContain(id);
   expect(g.sell(0, true)).toBe(true);
   expect(g.hero.items).not.toContain(id);
+});
+
+it('a new warrior can earn a sword from zero without pausing the wave clock', () => {
+  const g = new Game(42, 'warrior');
+  g.gold = 0;
+  g.push({ t: 'moveTo', ...g.farm });
+  for (let i = 0; i < 40 * content.combat.tickRate && g.farmClears < 3; i++) g.step();
+  expect(g.farmClears).toBe(3);
+  expect(g.gold).toBe(258);
+  expect(g.nextWaveIn < content.combat.firstWaveDelay || g.wave > 0).toBe(true);
+  g.push({ t: 'moveTo', x: 11, y: 10 });
+  g.run(10 * content.combat.tickRate);
+  expect(g.buy('iron_sword')).toBe(true);
+  expect(g.hero.items).toContain('iron_sword');
+});
+
+it('does not reprice previous kills when a classic run resumes', () => {
+  const g = new Game(5, 'warrior');
+  g.classicThroughTick = 2;
+  g.w.x[g.heroId] = g.farm.x; g.w.y[g.heroId] = g.farm.y;
+  const start = g.gold;
+  g.step();
+  for (const id of [...g.farmHome.keys()]) g.damage(id, 1000, g.heroId);
+  expect(g.gold).toBe(start + 105);
+  expect(g.farmGold).toBe(2);
+  g.run(2);
+  expect(g.farmGold).toBe(29);
+  expect(g.gold).toBe(start + 105);
 });
