@@ -1,3 +1,4 @@
+import farmJson from '../data/farm.json';
 import economyJson from '../data/economy.json';
 import heroesJson from '../data/heroes.json';
 import statsJson from '../data/stats.json';
@@ -17,6 +18,7 @@ import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 
+export const farm = farmJson;
 export type EconomyConfig = typeof economyJson;
 export const economy: EconomyConfig = economyJson;
 

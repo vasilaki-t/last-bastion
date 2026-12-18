@@ -1,0 +1,15 @@
+{
+  "positions": {
+    "map": { "x": 30, "y": 18 },
+    "map2": { "x": 30, "y": 18 },
+    "map3": { "x": 24, "y": 28 },
+    "map4": { "x": 30, "y": 18 },
+    "map5": { "x": 30, "y": 18 }
+  },
+  "radius": 5,
+  "count": 3,
+  "gold": 35,
+  "respawnSeconds": 120,
+  "hp": 55,
+  "damage": 3
+}

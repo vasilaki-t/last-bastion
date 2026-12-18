@@ -62,10 +62,12 @@ describe('levels up to 300', () => {
     expect(Math.max(h.skills.Q, h.skills.W, h.skills.E)).toBe(10);
     expect(h.skills.R).toBe(5);
   });
-  it('spare points become +2 to the primary stat for bots once abilities are maxed', () => {
+  it('bots gain all attributes on levels after their final skill rank', () => {
     const h = newHero(content.heroes.mage!);
     addXp(h, 1e9);
-    expect(h.pointStats.int).toBe(300 - 35); // 1 point at level 1 + 299 level-ups; abilities take 35
+    const lastRank = content.stats.ultimateLevels[4];
+    expect(h.pointStats.int).toBe(lastRank - 35); // earlier banked points
+    expect(h.masteryLevels).toBe(300 - lastRank);
     expect(h.points).toBe(0);
   });
 });

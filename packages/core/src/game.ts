@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -53,7 +53,7 @@ type GameEventBody =
   | { t: 'damage'; target: number; amount: number; crit: boolean; source: number }
   | { t: 'death'; id: number; kind: number; type: string; x: number; y: number }
   | { t: 'gold'; amount: number; reason: 'kill' | 'boss' | 'wave' | 'interest' | 'earlyCall'; x?: number; y?: number }
-  | { t: 'levelUp'; level: number }
+  | { t: 'levelUp'; level: number; attributesRaised?: boolean }
   | { t: 'heroDied'; respawnIn: number }
   | { t: 'bash'; target: number; x: number; y: number }
   | { t: 'campCleared'; gold: number; buff: number }
@@ -308,6 +308,34 @@ export class Game {
   static readonly CAMP_BUFF = 60; static readonly CAMP_RESPAWN = 120;
   get camp() { return (this.c.map as { camp?: { x: number; y: number; radius: number } }).camp; }
   campAlive() { let k = 0; for (const id of this.campHome.keys()) if (this.w.alive[id]) k++; return k; }
+  readonly farmHome = new Map<number, { x: number; y: number }>();
+  farmCooldown = 0;
+  get farm() { return farm.positions[this.chapter.map as keyof typeof farm.positions]; }
+  get farmGold() { return Math.round(farm.gold * (this.chapter.goldMult ?? 1)); }
+  private farmStep() {
+    if (this.farmHome.size || this.tick <= this.legacyThroughTick) return;
+    if (this.farmCooldown > 0) {
+      this.farmCooldown = Math.max(0, this.farmCooldown - this.dt);
+      if (this.farmCooldown > 1e-8) return;
+      this.farmCooldown = 0;
+    }
+    const cp = this.farm, w = this.w;
+    // Populate on approach so dormant farms cannot attract distant units or bots.
+    const near = (h: number) => w.alive[h] && Math.hypot(w.x[h] - cp.x, w.y[h] - cp.y) <= farm.radius + 3;
+    if (this.playerCount > 1 ? !this.heroIds().some(near) : !near(this.heroId)) return;
+    const type = this.enemyTypes.indexOf('raider');
+    for (let k = 0; k < farm.count; k++) {
+      const a = k * 2 * Math.PI / farm.count;
+      const home = { x: cp.x + 2 * Math.cos(a), y: cp.y + 2 * Math.sin(a) };
+      this.spawnEnemy({ at: 0, type, gate: 0, elite: false }, home);
+      const id = this.lastSpawned;
+      w.flags[id] |= FLAG.neutral;
+      w.maxHp[id] = w.hp[id] = farm.hp;
+      w.dmg[id] = farm.damage; w.armor[id] = 0;
+      w.gold[id] = this.farmGold; w.xp[id] = 0;
+      this.farmHome.set(id, home);
+    }
+  }
   private campStep() {
     const cp = this.camp; if (!cp || this.campHome.size) return;
     if ((this.campT -= this.dt) > 0) return;
@@ -325,11 +353,12 @@ export class Game {
   }
   /** A camp guard: fights heroes near the camp, never follows far, walks home and heals when nobody is there. */
   private neutralUpdate(id: number) {
-    const w = this.w, cp = this.camp!, home = this.campHome.get(id)!;
+    const w = this.w, field = this.farmHome.get(id);
+    const cp = field ? this.farm : this.camp!, home = field ?? this.campHome.get(id)!;
     w.atkCd[id] -= this.dt;
     if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
     if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
-    const reach = cp.radius + 4;
+    const reach = field ? farm.radius : this.camp!.radius + 4;
     let t = w.validTarget(id);
     if (t >= 0 && (w.kind[t] !== KIND.hero || this.heroHidden(t) || Math.hypot(w.x[t] - cp.x, w.y[t] - cp.y) > reach + 3)) t = -1;
     if (t < 0) { t = this.nearest(id, reach + 4, TEAM.defenders, j => w.kind[j] === KIND.hero && !this.heroHidden(j) && Math.hypot(w.x[j] - cp.x, w.y[j] - cp.y) <= reach); w.setTarget(id, t); }
@@ -418,7 +447,7 @@ export class Game {
     this.evTag = this.events.length;
     const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
     this.applyCommands();
-    this.view(0); this.waves(); this.campStep(); this.stormStep();
+    this.view(0); this.waves(); this.campStep(); this.farmStep(); this.stormStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
     this.view(0); this.dotStep();
     this.view(0); this.eliteAuras();
@@ -568,14 +597,15 @@ export class Game {
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
     this.events.push({ t: 'waveStarted', wave: w, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
   }
-  private spawnEnemy(s: Spawn) {
+  private spawnEnemy(s: Spawn, home?: { x: number; y: number }) {
     const c = this.c, ec = c.economy, w = this.w, wave = this.wave;
     const d: EnemyDef = c.enemies[this.enemyTypes[s.type]];
     const id = this.lastSpawned = w.spawn(), road = this.roads[s.gate];
     const bossN = s.bossAs ?? d.boss, boss = (c.waves.bosses as Record<string, { hp: number; xp: number }>)[String(bossN)];
     const slotDef = s.bossAs !== undefined ? Object.values(c.enemies).find(e => e.boss === s.bossAs) ?? d : d;
     w.kind[id] = KIND.enemy; w.team[id] = TEAM.enemies; w.type[id] = s.type; w.gate[id] = s.gate; w.wp[id] = 1;
-    w.x[id] = road[0][0] + (this.rng() - 0.5) * 2; w.y[id] = road[0][1] + (this.rng() - 0.5) * 2;
+    w.x[id] = home?.x ?? road[0][0] + (this.rng() - 0.5) * 2;
+    w.y[id] = home?.y ?? road[0][1] + (this.rng() - 0.5) * 2;
     w.r[id] = d.radius; w.speed[id] = d.speed; w.range[id] = d.range; w.atkInt[id] = d.attackInterval; w.projSpeed[id] = d.projectileSpeed ?? 0;
     const eliteHp = s.elite ? ec.enemies.eliteHpMult : 1, eliteDmg = s.elite ? ec.enemies.eliteDmgMult : 1;
     // Beyond the campaign (endless mode) enemies grow faster; difficulty scales HP and damage.
@@ -752,11 +782,11 @@ export class Game {
       for (let p = 0; p < n; p++) { // experience to every hero near the kill
         this.view(p); const h = this.heroId;
         if (w.alive[h] && w.dist(h, id) <= c.combat.xpShareRadius) {
-          const before = this.hero.level, ups = addXp(this.hero, w.xp[id] * (1 + 0.2 * this.boonN('wisdom')), c);
-          if (ups) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
+          this.gainXp(w.xp[id] * (1 + 0.2 * this.boonN('wisdom')));
         }
       }
       this.view(back);
+      if (this.farmHome.delete(id) && !this.farmHome.size) this.farmCooldown = farm.respawnSeconds;
       if (this.campHome.has(id)) { this.campHome.delete(id); if (!this.campAlive()) this.campCleared(); }
       w.remove(id);
     } else if (w.kind[id] === KIND.summon) {
@@ -770,6 +800,16 @@ export class Game {
       this.state = 'lost';
       this.events.push({ t: 'gameOver', won: false, wave: this.wave });
     }
+  }
+  /** Old command logs must replay their original point awards up to the saved tick. */
+  legacyThroughTick = -1;
+  private gainXp(xp: number) {
+    const h = this.hero, before = h.level, prior = h.masteryLevels ?? 0;
+    if (!addXp(h, xp, this.c, this.tick <= this.legacyThroughTick)) return;
+    this.syncHero(false);
+    const raised = (h.masteryLevels ?? 0) - prior;
+    for (let level = before + 1; level <= h.level; level++)
+      this.events.push({ t: 'levelUp', level, attributesRaised: level > h.level - raised });
   }
   /** Copies derived hero stats into the world; on level-up the hero keeps the HP it had plus the gain. */
   syncHero(full: boolean) {
@@ -1397,8 +1437,7 @@ export class Game {
     const xp = E.tomeXp(this.hero.level, this.c.economy);
     if (!this.pay('tome', this.tomePrice())) return false;
     this.tomesThisWave++;
-    const before = this.hero.level;
-    if (addXp(this.hero, xp, this.c)) { this.syncHero(false); for (let l = before + 1; l <= this.hero.level; l++) this.events.push({ t: 'levelUp', level: l }); }
+    this.gainXp(xp);
     return true;
   }
   /** Great books of later chapters: fixed price that grows per purchase of the same book. */
@@ -1414,7 +1453,7 @@ export class Game {
     if (b.stats) { const bs = { ...h.bookStats }; for (const [k, v] of Object.entries(b.stats)) bs[k as StatKey] = (bs[k as StatKey] ?? 0) + (v as number); h.bookStats = bs; this.syncHero(false); }
     if (b.levels) {
       let xp = 0; for (let k = 0; k < b.levels; k++) xp += E.xpToNext(Math.min(this.c.stats.maxLevel, h.level + k), this.c.economy);
-      const before = h.level; if (addXp(h, xp, this.c)) { this.syncHero(false); for (let l = before + 1; l <= h.level; l++) this.events.push({ t: 'levelUp', level: l }); }
+      this.gainXp(xp);
     }
     return true;
   }

@@ -10,6 +10,8 @@ export interface HeroState {
   skills: Record<string, number>; statBuys: Record<StatKey, number>; items: string[]; stacks: Record<string, number>;
   /** Skill points turned into stats (+2 each, spec 08 §3). */
   pointStats: Record<StatKey, number>;
+  /** Flat bonus to each attribute from levels earned after mastering every skill. */
+  masteryLevels?: number;
   /** Chosen talent per tier: 0 or 1, -1 = not chosen yet. */
   talents: number[];
   /** Item upgrade levels (default 1) and a 3-slot backpack whose items give no stats (spec 07 §2). */
@@ -35,12 +37,16 @@ export function canLearn(h: HeroState, key: string, c: Content = defaultContent)
   const step = c.stats.normalLevelStep; // spec 08: level k needs hero level ≥ step·k − (step − 1)
   return h.level >= step * (cur + 1) - (step - 1);
 }
+// A temporarily level-locked rank still counts as unfinished.
+export function skillsMaxed(h: HeroState): boolean {
+  return h.def.abilities.every(a => (h.skills[a.key] ?? 0) >= a.maxLevel);
+}
 export function spendSkillPoints(h: HeroState, c: Content = defaultContent) {
   while (h.points > 0) {
     const key = h.def.skillOrder.find(k => canLearn(h, k, c));
     if (key) { h.skills[key] = (h.skills[key] ?? 0) + 1; h.points--; continue; }
     // Nothing to learn right now: bots bank the point into the primary stat only when every ability is maxed.
-    if (h.def.abilities.every(a => (h.skills[a.key] ?? 0) >= a.maxLevel)) { pointToStat(h, h.def.primary, c); continue; }
+    if (skillsMaxed(h)) { pointToStat(h, h.def.primary, c); continue; }
     break;
   }
 }
@@ -81,14 +87,20 @@ export function autoPickTalents(h: HeroState, c: Content = defaultContent) {
     h.talents[i] = k >= 0 ? k : 0;
   });
 }
-export function addXp(h: HeroState, xp: number, c: Content = defaultContent): number {
+export function addXp(h: HeroState, xp: number, c: Content = defaultContent, legacy = false): number {
   let ups = 0;
   if (h.level >= c.stats.maxLevel) return 0;
   h.xp += xp;
   while (h.level < c.stats.maxLevel && h.xp >= E.xpToNext(h.level, c.economy)) {
-    h.xp -= E.xpToNext(h.level, c.economy); h.level++; h.points++; ups++;
+    h.xp -= E.xpToNext(h.level, c.economy); h.level++; ups++;
+    if (!legacy && skillsMaxed(h)) h.masteryLevels = (h.masteryLevels ?? 0) + 1;
+    else {
+      h.points++;
+      // A bot can finish the last rank partway through a multi-level award.
+      if (h.autoLearn && !legacy) spendSkillPoints(h, c);
+    }
   }
-  if (h.autoLearn) { spendSkillPoints(h, c); autoPickTalents(h, c); }
+  if (h.autoLearn) { if (legacy) spendSkillPoints(h, c); autoPickTalents(h, c); }
   return ups;
 }
 
@@ -118,7 +130,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
       m[key] = key === 'critMultSet' || key === 'splashRadius' ? Math.max(m[key], v) : m[key] + v;
     }
   }
-  const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + h.pointStats[k] * st.spareStatAmount + (h.bookStats?.[k] ?? 0) + m[k];
+  const attr = (k: StatKey) => d.base[k] + d.growth[k] * L + h.statBuys[k] * amt + h.pointStats[k] * st.spareStatAmount + (h.bookStats?.[k] ?? 0) + (h.masteryLevels ?? 0) + m[k];
   const str = attr('str'), agi = attr('agi'), int = attr('int');
   const prim = { str, agi, int }[d.primary];
   const passive = (field: 'critChance' | 'critMult' | 'attackDpsMult' | 'ricochetBounces' | 'ricochetShare') => {

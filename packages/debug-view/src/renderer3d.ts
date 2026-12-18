@@ -3,7 +3,7 @@
 // The game logic never sees it.
 import * as THREE from 'three';
 import { roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
-import { content, type MapDef } from '@lb/content';
+import { content, farm, maps, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
 import { merge } from './chibi';
 import { glowTexture, runeTexture } from './fx';
@@ -212,6 +212,8 @@ export class Renderer3D {
   private buildMap() {
     const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash', swamp = this.theme === 'swamp', desert = this.theme === 'desert'; this.scene.add(G);
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
+    const field = farm.positions[Object.keys(maps).find(key => maps[key] === m) as keyof typeof farm.positions] ?? farm.positions.map;
+    const onFarm = (x: number, y: number) => Math.hypot(x - field.x, y - field.y) < farm.radius + 1;
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
     const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
@@ -283,7 +285,7 @@ export class Renderer3D {
         const [ax, ay] = g.road[i], [bx, by] = g.road[i + 1], len = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / len, ny = (bx - ax) / len;
         for (let d = 0; d < len && ne < 700; d += 2.2 + r() * 1.5) for (const sd of [-1, 1]) {
           const x = ax + (bx - ax) * d / len + nx * sd * (3.3 + r() * 0.5), y = ay + (by - ay) * d / len + ny * sd * (3.3 + r() * 0.5);
-          if (Math.hypot(x, y) < m.plazaRadius + 1 || roadDist(x, y) < 3) continue;
+          if (onFarm(x, y) || Math.hypot(x, y) < m.plazaRadius + 1 || roadDist(x, y) < 3) continue;
           const sc = 0.6 + r() * 0.7;
           this.m.compose(this.v.set(x, 0.05, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.setScalar(sc)); edgeStones.setMatrixAt(ne++, this.m);
         }
@@ -353,7 +355,7 @@ export class Renderer3D {
     }
     for (let i = 0; i < 3000 && (nb < 50 || k < 40); i++) { // bushes and rocks: decoration only, walkable
       const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
-      if (Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 3) continue;
+      if (onFarm(x, y) || Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 3) continue;
       const { edge, h } = lift(x, y), sc = 0.7 + r() * 0.7;
       this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.8, sc));
       if (nb < 50 && edge < 6 && !ash && r() < 0.5) { this.col.setHSL(winter ? 0.58 : 0.3, winter ? 0.2 : 0.08, 0.94); bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
@@ -380,13 +382,26 @@ export class Renderer3D {
       let np = 0, nl = 0;
       for (let i = 0; i < 4000 && np < n; i++) {
         const x = (r() - 0.5) * (m.size - 8), y = (r() - 0.5) * (m.size - 8), rd = roadDist(x, y);
-        if (Math.hypot(x, y) < m.plazaRadius + 5 || rd < 4.5 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 5 || m.shops.some(sh => Math.hypot(x - sh.x, y - sh.y) < 8)) continue;
+        if (onFarm(x, y) || Math.hypot(x, y) < m.plazaRadius + 5 || rd < 4.5 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 5 || m.shops.some(sh => Math.hypot(x - sh.x, y - sh.y) < 8)) continue;
         if (rd > 14 && r() < 0.6) continue; // most pools hug the roads
         const sc = 1.4 + r() * 2.4, { h } = lift(x, y);
         this.m.compose(this.v.set(x, h + 0.05, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, 1, sc * (0.6 + r() * 0.5))); pool.setMatrixAt(np++, this.m);
         for (let k = 0; k < 3 && nl < n * 3; k++) if (r() < 0.6) { const a = r() * 6.28, d = r() * sc * 0.6; this.m.compose(this.v.set(x + Math.cos(a) * d, h + 0.07, y + Math.sin(a) * d), this.q.setFromAxisAngle(UP, r() * 6), this.s.setScalar(0.7 + r() * 0.7)); lily.setMatrixAt(nl++, this.m); }
       }
       pool.count = np; lily.count = nl; pool.receiveShadow = true; G.add(pool, lily);
+    }
+    // A golden field boundary and two rows of wheat mark the farm without blocking movement.
+    {
+      const parts: [THREE.BufferGeometry, number][] = [
+        [new THREE.RingGeometry(farm.radius - 0.22, farm.radius, 48).rotateX(-Math.PI / 2).translate(0, 0.16, 0), 0xffce43]
+      ];
+      for (const side of [-1, 1]) for (let i = -4; i <= 4; i++) {
+        const x = i * 0.54, z = side * 3.6;
+        parts.push([new THREE.CylinderGeometry(0.055, 0.09, 0.9, 5).translate(x, 0.45, z), 0xb99531],
+          [new THREE.OctahedronGeometry(0.24).scale(1, 1.8, 1).translate(x, 1, z), 0xffda55]);
+      }
+      const plot = new THREE.Mesh(merge(parts), vmat());
+      plot.position.set(field.x, 0, field.y); plot.receiveShadow = true; G.add(plot);
     }
     { const cp = (m as { camp?: { x: number; y: number; radius: number } }).camp; if (cp) { // neutral camp: a campfire ring, logs and a rough tent
       const { h } = lift(cp.x, cp.y), parts: [THREE.BufferGeometry, number][] = [];

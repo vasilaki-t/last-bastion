@@ -2,7 +2,7 @@ declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
-import { chapters, content, story } from '@lb/content';
+import { chapters, content, story, farm } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART } from './heroArt';
 import { ABILITY_ART } from './abilityArt';
@@ -13,7 +13,7 @@ import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, ITEM_SLOTS, PACK_SLOTS, canLearn, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, ITEM_SLOTS, PACK_SLOTS, canLearn, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -257,10 +257,19 @@ function renderStats() {
     '<h4>Умения и прочее</h4>' +
     cell('Мана', `${Math.floor(g.mana)} / ${Math.floor(g.maxMana())}`) + cell('Регенерация маны', f1(s.manaRegen) + '/с') +
     cell('Сила умений', pc(s.spellPower)) + cell('Сокращение перезарядки', pc(s.cdr)) + cell('Скорость бега', f1(s.moveSpeed));
+  // Old unspent points stay optional, accessible via the portrait only.
+  if (g.hero.points > 0 && skillsMaxed(g.hero))
+    $('stGrid').innerHTML += `<h4>Сохранённые очки: ${g.hero.points}</h4>` + statButtons();
   const bn = [...new Set(g.hero.boons ?? [])];
   if (bn.length) $('stGrid').innerHTML += '<h4>Дары</h4>' + bn.map(id => { const d = boonDef(id)!, k = boonCount(g.hero.boons, id); return `<div class="boonCell"><b>${BOON_SVG(d.icon)} ${d.name}${k > 1 ? ' ×' + k : ''}</b>${d.desc}</div>`; }).join('');
 }
 $('portrait').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!game) return; renderStats(); $('statsOv').hidden = false; if (!paused) { pausedByStats = true; paused = true; setAudioPaused(true); } });
+$('stGrid').addEventListener('click', e => {
+  const stat = (e.target as HTMLElement).closest('button')?.dataset.pt;
+  if (!stat) return;
+  sendCmd({ t: 'pointToStat', stat: stat as 'str' | 'agi' | 'int' });
+  $('stClose').click();
+});
 $('stClose').onclick = () => { $('statsOv').hidden = true; if (pausedByStats) { pausedByStats = false; paused = false; setAudioPaused(false); } };
 $('setClose').onclick = () => { $('settings').hidden = true; if (pausedBySettings) { pausedBySettings = false; paused = false; setAudioPaused(false); } };
 $('settings').addEventListener('click', e => {
@@ -389,6 +398,7 @@ const ENEMY_AB_TIP: Record<string, string> = {
 };
 function handle(ev: GameEvent[]) {
   const g = game!;
+  let raised = 0;
   for (const e of ev) {
     if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
     if (e.t === 'gold') run.gold += e.amount;
@@ -412,7 +422,10 @@ function handle(ev: GameEvent[]) {
       if (af) tip(`${af.name}: ${af.desc}`, 4);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
       if (e.boss && settings.story && e.boss === g.chapter.mainBoss) { const sb = story.chapters[String(g.chapter.id)]?.boss; if (sb) tip(sb, 5); } }
-    else if (e.t === 'levelUp') tip(`Уровень ${e.level}! Изучите умение (+)`);
+    else if (e.t === 'levelUp') {
+      if (e.attributesRaised) raised++;
+      else tip(`Уровень ${e.level}! Изучите умение (+)`);
+    }
     else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
@@ -452,6 +465,7 @@ function handle(ev: GameEvent[]) {
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
     }
   }
+  if (raised) tip(`Атрибуты повышены: +${raised} ко всем`);
 }
 // ---------- pause, vibration, fullscreen (phone comforts) ----------
 let paused = false;
@@ -615,6 +629,12 @@ function drawOverlay() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); const small = Math.min(W, H) < 600;
   if (!game || !r3d) return;
   c.textAlign = 'center'; c.font = 'bold 15px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)';
+  const field = game.farm;
+  if (Math.hypot(game.w.x[game.heroId] - field.x, game.w.y[game.heroId] - field.y) < 25) {
+    const p = r3d.project(field.x, field.y, 4);
+    const label = farmLabel(game);
+    c.strokeText(label, p.x, p.y); c.fillStyle = '#ffe98a'; c.fillText(label, p.x, p.y);
+  }
   for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); const age = (f.big ? 1.1 : 0.8) - f.t, pop = age < 0.14 ? 1.7 - age / 0.14 * 0.7 : 1; /* numbers pop in big, then settle */ c.font = `bold ${Math.round((f.big ? (small ? 19 : 24) : (small ? 12 : 15)) * pop)}px system-ui,sans-serif`; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
   c.globalAlpha = 1;
   for (const r of rings) {
@@ -658,6 +678,9 @@ function draw() {
   c.fillStyle = '#5a4c34'; c.beginPath(); c.arc(0, 0, m.plazaRadius, 0, 7); c.fill();
   c.fillStyle = 'rgba(90,170,255,.35)'; c.beginPath(); c.arc(m.fountain.x, m.fountain.y, m.fountain.radius, 0, 7); c.fill();
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
+  c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
+  c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
+  c.fillStyle = '#ffe98a'; c.fillText(farmLabel(g), g.farm.x, g.farm.y - farm.radius - 1);
   for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id, sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; c.fillStyle = '#6a2a8a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
   const sh = g.debugShapes();
@@ -771,6 +794,8 @@ function renderShop() {
     const upgrades = content.items.filter(i => i.chapter === chapter);
     goals = goals.map(id => upgrades.find(i => i.recipe?.components.includes(id))?.id ?? id);
   }
+  // Ownership is live: selling the last copy restores the recommendation.
+  goals = goals.filter(id => !owned(id));
   const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
   const recTag = (id: string) => goals.includes(id) ? ' <span class="rec">★</span>' : parts.has(id) ? ' <span class="rec part">часть ★</span>' : '';
   const shopItem = (i: typeof content.items[number]) => {
@@ -924,6 +949,10 @@ addEventListener('pointerdown', () => { if (itemCardT > 0 && itemCardT < 4.6) { 
 addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); invHold = null; } });
 addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyM'].indexOf(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
 
+function statButtons() {
+  return (['str', 'agi', 'int'] as const).map(st =>
+    `<button data-pt="${st}">${STAT_NAME[st]} +${content.stats.spareStatAmount}</button>`).join('');
+}
 let growKey = '';
 function renderGrow() {
   const g = game!, h = g.hero, tiers = (h.def.talents ?? []).map((_, i) => i).filter(i => canPickTalent(h, i, g.c));
@@ -932,8 +961,8 @@ function renderGrow() {
   const t = tiers[0];
   let html = '';
   if (t !== undefined) html += `<b>Талант ${g.c.stats.talentLevels[t]} ур.</b>` + h.def.talents![t].map((x, k) => `<button data-tal="${t}:${k}">${x.name}</button>`).join('');
-  const nothingToLearn = KEYS.every(k => !canLearn(h, k));
-  if (h.points > 0 && nothingToLearn) html += `<b>Очко → +2</b>` + (['str', 'agi', 'int'] as const).map(st => `<button data-pt="${st}">${STAT_NAME[st]}</button>`).join('');
+  if (h.points > 0 && !skillsMaxed(h) && KEYS.every(k => !canLearn(h, k, g.c)))
+    html += '<b>Вложить очко</b>' + statButtons();
   $('grow').innerHTML = html; $('grow').hidden = !html;
 }
 $('grow').addEventListener('click', e => {
@@ -942,6 +971,25 @@ $('grow').addEventListener('click', e => {
   if (b.dataset.pt) sendCmd({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
 });
 
+function farmLabel(g: Game) {
+  return g.farmCooldown > 0 ? `Ферма · ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
+}
+function atFarm(g: Game) {
+  return Math.hypot(g.w.x[g.heroId] - g.farm.x, g.w.y[g.heroId] - g.farm.y) <= farm.radius + 3;
+}
+function visitFarm(g: Game) {
+  shopWant = null;
+  sendCmd({ t: 'moveTo', ...g.farm });
+  r3d?.showMarker(g.farm.x, g.farm.y);
+  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Волны продолжаются.`, 4);
+}
+$('farmBtn').onclick = () => {
+  if (!game) return;
+  if (!atFarm(game)) { visitFarm(game); return; }
+  const forge = game.c.map.shops.find(s => s.id === 'forge')!;
+  shopWant = 'forge';
+  sendCmd({ t: 'moveTo', x: forge.x - 1, y: forge.y - 2 });
+};
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let mmT = 0;
@@ -963,6 +1011,9 @@ function minimap() {
     mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
   }
   mmc.fillStyle = '#f2c14e'; mmc.beginPath(); mmc.arc(P(0), P(0), 5, 0, 7); mmc.fill();
+  mmc.fillStyle = g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
+  mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
+  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText('Ф', P(g.farm.x), P(g.farm.y) + 4);
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   const w = g.w;
   for (let i = 0; i < w.n; i++) {
@@ -978,6 +1029,8 @@ mm.addEventListener('pointerdown', e => {
   e.stopPropagation(); if (!game) return;
   const r = mm.getBoundingClientRect(), half = (game?.c.map ?? content.map).size / 2;
   const x = (e.clientX - r.left) / r.width * (game?.c.map ?? content.map).size - half, y = (e.clientY - r.top) / r.height * (game?.c.map ?? content.map).size - half;
+  if (Math.hypot(x - game.farm.x, y - game.farm.y) <= 8) { visitFarm(game); return; }
+  shopWant = null;
   sendCmd({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
 });
 
@@ -1033,6 +1086,8 @@ function hud() {
   if (game) warnCatapult(game);
   bossHud(); tutorial();
   const g = game; if (!g) return;
+  T('farmBtn', atFarm(g) ? 'К кузнице' : g.farmCooldown > 0 ? farmLabel(g) : `Ферма +${g.farmGold} з.`);
+  $('farmBtn').hidden = g.state !== 'playing' || !g.w.alive[g.heroId] || !!shopOpen;
   renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
