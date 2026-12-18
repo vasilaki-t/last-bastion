@@ -429,7 +429,7 @@ function handle(ev: GameEvent[]) {
       const af = e.affix ? (content.combat as unknown as { waveAffixes: { id: string; name: string; desc: string }[] }).waveAffixes.find(x => x.id === e.affix) : undefined;
       if (e.objective === 'siege') catapultSeen = g;
       const task = e.objective === 'rush' ? 'Перехватите быстрых гончих!'
-        : e.objective === 'siege' ? (g.guardId >= 0 ? 'Голем держит строй. Разбейте катапульту!' : 'Прорвитесь к катапульте!') : '';
+        : e.objective === 'siege' ? (g.guards.size ? 'Голем держит строй. Разбейте катапульту!' : 'Прорвитесь к катапульте!') : '';
       banner(`Волна ${e.wave}`, task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''));
       if (af) tip(`${af.name}: ${af.desc}`, 4);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
@@ -450,7 +450,8 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
-    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'боссы у каждого портала — победите их всех'); tip(`Из порталов вышли ${e.bosses.length} босса, каждый сильнее героя. Победите всех, чтобы выиграть.`, 6); r3d?.shake(0.8); }
+    else if (e.t === 'bossAwake') banner('Босс вступил в бой', content.enemies[g.enemyTypes[g.w.type[e.id]]]?.name ?? '');
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip(`Боссы ждут у порталов. Подойдите на ${g.c.combat.enemyAggroRadius} м и победите каждого.`, 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
@@ -728,7 +729,7 @@ function draw() {
   drawJoy(c);
 }
 // ---------- shop panel and inventory ----------
-const SHOP_NAME: Record<string, string> = { xp_altar: 'Алтарь опыта', training: 'Тренировочный круг', forge: 'Кузница', arcane: 'Лавка мага', bastion: 'Бастион' };
+const SHOP_NAME: Record<string, string> = { xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Таверна магов', bastion: 'Бастион' };
 const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' } as const;
 const TOWER_NAME: Record<TowerKind, [string, string]> = { arrow: ['Стрелковая башня', 'быстрые выстрелы'], fire: ['Огненная башня', 'поджигает врагов'], ice: ['Ледяная башня', 'замедляет врагов'], poison: ['Ядовитая башня', 'отравляет надолго'] };
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
@@ -736,7 +737,7 @@ let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null
 const ELEM_NAME: Record<string, string> = { fire: 'огонь: поджог', poison: 'яд: долгий урон', ice: 'лёд: замедление', freeze: 'мороз: шанс заморозить' };
 const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
 /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
-const shopButtons = ['forge', 'bastion', 'arcane', 'training', 'xp_altar'].map(id => {
+const shopButtons = ['bastion', 'forge', 'arcane', 'training', 'xp_altar'].map(id => {
   const button = document.createElement('button');
   button.innerHTML = SHOP_ICON[id];
   button.title = SHOP_NAME[id]; button.setAttribute('aria-label', SHOP_NAME[id]);
@@ -778,7 +779,7 @@ function renderShop() {
   const sh = shopOpen as ShopId | null;
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
-  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guardId].join('|');
+  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
@@ -799,16 +800,10 @@ function renderShop() {
   const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
   const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические', 'Божественные', 'Первородные', 'Солнечные'][t]}</div>`;
   let lastTier = 0;
-  // Follow each hero's recipe line to this chapter's version of the item.
-  let goals = g.hero.def.botGoals ?? [];
-  for (let chapter = 2; chapter <= g.chapter.id; chapter++) {
-    const upgrades = content.items.filter(i => i.chapter === chapter);
-    goals = goals.map(id => upgrades.find(i => i.recipe?.components.includes(id))?.id ?? id);
-  }
-  // Ownership is live: selling the last copy restores the recommendation.
-  goals = goals.filter(id => !owned(id));
+  const recHere = sh === 'forge' || sh === 'arcane' ? g.recommendations(sh) : [];
+  const goals = recHere.map(i => i.id);
   const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
-  const recTag = (id: string) => goals.includes(id) ? ' <span class="rec">★</span>' : parts.has(id) ? ' <span class="rec part">часть ★</span>' : '';
+  const recTag = (id: string) => goals.includes(id) ? ' <span class="rec">★</span>' : !owned(id) && parts.has(id) ? ' <span class="rec part">часть ★</span>' : '';
   const shopItem = (i: typeof content.items[number]) => {
     const lv = g.hero.itemLevels[i.id] ?? 1, up = i.levels && owned(i.id);
     const plan = !up && i.recipe ? g.recipePlan(i) : null;
@@ -817,8 +812,6 @@ function renderShop() {
     const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
   };
-  const recHere = content.items.filter(i => i.shop === sh && (i.chapter ?? 1) <= g.chapter.id && goals.includes(i.id))
-    .sort((a, b) => (b.chapter ?? 1) - (a.chapter ?? 1) || goals.indexOf(a.id) - goals.indexOf(b.id));
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(g.chapter.name)}</div>` + recHere.map(shopItem).join('') : '';
   if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
@@ -828,7 +821,7 @@ function renderShop() {
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave) + bookRows(true);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +
     content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('') + bookRows(false);
-  if (sh === 'bastion') rows = btn('guard', `Голем-защитник<em>${g.guardId >= 0 ? 'Уже защищает бастион' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guardId < 0)
+  if (sh === 'bastion') rows = btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
     + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
@@ -994,7 +987,7 @@ function visitFarm(g: Game) {
   shopWant = null;
   sendCmd({ t: 'moveTo', ...g.farm });
   r3d?.showMarker(g.farm.x, g.farm.y);
-  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Дальше группы сильнее, награда меньше. Волны продолжаются.`, 4);
+  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Следующая группа вступает в бой сразу и будет сильнее. Волны продолжаются.`, 4);
 }
 $('farmBtn').onclick = () => {
   if (!game) return;
@@ -1029,6 +1022,10 @@ function minimap() {
   mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText('Ф', P(g.farm.x), P(g.farm.y) + 4);
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   const w = g.w;
+  mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
+  for (const id of g.waitingBosses) {
+    mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), g.c.combat.enemyAggroRadius + w.r[id], 0, Math.PI * 2); mmc.stroke();
+  }
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const kd = w.kind[i];
@@ -1071,13 +1068,17 @@ let bossKey = '';
 function bossHud() {
   const g = game, w = g?.w;
   let b = -1;
-  if (g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && (w.flags[i] & FLAG.boss) && (b < 0 || w.maxHp[i] > w.maxHp[b])) b = i;
+  if (g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) {
+    if (!w.alive[i] || w.kind[i] !== KIND.enemy || !(w.flags[i] & FLAG.boss)) continue;
+    const waiting = g.waitingBosses.has(i);
+    if (b < 0 || (waiting === g.waitingBosses.has(b) ? w.maxHp[i] > w.maxHp[b] : !waiting)) b = i;
+  }
   const el = $('bossBar');
   if (b < 0) { if (!el.hidden) el.hidden = true; bossKey = ''; return; }
   el.hidden = false;
-  const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), k = name + Math.ceil(hp);
+  const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), waiting = g!.waitingBosses.has(b), k = name + Math.ceil(hp) + waiting;
   if (k === bossKey) return; bossKey = k;
-  $('bossName').textContent = `${name} — ${Math.ceil(hp).toLocaleString('ru')} / ${Math.round(w!.maxHp[b]).toLocaleString('ru')}`;
+  $('bossName').textContent = waiting ? `Боссы ждут · подойдите на ${g!.c.combat.enemyAggroRadius} м` : `${name} — ${Math.ceil(hp).toLocaleString('ru')} / ${Math.round(w!.maxHp[b]).toLocaleString('ru')}`;
   $('bossHp').style.width = (hp / w!.maxHp[b] * 100).toFixed(1) + '%';
 }
 // DOM writes only when a value changes (writing every frame costs layout/parse time on phones).

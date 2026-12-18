@@ -9,7 +9,7 @@
   "radius": 5,
   "count": 3,
   "gold": 27,
-  "respawnSeconds": 4,
+  "respawnSeconds": 0,
   "goldPerDoubling": 2,
   "hp": 55,
   "damage": 3

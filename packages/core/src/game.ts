@@ -61,6 +61,7 @@ type GameEventBody =
   | { t: 'campSpawned' }
   | { t: 'storm'; on: boolean }
   | { t: 'finalBattle'; bosses: string[] }
+  | { t: 'bossAwake'; id: number }
   | { t: 'towerBuilt'; kind: TowerKind; x: number; y: number }
   | { t: 'elem'; target: number; el: number; x: number; y: number }
   | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
@@ -315,6 +316,10 @@ export class Game {
   previousThroughTick = -1;
   // Replay commands from pre-objective saves with their original gold and spawn rules.
   classicThroughTick = -1;
+  soloGuardThroughTick = -1;
+  private get farmDelay() {
+    return this.tick <= this.previousThroughTick ? 120 : this.tick <= this.soloGuardThroughTick ? 4 : farm.respawnSeconds;
+  }
   onFarm(h = this.heroId) {
     return !!this.w.alive[h] && Math.hypot(this.w.x[h] - this.farm.x, this.w.y[h] - this.farm.y) <= farm.radius + 3;
   }
@@ -331,7 +336,7 @@ export class Game {
     if (this.farmHome.size || this.tick <= this.legacyThroughTick) return;
     const old = this.tick <= this.previousThroughTick;
     if (!old && !this.farmActive()) return;
-    if (!old && this.farmCooldown > farm.respawnSeconds) this.farmCooldown = farm.respawnSeconds;
+    if (!old) this.farmCooldown = Math.min(this.farmCooldown, this.farmDelay);
     if (this.farmCooldown > 0) {
       this.farmCooldown = Math.max(0, this.farmCooldown - this.dt);
       if (this.farmCooldown > 1e-8) return;
@@ -463,13 +468,31 @@ export class Game {
   step() {
     if (this.state !== 'playing') return;
     this.tick++;
+    if (this.tick === this.soloGuardThroughTick + 1) {
+      // Upgrade a carried defender once, retaining its fraction of remaining health.
+      for (const id of this.guards.keys()) {
+        this.w.maxHp[id] *= 2.5; this.w.hp[id] *= 2.5; this.w.dmg[id] /= 3;
+      }
+      this.farmCooldown = 0;
+    }
     this.grid.rebuild(this.w); // first, so commands (casts) see this tick's positions
     this.evTag = this.events.length;
     const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
     this.applyCommands();
     this.view(0); this.waves(); this.campStep(); this.farmStep(); this.stormStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
-    this.view(0); this.dotStep();
+    this.view(0);
+    if (this.waitingBosses.size) {
+      const heroes = this.heroIds();
+      for (const id of this.waitingBosses) {
+        if (!this.w.alive[id]) { this.waitingBosses.delete(id); continue; }
+        if (heroes.some(h => this.w.alive[h] && this.w.gap(h, id) <= this.c.combat.enemyAggroRadius)) {
+          this.waitingBosses.delete(id);
+          this.events.push({ t: 'bossAwake', id });
+        }
+      }
+    }
+    this.dotStep();
     this.view(0); this.eliteAuras();
     for (let i = 0; i < this.w.n; i++) {
       if (!this.w.alive[i]) continue;
@@ -724,7 +747,7 @@ export class Game {
   private nearest(id: number, radius: number, team: number, pred?: (j: number) => boolean): number {
     const w = this.w; let best = -1, bd = Infinity;
     this.grid.query(w.x[id], w.y[id], radius + 3, j => {
-      if (!w.alive[j] || w.team[j] !== team || (pred && !pred(j))) return;
+      if (!w.alive[j] || this.waitingBosses.has(j) || w.team[j] !== team || (pred && !pred(j))) return;
       const g = w.gap(id, j);
       if (g <= radius && g < bd) { bd = g; best = j; }
     });
@@ -770,7 +793,7 @@ export class Game {
   /** Applies armor (GDD §4.1), lifesteal, and handles death. Returns damage dealt. */
   damage(t: number, raw: number, source: number, crit = false, skill: boolean | 'proc' = false): number {
     const w = this.w;
-    if (!w.alive[t]) return 0;
+    if (!w.alive[t] || this.waitingBosses.has(t)) return 0;
     if (this.farmHome.has(t) && this.tick > this.previousThroughTick && !this.onFarm()) return 0;
     if (w.kind[t] === KIND.hero && t !== this.heroId) { const back = this.cur; this.view(this.owner[t]); const d = this.damage(t, raw, source, crit, skill); this.view(back); return d; }
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
@@ -824,12 +847,12 @@ export class Game {
       this.view(back);
       if (this.farmHome.delete(id) && !this.farmHome.size) {
         this.farmClears++;
-        this.farmCooldown = this.tick <= this.previousThroughTick ? 120 : farm.respawnSeconds;
+        this.farmCooldown = this.farmDelay;
       }
       if (this.campHome.has(id)) { this.campHome.delete(id); if (!this.campAlive()) this.campCleared(); }
       w.remove(id);
     } else if (w.kind[id] === KIND.summon) {
-      if (this.guardId === id) this.guardId = -1;
+      this.guards.delete(id);
       if (this.towerKind.delete(id)) this.towerIds[this.towerIds.indexOf(id)] = -1;
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
@@ -927,11 +950,12 @@ export class Game {
       if (!moving && a && Math.hypot(w.x[h] - a.x, w.y[h] - a.y) > 0.6) this.moveToward(h, a.x, a.y, runSpeed);
       return;
     }
-    if (w.gap(h, t) <= w.range[h]) { if (w.atkCd[h] <= 0) this.attack(h, t); }
+    if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) { if (w.atkCd[h] <= 0) this.attack(h, t); }
     else if (!moving) this.moveToward(h, w.x[t], w.y[t], runSpeed);
   }
 
   private enemyUpdate(id: number) {
+    if (this.waitingBosses.has(id)) return;
     const w = this.w, c = this.c, b = this.bastionId;
     w.atkCd[id] -= this.dt;
     if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
@@ -989,9 +1013,9 @@ export class Game {
   private separate() {
     const w = this.w, half = this.c.map.size / 2;
     for (let i = 0; i < w.n; i++) {
-      if (!w.alive[i] || w.speed[i] === 0) continue;
+      if (!w.alive[i] || w.speed[i] === 0 || this.waitingBosses.has(i)) continue;
       this.grid.query(w.x[i], w.y[i], 3, j => {
-        if (j <= i || !w.alive[j]) return;
+        if (j <= i || !w.alive[j] || this.waitingBosses.has(j)) return;
         const dx = w.x[j] - w.x[i], dy = w.y[j] - w.y[i], rr = w.r[i] + w.r[j], d2 = dx * dx + dy * dy;
         if (d2 >= rr * rr || d2 < 1e-8) return;
         const d = Math.sqrt(d2), push = (rr - d) / d;
@@ -1052,7 +1076,7 @@ export class Game {
   private applySlow(id: number, amount: number, d: number) { const w = this.w; if (amount >= w.slow[id] || w.slowT[id] <= 0) { w.slow[id] = amount; w.slowT[id] = Math.max(w.slowT[id], d); } }
   private forEnemiesIn(x: number, y: number, r: number, fn: (id: number) => void) {
     const w = this.w;
-    this.grid.query(x, y, r + 3, j => { if (w.alive[j] && w.team[j] === TEAM.enemies && Math.hypot(w.x[j] - x, w.y[j] - y) <= r + w.r[j]) fn(j); });
+    this.grid.query(x, y, r + 3, j => { if (w.alive[j] && !this.waitingBosses.has(j) && w.team[j] === TEAM.enemies && Math.hypot(w.x[j] - x, w.y[j] - y) <= r + w.r[j]) fn(j); });
   }
   private bestCluster(range: number): { x: number; y: number } | null {
     const w = this.w, h = this.heroId; let best = -1, bs = 0;
@@ -1331,19 +1355,29 @@ export class Game {
     });
   }
 
-  guardId = -1;
+  readonly guardLimit = 3;
+  readonly guards = new Map<number, number>(); // entity -> post around the wall
+  private guardPost(slot: number) {
+    const angle = slot * 2 * Math.PI / this.guardLimit, b = this.bastionId;
+    return { x: this.w.x[b] + 7 * Math.sin(angle), y: this.w.y[b] - 7 * Math.cos(angle) };
+  }
   guardPrice() { return Math.round(650 * (this.chapter.goldMult ?? 1)); }
   private buyGuard() {
     if (!this.atShop('bastion', true)) return this.failBuy('guard', 'tooFar');
-    if (this.guardId >= 0) return this.failBuy('guard', 'maxed');
+    const legacy = this.tick <= this.soloGuardThroughTick;
+    if (this.guards.size >= (legacy ? 1 : this.guardLimit)) return this.failBuy('guard', 'maxed');
     if (!this.pay('guard', this.guardPrice())) return false;
-    const w = this.w, b = this.bastionId, id = this.guardId = w.spawn();
+    const w = this.w, b = this.bastionId, id = w.spawn();
+    let slot = 0;
+    while ([...this.guards.values()].includes(slot)) slot++;
+    this.guards.set(id, slot);
+    const post = this.guardPost(slot);
     w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf('golem');
     this.owner[id] = this.cur; this.summonLife[id] = Infinity; this.clearElem(id); this.elemOf[id] = 0;
-    w.x[id] = w.x[b]; w.y[id] = w.y[b] - 7; w.r[id] = 0.85;
-    w.maxHp[id] = w.hp[id] = w.maxHp[b] * 0.18; w.armor[id] = this.c.bastion.armor;
+    w.x[id] = post.x; w.y[id] = post.y; w.r[id] = 0.85;
+    w.maxHp[id] = w.hp[id] = w.maxHp[b] * (legacy ? 0.18 : 0.45); w.armor[id] = this.c.bastion.armor;
     w.speed[id] = 4; w.range[id] = 2; w.atkInt[id] = 1.2;
-    w.dmg[id] = this.c.waves.enemyBase.hp * E.hpMult(Math.max(1, this.wave), this.c.economy) * (this.chapter.hpMult ?? 1) * 0.3;
+    w.dmg[id] = this.c.waves.enemyBase.hp * E.hpMult(Math.max(1, this.wave), this.c.economy) * (this.chapter.hpMult ?? 1) * (legacy ? 0.3 : 0.1);
   }
   private guardUpdate(id: number) {
     const w = this.w, b = this.bastionId;
@@ -1354,7 +1388,8 @@ export class Game {
       return;
     }
     // Walk around the wall when the target is on the opposite side.
-    const x = t >= 0 ? w.x[t] : w.x[b], y = t >= 0 ? w.y[t] : w.y[b] - 7;
+    const post = this.guardPost(this.guards.get(id)!);
+    const x = t >= 0 ? w.x[t] : post.x, y = t >= 0 ? w.y[t] : post.y;
     const a = Math.atan2(w.y[id] - w.y[b], w.x[id] - w.x[b]);
     const d = Math.atan2(y - w.y[b], x - w.x[b]) - a;
     const delta = Math.atan2(Math.sin(d), Math.cos(d));
@@ -1372,7 +1407,7 @@ export class Game {
     w.atkCd[id] -= this.dt;
     if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
     let t = w.validTarget(id);
-    if (id === this.guardId) return this.guardUpdate(id);
+    if (this.guards.has(id)) return this.guardUpdate(id);
     const look = Math.max(8, w.range[id]);
     if (t < 0 || w.gap(id, t) > look + 1) { t = this.nearest(id, look, TEAM.enemies); w.setTarget(id, t); }
     if (t >= 0) {
@@ -1402,6 +1437,26 @@ export class Game {
   atShop(id: string, plaza = false) {
     return this.nearShop() === id || (plaza && this.inPlaza() &&
       (id === 'bastion' || id === 'forge' || (this.tick > this.previousThroughTick && this.c.map.shops.some(s => s.id === id))));
+  }
+  /** Follow the hero's build into this chapter, then fill vacant slots with matching gear. */
+  recommendations(shop: string): ItemDef[] {
+    let goals = this.hero.def.botGoals ?? [];
+    for (let chapter = 2; chapter <= this.chapter.id; chapter++) {
+      const upgrades = this.c.items.filter(i => i.chapter === chapter);
+      goals = goals.map(id => upgrades.find(i => i.recipe?.components.includes(id))?.id ?? id);
+    }
+    const owned = new Set([...this.hero.items, ...this.hero.backpack]);
+    const primary = this.hero.def.primary;
+    const affinity = (i: ItemDef) => {
+      const mods = i.mods ?? {};
+      const traits = primary === 'int' ? ['spellPower', 'manaRegen', 'cdr', 'spellVamp']
+        : primary === 'agi' ? ['attackSpeed', 'crit', 'damage', 'moveSpeed'] : ['armor', 'hpRegen', 'damage', 'lifesteal'];
+      return (primary in mods ? 4 : 0) + traits.filter(k => k in mods).length;
+    };
+    const rank = (i: ItemDef) => goals.includes(i.id) ? goals.indexOf(i.id) : goals.length;
+    return this.c.items.filter(i => i.shop === shop && !i.consumable && !owned.has(i.id) && (i.chapter ?? 1) <= this.chapter.id)
+      .sort((a, b) => (b.chapter ?? 1) - (a.chapter ?? 1) || rank(a) - rank(b)
+        || affinity(b) - affinity(a) || (b.tier ?? 1) - (a.tier ?? 1)).slice(0, 9);
   }
   item(id: string): ItemDef | undefined { return this.c.items.find(i => i.id === id); }
   itemPrice(it: ItemDef) { return it.recipe ? it.recipe.cost : it.price!; }
@@ -1611,6 +1666,7 @@ export class Game {
   }
   // ---------- final battle ----------
   // After the last wave a boss steps out of every portal, each tougher than the hero; the game is won only when all fall.
+  readonly waitingBosses = new Set<number>();
   finalStage = 0; // 0 not yet, 1 bosses on the field
   private startFinal() {
     const c = this.c, w = this.w, h = this.heroId;
@@ -1620,6 +1676,7 @@ export class Game {
       const type = bosses[(bosses.length - c.map.gates.length + gi + bosses.length) % bosses.length], t = this.enemyTypes.indexOf(type);
       this.spawnEnemy({ at: 0, type: t, gate: gi, elite: false });
       const id = this.lastSpawned;
+      if (this.tick > this.soloGuardThroughTick) this.waitingBosses.add(id);
       // Tougher than the hero: at least a minute of the hero's own damage to bring down, hits that hurt.
       const hp = Math.max(w.maxHp[id] * 2.5, heroDps * 60), dmg = Math.max(w.dmg[id] * 1.5, w.maxHp[h] * 0.08);
       w.maxHp[id] = w.hp[id] = hp; w.dmg[id] = dmg; w.gold[id] *= 3; names.push(type);

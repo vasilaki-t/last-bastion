@@ -133,3 +133,32 @@ describe('spell vamp', () => {
     expect(w.hp[h]).toBe(w.maxHp[h]);
   });
 });
+
+it('keeps portal bosses dormant until a living hero approaches each one', () => {
+  const g = new Game(17, 'warrior'), w = g.w, h = g.heroId;
+  g.wave = g.lastWave;
+  g.step();
+  w.hp[h] = w.maxHp[h] = 1e8; // survive consecutive encounters at level one
+  const bosses = [...g.waitingBosses];
+  expect(bosses).toHaveLength(g.c.map.gates.length);
+  const positions = () => bosses.map(i => [w.x[i], w.y[i], w.hp[i]]);
+  const before = positions(), wall = w.hp[g.bastionId];
+  g.gold = 5000;
+  g.push({ t: 'guard' }); g.step();
+  const [guard] = g.guards.keys();
+  w.x[guard] = w.x[bosses[0]]; w.y[guard] = w.y[bosses[0]];
+  for (const id of bosses) expect(g.damage(id, 1e9, guard)).toBe(0);
+  g.run(600);
+  expect(positions()).toEqual(before);
+  expect(w.hp[g.bastionId]).toBe(wall);
+  expect(g.state).toBe('playing');
+  for (const id of bosses) {
+    w.x[h] = w.x[id]; w.y[h] = w.y[id];
+    expect(g.run(2).filter(e => e.t === 'bossAwake')).toHaveLength(1);
+    expect(g.waitingBosses.has(id)).toBe(false);
+    w.x[h] = 8; w.y[h] = 6;
+    expect(g.damage(id, 1e9, h)).toBeGreaterThan(0);
+  }
+  g.step();
+  expect(g.state).toBe('won');
+});

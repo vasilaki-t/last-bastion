@@ -45,7 +45,13 @@ describe('wave count and the final battle', () => {
     expect(final.length).toBe(g.c.map.gates.length);
     expect(g.state).toBe('playing');
     for (let k = 0; k < w.n; k++) if (w.alive[k] && w.kind[k] === 1 && (w.flags[k] & 2)) expect(w.maxHp[k]).toBeGreaterThan(w.maxHp[g.heroId] * 3);
-    for (let k = 0; k < w.n; k++) if (w.alive[k] && w.kind[k] === 1) g.damage(k, 1e15, g.heroId);
+    for (const id of [...g.waitingBosses]) {
+      expect(g.damage(id, 1e15, g.heroId)).toBe(0);
+      w.x[g.heroId] = w.x[id]; w.y[g.heroId] = w.y[id];
+      g.step();
+      expect(g.waitingBosses.has(id)).toBe(false);
+      g.damage(id, 1e15, g.heroId);
+    }
     g.step(); g.step();
     expect(g.state).toBe('won');
   });

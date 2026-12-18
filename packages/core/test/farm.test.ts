@@ -17,7 +17,7 @@ it.each(chapters.map(ch => ch.id))('chapter %i has one accessible farm away from
   expect(g.gold - gold).toBe(farm.count * farm.gold * (g.chapter.goldMult ?? 1));
   expect(events.filter(e => e.t === 'gold' && e.reason === 'kill')).toHaveLength(farm.count);
   expect(g.campBuffT).toBe(0);
-  expect(g.farmCooldown).toBeGreaterThan(0);
+  expect(g.farmCooldown).toBe(0);
   g.push({ t: 'moveTo', x: 11, y: 10 });
   g.run(10 * content.combat.tickRate);
   expect(g.nearShop()).toBe('forge');
@@ -47,7 +47,7 @@ it('pays only once, refills once and never counts as a wave or grants the grove 
   expect(g.gold).toBe(start + farm.count * farm.gold * (g.chapter.goldMult ?? 1));
   expect(g.campAlive()).toBe(3);
   expect(g.farmCooldown).toBe(farm.respawnSeconds);
-  g.run(farm.respawnSeconds * content.combat.tickRate - 1);
+  expect(farm.respawnSeconds).toBe(0);
   expect(g.farmHome.size).toBe(0);
   g.step(); expect(g.farmHome.size).toBe(farm.count);
   w.dmg[h] = 0;
@@ -89,7 +89,7 @@ it('a new warrior can earn a sword from zero without pausing the wave clock', ()
 
 it('does not reprice previous kills when a classic run resumes', () => {
   const g = new Game(5, 'warrior');
-  g.classicThroughTick = 2;
+  g.soloGuardThroughTick = g.classicThroughTick = 2;
   g.w.x[g.heroId] = g.farm.x; g.w.y[g.heroId] = g.farm.y;
   const start = g.gold;
   g.step();
@@ -99,4 +99,22 @@ it('does not reprice previous kills when a classic run resumes', () => {
   g.run(2);
   expect(g.farmGold).toBe(29);
   expect(g.gold).toBe(start + 105);
+});
+
+it('fills nine distinct recommendations per shop for every hero and map, respecting ownership', () => {
+  for (const hero of Object.keys(content.heroes)) for (const ch of chapters) {
+    const g = new Game(7, hero, undefined, { chapter: ch.id });
+    for (const shop of ['forge', 'arcane']) {
+      const items = g.recommendations(shop);
+      expect(new Set(items.map(i => i.id)).size).toBe(9);
+      expect(items[0].chapter ?? 1).toBe(ch.id);
+      expect(items.every(i => i.shop === shop && (i.chapter ?? 1) <= ch.id)).toBe(true);
+      g.hero.backpack.push(items[0].id);
+      const next = g.recommendations(shop);
+      expect(next).toHaveLength(9);
+      expect(next.slice(0, 8)).toEqual(items.slice(1));
+      expect(next).not.toContain(items[0]);
+      g.hero.backpack.pop();
+    }
+  }
 });
