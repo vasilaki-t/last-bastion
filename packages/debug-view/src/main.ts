@@ -350,7 +350,9 @@ let lastMove = '';
 const JOY_R = 60;
 /** Floating joystick: base ring, knob and a direction tick; a faint hint where it lives while unused (touch). */
 function drawJoy(c: CanvasRenderingContext2D) {
-  if (!joy) { if (game?.state === 'playing' && matchMedia('(pointer: coarse)').matches) { c.strokeStyle = 'rgba(242,193,78,.18)'; c.lineWidth = 2; c.beginPath(); c.arc(W * 0.2, H * 0.62, JOY_R, 0, 7); c.stroke(); } return; }
+  if (!joy) { if (game?.state === 'playing' && matchMedia('(pointer: coarse)').matches) { c.strokeStyle = 'rgba(242,193,78,.18)'; c.lineWidth = 2; c.beginPath(); // Keep the idle hint clear of the minimap on short landscape screens.
+    const hintX = H <= 500 ? Math.min(W * 0.44, Math.max(206, W * 0.3)) : W * 0.2;
+    c.arc(hintX, H * 0.62, JOY_R, 0, 7); c.stroke(); } return; }
   const jx = joy.x - joy.ox, jy = joy.y - joy.oy, l = Math.hypot(jx, jy), kx = joy.ox + (l > JOY_R ? jx / l * JOY_R : jx), ky = joy.oy + (l > JOY_R ? jy / l * JOY_R : jy);
   c.fillStyle = 'rgba(10,14,10,.28)'; c.beginPath(); c.arc(joy.ox, joy.oy, JOY_R, 0, 7); c.fill();
   c.strokeStyle = 'rgba(242,193,78,.65)'; c.lineWidth = 2.5; c.beginPath(); c.arc(joy.ox, joy.oy, JOY_R, 0, 7); c.stroke();
@@ -699,7 +701,7 @@ let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null
 const ELEM_NAME: Record<string, string> = { fire: 'огонь: поджог', poison: 'яд: долгий урон', ice: 'лёд: замедление', freeze: 'мороз: шанс заморозить' };
 const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
 /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
-for (const id of ['forge', 'bastion']) {
+const shopButtons = ['forge', 'bastion', 'arcane', 'training', 'xp_altar'].map(id => {
   const button = document.createElement('button');
   button.innerHTML = SHOP_ICON[id];
   button.title = SHOP_NAME[id]; button.setAttribute('aria-label', SHOP_NAME[id]);
@@ -709,7 +711,8 @@ for (const id of ['forge', 'bastion']) {
   };
   button.onclick = () => openShop(id);
   $('plaza').append(button);
-}
+  return { id, button };
+});
 function openShop(id: string) {
   if (!game?.atShop(id, touch)) return;
   $('shop').scrollTop = 0;
@@ -732,9 +735,14 @@ function renderShop() {
   const plaza = touch && g.inPlaza();
   const browsing = touch && shopOpen === 'forge' && !!g.w.alive[g.heroId] && g.state === 'playing';
   if (shopOpen && !browsing && !g.atShop(shopOpen, touch)) shopOpen = null;
-  $('plaza').hidden = !plaza || !!shopOpen;
+  const shortcuts = $('plaza');
+  shortcuts.hidden = !touch || !!shopOpen || (!plaza && !near);
+  if (!shortcuts.hidden) {
+    for (const { id, button } of shopButtons)
+      button.hidden = near !== id && !(plaza && (id === 'forge' || id === 'bastion'));
+  }
   const sh = shopOpen as ShopId | null;
-  { const b = $('shopBtn'), want = near && !shopOpen && !(plaza && (near === 'forge' || near === 'bastion')) ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
+  { const b = $('shopBtn'), want = !touch && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, touch);
   const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel].join('|');
   if (key === shopKey) return; shopKey = key;
