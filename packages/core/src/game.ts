@@ -29,10 +29,11 @@ type CommandBody =
   | { t: 'use'; slot: number }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
-  | { t: 'buyTome' } // Altar of experience
-  | { t: 'buyBook'; id: string } // chapter 2+: great books (flat stats or whole levels)
-  | { t: 'buyStat'; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
+  | { t: 'buyTome'; plaza?: boolean } // Altar of experience
+  | { t: 'buyBook'; plaza?: boolean; id: string } // chapter 2+: great books (flat stats or whole levels)
+  | { t: 'buyStat'; plaza?: boolean; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
   | { t: 'bastion'; plaza?: boolean; upgrade: BastionUpgrade } // at the Bastion
+  | { t: 'guard' }
   | { t: 'tower'; plaza?: boolean; kind: TowerKind } | { t: 'towerUp'; plaza?: boolean } // towers, bought at the Bastion
   | { t: 'boon'; i: number }; // pick one of the offered «Дары»
 export type TowerKind = 'arrow' | 'fire' | 'ice' | 'poison';
@@ -310,19 +311,29 @@ export class Game {
   campAlive() { let k = 0; for (const id of this.campHome.keys()) if (this.w.alive[id]) k++; return k; }
   readonly farmHome = new Map<number, { x: number; y: number }>();
   farmCooldown = 0;
+  farmClears = 0;
+  previousThroughTick = -1;
+  onFarm(h = this.heroId) {
+    return !!this.w.alive[h] && Math.hypot(this.w.x[h] - this.farm.x, this.w.y[h] - this.farm.y) <= farm.radius + 3;
+  }
+  private farmActive() {
+    return this.playerCount > 1 ? this.heroIds().some(h => this.onFarm(h)) : this.onFarm();
+  }
   get farm() { return farm.positions[this.chapter.map as keyof typeof farm.positions]; }
-  get farmGold() { return Math.round(farm.gold * (this.chapter.goldMult ?? 1)); }
+  get farmGold() { return Math.round((this.farmClears && this.tick > this.previousThroughTick ? farm.repeatGold : farm.gold) * (this.chapter.goldMult ?? 1)); }
   private farmStep() {
     if (this.farmHome.size || this.tick <= this.legacyThroughTick) return;
+    const old = this.tick <= this.previousThroughTick;
+    if (!old && !this.farmActive()) return;
+    if (!old && this.farmCooldown > farm.respawnSeconds) this.farmCooldown = farm.respawnSeconds;
     if (this.farmCooldown > 0) {
       this.farmCooldown = Math.max(0, this.farmCooldown - this.dt);
       if (this.farmCooldown > 1e-8) return;
       this.farmCooldown = 0;
     }
     const cp = this.farm, w = this.w;
-    // Populate on approach so dormant farms cannot attract distant units or bots.
-    const near = (h: number) => w.alive[h] && Math.hypot(w.x[h] - cp.x, w.y[h] - cp.y) <= farm.radius + 3;
-    if (this.playerCount > 1 ? !this.heroIds().some(near) : !near(this.heroId)) return;
+    if (old && !this.farmActive()) return;
+    const difficulty = old ? 1 : 1 + this.farmClears * 0.25;
     const type = this.enemyTypes.indexOf('raider');
     for (let k = 0; k < farm.count; k++) {
       const a = k * 2 * Math.PI / farm.count;
@@ -330,8 +341,8 @@ export class Game {
       this.spawnEnemy({ at: 0, type, gate: 0, elite: false }, home);
       const id = this.lastSpawned;
       w.flags[id] |= FLAG.neutral;
-      w.maxHp[id] = w.hp[id] = farm.hp;
-      w.dmg[id] = farm.damage; w.armor[id] = 0;
+      w.maxHp[id] = w.hp[id] = farm.hp * difficulty;
+      w.dmg[id] = farm.damage * difficulty; w.armor[id] = 0;
       w.gold[id] = this.farmGold; w.xp[id] = 0;
       this.farmHome.set(id, home);
     }
@@ -354,6 +365,9 @@ export class Game {
   /** A camp guard: fights heroes near the camp, never follows far, walks home and heals when nobody is there. */
   private neutralUpdate(id: number) {
     const w = this.w, field = this.farmHome.get(id);
+    if (field && this.tick > this.previousThroughTick && !this.farmActive()) {
+      w.setTarget(id, -1); return;
+    }
     const cp = field ? this.farm : this.camp!, home = field ?? this.campHome.get(id)!;
     w.atkCd[id] -= this.dt;
     if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
@@ -502,10 +516,11 @@ export class Game {
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
-      else if (c.t === 'buyTome') this.buyTome();
-      else if (c.t === 'buyBook') this.buyBook(c.id);
-      else if (c.t === 'buyStat') this.buyStat(c.stat, c.amount);
+      else if (c.t === 'buyTome') this.buyTome(c.plaza);
+      else if (c.t === 'buyBook') this.buyBook(c.id, c.plaza);
+      else if (c.t === 'buyStat') this.buyStat(c.stat, c.amount, c.plaza);
       else if (c.t === 'bastion') this.upgradeBastion(c.upgrade, c.plaza);
+      else if (c.t === 'guard') this.buyGuard();
       else if (c.t === 'tower') this.buildTower(c.kind, c.plaza);
       else if (c.t === 'towerUp') this.upgradeTowers(c.plaza);
       else if (c.t === 'boon') { if (this.boonOffer) this.pickBoon(this.boonOffer, c.i); }
@@ -736,6 +751,7 @@ export class Game {
   damage(t: number, raw: number, source: number, crit = false, skill: boolean | 'proc' = false): number {
     const w = this.w;
     if (!w.alive[t]) return 0;
+    if (this.farmHome.has(t) && this.tick > this.previousThroughTick && !this.onFarm()) return 0;
     if (w.kind[t] === KIND.hero && t !== this.heroId) { const back = this.cur; this.view(this.owner[t]); const d = this.damage(t, raw, source, crit, skill); this.view(back); return d; }
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
     { const oh = this.chapter.onHit; if (oh && source >= 0 && w.kind[t] === KIND.hero && w.kind[source] === KIND.enemy) this.applySlow(t, oh.slow, oh.t); } // chapter flavour: chill / mire
@@ -786,10 +802,15 @@ export class Game {
         }
       }
       this.view(back);
-      if (this.farmHome.delete(id) && !this.farmHome.size) this.farmCooldown = farm.respawnSeconds;
+      if (this.farmHome.delete(id) && !this.farmHome.size) {
+        this.farmClears++;
+        this.farmCooldown = this.tick <= this.previousThroughTick ? 120 : farm.respawnSeconds;
+      }
       if (this.campHome.has(id)) { this.campHome.delete(id); if (!this.campAlive()) this.campCleared(); }
       w.remove(id);
     } else if (w.kind[id] === KIND.summon) {
+      if (this.guardId === id) this.guardId = -1;
+      if (this.towerKind.delete(id)) this.towerIds[this.towerIds.indexOf(id)] = -1;
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
       w.alive[id] = 0; // the hero id is never reused
@@ -868,15 +889,17 @@ export class Game {
     // GDD §5: a standing hero fights what comes near the spot where it was left (anchor): it steps out at most
     // range + heroLeash from that spot, and walks back once nothing is left there. A tapped target is chased anyway.
     const a = this.anchor, leash = w.range[h] + (c.combat.heroLeash ?? 6);
-    const nearAnchor = (e: number) => !a || Math.hypot(w.x[e] - a.x, w.y[e] - a.y) - w.r[e] <= leash;
+    const nearAnchor = (e: number) =>
+      (!this.farmHome.has(e) || this.tick <= this.previousThroughTick || this.onFarm(h)) &&
+      (moving || !a || Math.hypot(w.x[e] - a.x, w.y[e] - a.y) - w.r[e] <= leash);
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
     if (t < 0) {
       this.focus = -1;
       const look = moving ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
-      if (t >= 0 && (w.gap(h, t) > look || (!moving && !nearAnchor(t)))) t = -1;
+      if (t >= 0 && (w.gap(h, t) > look || !nearAnchor(t))) t = -1;
       if (t < 0) {
-        t = this.nearest(h, look, TEAM.enemies, moving ? undefined : nearAnchor);
+        t = this.nearest(h, look, TEAM.enemies, nearAnchor);
         w.setTarget(h, t);
       }
     }
@@ -1288,6 +1311,39 @@ export class Game {
     });
   }
 
+  guardId = -1;
+  guardPrice() { return Math.round(650 * (this.chapter.goldMult ?? 1)); }
+  private buyGuard() {
+    if (!this.atShop('bastion', true)) return this.failBuy('guard', 'tooFar');
+    if (this.guardId >= 0) return this.failBuy('guard', 'maxed');
+    if (!this.pay('guard', this.guardPrice())) return false;
+    const w = this.w, b = this.bastionId, id = this.guardId = w.spawn();
+    w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf('golem');
+    this.owner[id] = this.cur; this.summonLife[id] = Infinity; this.clearElem(id); this.elemOf[id] = 0;
+    w.x[id] = w.x[b]; w.y[id] = w.y[b] - 7; w.r[id] = 0.85;
+    w.maxHp[id] = w.hp[id] = w.maxHp[b] * 0.18; w.armor[id] = this.c.bastion.armor;
+    w.speed[id] = 4; w.range[id] = 2; w.atkInt[id] = 1.2;
+    w.dmg[id] = this.c.waves.enemyBase.hp * E.hpMult(Math.max(1, this.wave), this.c.economy) * (this.chapter.hpMult ?? 1) * 0.3;
+  }
+  private guardUpdate(id: number) {
+    const w = this.w, b = this.bastionId;
+    const t = this.nearest(id, 32, TEAM.enemies, j => !(w.flags[j] & FLAG.neutral) && w.dist(b, j) <= 15);
+    w.setTarget(id, t);
+    if (t >= 0 && w.gap(id, t) <= w.range[id]) {
+      if (w.atkCd[id] <= 0) this.attack(id, t);
+      return;
+    }
+    // Walk around the wall when the target is on the opposite side.
+    const x = t >= 0 ? w.x[t] : w.x[b], y = t >= 0 ? w.y[t] : w.y[b] - 7;
+    const a = Math.atan2(w.y[id] - w.y[b], w.x[id] - w.x[b]);
+    const d = Math.atan2(y - w.y[b], x - w.x[b]) - a;
+    const delta = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(delta) > 0.65) {
+      const next = a + Math.sign(delta) * 0.6;
+      this.moveToward(id, w.x[b] + 7 * Math.cos(next), w.y[b] + 7 * Math.sin(next), w.speed[id]);
+    } else this.moveToward(id, x, y, w.speed[id]);
+  }
+
   /** Summoned allies (clones, skeletons): fight enemies near them, otherwise follow the hero; expire. */
   private summonUpdate(id: number) {
     const w = this.w, h = this.heroId;
@@ -1296,6 +1352,7 @@ export class Game {
     w.atkCd[id] -= this.dt;
     if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
     let t = w.validTarget(id);
+    if (id === this.guardId) return this.guardUpdate(id);
     const look = Math.max(8, w.range[id]);
     if (t < 0 || w.gap(id, t) > look + 1) { t = this.nearest(id, look, TEAM.enemies); w.setTarget(id, t); }
     if (t >= 0) {
@@ -1323,7 +1380,8 @@ export class Game {
     return !!w.alive[h] && Math.hypot(w.x[h] - bastion.x, w.y[h] - bastion.y) <= plazaRadius;
   }
   atShop(id: string, plaza = false) {
-    return this.nearShop() === id || (plaza && (id === 'forge' || id === 'bastion') && this.inPlaza());
+    return this.nearShop() === id || (plaza && this.inPlaza() &&
+      (id === 'bastion' || id === 'forge' || (this.tick > this.previousThroughTick && this.c.map.shops.some(s => s.id === id))));
   }
   item(id: string): ItemDef | undefined { return this.c.items.find(i => i.id === id); }
   itemPrice(it: ItemDef) { return it.recipe ? it.recipe.cost : it.price!; }
@@ -1430,8 +1488,8 @@ export class Game {
   }
   furyBuff() { return (this.item('scroll_fury')!.use as { buff: { damageMult: number; attackSpeed: number } }).buff; }
   tomePrice() { return E.tomePrice(this.hero.level, this.c.economy); }
-  buyTome(): boolean {
-    if (!this.atShop('xp_altar')) return this.failBuy('tome', 'tooFar');
+  buyTome(plaza = false): boolean {
+    if (!this.atShop('xp_altar', plaza)) return this.failBuy('tome', 'tooFar');
     if (this.tomesThisWave >= this.c.economy.shops.tome.maxPerWave) return this.failBuy('tome', 'tomeLimit');
     if (this.hero.level >= this.c.stats.maxLevel) return this.failBuy('tome', 'maxed');
     const xp = E.tomeXp(this.hero.level, this.c.economy);
@@ -1443,10 +1501,10 @@ export class Game {
   /** Great books of later chapters: fixed price that grows per purchase of the same book. */
   books() { return this.c.economy.shops.books.filter(b => b.chapter <= this.chapter.id); }
   bookPrice(id: string) { const b = this.c.economy.shops.books.find(x => x.id === id); return b ? Math.round(b.price * b.growth ** (this.hero.books?.[id] ?? 0)) : 0; }
-  buyBook(id: string): boolean {
+  buyBook(id: string, plaza = false): boolean {
     const b = this.books().find(x => x.id === id), h = this.hero;
     if (!b) return this.failBuy(id, 'unknown');
-    if (!this.atShop(b.levels ? 'xp_altar' : 'training')) return this.failBuy(id, 'tooFar');
+    if (!this.atShop(b.levels ? 'xp_altar' : 'training', plaza)) return this.failBuy(id, 'tooFar');
     if (b.levels && h.level >= this.c.stats.maxLevel) return this.failBuy(id, 'maxed');
     if (!this.pay(id, this.bookPrice(id))) return false;
     h.books = { ...h.books, [id]: (h.books?.[id] ?? 0) + 1 };
@@ -1460,10 +1518,10 @@ export class Game {
   statPrice(stat: StatKey, amount = this.c.economy.shops.stat.amount) {
     return amount === this.c.economy.shops.stat.amount ? E.statPrice(this.hero.statBuys[stat], this.c.economy) : E.statTomePrice(this.hero.statBuys[stat], amount, this.c.economy);
   }
-  buyStat(stat: StatKey, amount = this.c.economy.shops.stat.amount): boolean {
+  buyStat(stat: StatKey, amount = this.c.economy.shops.stat.amount, plaza = false): boolean {
     const st = this.c.economy.shops.stat;
     if (amount !== st.amount && !st.tomes.some(t => t.amount === amount)) return this.failBuy('stat_' + stat, 'unknown');
-    if (!this.atShop('training')) return this.failBuy('stat_' + stat, 'tooFar');
+    if (!this.atShop('training', plaza)) return this.failBuy('stat_' + stat, 'tooFar');
     if (!this.pay('stat_' + stat, this.statPrice(stat, amount))) return false;
     this.hero.statBuys[stat] += amount / st.amount; this.syncHero(false);
     return true;

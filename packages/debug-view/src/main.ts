@@ -309,7 +309,12 @@ cv.addEventListener('pointerdown', e => {
       return;
     }
     if (touches.size > 2 || pinch) return;
-    if (e.clientX < W * 0.45) { if (!joy) shopWant = null; if (!joy) joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now() }; return; }
+    if (e.clientX < W * 0.45 || e.clientY >= H / 2) {
+      cv.setPointerCapture(e.pointerId);
+      shopWant = null;
+      joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now() };
+      return;
+    }
     pendingTap = { id: e.pointerId, x: e.clientX, y: e.clientY }; return;
   }
   tapAt(e.clientX, e.clientY);
@@ -333,7 +338,7 @@ function tapAt(cx: number, cy: number) {
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
   const s = best < 0 ? shopAt(p) : null;
   if (s) { // a tap on a shop: open it here, or walk up to it and open on arrival
-    if (game.atShop(s.id, touch)) { openShop(s.id); return; }
+    if (game.atShop(s.id, true)) { openShop(s.id); return; }
     const h = game.heroId, l = Math.hypot(w.x[h] - s.x, w.y[h] - s.y) || 1, k = Math.max(0, s.r - 1.2) / l;
     shopWant = s.id; sendCmd({ t: 'moveTo', x: s.x + (w.x[h] - s.x) * k, y: s.y + (w.y[h] - s.y) * k }); return;
   }
@@ -341,7 +346,7 @@ function tapAt(cx: number, cy: number) {
   sendCmd(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
   if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
 }
-addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; if (Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 14) joy.far = true; } });
+addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; if (Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 10) joy.far = true; } });
 // A short touch on the joystick side that never moved is a tap (e.g. on a shop or an enemy there).
 const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const j = joy; joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); if (!j.far && !pinch && e.type === 'pointerup' && performance.now() - (j.t0 ?? 0) < 350) tapAt(j.ox, j.oy); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
@@ -737,7 +742,7 @@ const shopButtons = ['forge', 'bastion', 'arcane', 'training', 'xp_altar'].map(i
   return { id, button };
 });
 function openShop(id: string) {
-  if (!game?.atShop(id, touch)) return;
+  if (!game?.atShop(id, true)) return;
   $('shop').scrollTop = 0;
   shopOpen = id; shopWant = null; shopKey = ''; renderShop();
 }
@@ -754,20 +759,19 @@ function modsText(m: Record<string, number> = {}) {
 }
 function renderShop() {
   const g = game!, near = g.nearShop();
-  if (shopWant && g.atShop(shopWant, touch)) { $('shop').scrollTop = 0; shopOpen = shopWant; shopWant = null; }
-  const plaza = touch && g.inPlaza();
-  const browsing = touch && shopOpen === 'forge' && !!g.w.alive[g.heroId] && g.state === 'playing';
-  if (shopOpen && !browsing && !g.atShop(shopOpen, touch)) shopOpen = null;
+  if (shopWant && g.atShop(shopWant, true)) { $('shop').scrollTop = 0; shopOpen = shopWant; shopWant = null; }
+  const plaza = g.inPlaza();
+  if (!g.w.alive[g.heroId] || g.state !== 'playing') shopOpen = shopWant = null;
   const shortcuts = $('plaza');
-  shortcuts.hidden = !touch || !!shopOpen || (!plaza && !near);
+  shortcuts.hidden = g.state !== 'playing' || !!shopOpen || (!plaza && !near);
   if (!shortcuts.hidden) {
     for (const { id, button } of shopButtons)
-      button.hidden = near !== id && !(plaza && (id === 'forge' || id === 'bastion'));
+      button.hidden = !g.atShop(id, true);
   }
   const sh = shopOpen as ShopId | null;
-  { const b = $('shopBtn'), want = !touch && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
-  const canTrade = !!sh && g.atShop(sh, touch);
-  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel].join('|');
+  { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
+  const canTrade = !!sh && g.atShop(sh, true);
+  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guardId].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
@@ -817,7 +821,8 @@ function renderShop() {
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave) + bookRows(true);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +
     content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('') + bookRows(false);
-  if (sh === 'bastion') rows = (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
+  if (sh === 'bastion') rows = btn('guard', `Голем-защитник<em>${g.guardId >= 0 ? 'Уже защищает бастион' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guardId < 0)
+    + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
@@ -827,18 +832,19 @@ $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v, n] = b.dataset.act!.split(':');
   if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
-  if (a === 'buy') sendCmd({ t: 'buy', plaza: touch, item: v });
-  if (a === 'tome') sendCmd({ t: 'buyTome' });
-  if (a === 'book') sendCmd({ t: 'buyBook', id: v });
-  if (a === 'stat') sendCmd({ t: 'buyStat', stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
-  if (a === 'bu') sendCmd({ t: 'bastion', plaza: touch, upgrade: v as BastionUpgrade });
-  if (a === 'tw') sendCmd({ t: 'tower', plaza: touch, kind: v as TowerKind });
-  if (a === 'twup') sendCmd({ t: 'towerUp', plaza: touch });
+  if (a === 'buy') sendCmd({ t: 'buy', plaza: true, item: v });
+  if (a === 'tome') sendCmd({ t: 'buyTome', plaza: true });
+  if (a === 'book') sendCmd({ t: 'buyBook', plaza: true, id: v });
+  if (a === 'stat') sendCmd({ t: 'buyStat', plaza: true, stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
+  if (a === 'bu') sendCmd({ t: 'bastion', plaza: true, upgrade: v as BastionUpgrade });
+  if (a === 'guard') sendCmd({ t: 'guard' });
+  if (a === 'tw') sendCmd({ t: 'tower', plaza: true, kind: v as TowerKind });
+  if (a === 'twup') sendCmd({ t: 'towerUp', plaza: true });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
 });
 $('inv').addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement, g = game; if (!g) return;
-  if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: touch, slot: +t.dataset.sell }); return; }
+  if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: true, slot: +t.dataset.sell }); return; }
   if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
   const fr = t.closest('[data-from]') as HTMLElement | null;
   if (fr) { const bid = g.hero.backpack[+fr.dataset.from!]; if (!bid) return;
@@ -972,16 +978,16 @@ $('grow').addEventListener('click', e => {
 });
 
 function farmLabel(g: Game) {
-  return g.farmCooldown > 0 ? `Ферма · ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
+  return g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
 }
 function atFarm(g: Game) {
-  return Math.hypot(g.w.x[g.heroId] - g.farm.x, g.w.y[g.heroId] - g.farm.y) <= farm.radius + 3;
+  return g.onFarm();
 }
 function visitFarm(g: Game) {
   shopWant = null;
   sendCmd({ t: 'moveTo', ...g.farm });
   r3d?.showMarker(g.farm.x, g.farm.y);
-  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Волны продолжаются.`, 4);
+  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Дальше группы сильнее, награда меньше. Волны продолжаются.`, 4);
 }
 $('farmBtn').onclick = () => {
   if (!game) return;
@@ -1039,7 +1045,7 @@ const touch = matchMedia('(pointer: coarse)').matches;
 const tut = { step: -1, casts: 0, x0: 0, y0: 0, shown: '' };
 function tutDone() { try { return localStorage.getItem('lb_tut') === '1'; } catch { return false; } }
 const TUT: { text: string; done: (g: Game) => boolean }[] = [
-  { text: touch ? 'Ведите пальцем по левой половине экрана — это джойстик. Тап справа — идти туда или атаковать.' : 'Двигайтесь: WASD/стрелки или клик по земле. Клик по врагу — атаковать.', done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 3 },
+  { text: touch ? 'Ведите пальцем в нижней половине экрана или слева. Касание без движения — идти туда или атаковать.' : 'Двигайтесь: WASD/стрелки или клик по земле. Клик по врагу — атаковать.', done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 3 },
   { text: 'Изучите умение: нажмите зелёный «+» над кнопкой 1.' + (touch ? ' Удержание кнопки покажет описание.' : ''), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
   { text: 'Нажмите «Волна!» — враги пойдут из порталов по дорогам к Бастиону.', done: g => g.wave >= 1 },
   { text: 'Встретьте врагов и примените умение (кнопка 1–4). Герой атакует сам, когда враги рядом.', done: () => tut.casts > 0 },
@@ -1086,7 +1092,7 @@ function hud() {
   if (game) warnCatapult(game);
   bossHud(); tutorial();
   const g = game; if (!g) return;
-  T('farmBtn', atFarm(g) ? 'К кузнице' : g.farmCooldown > 0 ? farmLabel(g) : `Ферма +${g.farmGold} з.`);
+  T('farmBtn', atFarm(g) ? (g.farmCooldown > 0 ? `К кузнице · ${Math.ceil(g.farmCooldown)} с` : 'К кузнице') : `Ферма +${g.farmGold} з.`);
   $('farmBtn').hidden = g.state !== 'playing' || !g.w.alive[g.heroId] || !!shopOpen;
   renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';

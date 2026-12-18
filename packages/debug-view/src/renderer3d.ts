@@ -766,9 +766,11 @@ export class Renderer3D {
         const clone = w.type[i] === 1;
         if (w.type[i] === TOWER && this.pv.length < 420 && Math.random() < dt * 3) this.sparkle(x, y, 0.4, ELEM_COL[g.elemOf[i]] === 0xffffff ? 0xffe6a0 : ELEM_COL[g.elemOf[i]], 1, 1.5, 0.6); // the crystal's element
         const lift = w.type[i] === DRAKE ? 1.1 + Math.sin(this.time * 3 + i) * 0.18 : 0; // drakes hover and bob
-        this.m.compose(this.v.set(x + ox, bob + lift, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
+        const tower = w.type[i] === TOWER;
+        if (tower) this.m.compose(this.v.set(w.x[i], 0, w.y[i]), this.q.setFromAxisAngle(UP, this.angle[i]), this.s.setScalar(r / 0.6));
+        else this.m.compose(this.v.set(x + ox, bob + lift, y + oz), this.q, this.s.setScalar((clone ? 1.1 : Math.max(0.95, r / 0.6)) * pop));
         const sm = this.summonMeshes[w.type[i]];
-        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
+        if (clone && this.clones) this.clones.setMatrixAt(ncl++, this.m); else if (sm && sc2[w.type[i]] < 64) { const n2 = sc2[w.type[i]]++; this.walkAttr.get(sm)?.setXYZ(n2, i * 1.7, !tower && moving ? Math.min(1.5, Math.max(0.55, w.speed[i] / 3.2)) : 0, !tower && this.atk[i] > 0 ? 1 - this.atk[i] / 0.4 : 0); sm.setMatrixAt(n2, this.m); }
         if (w.hp[i] < w.maxHp[i]) bar(x, y, 2.3, 1.4, w.hp[i] / w.maxHp[i], 0x5ccf6a, i);
       }
     }

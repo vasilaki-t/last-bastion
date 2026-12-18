@@ -265,9 +265,6 @@ body:has(#start:not([hidden])) #lt,body:has(#end:not([hidden])) #lt,body:has(#st
   body #lt{bottom:var(--base);left:var(--left)}
   body:has(#bossBar:not([hidden])){--map-top:156px}
   body #mm,body.noInv:not(.invForce) #mm,body:has(#bossBar:not([hidden])) #mm{inset:var(--map-top) auto auto calc(var(--left) + 52px)!important}
-  #plaza:not([hidden]){display:flex;flex-direction:column;gap:4px;position:fixed;top:var(--map-top);left:var(--left);z-index:3}
-  #plaza button:not([hidden]){display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;color:#ffe49b;background:#33291d;border-color:#ebb84d}
-  #plaza svg.ui{width:24px;height:24px}
   body #inv{bottom:var(--row);left:auto;right:var(--edge);grid-template-columns:repeat(3,42px)}
   body #inv .slot{height:34px}
   body #shop{bottom:calc(var(--row) + 202px)!important;left:var(--left)!important;right:var(--edge)!important;max-height:min(36vh,calc(100vh - var(--row) - 268px))}
@@ -309,6 +306,26 @@ body:has(#start:not([hidden])) #farmBtn,body:has(#end:not([hidden])) #farmBtn,bo
 @media(pointer:coarse) and (max-height:500px){
   #farmBtn{left:calc(var(--left) + 142px);font-size:12px}
   body:not(.noInv) #farmBtn{left:calc(var(--left) + 254px)}
+}
+</style>
+<style>
+body:has(#start:not([hidden])) #plaza,body:has(#end:not([hidden])) #plaza{display:none}
+#shop [data-act="guard"]{min-height:52px}
+#plaza:not([hidden]){display:grid;grid-template-columns:44px;gap:4px;position:fixed;top:var(--map-top,114px);left:var(--left,6px);z-index:3}
+#plaza button:not([hidden]){display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;color:#ffe49b;background:#33291d;border-color:#ebb84d}
+#plaza svg.ui{width:24px;height:24px}
+@media(pointer:fine){
+  body #mm,body.noInv:not(.invForce) #mm,body:has(#bossBar:not([hidden])) #mm{left:58px!important}
+  #farmBtn{left:170px}
+}
+@media(max-height:680px){
+  #plaza:not([hidden]){grid-template-columns:repeat(2,44px)}
+  body:not(.invForce) #mm,body.noInv:not(.invForce) #mm,body:not(.invForce):has(#bossBar:not([hidden])) #mm{left:calc(var(--left,6px) + 98px)!important}
+  #farmBtn{left:calc(var(--left,6px) + 206px);padding:3px;font-size:11px}
+}
+@media(max-height:500px){
+  body:not(.noInv):not(.invForce) #inv{left:calc(var(--left,6px) + 154px);bottom:var(--row,80px)}
+  body:not(.noInv):not(.invForce) #farmBtn{left:calc(var(--left,6px) + 302px)}
 }
 </style>
 <script>/*BUNDLE*/</script>

@@ -10,10 +10,11 @@ it.each(chapters.map(ch => ch.id))('chapter %i has one accessible farm away from
   for (const o of obstacles(m)) expect(Math.hypot(o.x - x, o.y - y)).toBeGreaterThan(o.r + farm.radius);
   const gold = g.gold;
   g.push({ t: 'moveTo', x, y });
-  const events = g.run(15 * content.combat.tickRate);
+  for (let i = 0; i < 15 * content.combat.tickRate && !g.farmClears; i++) g.step();
+  const events = g.events;
   expect(g.hero.level).toBe(1);
   expect(g.w.alive[g.heroId]).toBe(1);
-  expect(g.gold - gold).toBe(farm.count * g.farmGold);
+  expect(g.gold - gold).toBe(farm.count * farm.gold * (g.chapter.goldMult ?? 1));
   expect(events.filter(e => e.t === 'gold' && e.reason === 'kill')).toHaveLength(farm.count);
   expect(g.campBuffT).toBe(0);
   expect(g.farmCooldown).toBeGreaterThan(0);
@@ -43,7 +44,7 @@ it('pays only once, refills once and never counts as a wave or grants the grove 
   for (const id of [...g.farmHome.keys()]) {
     g.damage(id, 500, h); expect(g.damage(id, 500, h)).toBe(0);
   }
-  expect(g.gold).toBe(start + farm.count * g.farmGold);
+  expect(g.gold).toBe(start + farm.count * farm.gold * (g.chapter.goldMult ?? 1));
   expect(g.campAlive()).toBe(3);
   expect(g.farmCooldown).toBe(farm.respawnSeconds);
   g.run(farm.respawnSeconds * content.combat.tickRate - 1);
@@ -56,7 +57,7 @@ it('pays only once, refills once and never counts as a wave or grants the grove 
   for (const id of g.farmHome.keys()) expect(w.validTarget(id)).toBe(-1);
   expect(w.hp[b]).toBe(hp);
   expect(g.enemyCountAlive()).toBe(0);
-  expect(g.gold).toBe(start + farm.count * g.farmGold);
+  expect(g.gold).toBe(start + farm.count * farm.gold * (g.chapter.goldMult ?? 1));
 });
 
 it('keeps failed purchases out of ownership and handles selling a recommended item', () => {
