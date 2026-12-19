@@ -404,7 +404,8 @@ const ENEMY_AB_TIP: Record<string, string> = {
   leap: 'Гончая прыгает на героя издалека', harden: 'Латник поднял стену щитов: броня выше на 3 с', enrage: 'Раненый налётчик в ярости: бьёт быстрее',
   spit: 'Болт арбалетчика замедляет героя', heal_allies: 'Знахарь лечит врагов — бейте его первым', fireball: 'Колдун бросает огонь в героя или Бастион', explode: 'Подрывник взрывается у Бастиона — перехватывайте',
 };
-let farmAlarmGame: Game | null = null, farmAlarmUntil = 0;
+let bastionAlarm: { game: Game; until: number; from: number | null } | null = null;
+const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
   const g = game!;
   let raised = 0;
@@ -417,7 +418,9 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'cast') tut.casts++;
     if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) {
       vib(20, 1500);
-      if (atFarm(g)) { farmAlarmGame = g; farmAlarmUntil = performance.now() + 4000; }
+      const w = g.w, b = g.bastionId, a = e.source;
+      const dx = a >= 0 && a < w.n ? w.x[a] - w.x[b] : 0, dy = a >= 0 && a < w.n ? w.y[a] - w.y[b] : 0;
+      bastionAlarm = { game: g, until: performance.now() + 4000, from: Math.hypot(dx, dy) > 0.5 ? Math.atan2(dy, dx) : null };
     }
     if (e.t === 'damage' && settings.nums && (e.source === g.heroId || e.target === g.heroId)) {
       // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
@@ -1024,12 +1027,25 @@ function minimap() {
     mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
     mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
   }
-  mmc.fillStyle = '#f2c14e'; mmc.beginPath(); mmc.arc(P(0), P(0), 5, 0, 7); mmc.fill();
+  const w = g.w, b = g.bastionId, bx = P(w.x[b]), by = P(w.y[b]), hit = recentBastionHit(g);
+  mmc.fillStyle = hit ? '#ffe0ce' : '#f2c14e'; mmc.beginPath(); mmc.arc(bx, by, 5, 0, Math.PI * 2); mmc.fill();
+  if (hit) {
+    mmc.strokeStyle = '#ff694f'; mmc.lineWidth = 3;
+    mmc.beginPath(); mmc.arc(bx, by, 9, 0, Math.PI * 2); mmc.stroke();
+    if (hit.from !== null) {
+      const a = hit.from;
+      mmc.fillStyle = '#ff694f';
+      mmc.beginPath();
+      mmc.moveTo(bx + 21 * Math.cos(a), by + 21 * Math.sin(a));
+      mmc.lineTo(bx + 11 * Math.cos(a - .43), by + 11 * Math.sin(a - .43));
+      mmc.lineTo(bx + 11 * Math.cos(a + .43), by + 11 * Math.sin(a + .43));
+      mmc.closePath(); mmc.fill();
+    }
+  }
   mmc.fillStyle = g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
   mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
   mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText('Ф', P(g.farm.x), P(g.farm.y) + 4);
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
-  const w = g.w;
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
     mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), g.c.combat.enemyAggroRadius + w.r[id], 0, Math.PI * 2); mmc.stroke();
@@ -1108,7 +1124,7 @@ function hud() {
   if (game) warnCatapult(game);
   bossHud(); tutorial();
   const g = game; if (!g) return;
-  const farming = atFarm(g), alarm = farming && farmAlarmGame === g && performance.now() < farmAlarmUntil;
+  const farming = atFarm(g), alarm = !!recentBastionHit(g);
   renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const objective = g.nextWaveObjective(), threat = objective === 'rush' ? 'Гончие' : objective === 'siege' ? 'Катапульты' : '';
   const farmVisible = g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
@@ -1135,7 +1151,11 @@ function hud() {
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
   T('cTimer', (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}` + (threat ? ` · ${threat}` : ''));
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
-  Wd('bastBar', w.hp[g.bastionId] / w.maxHp[g.bastionId]);
+  const bastionHealth = Math.max(0, Math.min(1, w.hp[g.bastionId] / w.maxHp[g.bastionId]));
+  Wd('bastBar', bastionHealth);
+  T('bastPct', `${Math.ceil(bastionHealth * 100)}%`);
+  $('cBast').classList.toggle('alarm', alarm);
+  $('bastWarning').hidden = !alarm;
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
   T('lvl', String(g.hero.level));
   Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);
