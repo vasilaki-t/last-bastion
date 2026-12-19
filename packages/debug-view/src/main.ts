@@ -2,6 +2,7 @@ declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
+import { installArena } from './arenaView';
 import { chapters, content, story, farm } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART } from './heroArt';
@@ -46,6 +47,7 @@ const ROLE: Record<string, [string, string]> = {
   engineer: ['Инженер', 'Турели, мины, ремонт Бастиона, механический голем.'], druid: ['Друид', 'Корни, рой ос, облик медведя, древесные стражи.'],
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews: Record<string, string> = { ...heroPreviews(), ...HERO_ART };
+installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews);
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content, abil: () => ({ ICON, ABIL_ICON, names, describeAbility }) }; // debug: item reference sheets
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
