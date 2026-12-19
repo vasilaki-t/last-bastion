@@ -598,7 +598,7 @@ export class Renderer3D {
       case 'berserk_spin': this.ring(hx, hy, 3, 0xff7a5a, 0.35); this.glowFx(hx, hy, 3, 0xff5a3a, 0.4); break;
       case 'berserk_blood': case 'berserk_frenzy': this.glowFx(hx, hy, 1.3, 0xff3a2a, 0.6, true); this.sparkle(hx, hy, 1.4, 0xff4a3a, id === 'berserk_frenzy' ? 36 : 18, 4); if (id === 'berserk_frenzy') this.shake(0.2); break;
       case 'lera_breath': this.glowFx(hx, hy, 2.2, 0xff6a2a, 0.35); this.burst(hx, hy, 0xff8a3a, 16, 5, 2, 1.2, 0.5); break;
-      case 'lera_drake': this.ring(hx, hy, 2.5, 0xff7a3a, 0.5); this.sparkle(hx, hy, 1.8, 0xffb04a, 20, 3); break;
+      case 'lera_drake': this.ring(x, y, 2.5, 0xff7a3a, 0.5); this.sparkle(x, y, 1.8, 0xffb04a, 20, 3); break;
       case 'lera_flight': this.ring(x, y, 5, 0xff5a2a, 0.8); this.glowFx(x, y, 5, 0xff6a2a, 0.8); this.sparkle(x, y, 4, 0xffa040, 36, 4, 1.2); this.shake(0.3); break;
       case 'roma_slam': this.ring(hx, hy, 3.5, 0xc8d8f0); this.glowFx(hx, hy, 3.5, 0x9ab8e0, 0.4); this.burst(hx, hy, 0x8a7a6a, 16, 5, 3, 0.3); this.shake(0.2); break;
       case 'roma_mill': this.ring(hx, hy, 5.5, 0xc8d8f0, 0.6); this.glowFx(hx, hy, 5.5, 0x8aa8d0, 0.5); break;

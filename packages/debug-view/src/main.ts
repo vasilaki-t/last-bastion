@@ -13,7 +13,7 @@ import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, ITEM_SLOTS, PACK_SLOTS, canLearn, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, DRAGON_DEPLOY_RANGE, ITEM_SLOTS, PACK_SLOTS, canLearn, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -157,7 +157,9 @@ function buildSkills() {
     btn.addEventListener('pointerdown', e => {
       e.preventDefault();
       if ((e.target as HTMLElement).classList.contains('up')) { sendCmd({ t: 'learn', key: k }); return; }
-      if (e.pointerType === 'mouse') { cast(k); return; }
+      const placeDragon = game?.ability(k)?.id === 'lera_drake';
+      if (e.pointerType === 'mouse' && !placeDragon) { cast(k); return; }
+      if (placeDragon) btn.setPointerCapture(e.pointerId);
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
       // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
       const h = { id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
@@ -165,7 +167,7 @@ function buildSkills() {
     });
     btn.addEventListener('pointermove', e => {
       const h = hold, g = game; if (!h || h.id !== e.pointerId || !g || h.shown) return;
-      const a = g.ability(k)!, aimable = a.target === 'direction' || a.target === 'cluster';
+      const a = g.ability(k)!, aimable = a.target === 'direction' || a.target === 'cluster' || a.id === 'lera_drake';
       if (!aimable || !(g.hero.skills[k] ?? 0)) return;
       if (!h.aiming && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) < 28) return;
       if (!h.aiming) { h.aiming = true; clearTimeout(h.timer); }
@@ -185,7 +187,7 @@ function buildSkills() {
       cast(k);
     };
     btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
-    btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown) { clearTimeout(hold.timer); cast(k); hold = null; } });
+    btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown && !btn.hasPointerCapture(e.pointerId)) { clearTimeout(hold.timer); cast(k); hold = null; } });
     btn.addEventListener('contextmenu', e => e.preventDefault());
     btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1); });
   }
@@ -193,6 +195,7 @@ function buildSkills() {
 const names: Record<string, string> = { lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 /** How far and how wide an aimable ability reaches (for the aim marker). */
 function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
+  if (a.id === 'lera_drake') return { range: DRAGON_DEPLOY_RANGE, radius: 2 };
   const fx = (a.effects ?? []) as unknown as Record<string, unknown>[];
   const num = (v: unknown) => (Array.isArray(v) ? v[v.length - 1] : v) as number;
   const proj = fx.find(f => f.type === 'projectiles'), area = fx.find(f => f.radius !== undefined && f.type !== 'projectiles');
@@ -989,12 +992,17 @@ function visitFarm(g: Game) {
   r3d?.showMarker(g.farm.x, g.farm.y);
   tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Следующая группа вступает в бой сразу и будет сильнее. Волны продолжаются.`, 4);
 }
-$('farmBtn').onclick = () => {
-  if (!game) return;
-  if (!atFarm(game)) { visitFarm(game); return; }
-  const forge = game.c.map.shops.find(s => s.id === 'forge')!;
-  shopWant = 'forge';
-  sendCmd({ t: 'moveTo', x: forge.x - 1, y: forge.y - 2 });
+$('farmBtn').onclick = () => { if (game?.state === 'playing' && game.w.alive[game.heroId]) visitFarm(game); };
+$('farmReturn').onclick = () => {
+  const g = game;
+  if (!g || g.state !== 'playing' || !g.w.alive[g.heroId] || !atFarm(g)) return;
+  const w = g.w, b = g.bastionId;
+  const dx = g.farm.x - w.x[b], dy = g.farm.y - w.y[b], length = Math.hypot(dx, dy) || 1;
+  const distance = w.r[b] + w.r[g.heroId] + 1;
+  const x = w.x[b] + dx / length * distance, y = w.y[b] + dy / length * distance;
+  shopWant = null; // Return ready to fight, without opening a shop over the battlefield.
+  sendCmd({ t: 'moveTo', x, y });
+  r3d?.showMarker(x, y);
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
@@ -1101,14 +1109,22 @@ function hud() {
   bossHud(); tutorial();
   const g = game; if (!g) return;
   const farming = atFarm(g), alarm = farming && farmAlarmGame === g && performance.now() < farmAlarmUntil;
-  const health = Math.ceil(g.w.hp[g.bastionId]) + '/' + Math.ceil(g.w.maxHp[g.bastionId]);
-  const countdown = g.farmCooldown > 0 ? ` · ${Math.ceil(g.farmCooldown)} с` : '';
-  $('farmBtn').classList.toggle('alarm', alarm);
-  T('farmBtn', farming
-    ? `${alarm ? 'На бастион напали!' : 'Бастион'}\n${health} ОЗ\nК кузнице${countdown}`
-    : `Ферма +${g.farmGold} з.`);
-  $('farmBtn').hidden = g.state !== 'playing' || !g.w.alive[g.heroId] || !!shopOpen;
   renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
+  const objective = g.nextWaveObjective(), threat = objective === 'rush' ? 'Гончие' : objective === 'siege' ? 'Катапульты' : '';
+  const farmVisible = g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
+  $('farmBtn').hidden = !farmVisible || farming;
+  T('farmBtn', `Ферма +${g.farmGold} з.`);
+  const farmStatus = $('farmStatus');
+  farmStatus.hidden = !farmVisible || !farming;
+  if (!farmStatus.hidden) {
+    const hp = Math.max(0, g.w.hp[g.bastionId]), max = g.w.maxHp[g.bastionId];
+    farmStatus.classList.toggle('alarm', alarm);
+    T('farmState', alarm ? 'На бастион напали!' : 'Бастион');
+    T('farmHealth', `${Math.ceil(hp)} / ${Math.ceil(max)} ОЗ`);
+    Wd('farmHealthBar', hp / max);
+    $('farmNext').hidden = !threat;
+    T('farmNext', threat ? `${threat} через ${Math.ceil(g.nextWaveIn)} с` : '');
+  }
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
@@ -1117,7 +1133,7 @@ function hud() {
   { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); if (el.textContent !== t) { el.textContent = t; el.hidden = !t; } }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
-  T('cTimer', (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}`);
+  T('cTimer', (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}` + (threat ? ` · ${threat}` : ''));
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   Wd('bastBar', w.hp[g.bastionId] / w.maxHp[g.bastionId]);
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();

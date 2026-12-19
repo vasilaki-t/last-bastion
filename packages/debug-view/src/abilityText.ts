@@ -1,5 +1,6 @@
 // Human-readable ability description built from content data (for long-press tips on touch screens).
 import type { Ability } from '@lb/content';
+import { DRAGON_DEPLOY_RANGE } from '@lb/core';
 
 type Any = Record<string, unknown>;
 const pct = (v: number) => Math.round(v * 100) + '%';
@@ -51,6 +52,7 @@ export function describeAbility(a: Ability, level: number): string {
     }
   };
   walk(effects);
+  if (a.id === 'lera_drake') parts.push(`перетащите кнопку, чтобы выбрать точку до ${DRAGON_DEPLOY_RANGE} м; нажатие призывает дракончика рядом с Лерой`);
   const cd = A.cooldown as number[] | undefined, mana = A.mana as number[] | undefined;
   return parts.join('; ') + '.' + (cd ? ` Перезарядка ${num(cd[L])} с` : '') + (mana ? `, мана ${mana[L]}` : '') + '.';
 }

@@ -90,6 +90,7 @@ const DASH_SPEED = 35;
 /** Summoned unit kinds (index stored in world.type for rendering). */
 /** Attack elements: 0 none, 1 freeze (chance to freeze), 2 ice (slow), 3 fire (burn), 4 poison (long poison). */
 export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
+export const DRAGON_DEPLOY_RANGE = 10;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
@@ -582,6 +583,17 @@ export class Game {
     let alive = this.enemyCountAlive();
     while (this.queue.length && this.queue[0].at <= 0 && alive < c.combat.maxEnemiesOnMap) { this.spawnEnemy(this.queue.shift()!); alive++; }
   }
+  private waveObjective(w: number): 'rush' | 'siege' | undefined {
+    if (this.tick <= this.classicThroughTick || E.isBossWave(w, this.c.economy)) return undefined;
+    const slot = (w - this.chapter.waveOffset) % 5, late = this.chapter.id % 2 === 0;
+    const available = (id: string) => this.enemyTypes.includes(id) && this.c.enemies[id].fromWave <= w;
+    return slot === (late ? 4 : 3) && available('hound') ? 'rush'
+      : slot === (late ? 2 : 1) && available('catapult') ? 'siege' : undefined;
+  }
+  nextWaveObjective(): 'rush' | 'siege' | undefined {
+    return this.state === 'playing' && (this.endless || this.wave < this.lastWave)
+      ? this.waveObjective(this.wave + 1) : undefined;
+  }
   private startWave() {
     const c = this.c, ec = c.economy;
     const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
@@ -609,13 +621,9 @@ export class Game {
     const affs = (c.combat as { waveAffixes?: { id: string; elite?: boolean; count?: number }[] }).waveAffixes ?? [];
     let af = -1;
     // Keep bosses, unit unlocks and size budgets intact. Stagger the objectives across maps.
-    const slot = (w - this.chapter.waveOffset) % 5;
-    const late = this.chapter.id % 2 === 0;
     const available = (id: string) => pool.find(e => this.enemyTypes[e.i] === id);
     const hound = available('hound'), siege = available('catapult'), raider = available('raider');
-    const objective = this.tick <= this.classicThroughTick || E.isBossWave(w, ec) ? undefined
-      : slot === (late ? 4 : 3) && hound ? 'rush'
-      : slot === (late ? 2 : 1) && siege ? 'siege' : undefined;
+    const objective = this.waveObjective(w);
     if (!objective && affs.length && w >= ((c.combat as { waveAffixFrom?: number }).waveAffixFrom ?? 5) && !E.isBossWave(w, ec) && this.rng() < ((c.combat as { waveAffixChance?: number }).waveAffixChance ?? 0.4)) af = Math.floor(this.rng() * affs.length);
     const A = af >= 0 ? affs[af] : null;
     const elite = E.isElite(w, ec) || (!!ee && w % ee === 0 && !E.isBossWave(w, ec)) || !!A?.elite, perGate = new Map<number, number>();
@@ -1105,6 +1113,13 @@ export class Game {
     } else if (a.target === 'away') {
       const t = this.nearest(h, 8, TEAM.enemies);
       if (t >= 0) aimAt(2 * hx - w.x[t], 2 * hy - w.y[t]); else { dx = -dx; dy = -dy; }
+    } else if (a.id === 'lera_drake' && Number.isFinite(ax) && Number.isFinite(ay)) {
+      // Only explicit aimed casts change position; existing replays and quick casts stay unchanged.
+      const tx = ax! - hx, ty = ay! - hy;
+      const k = Math.min(1, DRAGON_DEPLOY_RANGE / (Math.hypot(tx, ty) || 1));
+      const half = this.c.map.size / 2 - 2;
+      x = Math.max(-half, Math.min(half, hx + tx * k));
+      y = Math.max(-half, Math.min(half, hy + ty * k));
     } else if (a.target === 'cluster') {
       const range = a.range ?? 12;
       const p = ax !== undefined && ay !== undefined ? { x: ax, y: ay } : this.bestCluster(range) ?? { x: hx + dx * 4, y: hy + dy * 4 };
@@ -1186,7 +1201,8 @@ export class Game {
             const id = w.spawn(), ang = (i / n) * Math.PI * 2;
             const unit = e.unit ?? 'skeleton', clone = unit === 'clone';
             w.kind[id] = KIND.summon; w.team[id] = TEAM.defenders; w.type[id] = SUMMON_TYPES.indexOf(unit); this.owner[id] = this.cur;
-            const sx = e.atPoint ? ctx.x : w.x[h], sy = e.atPoint ? ctx.y : w.y[h];
+            const atPoint = e.atPoint || (unit === 'drake' && ctx.a.id === 'lera_drake');
+            const sx = atPoint ? ctx.x : w.x[h], sy = atPoint ? ctx.y : w.y[h];
             w.x[id] = sx + Math.cos(ang) * 1.5; w.y[id] = sy + Math.sin(ang) * 1.5;
             w.r[id] = clone ? w.r[h] : e.radius ?? 0.55; w.speed[id] = clone ? w.speed[h] : e.speed ?? 4.5;
             w.range[id] = clone ? w.range[h] : e.range ?? 1.5; w.atkInt[id] = clone ? w.atkInt[h] : e.tick ?? 1.1;

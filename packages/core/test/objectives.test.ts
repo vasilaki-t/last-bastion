@@ -8,6 +8,7 @@ it.each(chapters.map(ch => ch.id))('chapter %i signals the actual rush and siege
   for (const wave of [3 + offset, 11 + offset]) {
     const g = new Game(42, 'warrior', undefined, { chapter });
     g.wave = wave - 1;
+    expect(g.nextWaveObjective()).toBe(wave < 10 ? 'rush' : 'siege');
     g.push({ t: 'callWave' }); g.step();
     const event = g.events.find(e => e.t === 'waveStarted');
     expect(event).toMatchObject({ wave, objective: wave < 10 ? 'rush' : 'siege', affix: undefined });
@@ -29,4 +30,12 @@ it.each(chapters.map(ch => ch.id))('chapter %i signals the actual rush and siege
       expect(types).toContain('raider');
     }
   }
+});
+
+it('does not preview a locked siege unit or a wave beyond the final one', () => {
+  const g = new Game(42, 'warrior');
+  g.wave = 0;
+  expect(g.nextWaveObjective()).toBeUndefined();
+  g.wave = g.lastWave;
+  expect(g.nextWaveObjective()).toBeUndefined();
 });
