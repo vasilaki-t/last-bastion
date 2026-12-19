@@ -318,6 +318,7 @@ export class Game {
   // Replay commands from pre-objective saves with their original gold and spawn rules.
   classicThroughTick = -1;
   soloGuardThroughTick = -1;
+  itemTradeThroughTick = -1;
   private get farmDelay() {
     return this.tick <= this.previousThroughTick ? 120 : this.tick <= this.soloGuardThroughTick ? 4 : farm.respawnSeconds;
   }
@@ -1455,7 +1456,7 @@ export class Game {
       (id === 'bastion' || id === 'forge' || (this.tick > this.previousThroughTick && this.c.map.shops.some(s => s.id === id))));
   }
   /** Follow the hero's build into this chapter, then fill vacant slots with matching gear. */
-  recommendations(shop: string): ItemDef[] {
+  recommendations(shop: string, actionableFirst = false): ItemDef[] {
     let goals = this.hero.def.botGoals ?? [];
     for (let chapter = 2; chapter <= this.chapter.id; chapter++) {
       const upgrades = this.c.items.filter(i => i.chapter === chapter);
@@ -1470,9 +1471,22 @@ export class Game {
       return (primary in mods ? 4 : 0) + traits.filter(k => k in mods).length;
     };
     const rank = (i: ItemDef) => goals.includes(i.id) ? goals.indexOf(i.id) : goals.length;
-    return this.c.items.filter(i => i.shop === shop && !i.consumable && !owned.has(i.id) && (i.chapter ?? 1) <= this.chapter.id)
+    const candidates = this.c.items.filter(i => i.shop === shop && !i.consumable && !owned.has(i.id) && (i.chapter ?? 1) <= this.chapter.id)
       .sort((a, b) => (b.chapter ?? 1) - (a.chapter ?? 1) || rank(a) - rank(b)
-        || affinity(b) - affinity(a) || (b.tier ?? 1) - (a.tier ?? 1)).slice(0, 9);
+        || affinity(b) - affinity(a) || (b.tier ?? 1) - (a.tier ?? 1));
+    if (!actionableFirst) return candidates.slice(0, 9);
+    // Keep long-term goals visible, but surface up to three useful purchases the player can make now.
+    const equipped = [...this.hero.items];
+    const actionable = candidates.flatMap(i => {
+      const plan = this.recipePlan(i), remaining = [...equipped];
+      for (const part of plan.use) { const k = remaining.indexOf(part); if (k >= 0) remaining.splice(k, 1); }
+      const fits = remaining.length < ITEM_SLOTS || (!i.recipe && this.hero.backpack.length < PACK_SLOTS);
+      return fits && this.gold >= plan.cost ? [{ item: i, ready: !!i.recipe && plan.use.length === i.recipe.components.length && plan.cost === i.recipe.cost }] : [];
+    }).sort((a, b) => Number(b.ready) - Number(a.ready)).slice(0, 3).map(x => x.item);
+    const currentChapterGoal = this.chapter.id > 1 ? candidates.find(i => i.chapter === this.chapter.id) : undefined;
+    const first = [...new Map([...(currentChapterGoal ? [currentChapterGoal] : []), ...actionable].map(i => [i.id, i])).values()];
+    const promoted = new Set(first.map(i => i.id));
+    return [...first, ...candidates.filter(i => !promoted.has(i.id))].slice(0, 9);
   }
   item(id: string): ItemDef | undefined { return this.c.items.find(i => i.id === id); }
   itemPrice(it: ItemDef) { return it.recipe ? it.recipe.cost : it.price!; }
@@ -1506,19 +1520,31 @@ export class Game {
     if (h.items.length - freed >= ITEM_SLOTS && !toBackpack) return this.failBuy(id, 'slots');
     if (!this.pay(id, plan.cost)) return false;
     for (const x of plan.use) { const i = h.items.indexOf(x); if (i >= 0) h.items.splice(i, 1); else h.backpack.splice(h.backpack.indexOf(x), 1); if (!this.owned(x)) delete h.itemLevels[x]; }
+    if (this.tick > this.itemTradeThroughTick && !this.owned(id)) delete h.itemLevels[id];
     (toBackpack ? h.backpack : h.items).push(id);
     if (it.consumable) h.stacks[id] = 1;
     this.syncHero(false);
     return true;
   }
-  /** Sells for 50% of the price (a recipe item: 50% of recipe + components), only at a shop. */
+  /** Full value of a fresh item, including the complete recipe tree. */
+  itemValue(it: ItemDef): number {
+    return it.recipe ? it.recipe.cost + it.recipe.components.reduce((sum, id) => sum + this.itemValue(this.item(id)!), 0) : it.price!;
+  }
+  sellPrice(slot: number): number {
+    const h = this.hero, id = h.items[slot], it = id ? this.item(id) : undefined;
+    if (!it) return 0;
+    const lv = h.itemLevels[id] ?? 1;
+    const upgrades = this.tick > this.itemTradeThroughTick ? it.levels?.upgradeCost.slice(0, lv - 1).reduce((a, b) => a + b, 0) ?? 0 : 0;
+    return Math.floor((this.itemValue(it) + upgrades) * (it.consumable ? h.stacks[id] : 1) * 0.5);
+  }
+  /** Sells for 50% of the full item and paid levels, only at a shop. */
   sell(slot: number, plaza = false): boolean {
     const h = this.hero, id = h.items[slot], it = id ? this.item(id) : undefined;
     if (!it) return false;
     if (!this.atShop('forge', plaza) && (!this.nearShop() || this.nearShop() === 'bastion')) return this.failBuy(id, 'tooFar');
-    const value = (x: ItemDef): number => x.recipe ? x.recipe.cost + x.recipe.components.reduce((a, c) => a + value(this.item(c)!), 0) : x.price!;
-    const gold = Math.floor(value(it) * (it.consumable ? h.stacks[id] : 1) * 0.5);
+    const gold = this.sellPrice(slot);
     h.items.splice(slot, 1); delete h.stacks[id];
+    if (this.tick > this.itemTradeThroughTick && !this.owned(id)) delete h.itemLevels[id];
     this.gold += gold; this.events.push({ t: 'sold', item: id, gold });
     this.syncHero(false);
     return true;

@@ -54,8 +54,11 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
       if (!next) continue;
       const it = g.item(next)!;
       if (!it.recipe && h.items.length >= ITEM_SLOTS && h.backpack.length >= PACK_SLOTS) return null;
-      if (it.recipe && h.items.length >= ITEM_SLOTS) return null;
-      return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: next }, price: g.itemPrice(it) };
+      const plan = g.recipePlan(it);
+      const equipped = [...h.items];
+      for (const part of plan.use) { const k = equipped.indexOf(part); if (k >= 0) equipped.splice(k, 1); }
+      if (it.recipe && equipped.length >= ITEM_SLOTS) return null;
+      return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: next }, price: plan.cost };
     }
   }
   for (const id of h.def.botGoals ? [] : h.def.botBuild ?? []) {
@@ -135,6 +138,7 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
     }
   }
   if (best < 0) out.push({ t: 'moveTo', x: g.c.map.fountain.x, y: g.c.map.fountain.y });
+  else if (g.waitingBosses.has(best)) out.push({ t: 'moveTo', x: w.x[best], y: w.y[best] });
   else if (huntSiege && g.enemyTypes[w.type[best]] === 'catapult') out.push({ t: 'attack', target: best });
   else out.push(w.gap(h, best) > w.range[h] + 4 ? { t: 'moveTo', x: w.x[best], y: w.y[best] } : { t: 'move', dx: 0, dy: 0 });
   return out;

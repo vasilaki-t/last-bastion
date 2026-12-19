@@ -768,8 +768,9 @@ function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number
   return null;
 }
 function modsText(m: Record<string, number> = {}) {
-  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellVamp: 'магический вампиризм', spellPower: 'сила умений', cdr: 'перезарядка −', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони', bash: 'микро-баш' };
-  return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${v < 1 && k !== 'critMultSet' ? '+' + Math.round(v * 100) + '%' : '+' + v}`).join(', ');
+  const n: Record<string, string> = { splash: 'урон по площади', splashRadius: 'радиус площади', damage: 'урон', armor: 'броня', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ', hpRegen: 'ОЗ/с', manaRegen: 'мана/с', moveSpeed: 'бег', crit: 'крит', critMultSet: 'крит ×', lifesteal: 'вампиризм', spellVamp: 'магический вампиризм', spellPower: 'сила умений', cdr: 'перезарядка', attackSpeed: 'скор. атаки', bastionArmorAura: 'аура брони', bash: 'микро-баш' };
+  const percent = new Set(['splash', 'crit', 'lifesteal', 'spellVamp', 'spellPower', 'cdr', 'attackSpeed', 'bash']);
+  return Object.entries(m).map(([k, v]) => `${n[k] ?? k} ${k === 'critMultSet' ? v : (k === 'cdr' ? '−' : '+') + (percent.has(k) ? Number((v * 100).toFixed(1)) + '%' : v)}`).join(', ');
 }
 function renderShop() {
   const g = game!, near = g.nearShop();
@@ -792,7 +793,7 @@ function renderShop() {
   $('inv').innerHTML = `<div class="invh">Предметы <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
-    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
+    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack"><span>Рюкзак <b>${g.hero.backpack.length}/${PACK_SLOTS}</b> · без бонусов</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
   { const ready = g.hero.items.filter(id => id && g.item(id)?.active && !(g.itemCds[id] > 0)).length; const t = settings.inv ? '' : ready ? String(ready) : ''; if ($('invN').textContent !== t) $('invN').textContent = t;
     document.body.classList.toggle('invForce', !!sh); } // with a shop open the items are shown too (to sell or move)
@@ -806,7 +807,7 @@ function renderShop() {
   const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c));
   const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические', 'Божественные', 'Первородные', 'Солнечные'][t]}</div>`;
   let lastTier = 0;
-  const recHere = sh === 'forge' || sh === 'arcane' ? g.recommendations(sh) : [];
+  const recHere = sh === 'forge' || sh === 'arcane' ? g.recommendations(sh, true) : [];
   const goals = recHere.map(i => i.id);
   const parts = new Set<string>(); const walk = (id: string) => { const it = g.item(id); for (const c of it?.recipe?.components ?? []) { parts.add(c); walk(c); } }; goals.forEach(walk);
   const recTag = (id: string) => goals.includes(id) ? ' <span class="rec">★</span>' : !owned(id) && parts.has(id) ? ' <span class="rec part">часть ★</span>' : '';
@@ -816,7 +817,12 @@ function renderShop() {
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
     const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
-    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>`, price);
+    const replaced = plan?.use.length === 1 && i.recipe?.components.length === 1 && plan.use[0] === i.recipe.components[0] ? g.item(plan.use[0]) : undefined;
+    const lostActive = replaced?.active && !i.active;
+    const lostBonus = replaced ? Object.fromEntries(Object.entries(replaced.mods ?? {}).filter(([k, v]) => ((i.mods as Record<string, number> | undefined)?.[k] ?? 0) < v).map(([k, v]) => [k, v])) : {};
+    const warning = lostActive || Object.keys(lostBonus).length ? `<em class="rdy">При замене: ${lostActive ? 'пропадёт активное умение' : 'часть бонусов исходного предмета снизится'}</em>` : '';
+    const upgrade = up && lv < i.levels!.max ? `<em>На следующем уровне: ${modsText(i.levels!.perLevel)}</em>` : '';
+    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}`, price);
   };
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(g.chapter.name)}</div>` + recHere.map(shopItem).join('') : '';
   if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
