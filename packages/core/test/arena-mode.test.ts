@@ -72,3 +72,20 @@ for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]) it(`${id}: the four-du
   expect(p.xp).toBe(255);
   expect(beginDuel(id,p)).toBe(p);
 });
+
+it('replays only defeated opponents and preserves ladder, coins and mastery even after reload', () => {
+  const state=freshArena();
+  const p={...state.heroes.warrior,wins:4,coins:220,xp:255};
+  expect(beginDuel('warrior',p,4)).toBe(p);
+  expect(beginDuel('warrior',state.heroes.warrior,0)).toBe(state.heroes.warrior);
+  const drill=beginDuel('warrior',p,1);
+  expect(drill.fight?.enemyHp).toBe(ARENA_ENEMIES[1].hp);
+  drill.fight={...drill.fight!,enemyHp:1,p:1,e:2};
+  state.heroes.warrior=drill;
+  const resumed=readArena(JSON.stringify(state)).heroes.warrior;
+  expect(resumed).toEqual(drill);
+  expect(incoming(resumed).type).toBe('retreat');
+  const after=duelTurn('warrior',resumed,'quick');
+  expect(after).toMatchObject({wins:4,coins:220,xp:255,fight:{status:'won',replay:1}});
+  expect(duelTurn('warrior',after,'quick')).toBe(after);
+});

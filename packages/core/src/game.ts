@@ -9,6 +9,7 @@ import { obstacles, type Obstacle } from './props';
 import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
+import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean }
@@ -201,7 +202,10 @@ export class Game {
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
 
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number } = {}) {
+  readonly expedition: ExpeditionRun | undefined;
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun } = {}) {
+    this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
+    if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false, difficulty:opts.difficulty==='hard'?'hard':'normal' };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
     if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
@@ -236,6 +240,7 @@ export class Game {
       if (!def) throw new Error(`unknown hero ${cls}`);
       this.hero = newHero(def, c, opts.autoLearn ?? false);
       const cr = opts.carry?.[p]; if (cr && cr.heroClass === cls) { Object.assign(this.hero, structuredCloneLite(cr.hero)); this.gold = cr.gold; this.autoRepair = cr.autoRepair ?? false; }
+      if (this.expedition) this.hero.bookStats = { ...this.expedition.bonus[p] };
       const h = this.heroId = w.spawn(); this.owner[h] = p;
       w.kind[h] = KIND.hero; w.team[h] = TEAM.defenders; w.r[h] = c.combat.heroRadius;
       w.x[h] = m.heroSpawn.x + (p ? (p % 2 ? 2.4 : -2.4) * Math.ceil(p / 2) : 0); w.y[h] = m.heroSpawn.y;

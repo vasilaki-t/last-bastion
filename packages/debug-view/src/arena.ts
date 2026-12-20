@@ -26,7 +26,7 @@ export type ArenaAction = 'advance' | 'retreat' | 'quick' | 'heavy' | 'guard' | 
 type BattleStatus = 'active' | 'won' | 'lost' | 'draw';
 export type Fight = {
   round: number; p: number; e: number; hp: number; enemyHp: number; stamina: number; enemyStamina: number;
-  dragon: { cell: number; turns: number } | null; status: BattleStatus; log: string;
+  dragon: { cell: number; turns: number } | null; status: BattleStatus; log: string; replay?: number;
 };
 export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null };
 export type ArenaSave = { version: 1; hero: ArenaHero; heroes: Record<ArenaHero,ArenaProgress> };
@@ -54,10 +54,12 @@ export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => n
       if (f && integer(f.round,1,60) && integer(f.p,0,6) && integer(f.e,f.p+1,6) && integer(f.hp,0,b.maxHp) &&
           integer(f.enemyHp,0,125) && integer(f.stamina,0,b.maxStamina) && integer(f.enemyStamina,0,8) &&
           (f.status === 'active' || f.status === 'lost' || f.status === 'won' || f.status === 'draw')) {
-        if (f.status === 'active' && (!f.hp || !f.enemyHp || n.wins === 4)) continue;
+        const replay = integer(f.replay,0,n.wins-1) ? f.replay : undefined;
+        if (f.replay !== undefined && replay === undefined) continue;
+        if (f.status === 'active' && (!f.hp || !f.enemyHp || (n.wins === 4 && replay === undefined))) continue;
         n.fight = { round:f.round,p:f.p,e:f.e,hp:f.hp,enemyHp:f.enemyHp,stamina:f.stamina,enemyStamina:f.enemyStamina,
           dragon: f.dragon && integer(f.dragon.cell,0,6) && integer(f.dragon.turns,1,2) ? { cell:f.dragon.cell,turns:f.dragon.turns } : null,
-          status:f.status,log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
+          status:f.status,...(replay === undefined ? {} : {replay}),log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
       }
     }
   } catch { /* Local storage is optional; start a separate Arena profile. */ }
@@ -73,18 +75,22 @@ export function purchaseGear(p:ArenaProgress,id:GearId):ArenaProgress {
   if(!g || p.fight?.status==='active' || p.coins<g.price || p.gear[g.slot]===id) return p;
   return {...p,coins:p.coins-g.price,gear:{...p.gear,[g.slot]:id}};
 }
-export function beginDuel(id:ArenaHero,p:ArenaProgress):ArenaProgress {
-  const enemy=ARENA_ENEMIES[p.wins], stats=combatStats(id,p);
+export function opponentIndex(p:ArenaProgress):number {
+  return p.fight?.replay ?? Math.min(3,p.fight?.status==='won'?Math.max(0,p.wins-1):p.wins);
+}
+export function beginDuel(id:ArenaHero,p:ArenaProgress,replay?:number):ArenaProgress {
+  if (replay!==undefined && !integer(replay,0,p.wins-1)) return p;
+  const enemy=ARENA_ENEMIES[replay ?? p.wins], stats=combatStats(id,p);
   if (!enemy || p.fight?.status==='active') return p;
-  return {...p,fight:{round:1,p:1,e:5,hp:stats.maxHp,enemyHp:enemy.hp,stamina:6,enemyStamina:6,dragon:null,status:'active',log:'Дуэль началась. Читай намерение соперника перед ходом.'}};
+  return {...p,fight:{round:1,p:1,e:5,hp:stats.maxHp,enemyHp:enemy.hp,stamina:6,enemyStamina:6,dragon:null,status:'active',...(replay === undefined ? {} : {replay}),log:'Дуэль началась. Читай намерение соперника перед ходом.'}};
 }
 export function incoming(p:ArenaProgress):Intent {
-  const f=p.fight!, enemy=ARENA_ENEMIES[Math.min(p.wins,3)], gap=f.e-f.p, enraged=p.wins===3 && f.enemyHp<=enemy.hp/2;
+  const f=p.fight!, slot=opponentIndex(p), enemy=ARENA_ENEMIES[slot], gap=f.e-f.p, enraged=slot===3 && f.enemyHp<=enemy.hp/2;
   const range=enraged ? 2 : enemy.range, damage=enemy.damage+(enraged?3:0);
   if (gap>range) return {type:'advance',range,damage:0,cost:0};
-  if (p.wins===1 && gap===1 && f.e<6 && f.round%2!==0) return {type:'retreat',range,damage:0,cost:0};
+  if (slot===1 && gap===1 && f.e<6 && f.round%2!==0) return {type:'retreat',range,damage:0,cost:0};
   if (f.enemyStamina>=3 && (enraged ? f.round%2===0 : f.round%3===0)) return {type:'heavy',range,damage:damage+8,cost:3};
-  if (f.enemyStamina<1 || ((p.wins===0 || p.wins===2) && f.round%4===0)) return {type:'guard',range,damage:0,cost:0};
+  if (f.enemyStamina<1 || ((slot===0 || slot===2) && f.round%4===0)) return {type:'guard',range,damage:0,cost:0};
   return {type:'quick',range,damage,cost:1};
 }
 export function allowed(id:ArenaHero,p:ArenaProgress,action:ArenaAction) {
@@ -104,7 +110,7 @@ export function canAim(p:ArenaProgress,cell:number) {
 }
 export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:number):ArenaProgress {
   if (!allowed(id,p,action) || action==='skill' && id==='lera' && (cell===undefined || !canAim(p,cell))) return p;
-  const old=p.fight!, stats=combatStats(id,p), opponent=ARENA_ENEMIES[p.wins], intent=incoming(p);
+  const old=p.fight!, stats=combatStats(id,p), opponent=ARENA_ENEMIES[opponentIndex(p)], intent=incoming(p);
   const f:Fight={...old,dragon:old.dragon?{...old.dragon}:null}, log:string[]=[];
   let defense=false, damage=0, ignore=false;
   if (action==='advance') f.p++;
@@ -145,7 +151,9 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   f.enemyStamina=Math.min(8,f.enemyStamina+1);
   f.log=log.join(' ') || 'Дистанция изменилась.';
   if(!f.enemyHp) {
-    f.status='won'; f.log+=` +${opponent.coins} жетонов · +${opponent.xp} мастерства.`;
+    f.status='won';
+    if(f.replay!==undefined) {f.log+=' Тренировочная победа, без наград.';return {...p,fight:f};}
+    f.log+=` +${opponent.coins} жетонов · +${opponent.xp} мастерства.`;
     return {...p,fight:f,wins:p.wins+1,coins:p.coins+opponent.coins,xp:p.xp+opponent.xp};
   }
   if(!f.hp) {f.status='lost'; return {...p,fight:f};}

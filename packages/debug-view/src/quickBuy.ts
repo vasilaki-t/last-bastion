@@ -1,0 +1,76 @@
+import type { ItemDef } from '@lb/content';
+import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/core';
+
+export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[] };
+type Shop = 'forge' | 'arcane';
+const EPSILON = 1e-7;
+
+/** One deliberate purchase; does not mutate the game or choose anything that goes into the backpack. */
+export function pickQuickBuy(g: Game, shop: Shop, plaza = true): QuickBuyChoice | null {
+  if (!g.atShop(shop, plaza)) return null;
+  const hero = g.hero;
+  const itemDefs = new Map(g.c.items.map(i => [i.id, i]));
+  const calculate = (items: string[], itemLevels: typeof hero.itemLevels) => applyBoons(
+    heroStats({ ...hero, items, itemLevels }, g.c, g.tick <= g.mobilityThroughTick), hero.boons, g.c.stats.critCap,
+  );
+  const baseline = calculate(hero.items, hero.itemLevels);
+  const equipped = new Set(hero.items), owned = new Set([...hero.items, ...hero.backpack]);
+  const primary = hero.def.primary;
+  const weights: Partial<Record<keyof Stats, [unit: number, weight: number]>> = {
+    str: [6, primary === 'str' ? 1 : 0.25],
+    agi: [6, primary === 'agi' ? 1 : 0.25],
+    int: [6, primary === 'int' ? 1 : 0.25],
+    hp: [100, 1], damage: [10, primary === 'int' ? 0.7 : 1.4],
+    armor: [3, 1.1], hpRegen: [2, 0.8], maxMana: [40, 0.5], manaRegen: [2, 0.65],
+    attackSpeed: [0.15, primary === 'agi' ? 1.5 : 0.9], crit: [0.1, 0.8], critMult: [0.25, 0.45],
+    lifesteal: [0.1, 1.4], spellVamp: [0.1, primary === 'int' ? 1.4 : 0.75],
+    spellPower: [0.15, primary === 'int' ? 1.8 : 0.7], cdr: [0.1, primary === 'int' ? 1.3 : 0.7],
+    moveSpeed: [1, 1.1], bastionArmorAura: [3, 0.8], splash: [0.15, 1.1], bash: [0.1, 0.7],
+  };
+  let best: QuickBuyChoice | null = null, bestScore = 0;
+  for (const item of g.c.items) {
+    if (item.shop !== shop || item.consumable || (item.chapter ?? 1) > g.chapter.id) continue;
+    const items = [...hero.items], itemLevels = { ...hero.itemLevels };
+    let cost: number, consumed: string[] = [], kind: QuickBuyChoice['kind'] = 'buy';
+    if (owned.has(item.id)) {
+      // Skip duplicates even if the regular shop allows buying them.
+      const lv = itemLevels[item.id] ?? 1;
+      if (!item.levels || !equipped.has(item.id) || lv >= item.levels.max) continue;
+      cost = item.levels.upgradeCost[lv - 1];
+      itemLevels[item.id] = lv + 1;
+      kind = 'upgrade';
+    } else {
+      const plan = g.recipePlan(item);
+      cost = plan.cost;
+      consumed = plan.use;
+      kind = item.recipe ? 'craft' : 'buy';
+      // Don't sacrifice an existing active skill, paid upgrades or consumable charges.
+      if (consumed.some(id => itemDefs.get(id)?.active || itemDefs.get(id)?.consumable || (itemLevels[id] ?? 1) > 1)) continue;
+      for (const id of consumed) {
+        const slot = items.indexOf(id);
+        if (slot >= 0) items.splice(slot, 1);
+      }
+      if (items.length >= ITEM_SLOTS) continue;
+      items.push(item.id);
+      if (g.tick > g.itemTradeThroughTick) delete itemLevels[item.id];
+    }
+    if (!Number.isFinite(cost) || cost <= 0 || cost > g.gold) continue;
+    const next = calculate(items, itemLevels);
+    const keys = Object.keys(next) as (keyof Stats)[];
+    // Baseline estimate uses effective stats (caps, boot stacking and primary scaling), not tooltip sums.
+    if (keys.some(key => next[key] < baseline[key] - EPSILON)) continue;
+    let gain = 0;
+    for (const key of keys) {
+      const entry = weights[key];
+      if (entry) gain += (next[key] - baseline[key]) * entry[1] / entry[0];
+    }
+    if (kind !== 'upgrade' && item.active) gain += 1;
+    if (gain <= EPSILON) continue;
+    const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1);
+    if (!best || score > bestScore + EPSILON || (Math.abs(score - bestScore) <= EPSILON && (cost < best.cost
+      || (cost === best.cost && item.id < best.item.id)))) {
+      best = { item, cost, kind, consumed }; bestScore = score;
+    }
+  }
+  return best;
+}

@@ -1,5 +1,5 @@
 import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, MASTERY_UNLOCK, readArena, combatStats, beginDuel, purchaseGear,
-  duelTurn, allowed, canAim, incoming, type ArenaHero, type ArenaAction, type GearId } from './arena';
+  duelTurn, allowed, canAim, incoming, opponentIndex, type ArenaHero, type ArenaAction, type GearId } from './arena';
 
 const HEROES = Object.keys(ARENA_HEROES) as ArenaHero[];
 const ENEMY_ART = ['stoneguard','huntress','chronist','warrior'];
@@ -17,17 +17,25 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
   const portrait=(key:string, cls='')=>art[key]?'<img class="'+cls+'" src="'+escape(art[key])+'" alt="">':'';
   function render(keepFocus?:string) {
     const id=profile.hero, p=profile.heroes[id], h=ARENA_HEROES[id], f=p.fight, active=f?.status==='active';
-    const slot=f?.status==='won'?Math.max(0,p.wins-1):Math.min(3,p.wins), rival=ARENA_ENEMIES[slot], stats=combatStats(id,p);
+    const slot=opponentIndex(p), rival=ARENA_ENEMIES[slot], stats=combatStats(id,p);
     const mode=p.alt?1:0, skill=p.alt?h.alt:h.skill, extra=campaignXp(id), total=p.xp+extra;
     const pick=HEROES.map(k=>{const hh=ARENA_HEROES[k],s=profile.heroes[k];return `<button type="button" data-ar="hero:${k}" aria-pressed="${k===id}" class="ar-hero">${portrait(k)}<span><b>${hh.name}</b><small>${hh.role}</small><small>${s.wins}/4 побед</small></span></button>`;}).join('');
     let screen='';
     if (active && f) {
       const now=incoming(p);
       const intent={quick:'Быстрый удар',heavy:'Тяжёлый удар',guard:'Уйдёт в защиту',advance:'Шагнёт вперёд',retreat:'Отступит'}[now.type];
+      const gap=f.e-f.p;
+      const inReach=gap<=h.range;
+      const advice=aim?'Выбери подсвеченную клетку.':now.damage>=f.hp&&f.p>0&&gap===now.range?'Шаг назад выведет тебя из дальности удара.'
+        :now.type==='heavy'?'Тяжёлый удар: защита режет урон пополам.'
+        :!inReach&&now.type==='advance'?'Враг приближается. Шагни навстречу или восстанови силы в защите.'
+        :now.type==='guard'?'Враг прикроется. Можно восстановить силы или сменить дистанцию.'
+        :!inReach?'Подойди ближе, чтобы достать врага.':'Ты в дальности. Выбери удар или защити себя от ответа.';
+      const attackHint=(cost:number,damage:number)=>!inReach?'Слишком далеко':f.stamina<cost?'Не хватает сил':`${damage} урона · ${cost} сил`;
       const list: [ArenaAction,string,string,()=>boolean][] = [
         ['advance','Вперёд','на 1 клетку',()=>allowed(id,p,'advance')],['retreat','Назад','на 1 клетку',()=>allowed(id,p,'retreat')],
-        ['quick','Быстрый удар','1 выносл.',()=>allowed(id,p,'quick')],['heavy','Тяжёлый удар','3 выносл.',()=>allowed(id,p,'heavy')],
-        ['guard','Защита','½ урона, +1 выносл.',()=>true],['skill',aim?'Отменить прицел':skill,'3 выносл.',()=>allowed(id,p,'skill')],
+        ['quick','Быстрый удар',attackHint(1,stats.damage),()=>allowed(id,p,'quick')],['heavy','Тяжёлый удар',attackHint(3,stats.damage+9),()=>allowed(id,p,'heavy')],
+        ['guard','Защита','½ урона, +1 выносл.',()=>true],['skill',aim?'Отменить прицел':skill,f.stamina<3?'Не хватает сил':f.dragon?'Дракончик уже в бою':!allowed(id,p,'skill')?'Слишком далеко':'3 силы',()=>allowed(id,p,'skill')],
       ];
       const meter=(name:string,val:number,m:number)=>`<div class="ar-meter"><span>${name} <b>${val}/${m}</b></span><progress max="${m}" value="${val}"></progress></div>`;
       const row=Array.from({length:7},(_,i)=>{
@@ -41,20 +49,33 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       </div><div class="ar-intent"><b>Враг: ${intent}</b>${now.damage?` · ${now.damage} урона · дальность ${now.range}`:''}</div>
       <div class="ar-track" aria-label="Семь клеток арены">${row}</div>
       <div class="ar-round"><span>Ход ${f.round} · дистанция ${f.e-f.p}</span><span>Выносливость <b>${f.stamina}/${stats.maxStamina}</b></span></div>
-      <p class="ar-log" role="status">${aim?'Выбери подсвеченную клетку.':escape(f.log)}</p>
-      <div class="ar-actions">${list.map(([act,name,hint,ok])=>`<button type="button" data-ar="act:${act}" ${ok()?'':'disabled'} title="${act==='skill'?SKILL_HINT[id][mode]:hint}">${name}<small>${hint}</small></button>`).join('')}</div>`;
+      <div class="ar-actions-help">${advice}</div>
+      <div class="ar-actions">${list.map(([act,name,hint,ok])=>`<button type="button" data-ar="act:${act}" ${ok()?'':'disabled'} title="${act==='skill'?SKILL_HINT[id][mode]:hint}">${name}<small>${hint}</small></button>`).join('')}</div>
+      ${allowed(id,p,'skill')?'<p class="ar-skill-help">'+SKILL_HINT[id][mode]+'</p>':''}
+      <p class="ar-log" role="status">${escape(f.log)}</p>`;
     } else {
       const next=ARENA_ENEMIES[p.wins];
-      const summary=f ? `<div class="ar-result ${f.status}"><b>${f.status==='won'?'Победа':f.status==='lost'?'Поражение':'Ничья'}</b><p>${escape(f.log)}${f.status!=='won'?' Жетоны и мастерство сохранены.':''}</p></div>`:'';
+      const summary=f ? `<div class="ar-result ${f.status}"><b>${f.status==='won'?'Победа':f.status==='lost'?'Поражение':'Ничья'}</b><p>${escape(f.log)}${f.status!=='won'?' Жетоны и мастерство не потеряны.':''}</p></div>`:'';
       const shop=ARENA_GEAR.map(g=>{const current=p.gear[g.slot]===g.id; return `<button type="button" data-ar="buy:${g.id}" ${current||p.coins<g.price?'disabled':''}><b>${g.name}</b><small>${gearText(g)}</small><small>${current?'Надето':g.price+' жет.'}</small></button>`;}).join('');
       screen=`${summary}
         ${next?`<div class="ar-next">${portrait(ENEMY_ART[p.wins])}<div><small>Дуэль ${p.wins+1} из 4</small><b>${next.name}</b><p>${next.plan}</p></div></div><button type="button" data-ar="fight" class="ar-go">${f?.status==='lost'||f?.status==='draw'?'Реванш':'Начать дуэль'}</button>`:'<div class="ar-next"><div><b>Турнир пройден</b><p>Испытай другого героя: у каждого отдельное снаряжение и мастерство.</p></div></div>'}
-        <details class="ar-shop" ${f?'':'open'}><summary>Снаряжение · ${p.coins} жетонов</summary><p>Покупка заменяет вещь в том же слоте.</p><div class="ar-gear">${shop}</div></details>`;
+        ${p.wins ? `<details class="ar-practice" ${p.wins===4?'open':''}><summary>Тренировка: повторить пройденный бой</summary><p>Любой побеждённый соперник, без наград и изменения турнирного прогресса.</p><div class="ar-gear">${ARENA_ENEMIES.slice(0,p.wins).map((e,i)=>`<button type="button" data-ar="replay:${i}">${e.name}</button>`).join('')}</div></details>` : ''}
+        <details class="ar-shop"><summary>Снаряжение · ${p.coins} жетонов</summary><p>Покупка заменяет вещь в том же слоте.</p><div class="ar-gear">${shop}</div></details>`;
     }
-    root.innerHTML=`<div class="ar-shell"><header class="ar-head"><div><small>Последний бастион · отдельный режим</small><h1 id="arTitle">Арена чемпионов</h1></div><button type="button" data-ar="close">В меню</button></header>
-      <div class="ar-roster">${pick}</div>
+    root.innerHTML=`<style>
+      #arena .ar-head,#arena .ar-track,#arena .ar-round,#arena .ar-intent {min-width:0}
+      #arena .ar-fight .ar-head h1{font-size:clamp(20px,5vw,30px)}
+      #arena .ar-actions-help{color:#fff1cc;font-size:.9rem;line-height:1.3}
+      #arena .ar-log,#arena .ar-skill-help{margin:0;min-height:0;font-size:.85rem;line-height:1.3}
+      #arena .ar-skill-help{color:#e6c787}
+      #arena .ar-practice{padding:10px 12px;background:#291e16;border:1px solid #725231;border-radius:9px}
+      #arena .ar-practice summary{cursor:pointer}
+      #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}
+      @media(max-height:600px) {#arena .ar-fight{gap:5px} #arena .ar-fight .ar-cell{min-height:36px;height:clamp(36px,12vw,52px)}}
+    </style><div class="ar-shell ${active?'ar-fight':''}"><header class="ar-head"><div><small>${active?(f?.replay!==undefined?'Тренировка · без наград':'Турнир · бой '+(slot+1)+' из 4'):'Последний бастион · отдельный режим'}</small><h1 id="arTitle">Арена чемпионов</h1></div><button type="button" data-ar="close">В меню</button></header>
+      ${!active?`<div class="ar-roster">${pick}</div>
       <div class="ar-profile"><span>Мастерство <b>${total}</b> ${total<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}<small>Кампания ${extra} · Арена ${p.xp}</small></span><span>${p.coins} жет.</span>
-        ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${SKILL_HINT[id][mode]}">Стиль: ${skill}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>
+        ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${SKILL_HINT[id][mode]}">Стиль: ${skill}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>` : ''}
       ${!active && total>=MASTERY_UNLOCK ? '<p class="ar-notice">Доступны два стиля. Нажми «Стиль», чтобы сменить приём до дуэли.</p>' : ''}
       ${unavailable?'<p class="ar-notice" role="status">Браузер не даёт сохранить прогресс. Не закрывай вкладку.</p>':''}
       ${screen}</div>`;
@@ -74,15 +95,19 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     const oldScroll=root.scrollTop, shop=root.querySelector<HTMLDetailsElement>('details.ar-shop')?.open;
     if(cmd==='hero' && HEROES.includes(val as ArenaHero)){profile.hero=val as ArenaHero;aim=false;}
     else if(cmd==='buy') profile.heroes[id]=purchaseGear(p,val as GearId);
-    else if(cmd==='fight'){profile.heroes[id]=beginDuel(id,p);aim=false;}
+    else if(cmd==='fight'||cmd==='replay'){profile.heroes[id]=beginDuel(id,p,cmd==='replay'?Number(val):undefined);aim=false;}
     else if(cmd==='style' && p.xp+campaignXp(id)>=MASTERY_UNLOCK && p.fight?.status!=='active') p.alt=!p.alt;
     else if(cmd==='act' && val==='skill' && id==='lera' && allowed(id,p,'skill')) {aim=!aim;render(keyboard?key:undefined);return;}
     else if(cmd==='aim' && aim){profile.heroes[id]=duelTurn(id,p,'skill',Number(val));aim=false;}
     else if(cmd==='act'){profile.heroes[id]=duelTurn(id,p,val as ArenaAction);aim=false;}
     else return;
     persist();render(keyboard?key:undefined);
+    if(cmd==='fight'||cmd==='replay') {
+      root.scrollTop=0;
+      if(keyboard) root.querySelector<HTMLElement>('[data-ar="act:advance"]:not([disabled])')?.focus({preventScroll:true});
+    }
     const result=profile.heroes[id].fight;
-    if (p.fight?.status==='active' && result && result.status!=='active') {
+    if (p.fight?.status==='active' && p.fight.replay===undefined && result && result.status!=='active') {
       const key='arena-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
       onDuel(id,p.wins+1,result.status==='won',key);
     }

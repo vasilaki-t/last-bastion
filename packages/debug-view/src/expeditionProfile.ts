@@ -1,0 +1,68 @@
+import {content,type StatKey} from '@lb/content';
+import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, type ExpeditionBonus } from '@lb/core';
+
+export const EXPEDITION_KEY='lb_expedition_v1';
+export const ASCENT=[20,50,90,140,200,280,370,470,580,700,830,980] as const;
+const MAX_XP=ASCENT[ASCENT.length-1], MAX_RUNS=150;
+const names=Object.keys(content.heroes);
+
+// Compact once-per-run flags. The cap means very old flags can only expire
+// after earning more than the playable profile needs.
+export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>};
+export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>};
+export const emptyExpedition=():ExpeditionProfile=>({version:1,heroes:{}});
+export const heroBuild=(p:ExpeditionProfile,id:string):ExpeditionHero=>Object.prototype.hasOwnProperty.call(p.heroes,id)?p.heroes[id]!:{xp:0,bonus:emptyBonus(),claims:{}};
+export const points=(xp:number)=>ASCENT.filter(n=>n<=xp).length;
+export const freePoints=(h:ExpeditionHero)=>points(h.xp)-STAT_KEYS.reduce((n,k)=>n+h.bonus[k],0);
+
+export function parseExpedition(text:string|null):ExpeditionProfile|null {
+  if(!text||text.length>800_000)return null;
+  try{
+    const x=JSON.parse(text);if(x?.version!==1||!x.heroes||typeof x.heroes!=='object'||Array.isArray(x.heroes))return null;
+    const p=emptyExpedition();
+    for(const id of names) {
+      const h=x.heroes[id];if(!h||!Number.isInteger(h.xp)||h.xp<0||h.xp>MAX_XP)continue;
+      const claims:Record<string,number>={};
+      if(h.claims&&typeof h.claims==='object')for(const [key,v] of Object.entries(h.claims).slice(-MAX_RUNS)) {
+        if(/^[a-z0-9]{8,36}$/.test(key)&&typeof v==='number'&&Number.isInteger(v)&&v>0&&v<8)claims[key]=v;
+      }
+      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims};
+    }
+    return p;
+  }catch{return null;}
+}
+
+function withHero(p:ExpeditionProfile,id:string,h:ExpeditionHero):ExpeditionProfile {
+  return {version:1,heroes:{...p.heroes,[id]:h}};
+}
+export function changeStat(p:ExpeditionProfile,id:string,key:StatKey|null) {
+  if(!names.includes(id))return p;
+  const h=heroBuild(p,id);
+  if(key===null) return withHero(p,id,{...h,bonus:emptyBonus()});
+  if(!STAT_KEYS.includes(key)||freePoints(h)<=0||h.bonus[key]>=EXPEDITION_STAT_CAP)return p;
+  return withHero(p,id,{...h,bonus:{...h.bonus,[key]:h.bonus[key]+1}});
+}
+
+export function awardExpedition(p:ExpeditionProfile,id:string,run:string,cleared:number,won:boolean,hard=false) {
+  if(!names.includes(id)||!/^[a-z0-9]{8,36}$/.test(run)||!Number.isInteger(cleared)||cleared<0)return {profile:p,gain:0};
+  const h=heroBuild(p,id), before=h.claims[run]??0;
+  const flags=(cleared>=5?1:0)|(cleared>=10?2:0)|(won&&cleared>=10?4:0);
+  const newFlags=flags&~before;
+  const raw=(newFlags&1?20:0)+(newFlags&2?25:0)+(newFlags&4?(hard?70:55):0);
+  const gain=Math.min(raw,MAX_XP-h.xp);
+  if(!gain)return {profile:p,gain:0};
+  const claims={...h.claims};delete claims[run];claims[run]=flags|before;
+  return {profile:withHero(p,id,{...h,xp:h.xp+gain,claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS))}),gain};
+}
+
+export function mergeExpedition(a:ExpeditionProfile,b:ExpeditionProfile):ExpeditionProfile {
+  let out=a;
+  for(const id of names) {
+    const src=b.heroes[id];if(!src)continue;
+    const own=heroBuild(a,id), claims={...src.claims};
+    for(const [k,v] of Object.entries(own.claims))claims[k]=(claims[k]??0)|v;
+    // Never add exported XP to local XP. A backup may only restore the greater total.
+    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS))});
+  }
+  return out;
+}

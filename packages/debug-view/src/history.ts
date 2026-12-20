@@ -3,11 +3,11 @@
 import { chapters, content } from '@lb/content';
 export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
-export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena';
+export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
 export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter'>;
 const validInt = (n:unknown, max:number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
-const modes: Mode[] = ['solo','endless','coop','coop-endless','arena'];
+const modes: Mode[] = ['solo','endless','coop','coop-endless','arena','expedition','expedition-coop'];
 export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;
 function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)

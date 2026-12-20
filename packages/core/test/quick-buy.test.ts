@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { content, type ItemDef } from '@lb/content';
+import { Game, ITEM_SLOTS } from '../src';
+import { pickQuickBuy } from '../../debug-view/src/quickBuy';
+
+const shop = (g: Game, id = 'forge') => {
+  const p = g.c.map.shops.find(p => p.id === id)!;
+  g.w.x[g.heroId] = p.x;
+  g.w.y[g.heroId] = p.y;
+};
+const gWith = (items: ItemDef[]) => {
+  const g = new Game(14, 'warrior', { ...content, items });
+  g.gold = 500;
+  shop(g);
+  return g;
+};
+const gear = (id: string, mods: ItemDef['mods'], extra: Partial<ItemDef> = {}): ItemDef =>
+  ({ id, name: id, shop: 'forge', price: 100, mods, ...extra });
+
+describe('one-tap gear shopping', () => {
+  it('covers every primary attribute in every chapter on real heroes without class locks', () => {
+    for (let chapter = 1; chapter <= 5; chapter++) {
+      for (const hero of Object.values(content.heroes)) {
+        const id = Object.keys(content.heroes).find(id => content.heroes[id] === hero)!;
+        const g = new Game(14, id, undefined, { chapter });
+        expect(content.items.some(i => (i.chapter ?? 1) === chapter && !i.consumable && (i.mods?.[hero.primary] ?? 0) > 0)).toBe(true);
+        g.gold = 1000; shop(g, 'arcane');
+        const choice = pickQuickBuy(g, 'arcane', false);
+        expect(choice, id).not.toBeNull();
+        expect(choice!.item.consumable, id).toBeFalsy();
+        expect(g.buy(choice!.item.id), id).toBe(true);
+        expect(g.gold, id).toBe(1000 - choice!.cost);
+        expect(g.hero.items, id).toContain(choice!.item.id);
+      }
+    }
+  });
+  it('chooses the matching primary attribute given an equal-price choice and does not mutate anything', () => {
+    const candidates = (['str', 'agi', 'int'] as const).map(key => gear(key, { [key]: 6 }));
+    for (const [id, hero] of Object.entries(content.heroes)) {
+      const g = new Game(14, id, { ...content, items: candidates });
+      shop(g); g.gold = 100;
+      expect(pickQuickBuy(g, 'forge')?.item.id, id).toBe(hero.primary);
+      expect(g.gold).toBe(100);
+      expect(g.hero.items).toEqual([]);
+      expect(g.events).toEqual([]);
+    }
+  });
+  it('respects gold, chapter, shop distance, consumables and prevents useless backpack overflow', () => {
+    const useful = gear('useful', { damage: 8 });
+    const g = gWith([ useful, gear('future', { damage: 1000 }, { chapter: 2 }), gear('potion', { damage: 1000 }, { consumable: true }) ]);
+    g.gold = 99;
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+    g.gold = 100;
+    expect(pickQuickBuy(g, 'forge')?.item.id).toBe('useful');
+    g.w.x[g.heroId] = 9999; g.w.y[g.heroId] = 9999;
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+    shop(g); g.hero.items = Array(ITEM_SLOTS).fill('useful');
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+  });
+  it('allows a stat-preserving craft to free a slot, but not active, paid or weaker-stat substitutions', () => {
+    const old = gear('old', { armor: 2 });
+    const packed = gear('packed', { damage: 1 });
+    const bad = gear('bad', { damage: 100 }, { recipe: { components: ['old'], cost: 100 } });
+    const good = gear('good', { damage: 5, armor: 2 }, { recipe: { components: ['old', 'packed'], cost: 60 } });
+    const fillers = gear('fillers', {});
+    const g = gWith([old, packed, bad, good, fillers]);
+    g.hero.items = [...Array(ITEM_SLOTS - 1).fill('fillers'), 'old'];
+    g.hero.backpack = ['packed'];
+    expect(pickQuickBuy(g, 'forge')).toMatchObject({ item: good, cost: 60, kind: 'craft', consumed: ['old', 'packed'] });
+    g.hero.itemLevels.old = 2;
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+    delete g.hero.itemLevels.old;
+    packed.active = { cooldown: 1, target: 'self', effects: [] };
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+  });
+  it('does not offer additions capped by nonstacking boots, upgrades in the backpack, or maxed upgrades', () => {
+    const boots = gear('boots', { moveSpeed: 1 });
+    const heavy = gear('wind_boots', { moveSpeed: 2 });
+    const blade = gear('blade', { damage: 1 }, { levels: { max: 2, perLevel: { damage: 4 }, upgradeCost: [70] } });
+    const g = gWith([boots, heavy, blade]);
+    g.hero.items = ['wind_boots'];
+    g.hero.backpack = ['blade'];
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+    g.hero.items.push('blade');g.hero.backpack = [];
+    expect(pickQuickBuy(g, 'forge')).toMatchObject({ item: blade, cost: 70, kind: 'upgrade' });
+    expect(g.buy('blade')).toBe(true);
+    expect(pickQuickBuy(g, 'forge')).toBeNull();
+  });
+});

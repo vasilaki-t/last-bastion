@@ -1,10 +1,11 @@
 // Run save/resume by command log: the core is deterministic (seeded RNG, fixed tick, command-driven),
 // so a run is fully described by its seed, options and the commands with the tick they were issued on.
 import { content, farm } from '@lb/content';
-import { Game, RETURN_SCROLL, type Carry, type Command } from '@lb/core';
+import { Game, RETURN_SCROLL, readExpedition, type Carry, type Command, type ExpeditionRun } from '@lb/core';
 
-const KEY = 'lb_run_v1';
-export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number }
+const KEY = 'lb_run_v1', EXP_KEY = 'lb_expedition_run_v1';
+const saveKey=(expedition:boolean)=>expedition?EXP_KEY:KEY;
+export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; expedition?: ExpeditionRun }
 interface SaveData extends SaveMeta { mobilityThroughTick?: number; itemTradeThroughTick?: number; soloGuardThroughTick?: number; classicThroughTick?: number; previousThroughTick?: number; legacyThroughTick?: number; v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
 /** Content fingerprint: a save only replays correctly against the same balance data. */
@@ -66,22 +67,23 @@ export function track(g: Game, m: SaveMeta, prior: [number, Command][] = []) {
 }
 export function persist(force = false) {
   const s = store(); if (!game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
-  if (game.state !== 'playing') { s.removeItem(KEY); pushCloud(null, true); return; }
+  const realm=!!meta.expedition, key=saveKey(realm);
+  if (game.state !== 'playing') { s.removeItem(key); if(!realm)pushCloud(null, true); return; }
   const d: SaveData = { v: 1, build: BUILD, ...meta, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
   const json = JSON.stringify(d);
-  try { s.setItem(KEY, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
-  if (game.tick !== cloudTick) pushCloud(json, force);
+  try { s.setItem(key, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
+  if (!realm && game.tick !== cloudTick) pushCloud(json, force);
 }
-export function clearSave() { store().removeItem(KEY); void cloud().then(d => d?.delete()).catch(() => undefined); meta = null; game = null; cmds = []; }
+export function clearSave(realm = false) { store().removeItem(saveKey(realm)); if(!realm)void cloud().then(d => d?.delete()).catch(() => undefined); if(!!meta?.expedition===realm)stopTracking(); }
 export function stopTracking() { meta = null; game = null; cmds = []; }
 
-export function savedRun(): (SaveData & { compatible: boolean }) | null {
-  try { const raw = store().getItem(KEY); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1) return null; return { ...d, compatible: d.build === BUILD || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
+export function savedRun(realm=false): (SaveData & { compatible: boolean }) | null {
+  try { const raw = store().getItem(saveKey(realm)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)) return null; return { ...d, compatible: d.build === BUILD || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
 }
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
-export async function resume(onProgress: (k: number) => void): Promise<Game | null> {
-  const d = savedRun(); if (!d || !d.compatible) return null;
-  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, mobilityThroughTick: d.build === BUILD ? d.mobilityThroughTick ?? -1 : d.tick });
+export async function resume(onProgress: (k: number) => void,realm=false): Promise<Game | null> {
+  const d = savedRun(realm); if (!d || !d.compatible) return null;
+  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: d.build === BUILD ? d.mobilityThroughTick ?? -1 : d.tick });
   const modern = d.build === BUILD || d.build === PRE_MOBILITY || d.build === PRE_TRADE;
   g.itemTradeThroughTick = d.build === BUILD || d.build === PRE_MOBILITY ? d.itemTradeThroughTick ?? -1 : d.tick;
   g.soloGuardThroughTick = modern ? d.soloGuardThroughTick ?? -1 : d.tick;
@@ -99,6 +101,6 @@ export async function resume(onProgress: (k: number) => void): Promise<Game | nu
     await new Promise(r => setTimeout(r, 0));
   }
   while (i < d.cmds.length) g.push(d.cmds[i++][1]); // commands issued after the last step
-  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves }, d.cmds.slice());
+  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition }, d.cmds.slice());
   return g;
 }
