@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { appendRun, readHistory, localRanking, HISTORY_LIMIT, type RunEntry } from '../../debug-view/src/history';
+const run=(n:number,override:Partial<RunEntry>={}):RunEntry=>({id:'solo-warrior-'+n,hero:'warrior',difficulty:'normal',mode:'solo',chapter:1,wave:10,won:true,level:3,kills:20,at:n,seconds:40,...override});
+describe('battle journal and local rating',()=>{
+ it('preserves repeated attempts, deduplicates run IDs, retains newest 250',()=>{
+   const data=Array.from({length:265},(_,i)=>run(i)).reduce(appendRun,[]);
+   expect(data).toHaveLength(HISTORY_LIMIT);
+   expect(data[0].at).toBe(264);
+   expect(data.at(-1)!.at).toBe(15);
+   expect(appendRun(data,data[0])).toBe(data);
+   expect(readHistory(JSON.stringify({version:1,runs:data}))).toEqual(data);
+ });
+ it('ranks one result per hero without mixing co-op, chapters or difficulty',()=>{
+   const data=[
+    run(1),run(2,{kills:300,won:false}),run(3,{hero:'lera',wave:11,won:false}),
+    run(4,{mode:'coop',wave:75}),run(5,{difficulty:'hard',wave:99}),run(6,{chapter:2,wave:66})
+   ];
+   expect(localRanking(data,{mode:'solo',chapter:1,difficulty:'normal'}).map(x=>x.id)).toEqual([run(3).id,run(1).id]);
+ });
+ it('ignores broken data without altering records or saves',()=>{
+   expect(readHistory('not-json')).toEqual([]);
+   expect(readHistory(JSON.stringify({version:1,runs:[{},run(2,{hero:'__proto__'}),run(3)]}))).toEqual([run(3)]);
+ });
+});

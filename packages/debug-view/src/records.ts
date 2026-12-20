@@ -5,7 +5,7 @@ export interface Rec { wave: number; level: number; kills: number; won: boolean;
 const KEY = 'lb_records_v1';
 export const recKey = (hero: string, diff: string, endless: boolean) => `${hero}|${diff}|${endless ? 'e' : 'c'}`;
 let recs: Record<string, Rec> = (() => { try { return JSON.parse(store().getItem(KEY) ?? '{}'); } catch { return {}; } })();
-const better = (a: Rec | undefined, b: Rec) => !a || b.wave > a.wave || (b.wave === a.wave && (b.won && !a.won || b.kills > a.kills));
+const better = (a: Rec | undefined, b: Rec) => !a || b.wave > a.wave || (b.wave === a.wave && ((b.won !== a.won ? b.won : b.kills > a.kills)));
 
 export function getRecord(hero: string, diff: string, endless: boolean): Rec | undefined { return recs[recKey(hero, diff, endless)]; }
 /** Stores the run if it beats the record; returns the previous record (undefined if none) and whether it is new. */

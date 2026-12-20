@@ -1,0 +1,39 @@
+// A small device-only journal. This is intentionally not a public leaderboard:
+// the browser simulation does not provide authoritative server-side scores.
+import { chapters, content } from '@lb/content';
+export const HISTORY_KEY = 'lb_history_v1';
+export const HISTORY_LIMIT = 250;
+export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena';
+export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number };
+type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter'>;
+const validInt = (n:unknown, max:number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
+const modes: Mode[] = ['solo','endless','coop','coop-endless','arena'];
+export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;
+function valid(r:RunEntry): boolean {
+  return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
+    && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=4
+      : chapters.some(c=>c.id===r.chapter)&&Object.prototype.hasOwnProperty.call(content.difficulty,r.difficulty))
+    && validInt(r.wave,1e6) && validInt(r.kills,1e8) && validInt(r.level,1e6) && validInt(r.seconds,9e6)
+    && typeof r.won==='boolean' && validInt(r.at, 253402300799999);
+}
+export function readHistory(raw:string|null):RunEntry[] {
+  try {
+    const v=JSON.parse(raw??'null');
+    if(v?.version!==1 || !Array.isArray(v.runs))return [];
+    const validRows=new Map<string,RunEntry>();
+    for(const r of v.runs.slice(0,HISTORY_LIMIT)) if(valid(r)&&!validRows.has(r.id))validRows.set(r.id,r);
+    return [...validRows.values()].sort((a,b)=>b.at-a.at);
+  } catch { return []; }
+}
+export function appendRun(rows:RunEntry[],entry:RunEntry):RunEntry[] {
+  if(!valid(entry)||rows.some(r=>r.id===entry.id))return rows;
+  return [entry,...rows].sort((a,b)=>b.at-a.at).slice(0,HISTORY_LIMIT);
+}
+export function localRanking(rows:RunEntry[],query:Query):RunEntry[] {
+  const best=new Map<string,RunEntry>();
+  for(const row of rows) {
+    if(row.difficulty!==query.difficulty||row.chapter!==query.chapter||row.mode!==query.mode)continue;
+    const prev=best.get(row.hero); if(!prev||compareRun(row,prev)<0)best.set(row.hero,row);
+  }
+  return [...best.values()].sort(compareRun);
+}

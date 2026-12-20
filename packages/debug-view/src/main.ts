@@ -13,6 +13,7 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
+import { HISTORY_KEY, readHistory, appendRun, localRanking, type RunEntry, type Mode } from './history';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
@@ -25,6 +26,11 @@ const TYPE_COL: Record<string, string> = { catapult: '#a07a4a', raider: '#d0503a
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
+let historyMemory:RunEntry[] = [];
+function saveJournal(entry:RunEntry) {
+  try { const saved=readHistory(store().getItem(HISTORY_KEY)); historyMemory=appendRun(saved.concat(historyMemory.filter(x=>!saved.some(y=>y.id===x.id))),entry); store().setItem(HISTORY_KEY,JSON.stringify({version:1,runs:historyMemory})); }
+  catch { historyMemory=appendRun(historyMemory,entry); }
+}
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let bolts: { x1: number; y1: number; x2: number; y2: number; t: number }[] = []; let boltFrom = { x: 0, y: 0 };
 let joy: { id: number; ox: number; oy: number; x: number; y: number; t0?: number; far?: boolean } | null = null;
@@ -50,7 +56,8 @@ const ROLE: Record<string, [string, string]> = {
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews: Record<string, string> = { ...heroPreviews(), ...HERO_ART };
 const readMastery = () => readProfile(store().getItem(PROFILE_KEY));
-installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, id=>campaignXp(readMastery(),id), renderMastery);
+installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, id=>campaignXp(readMastery(),id), renderMastery,
+  (hero, opponent, won, id)=>saveJournal({id,hero,difficulty:'arena',mode:'arena',chapter:0,wave:opponent,level:0,kills:0,won,at:Date.now(),seconds:0}));
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content, abil: () => ({ ICON, ABIL_ICON, names, describeAbility }) }; // debug: item reference sheets
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
@@ -110,6 +117,34 @@ $('nextMap').onclick = () => {
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
 };
+const modeNames:Record<Mode,string>={solo:'Кампания',endless:'Бесконечный',coop:'Кооператив','coop-endless':'Кооп: бесконечный',arena:'Арена'};
+function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
+let rankMode=false;
+$('journalDiff').innerHTML=Object.entries(content.difficulty).map(([id,d])=>'<option value="'+id+'"'+(id==='normal'?' selected':'')+'>'+d.name+'</option>').join('');
+$('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('');
+function renderJournal(){
+  let rows=historyMemory;
+  try { const actual=readHistory(store().getItem(HISTORY_KEY));rows=[...actual,...historyMemory.filter(x=>!actual.some(y=>y.id===x.id))]; } catch { /* use current session */ }
+  const mode=selectValue('journalMode') as Mode, arena=mode==='arena';
+  $('journalFilters').hidden=!rankMode;
+  $('journalDiffLabel').hidden=$('journalMapLabel').hidden=arena;
+  $('journalRecent').setAttribute('aria-pressed',String(!rankMode));
+  $('journalBest').setAttribute('aria-pressed',String(rankMode));
+  const shown=rankMode ? localRanking(rows,{mode,chapter:arena?0:Number(selectValue('journalMap')),difficulty:arena?'arena':selectValue('journalDiff')}) : rows.slice(0,35);
+  $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
+    const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=content.difficulty[r.difficulty]?.name??'';
+    const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString('ru-RU')+'</small></div>';
+  }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
+}
+$('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
+const journalClose=()=>{$('journal').hidden=true;$('start').inert=false;$('journalBtn').focus();};
+$('journalClose').onclick=journalClose;
+$('journalRecent').onclick=()=>{rankMode=false;renderJournal();};
+$('journalBest').onclick=()=>{rankMode=true;renderJournal();};
+for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',renderJournal);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
+addEventListener('storage',e=>{if(e.key===HISTORY_KEY&&!$('journal').hidden)renderJournal();});
 $('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
 /** Per-hero personal best for the chosen difficulty and mode, under each hero card. */
 function renderRecords() {
@@ -510,6 +545,8 @@ function handle(ev: GameEvent[]) {
       persist(true); // drop the save of a finished run right away
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       const diffId = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
+      const historyMode:Mode=net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
+      saveJournal({id:historyMode+'-'+cls+'-'+g.seed+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.chapter.id,difficulty:diffId,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt)});
       const rec = submitRecord(cls, diffId, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
       const best = rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
@@ -553,27 +590,31 @@ const COOP_RULES = 7;
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
-function hostId(): string { if (transport?.lead && lobbyPeers().some(p => p.id === transport!.lead)) return transport.lead; const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
+function hostId(): string { if (transport?.lead) return transport.lead; const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
 function renderLobby() {
   if (!transport) return;
   const ps = lobbyPeers().sort(byLead), host = hostId();
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
     return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
   const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
-  const iAmHost = transport.me === host, allReady = !mixed && ps.length > 0 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
+  const activeStart=ps.find(p=>p.id===host)?.state.start as Start | undefined;
+  const blockedByGame=!!activeStart && !activeStart.players.includes(transport.me);
+  const iAmHost = transport.me === host, allReady = !blockedByGame && !mixed && ps.length > 1 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
   $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
+  ($('coopReady') as HTMLButtonElement).disabled=blockedByGame || ps.length>4;
+  $('roomLeave').hidden = false;
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
   const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
   if (!canAuto) autoAt = 0; else if (!autoAt) autoAt = performance.now() + 3000;
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
   const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
-  $('coopMsg').textContent = mixed ? 'У игроков разные версии. Обновите страницу у всех.' : ps.length > 4 ? 'Не больше 4 игроков.'
+  $('coopMsg').textContent = blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? 'У игроков разные версии. Обновите страницу у всех.' : ps.length > 4 ? 'Не больше 4 игроков.'
     : canAuto ? `Все готовы — старт через ${left}…`
     : ps.length <= 1 ? (transport.kind === 'p2p' ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
   $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
-  if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
+  if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
 function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES } }); }
@@ -585,7 +626,7 @@ function onPeers(peers: NetPeer[]) {
   if (st?.rules === COOP_RULES && st.gid !== startedGid && st.players.includes(transport!.me) && (!$('coopOv').hidden || (st.carryFrom === startedGid && game?.state === 'won'))) beginCoop(st);
 }
 function beginCoop(st: Start) {
-  startedGid = st.gid; me = st.players.indexOf(transport!.me);
+  startedGid = st.gid; desyncShown=false; waitT=0; netPub=0; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
   game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves }); game.view(me); float = [];
@@ -598,51 +639,91 @@ function beginCoop(st: Start) {
 }
 function lobbyUp(t: Transport) {
   transport = t; $('coopRoom').hidden = true;
-  transport.onPeers(onPeers); lobbyPublish(); renderLobby();
+  transport.onPeers(peers=>{if(transport===t)onPeers(peers);}); lobbyPublish(); renderLobby();
   clearInterval(lobbyTimer); lobbyTimer = window.setInterval(() => { if (!$('coopOv').hidden) renderLobby(); }, 300);
 }
 const inClaude = () => !!(window as unknown as { claude?: unknown }).claude;
 const peerServer = () => /peer=([\w.:-]+)/.exec(location.hash)?.[1];
 /** Without claude.ai (a page hosted elsewhere): rooms by code, players connect directly. */
-async function roomGo(code: string, create: boolean) {
-  code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length < 4) { $('coopMsg').textContent = 'Код — 4 буквы или цифры.'; return; }
+let roomAttempt=0, joining=false, inviteCode='';
+const parseInvite=()=>/^#room-([A-Z0-9]{4}(?:[A-Z0-9]{2})?)(?:&|$)/i.exec(location.hash)?.[1]?.toUpperCase();
+const setJoining=(on:boolean)=>{
+  joining=on;
+  for(const id of ['roomNew','roomJoin','roomCode'])($(id) as HTMLButtonElement).disabled=on;
+};
+function leaveRoom() {
+  roomAttempt++; setJoining(false);
+  const previous=transport; transport=null; lobbyReady=false; autoAt=0;
+  previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
+  $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
+  $('inviteLink').hidden=true; $('roomCopy').textContent='Ссылка';
+  inviteCode='';
+}
+async function roomGo(raw: string, create: boolean) {
+  if(joining || transport) return;
+  const code=raw.trim().toUpperCase().replace(/[ -]/g,'');
+  if (!/^(?:[A-Z0-9]{4}|[A-Z0-9]{6})$/.test(code)) { $('coopMsg').textContent = 'Введите код из 4 или 6 букв и цифр.'; return; }
+  const seq=++roomAttempt;setJoining(true);
   $('coopMsg').textContent = create ? 'Создаю комнату…' : 'Подключаюсь к комнате ' + code + '…';
   try {
     const t = await p2pTransport(code, create, peerServer());
-    $('roomTxt').textContent = code; $('roomShow').hidden = false; lobbyUp(t);
+    if(seq!==roomAttempt){t.close?.();return;}
+    inviteCode=code; $('roomTxt').textContent = code; $('roomShow').hidden = false;
+    $('roomCopy').textContent='Ссылка'; $('inviteLink').hidden=true; lobbyUp(t);
   } catch (e) {
+    if(seq!==roomAttempt)return;
     const ty = String((e as { type?: string }).type ?? (e as Error).message ?? e);
-    $('coopMsg').textContent = ty === 'unavailable-id' ? 'Такая комната уже есть — создайте ещё раз.' : ty === 'peer-unavailable' ? 'Комнаты с таким кодом нет. Проверьте код: друг должен сначала нажать «Создать комнату».' : 'Не удалось подключиться (' + ty + '). Проверьте интернет и попробуйте ещё раз.';
+    $('coopMsg').textContent = ty === 'unavailable-id' ? 'Такая комната уже есть. Создайте ещё раз.' : ty === 'peer-unavailable' ? 'Комната не найдена. Проверьте код и что ведущий уже в лобби.' : 'Связь не установилась. Проверьте интернет и попробуйте ещё раз.';
     $('coopNet').textContent = `Версия ${__BUILD__} · напрямую · ${ty}`;
-  }
+  } finally { if(seq===roomAttempt)setJoining(false); }
 }
-const newCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+const newCode = () => {
+  const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', random=crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(random,x=>abc[x%abc.length]).join('');
+};
 $('roomNew').onclick = () => void roomGo(newCode(), true);
 $('roomJoin').onclick = () => void roomGo(($('roomCode') as HTMLInputElement).value, false);
-$('roomCopy').onclick = async () => { const url = location.href.split('#')[0] + '#room-' + $('roomTxt').textContent; try { await navigator.clipboard.writeText(url); $('roomCopy').textContent = 'Скопировано'; } catch { $('roomCopy').textContent = url; } };
+$('roomCode').addEventListener('keydown',e=>{if(e.key==='Enter')void roomGo(($('roomCode') as HTMLInputElement).value,false);});
+$('roomCopy').onclick = async () => {
+  if(!inviteCode)return;
+  const url=new URL(location.href);url.hash='room-'+inviteCode;url.search='';
+  try { await navigator.clipboard.writeText(url.href); $('roomCopy').textContent = 'Скопировано'; }
+  catch {
+    const field=$('inviteLink') as HTMLInputElement;field.value=url.href;field.hidden=false;field.focus();field.select();
+    $('roomCopy').textContent='Копировать ссылку';
+  }
+};
+$('roomShare').onclick=async ()=>{
+  if(!inviteCode)return;
+  const url=new URL(location.href);url.hash='room-'+inviteCode;url.search='';
+  if(navigator.share)try{await navigator.share({title:'Последний бастион',text:'Присоединяйся к комнате '+inviteCode,url:url.href});return;}catch(e){if((e as Error).name==='AbortError')return;}
+  $('roomCopy').click();
+};
+$('roomLeave').onclick=()=>{leaveRoom();$('coopBtn').click();};
 $('coopBtn').onclick = async () => {
-  $('coopOv').hidden = false; $('coopList').innerHTML = '';
+  $('coopOv').hidden = false; $('coopList').innerHTML = ''; $('roomLeave').hidden=!transport;
   if (transport) { lobbyPublish(); renderLobby(); return; }
   if (!inClaude() && !location.hash.includes('coop-local')) {
-    $('coopRoom').hidden = false; $('coopMsg').textContent = 'Создайте комнату и скажите другу код — или введите код друга. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
-    const m = /room-([A-Z0-9]{4,6})/i.exec(location.hash); if (m) { ($('roomCode') as HTMLInputElement).value = m[1].toUpperCase(); void roomGo(m[1], false); }
+    $('coopRoom').hidden = false; $('coopMsg').textContent = 'Создайте комнату или войдите по коду приглашения. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
+    const code=parseInvite(); if(code) { ($('roomCode') as HTMLInputElement).value = code; $('coopMsg').textContent='Приглашение в комнату '+code+'. Нажмите «Войти».'; }
     return;
   }
   $('coopMsg').textContent = 'Подключение…'; $('coopNet').textContent = `Версия ${__BUILD__} · подключение к комнате…`;
-  const t = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
-  if (!t) { $('coopMsg').textContent = 'Подключиться к общей комнате не удалось. Внутри claude.ai кооператив работает только для вошедших в аккаунт. Без входа играйте по коду комнаты на сайте игры: vasilaki-t.github.io/last-bastion'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
+  const seq=++roomAttempt, t = location.hash.includes('coop-local') ? localTransport() : await claudeTransport();
+  if(seq!==roomAttempt){t?.close?.();return;}
+  if (!t) { $('coopMsg').textContent = 'Не удалось подключить комнату. Можно создать комнату по коду на сайте игры.'; $('coopNet').textContent = `Версия ${__BUILD__} · причина: ${roomWhy || 'неизвестна'}`; return; }
   lobbyUp(t);
 };
+if(parseInvite()) setTimeout(()=>$('coopBtn').click(),0);
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
 $('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyPublish(); renderLobby(); });
 $('coopReady').onclick = () => { lobbyReady = !lobbyReady; lobbyPublish(); renderLobby(); };
-$('coopBack').onclick = () => { $('coopOv').hidden = true; lobbyReady = false; transport?.set({ lobby: null }); };
+$('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
 $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort(byLead);
-  if (ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES)) return;
+  if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready;})) return;
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
@@ -665,7 +746,7 @@ function frame(now: number) {
     if (game.tick >= lim) acc = Math.min(acc, game.dt);
     if (steps > 0) waitT = 0; else waitT += dt; // "waiting" only when the game has not moved at all (a slower partner just sets the pace)
     if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
-    $('netWait').hidden = waitT < 2; if (waitT >= 2) $('netWait').textContent = `Ожидание: ${net.waitingFor.map(p => 'игрок ' + (p + 1)).join(', ') || 'связь'}… (у него свёрнута игра или слабая связь)`;
+    $('netWait').hidden = waitT < 2; if (waitT >= 2) $('netWait').textContent = !transport!.connected() ? 'Связь с ведущим потеряна' : `Ожидание: ${net.waitingFor.map(p => 'игрок ' + (p + 1)).join(', ') || 'связь'}… (у него свёрнута игра или слабая связь)`;
     if (++netPub % (game.speed > 1 ? 1 : 2) === 0) net.publish();
     if (net.desync && !desyncShown) { desyncShown = true; tip('Рассинхронизация с другим игроком — начните заново', 5); }
   } else if (game && game.state === 'playing' && !paused) {
@@ -1281,7 +1362,11 @@ function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 
 
 // ---------- interface icons (SVG instead of emoji) ----------
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
-$('coopBtn').innerHTML = ui('users') + 'Играть с другом'; $('cfg2').innerHTML = ui('gear') + 'Настройки';
+const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
+menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
+menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
+menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
+menuAction('cfg2','gear','Настройки','Графика, звук и игра');
 
 // ---------- wave count (start screen; remembered) ----------
 function wavesOn() { return Number(($('wavesSel') as HTMLSelectElement).value) || 50; }

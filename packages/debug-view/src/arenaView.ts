@@ -10,7 +10,7 @@ const SKILL_HINT = {
   lera: ['Выбери свободную клетку: дракон бьёт рядом два хода.', 'Выбери клетку рядом с врагом: одна вспышка вместо призыва.'],
 } as const;
 const gearText = (g:typeof ARENA_GEAR[number]) => [g.damage?'+ '+g.damage+' урон':'',g.hp?'+ '+g.hp+' ОЗ':'',g.stamina?'+ '+g.stamina+' выносливость':''].filter(Boolean).join(' · ');
-export function installArena(root:HTMLElement, openButton:HTMLButtonElement, menu:HTMLElement, art:Record<string,string>, campaignXp: (hero:ArenaHero)=>number = ()=>0, onChanged:()=>void = ()=>{}) {
+export function installArena(root:HTMLElement, openButton:HTMLButtonElement, menu:HTMLElement, art:Record<string,string>, campaignXp: (hero:ArenaHero)=>number = ()=>0, onChanged:()=>void = ()=>{}, onDuel:(hero:ArenaHero,opponent:number,won:boolean,id:string)=>void = ()=>{}) {
   const read = () => { try { return localStorage.getItem(ARENA_KEY); } catch { return null; } };
   let profile=readArena(read(),campaignXp), aim=false, unavailable=false;
   const persist=()=>{try{localStorage.setItem(ARENA_KEY,JSON.stringify(profile));unavailable=false;}catch{unavailable=true;}};
@@ -81,6 +81,11 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     else if(cmd==='act'){profile.heroes[id]=duelTurn(id,p,val as ArenaAction);aim=false;}
     else return;
     persist();render(keyboard?key:undefined);
+    const result=profile.heroes[id].fight;
+    if (p.fight?.status==='active' && result && result.status!=='active') {
+      const key='arena-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
+      onDuel(id,p.wins+1,result.status==='won',key);
+    }
     const newShop=root.querySelector<HTMLDetailsElement>('details.ar-shop');
     if (cmd==='buy' && newShop && shop) {newShop.open=true;root.scrollTop=oldScroll;}
   });

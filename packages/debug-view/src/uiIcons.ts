@@ -1,5 +1,10 @@
 // Interface icons: one consistent line style (24×24, round caps), in place of emoji.
 const P: Record<string, string> = {
+  arena: '<path d="m4 3 5 2 11 13-2 2L5 9zM15 16l5-4M14 20l3-3m-5-7 3-5 5-2-2 5-3 4M8 15l-4 4 1 1 5-3"/><path d="m5 4 4 4m7 12 2 2"/>',
+  journal: '<path d="M5 4h11l3 3v13H5zM8 3v2m3-2v2m3-2v2m-6 7h8m-8 4h6m3-12v4h3"/><path d="M3 8h4m-4 4h4m-4 4h4"/>',
+  rank: '<path d="M8 3h8v7a4 4 0 0 1-8 0zM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 3v5m-4 2h8m-7-2h6"/>',
+  invite: '<path d="M7 12v7h10v-7m-5-7v10m-4-5 4-5 4 5M4 15v7h16v-7"/>',
+
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   bag: '<path d="M7 7h10a3 3 0 0 1 3 3v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a3 3 0 0 1 3-3z"/><path d="M9 7V5a3 3 0 0 1 6 0v2M8 14h8v4H8z"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L3.6 8.4l1.7-2.9 2.3.8 1.6-.9z"/>',
