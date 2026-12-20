@@ -118,3 +118,22 @@ it('fills nine distinct recommendations per shop for every hero and map, respect
     }
   }
 });
+
+it.each([false,true])('closes and evacuates the farm for the final without rewarding a free kill (coop: %s)', co=>{
+  const coop=co?['warrior','mage']:undefined;
+  const g=new Game(81,'warrior',undefined,{coop}),w=g.w;
+  const ids=g.heroIds();
+  for (const h of ids) {w.x[h]=g.farm.x;w.y[h]=g.farm.y;}
+  g.step();
+  const gold=g.gold, kills=g.kills, idsFarm=[...g.farmHome.keys()];
+  expect(idsFarm.length).toBeGreaterThan(0);
+  g.finalStage=1;
+  g.step();
+  expect(g.farmLocked).toBe(true);
+  expect(g.farmHome.size).toBe(0);
+  expect(ids.every(h=>!g.onFarm(h))).toBe(true);
+  expect(g.gold).toBe(gold);expect(g.kills).toBe(kills);
+  w.x[ids[0]]=g.farm.x;w.y[ids[0]]=g.farm.y;
+  g.step();
+  expect(g.farmHome.size).toBe(0);
+});

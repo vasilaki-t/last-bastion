@@ -7,7 +7,7 @@ import { pickQuickBuy } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
-import { chapters, content, story, farm } from '@lb/content';
+import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART } from './heroArt';
 import { ABILITY_ART } from './abilityArt';
@@ -15,9 +15,9 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
-import { HISTORY_KEY, readHistory, appendRun, localRanking, type RunEntry, type Mode } from './history';
+import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankDifficultyName, type RunEntry, type Mode } from './history';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
-import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
+import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { Game, KIND, FLAG, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
@@ -49,6 +49,8 @@ function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.di
 
 // ---------- start ----------
 const ROLE: Record<string, [string, string]> = {
+  ravna: ['Дозорная', 'Держит узкие проходы, замедляет волны и защищается щитом.'],
+  mirra: ['Грозомерка', 'Цепные разряды и зоны контроля; опасна на расстоянии.'],
   lera: ['Повелительница драконов', 'Огненное дыхание веером, призыв дракончиков, драконья стая.'], roma: ['Громила с крюком', 'Якорный крюк подтягивает врага, удар по палубе, якорная мельница.'], lancer: ['Копейщик', 'Выпад копьём, вихрь, небесное копьё с неба.'], frostwitch: ['Ледяная ведьма', 'Ледяные осколки, заморозка, ледяной щит, вьюга.'], stoneguard: ['Каменный страж', 'Сотрясение, каменная кожа, голем, землетрясение.'],
   warrior: ['Воин', 'Ближний бой, рассечение, оглушения, рывок в толпу.'], archer: ['Лучник', 'Дальний бой, рикошеты и ливень стрел.'],
   mage: ['Маг', 'Огненные шары, ледяная нова, метеор.'], assassin: ['Ассасин', 'Удар в спину, метка смерти, невидимость, клоны.'],
@@ -104,7 +106,7 @@ $('heroes').addEventListener('click', e => {
   tut.step = tutDone() ? -1 : 0; tut.casts = 0; if (game) { tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId]; }
 });
 function startRun(meta: SaveMeta) {
-  game = new Game(meta.seed, meta.hero, undefined, { difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
+  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
@@ -116,14 +118,16 @@ $('nextMap').onclick = () => {
   if (!game || game.state !== 'won') return;
   try { store().removeItem(NEXT_KEY); } catch { /* ignore */ }
   if (net) { doCoopNext(); return; }
-  const g = game, diff = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
+  const g = game, diff = g.difficultyId;
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
 };
 const modeNames:Record<Mode,string>={solo:'Кампания',endless:'Бесконечный',coop:'Кооператив','coop-endless':'Кооп: бесконечный',arena:'Арена',expedition:'Поход','expedition-coop':'Поход с друзьями'};
 function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
-$('journalDiff').innerHTML=Object.entries(content.difficulty).map(([id,d])=>'<option value="'+id+'"'+(id==='normal'?' selected':'')+'>'+d.name+'</option>').join('');
+const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
+$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('')
+  +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
 $('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('');
 function renderJournal(){
   let rows=historyMemory;
@@ -135,7 +139,7 @@ function renderJournal(){
   $('journalBest').setAttribute('aria-pressed',String(rankMode));
   const shown=rankMode ? localRanking(rows,{mode,chapter:arena?0:Number(selectValue('journalMap')),difficulty:arena?'arena':selectValue('journalDiff')}) : rows.slice(0,35);
   $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
-    const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=content.difficulty[r.difficulty]?.name??'';
+    const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
     const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
     return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString('ru-RU')+'</small></div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
@@ -148,12 +152,17 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',renderJournal);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
 addEventListener('storage',e=>{if(e.key===HISTORY_KEY&&!$('journal').hidden)renderJournal();});
-$('diff').innerHTML = Object.entries(content.difficulty).map(([id, d]) => `<option value="${id}"${id === 'normal' ? ' selected' : ''}>${d.name}</option>`).join('');
+$('diff').innerHTML = diffOptions;
+function describeDifficulty() {
+  const id=DIFFICULTY_IDS.find(k=>k===selectValue('diff'))??'normal';
+  $('diffTarget').textContent=adaptOn()?'Подстройка включена: фиксированный баланс не действует.':`Цель баланса: около ${WIN_TARGET[id]}% побед.`;
+}
+$('diff').addEventListener('change',describeDifficulty);
 /** Per-hero personal best for the chosen difficulty and mode, under each hero card. */
 function renderRecords() {
   const diff = ($('diff') as HTMLSelectElement).value, endless = ($('endless') as HTMLInputElement).checked;
   document.querySelectorAll<HTMLElement>('#heroes .rec').forEach(el => {
-    const r = getRecord(el.dataset.rec!, diff, endless);
+    const r = getRecord(el.dataset.rec!, balanceRankId(diff,false), endless) ?? getRecord(el.dataset.rec!,diff,endless);
     el.textContent = r ? (r.won ? `★ Победа · ур. ${r.level}` : `Рекорд: волна ${r.wave}`) : '';
     el.classList.toggle('won', !!r?.won);
   });
@@ -166,20 +175,20 @@ setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
 const NEXT_KEY = 'lb_next_v1';
-type NextRun = { hero: string; difficulty: string; chapter: number; carry: SaveMeta['carry']; level: number; adaptive?: boolean; waves?: number };
+type NextRun = { hero: string; difficulty: string; chapter: number; carry: SaveMeta['carry']; level: number; adaptive?: boolean; waves?: number; legacyBalance?:boolean };
 function nextRun(): NextRun | null { try { const r = store().getItem(NEXT_KEY); return r ? JSON.parse(r) as NextRun : null; } catch { return null; } }
 function showNextRun() {
   const n = nextRun(), el = $('nextRun'), ch = n && chapters.find(c => c.id === n.chapter);
   if (!n || !ch) { el.hidden = true; return; }
   el.hidden = false;
   el.innerHTML = `<button id="nextGo" class="go">${ui('play')}${escapeHtml(ch.name)}: продолжить героем ${escapeHtml(content.heroes[n.hero]?.name ?? n.hero)} · ур. ${n.level}</button>`;
-  document.getElementById('nextGo')!.onclick = () => { unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now(); try { store().removeItem(NEXT_KEY); } catch { /* ignore */ } startRun({ seed: (Math.random() * 1e9) | 0, hero: n.hero, difficulty: n.difficulty, endless: false, chapter: n.chapter, carry: n.carry, adaptive: n.adaptive ?? adaptOn(), waves: n.waves ?? wavesOn() }); };
+  document.getElementById('nextGo')!.onclick = () => { unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now(); try { store().removeItem(NEXT_KEY); } catch { /* ignore */ } startRun({ seed: (Math.random() * 1e9) | 0, hero: n.hero, difficulty: n.difficulty, legacyBalance:n.legacyBalance??true, endless: false, chapter: n.chapter, carry: n.carry, adaptive: n.adaptive ?? adaptOn(), waves: n.waves ?? wavesOn() }); };
 }
 function showResume() {
   showNextRun();
   const d = savedRun(), el = $('resume');
   if (!d) { el.hidden = true; return; }
-  const name = content.heroes[d.hero]?.name ?? d.hero, diff = content.difficulty[d.difficulty]?.name ?? d.difficulty;
+  const name = content.heroes[d.hero]?.name ?? d.hero, diff = d.legacyBalance ? legacyDifficulty[d.difficulty]?.name ?? d.difficulty : content.difficulty[d.difficulty]?.name ?? legacyDifficulty[d.difficulty]?.name ?? d.difficulty;
   el.hidden = false;
   el.innerHTML = d.compatible
     ? `<button id="resumeGo" class="go">${ui('play')}Продолжить: ${name} · ур. ${d.level} · волна ${d.wave} · ${diff}${d.endless ? ' · бесконечный' : ''}</button><button id="resumeDel">Удалить</button>`
@@ -211,7 +220,12 @@ const ICON: Record<string, string> = {
   skull: '<path d="M5 11a7 7 0 0 1 14 0v4h-3v4H8v-4H5z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/>', curse: '<path d="M12 2l3 7h7l-6 4 3 8-7-5-7 5 3-8-6-4h7z"/>',
   spear: '<path d="M3 21L19 5M15 3h6v6"/>', army: '<path d="M4 21v-8l3-3 3 3v8M14 21v-8l3-3 3 3v8"/>', counter: '<path d="M4 20L16 8M13 5l6 0 0 6M20 20L13 13M4 4l5 5M8 3L3 8"/>',
 };
-const ABIL_ICON: Record<string, string> = { lera_breath: 'fire', lera_drake: 'wing', lera_scales: 'shield', lera_flight: 'army', roma_hook: 'chain', roma_slam: 'hammer', roma_vest: 'shield', roma_mill: 'burst', lancer_lunge: 'spear', lancer_whirl: 'burst', lancer_stance: 'aura', lancer_skyspear: 'meteor', frost_shards: 'fan', frost_ring: 'frost', frost_armor: 'shield', frost_blizzard: 'rain', stone_slam: 'hammer', stone_skin: 'shield', stone_golem: 'army', stone_quake: 'burst', warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
+const BOSS_HINT: Record<string,string> = {
+  siege_breaker: 'Выходите из красного круга. Бейте, когда спадёт броня.',
+  bog_matron: 'Перехватывайте гончих и выходите из красных кругов.',
+  storm_regent: 'Не стойте в красном круге. Под конец босс атакует быстрее.',
+};
+const ABIL_ICON: Record<string, string> = { ravna_breaker: 'hammer', ravna_bulwark: 'shield', ravna_oath: 'shield', ravna_last_line: 'aura', mirra_sparks: 'bounce', mirra_field: 'aura', mirra_coil: 'burst', mirra_thunderhead: 'rain', lera_breath: 'fire', lera_drake: 'wing', lera_scales: 'shield', lera_flight: 'army', roma_hook: 'chain', roma_slam: 'hammer', roma_vest: 'shield', roma_mill: 'burst', lancer_lunge: 'spear', lancer_whirl: 'burst', lancer_stance: 'aura', lancer_skyspear: 'meteor', frost_shards: 'fan', frost_ring: 'frost', frost_armor: 'shield', frost_blizzard: 'rain', stone_slam: 'hammer', stone_skin: 'shield', stone_golem: 'army', stone_quake: 'burst', warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
   mage_fireball: 'fire', mage_nova: 'frost', mage_blink: 'blink', mage_meteor: 'meteor', assassin_backstab: 'dagger', assassin_mark: 'eye', assassin_shadowstep: 'smoke', assassin_clones: 'clones',
   paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army',
   berserk_spin: 'burst', berserk_blood: 'fire', berserk_leap: 'dash', berserk_frenzy: 'counter', shaman_chain: 'bounce', shaman_totem: 'sun', shaman_wolves: 'army', shaman_storm: 'rain', engineer_turret: 'crown', engineer_mines: 'burst', engineer_repair: 'shield', engineer_golem: 'army', druid_roots: 'curse', druid_swarm: 'smoke', druid_bear: 'shield', druid_treant: 'army', huntress_beast: 'eye', huntress_net: 'frost', huntress_mark: 'eye', huntress_pack: 'army', chrono_slow: 'frost', chrono_rewind: 'roll', chrono_haste: 'dash', chrono_stop: 'aura' };
@@ -266,7 +280,7 @@ function buildSkills() {
     btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1); });
   }
 }
-const names: Record<string, string> = { lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
+const names: Record<string, string> = { ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 /** How far and how wide an aimable ability reaches (for the aim marker). */
 function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
   if (a.id === 'lera_drake') return { range: DRAGON_DEPLOY_RANGE, radius: 2 };
@@ -514,6 +528,7 @@ function handle(ev: GameEvent[]) {
         : e.objective === 'siege' ? (g.guards.size ? 'Голем держит строй. Разбейте катапульту!' : 'Прорвитесь к катапульте!') : '';
       banner(`Волна ${e.wave}`, task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''));
       if (af) tip(`${af.name}: ${af.desc}`, 4);
+      if (e.boss && BOSS_HINT[e.boss]) tip(BOSS_HINT[e.boss], 5);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
       if (e.boss && settings.story && e.boss === g.chapter.mainBoss) { const sb = story.chapters[String(g.chapter.id)]?.boss; if (sb) tip(sb, 5); } }
     else if (e.t === 'levelUp') {
@@ -535,10 +550,10 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
     else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
-      else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
-    else if (e.t === 'bossAwake') banner('Босс вступил в бой', content.enemies[g.enemyTypes[g.w.type[e.id]]]?.name ?? '');
+      else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Босс призывает гончих', summon_at_hp: 'Босс зовёт подкрепление', enrage: 'Босс в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
+    else if (e.t === 'bossAwake') { const id=g.enemyTypes[g.w.type[e.id]]; banner('Босс вступил в бой', content.enemies[id]?.name ?? ''); if (BOSS_HINT[id]) tip(BOSS_HINT[id], 5); }
     else if (e.t === 'waveCleared') { const xp=g.expedition?earnExpedition(g,e.wave):earnMastery(g,e.wave); if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3); }
-    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip(`Боссы ждут у порталов. Подойдите на ${g.c.combat.enemyAggroRadius} м и победите каждого.`, 6); r3d?.shake(0.8); }
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip(`Ферма закрыта. Боссы ждут у порталов: подойдите на ${g.c.combat.enemyAggroRadius} м.`, 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
@@ -549,10 +564,10 @@ function handle(ev: GameEvent[]) {
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
       persist(true); // drop the save of a finished run right away
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
+      const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
-      saveJournal({id:historyMode+'-'+cls+'-'+g.seed+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.chapter.id,difficulty:diffId,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt)});
-      const rec = g.expedition?null:submitRecord(cls, diffId, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
+      saveJournal({id:historyMode+'-'+cls+'-'+g.seed+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt)});
+      const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
@@ -563,7 +578,7 @@ function handle(ev: GameEvent[]) {
       if (next) $('nextMap').textContent = guest ? `${nextCh!.name}: следующую карту начинает ведущий` : `Дальше: ${nextCh!.name} →`;
       $('again').classList.toggle('go', !next); // the way forward is the main button
       // Remember the way forward, so the next map can also be started later from the start screen.
-      if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
+      if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, legacyBalance:g.legacyBalance, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       if(!g.expedition)storyOnEnd(g,e.won);
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
@@ -591,7 +606,7 @@ function sendCmd(c: Command) { if (!game) return; if (net) net.send(c); else gam
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 8;
+const COOP_RULES = 9;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
@@ -854,6 +869,10 @@ function draw() {
   for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id, sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; c.fillStyle = '#6a2a8a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
   const sh = g.debugShapes();
+  for (const mark of g.telegraphs()) {
+    c.strokeStyle = '#ff564c'; c.lineWidth = .24; c.beginPath(); c.arc(mark.x, mark.y, mark.r, 0, 7); c.stroke();
+    c.fillStyle = 'rgba(235,50,43,.24)'; c.beginPath(); c.arc(mark.x, mark.y, mark.r * Math.max(.075, mark.k), 0, 7); c.fill();
+  }
   for (const z of sh.zones) { c.fillStyle = 'rgba(160,220,255,.18)'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); }
   for (const d of sh.delayed) { c.strokeStyle = '#ff7a3a'; c.lineWidth = 0.2; c.setLineDash([0.6, 0.5]); c.beginPath(); c.arc(d.x, d.y, 6, 0, 7); c.stroke(); c.setLineDash([]); }
   for (let i = 0; i < w.n; i++) {
@@ -1154,12 +1173,13 @@ function quickReturn() {
 }
 $('returnScroll').onclick = quickReturn;
 function farmLabel(g: Game) {
-  return g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
+  return g.farmLocked ? 'Ферма закрыта: финальная битва' : g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
 }
 function atFarm(g: Game) {
   return g.onFarm();
 }
 function visitFarm(g: Game) {
+  if (g.farmLocked) { tip(farmLabel(g),4); return; }
   shopWant = null;
   sendCmd({ t: 'moveTo', ...g.farm });
   r3d?.showMarker(g.farm.x, g.farm.y);
@@ -1212,9 +1232,9 @@ function minimap() {
       mmc.closePath(); mmc.fill();
     }
   }
-  mmc.fillStyle = g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
+  mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
   mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
-  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText('Ф', P(g.farm.x), P(g.farm.y) + 4);
+  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : 'Ф', P(g.farm.x), P(g.farm.y) + 4);
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
@@ -1297,7 +1317,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
   const objective = g.nextWaveObjective(), threat = objective === 'rush' ? 'Гончие' : objective === 'siege' ? 'Катапульты' : '';
-  const farmVisible = g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
+  const farmVisible = !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
   T('farmBtn', `Ферма +${g.farmGold} з.`);
   const farmStatus = $('farmStatus');
@@ -1387,7 +1407,7 @@ perfReset();
 // ---------- adaptive difficulty switch (start screen; remembered) ----------
 function adaptOn() { return ($('adapt') as HTMLInputElement).checked; }
 function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 'как задумано' : (v > 0 ? '+' : '−') + Math.abs(v) + '%'; }
-{ const cb = $('adapt') as HTMLInputElement; try { cb.checked = localStorage.getItem('lb_adapt') !== '0'; } catch { /* default on */ } cb.onchange = () => { try { localStorage.setItem('lb_adapt', cb.checked ? '1' : '0'); } catch { /* ignore */ } }; }
+{ const cb = $('adapt') as HTMLInputElement; try { cb.checked = localStorage.getItem('lb_adapt') === '1'; } catch { /* default off */ } describeDifficulty(); cb.onchange = () => { describeDifficulty(); try { localStorage.setItem('lb_adapt', cb.checked ? '1' : '0'); } catch { /* ignore */ } }; }
 
 // ---------- interface icons (SVG instead of emoji) ----------
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
@@ -1406,10 +1426,16 @@ function writeExpedition(p:ReturnType<typeof loadExpedition>){
 function expeditionId(){return Array.from(crypto.getRandomValues(new Uint32Array(3)),x=>x.toString(36).padStart(7,'0')).join('');}
 function earnExpedition(g:Game,wave:number,won=false){
   if(!g.expedition)return 0;
-  const next=awardExpedition(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.id,wave,won,g.diff===content.difficulty.hard);
+  const next=awardExpedition(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.id,wave,won,g.difficultyId==='hard'||g.difficultyId==='hell');
   return next.gain&&writeExpedition(next.profile)?next.gain:0;
 }
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;
+realmDiff.innerHTML=diffOptions;
+function showRealmTarget() {
+  const id=DIFFICULTY_IDS.find(k=>k===realmDiff.value)??'normal';
+  $('realmDiffTarget').textContent=`Цель для новых героев: около ${WIN_TARGET[id]}% побед.`;
+}
+realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
 realmHero.innerHTML=Object.entries(content.heroes).map(([id,h])=>'<option value="'+id+'">'+escapeHtml(h.name)+'</option>').join('');
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
@@ -1422,7 +1448,7 @@ function renderRealm(){
   $('realmStats').innerHTML=`<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
   <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small></button>`).join('')}</div>
   <button type="button" data-realm-stat="reset" ${STAT_KEYS.every(k=>!h.bonus[k])?'disabled':''}>Перераспределить очки</button>
-  <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на тяжёлой сложности +70). Одна награда за этап в каждом походе.</small>`;
+  <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на сложном и в Аду +70). Одна награда за этап в каждом походе.</small>`;
 }
 function openRealm(){
   $('realmMsg').textContent='';renderRealm();$('realmOv').hidden=false;$('start').inert=true;$('realmClose').focus();

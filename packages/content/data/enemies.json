@@ -340,5 +340,105 @@
       }
     ],
     "element": "ice"
+  },
+  "siege_breaker": {
+    "name": "Латный проломник",
+    "boss": 10,
+    "hpMult": 1,
+    "dmgMult": 10,
+    "armor": 7,
+    "speed": 1.82,
+    "range": 2.5,
+    "attackInterval": 2.1,
+    "radius": 2,
+    "rewardMult": 0,
+    "fromWave": 99,
+    "weight": 0,
+    "slowMult": 0.5,
+    "abilities": [
+      {
+        "type": "marked_strike",
+        "every": 10,
+        "range": 8,
+        "radius": 3.65,
+        "windup": 1.45,
+        "damageMult": 0.58
+      },
+      {
+        "type": "harden",
+        "every": 12,
+        "armor": 12,
+        "duration": 3
+      }
+    ],
+    "element": "fire"
+  },
+  "bog_matron": {
+    "name": "Хозяйка трясины",
+    "boss": 20,
+    "hpMult": 1,
+    "dmgMult": 9.4,
+    "armor": 8,
+    "speed": 2.2,
+    "range": 2.5,
+    "attackInterval": 1.75,
+    "radius": 2,
+    "rewardMult": 0,
+    "fromWave": 99,
+    "weight": 0,
+    "abilities": [
+      {
+        "type": "marked_strike",
+        "every": 8.5,
+        "range": 9,
+        "radius": 3.35,
+        "windup": 1.35,
+        "damageMult": 0.48,
+        "slow": 0.35
+      },
+      {
+        "type": "summon",
+        "every": 13,
+        "unit": "hound",
+        "count": 4
+      },
+      {
+        "type": "summon_at_hp",
+        "hp": 0.4,
+        "unit": "plate",
+        "count": 2
+      }
+    ],
+    "element": "poison"
+  },
+  "storm_regent": {
+    "name": "Повелитель песчаных молний",
+    "boss": 30,
+    "hpMult": 1,
+    "dmgMult": 9.6,
+    "armor": 10,
+    "speed": 2,
+    "range": 3,
+    "attackInterval": 1.8,
+    "radius": 2.4,
+    "rewardMult": 0,
+    "fromWave": 99,
+    "weight": 0,
+    "abilities": [
+      {
+        "type": "marked_strike",
+        "every": 7.8,
+        "range": 11,
+        "radius": 3.6,
+        "windup": 1.25,
+        "damageMult": 0.75
+      },
+      {
+        "type": "enrage",
+        "hp": 0.3,
+        "attackSpeed": 0.42
+      }
+    ],
+    "element": "fire"
   }
 }

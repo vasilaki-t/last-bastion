@@ -27,6 +27,7 @@ const P: Record<string, string> = {
   crown: '<path d="M3 18l2-10 5 5 2-7 2 7 5-5 2 10z"/>',
 };
 const ITEM_ICON: Record<string, string> = {
+  ravna_buckle: 'belt', scout_clasp: 'wing', mirra_prism: 'gem',
   iron_sword: 'sword', battle_axe: 'axe', leather_armor: 'armor', chainmail: 'mail', belt_strength: 'belt', gloves_agility: 'gloves', robe_wisdom: 'robe',
   ring_regen: 'ring', mana_stone: 'gem', boots: 'boots', predator_claws: 'claws', vampire_fang: 'fang', reaper_blade: 'reaper', guardian_armor: 'shield',
   storm_staff: 'staff', bloodthirst: 'drop', wind_boots: 'wing', potion_health: 'potion', potion_mana: 'potion', scroll_fury: 'scroll', scroll_return: 'scroll',

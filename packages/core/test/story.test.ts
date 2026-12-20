@@ -1,6 +1,6 @@
 // Story: each chapter's own Вестник steps out on the chapter's last boss wave, with that wave's strength.
 import { describe, expect, it } from 'vitest';
-import { story, chapters } from '@lb/content';
+import { story, chapters, content } from '@lb/content';
 import { Game } from '../src/index';
 
 type Inner = { wave: number; nextWaveIn: number; queue: { type: number; bossAs?: number }[]; enemyTypes: string[] };
@@ -19,6 +19,6 @@ describe('story line', () => {
   });
   it('every chapter has its scenes and every hero a reason to come', () => {
     for (const c of chapters) { const s = story.chapters[String(c.id)]; expect(s.intro.length).toBeGreaterThan(0); expect(s.win.length).toBeGreaterThan(0); expect(c.mainBoss).toBeTruthy(); }
-    expect(Object.keys(story.heroes).length).toBe(17);
+    expect(Object.keys(story.heroes).sort()).toEqual(Object.keys(content.heroes).sort());
   });
 });

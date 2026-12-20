@@ -6,7 +6,7 @@ const away = (g: Game) => { g.w.x[g.heroId] = 44; g.w.y[g.heroId] = -20; };
 const hp = (g: Game, fraction: number) => { g.w.hp[g.bastionId] = g.w.maxHp[g.bastionId] * fraction; };
 const share = (g: Game) => g.w.hp[g.bastionId] / g.w.maxHp[g.bastionId];
 describe('campaign mobility and defense', () => {
-  it('moves all 17 heroes 25% faster without gear; only the best boot speed applies', () => {
+  it('moves all heroes 25% faster without gear; only the best boot speed applies', () => {
     for (const id of Object.keys(content.heroes)) {
       const g = new Game(1337, id);
       expect(g.stats.moveSpeed).toBeCloseTo(content.heroes[id].moveSpeed * 1.25);

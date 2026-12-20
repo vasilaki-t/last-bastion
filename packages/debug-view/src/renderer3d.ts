@@ -104,6 +104,8 @@ export class Renderer3D {
   private hero: THREE.Group | null = null; private rig: HeroRig | null = null; private heroCls = ''; private walk = 0; private swing = 0; private faceAng = 0; private faceT = 0; private heroAng = 0; private castT = 0; private atkT = 0;
   private spikes: { mesh: THREE.Mesh; t: number }[] = []; private markIcon: THREE.Mesh;
   private heroRing: THREE.Mesh;
+  private worldPerCssPixel = 0.05;
+  private static readonly HERO_RIM_LIGHT = new THREE.Color(0xfff2ca);
   private bubble: THREE.Mesh;
   private zones: THREE.Mesh[] = [];
   private rings: { mesh: THREE.Mesh; t: number; T: number; r: number }[] = [];
@@ -167,16 +169,19 @@ export class Renderer3D {
     this.boulders = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshToonMaterial({ color: 0x8a8278, gradientMap: toonGradient() }), 32); this.boulders.count = 0; this.boulders.frustumCulled = false; this.boulders.castShadow = true; this.scene.add(this.boulders);
     this.shots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), 512); this.shots.count = 0;
     this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 256); this.orbs.count = 0;
-    const bar = new THREE.PlaneGeometry(1, 0.14);
-    this.hpBg = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0x111111, depthTest: false, transparent: true }), CAPACITY); this.hpBg.count = 0; this.hpBg.renderOrder = 10;
-    const fg = new THREE.PlaneGeometry(1, 0.1); fg.translate(0.5, 0, 0);
-    this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }), CAPACITY); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
+    const bar = new THREE.PlaneGeometry(1, 1);
+    this.hpBg = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0x100e17, toneMapped: false, depthTest: false, transparent: true }), CAPACITY); this.hpBg.count = 0; this.hpBg.renderOrder = 10;
+    const fg = new THREE.PlaneGeometry(1, 1); fg.translate(0.5, 0, 0);
+    this.hpFg = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, depthTest: false, transparent: true }), CAPACITY); this.hpFg.count = 0; this.hpFg.renderOrder = 11;
     // Lost-health trail: a pale segment behind the bar that drains after the hit.
-    this.hpTr = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xfff0c8, depthTest: false, transparent: true, opacity: 0.85 }), CAPACITY); this.hpTr.count = 0; this.hpTr.renderOrder = 10.5; this.hpTr.frustumCulled = false; this.scene.add(this.hpTr);
+    this.hpTr = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffdf9c, toneMapped: false, depthTest: false, transparent: true, opacity: 0.85 }), CAPACITY); this.hpTr.count = 0; this.hpTr.renderOrder = 10.5; this.hpTr.frustumCulled = false; this.scene.add(this.hpTr);
     this.parts = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 600); this.parts.count = 0;
     for (const im of [this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) { im.frustumCulled = false; this.scene.add(im); }
 
-    this.heroRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.45, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.8 }));
+    // Double stroke remains visible on dark soil, white snow and brightly lit spells.
+    this.heroRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.50, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c14e, toneMapped: false, depthWrite: false }));
+    const heroRingEdge = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.59, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x151321, depthWrite: false }));
+    heroRingEdge.position.y = -0.01; heroRingEdge.renderOrder = 1; this.heroRing.add(heroRingEdge); this.heroRing.renderOrder = 2;
     this.bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: 0xf2e08a, transparent: true, opacity: 0.25, depthWrite: false }));
     this.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 14, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
     this.scene.add(this.heroRing, this.bubble, this.pillar);
@@ -216,13 +221,14 @@ export class Renderer3D {
     const onFarm = (x: number, y: number) => Math.hypot(x - field.x, y - field.y) < farm.radius + 1;
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
-    const pos = gGeo.attributes.position, gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
+    const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
     const dirt = new THREE.Color(desert ? 0xa8845a : swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(desert ? 0xb8925e : swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(desert ? 0xb08048 : swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
       const n = Math.sin(x * 0.13) * Math.cos(z * 0.11) + Math.sin(x * 0.041 + z * 0.057) * 0.8;
       const rd = roadDist(x, z), onRoad = rd < 3.6;
+      verge[i] = Math.min(1, Math.max(0, (Math.min(rd - 4.2, Math.hypot(x, z) - m.plazaRadius - 1.5) - 1.2) / 3.4));
       pos.setY(i, (onRoad ? 0 : (r() - 0.5) * 0.25) + Math.min(18, edge * edge * 0.04 + edge * (0.5 + n * 0.3)));
       tmp.copy(c1).lerp(n > 0 ? c3 : c2, Math.min(1, Math.abs(n) * 0.25)).offsetHSL(0, 0, (r() - 0.5) * 0.015);
       if (edge > 4) tmp.lerp(rock, Math.min(1, (edge - 4) / 10));
@@ -230,14 +236,15 @@ export class Renderer3D {
       gcol[i * 3] = tmp.r; gcol[i * 3 + 1] = tmp.g; gcol[i * 3 + 2] = tmp.b;
     }
     gGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
+    gGeo.setAttribute('aVerge', new THREE.BufferAttribute(verge, 1));
     gGeo.computeVertexNormals();
     const gm = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
     // Ground detail without textures: two octaves of value noise, slow cloud shadows, and glints on snow.
     gm.onBeforeCompile = sh => {
-      sh.uniforms.uTime = this.uTime; sh.uniforms.uSnow = { value: winter ? 1 : 0 };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xz;');
+      sh.uniforms.uTime = this.uTime; sh.uniforms.uBiome = { value: winter ? 1 : ash ? 2 : swamp ? 3 : desert ? 4 : 0 };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vOffRoad; attribute float aVerge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xz; vOffRoad = aVerge;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vW; uniform float uTime; uniform float uSnow;
+        varying vec2 vW; varying float vOffRoad; uniform float uTime; uniform float uBiome;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
@@ -246,7 +253,24 @@ export class Renderer3D {
         diffuseColor.rgb *= 0.84 + dn * 0.2;
         float cl = smoothstep(0.5, 0.78, vn(vW * 0.03 + vec2(uTime * 0.011, uTime * 0.006)) * 0.7 + vn(vW * 0.07 - vec2(uTime * 0.008, 0.0)) * 0.3);
         diffuseColor.rgb *= 1.0 - cl * 0.17;
-        if (uSnow > 0.5) { vec2 c = floor(vW * 5.0); float tw = step(0.992, h21(c + floor(uTime * 1.5 + h21(c) * 7.0))); diffuseColor.rgb += tw * 0.35; }`);
+        if (uBiome == 1.0) {
+          float windDrift = smoothstep(0.32, 0.72, vn(vW * vec2(0.32, 0.78)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.69, 0.81, 1.0), windDrift * vOffRoad * 0.22);
+        } else if (uBiome == 2.0) {
+          // Fine warm seams in the ash, never crossing a lane or the plaza.
+          float plate = vn(vW * 0.17 + vec2(vn(vW * 0.46), vn(vW * 0.39)) * 0.58);
+          float vein = (1.0 - smoothstep(0.009, 0.049, abs(plate - 0.45))) * smoothstep(0.37, 0.64, vn(vW * 0.08));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.18, 0.04), vein * vOffRoad * 0.52);
+        } else if (uBiome == 3.0) {
+          float wet = smoothstep(0.49, 0.78, vn(vW * 0.23));
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.64, 0.83, 0.84), wet * vOffRoad * 0.72);
+        } else if (uBiome == 4.0) {
+          float ripple = sin(vW.y * 3.25 + vW.x * 1.05 + vn(vW * 0.21) * 2.9);
+          diffuseColor.rgb *= 1.0 + ripple * vOffRoad * 0.052;
+        } else {
+          float tuft = smoothstep(0.65, 0.88, vn(vW * 2.05)) * vn(vW * 0.29);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(1.16, 1.1, 0.78), tuft * vOffRoad);
+        }`);
     };
     // The ground is split into 6x6 tiles that share one vertex buffer, so off-screen tiles are culled.
     { const SEG = 180, T = 30, src = gGeo.index!.array, side = (m.size + 240) / 2;
@@ -254,7 +278,7 @@ export class Renderer3D {
         const idx: number[] = [];
         for (let iy = ty * T; iy < (ty + 1) * T; iy++) for (let ix = tx * T; ix < (tx + 1) * T; ix++) { const q = (iy * SEG + ix) * 6; for (let k = 0; k < 6; k++) idx.push(src[q + k]); }
         const tg = new THREE.BufferGeometry();
-        for (const nm of ['position', 'normal', 'color', 'uv']) if (gGeo.attributes[nm]) tg.setAttribute(nm, gGeo.attributes[nm]);
+        for (const nm of ['position', 'normal', 'color', 'uv', 'aVerge']) if (gGeo.attributes[nm]) tg.setAttribute(nm, gGeo.attributes[nm]);
         tg.setIndex(idx);
         const cs = (m.size + 240) / (SEG / T), cx = -side + (tx + 0.5) * cs, cz = -side + (ty + 0.5) * cs;
         tg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 9, cz), cs * 0.75 + 10);
@@ -292,13 +316,14 @@ export class Renderer3D {
       }
     }
     edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; G.add(edgeStones); // only a few stones: keep the roads clean
-    const pm = mat(desert ? 0xdcc8a0 : swamp ? 0x9a967e : winter ? 0xb8bcc6 : ash ? 0x8a7a70 : 0xc8b48a);
+    const pm = mat(desert ? 0xe1c99c : swamp ? 0x9c9f82 : winter ? 0xaab6cb : ash ? 0x997968 : 0xceba95);
     // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
     pm.onBeforeCompile = sh => {
       sh.uniforms.uSnow = { value: winter ? 1 : 0 };
+      sh.uniforms.uPlazaR = { value: m.plazaRadius };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform float uSnow;
+        varying vec3 vW; uniform float uSnow; uniform float uPlazaR;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         if (vW.y > 0.1) {
@@ -307,6 +332,8 @@ export class Renderer3D {
           float gr = min(min(fract(r / W), 1.0 - fract(r / W)) * W, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
           diffuseColor.rgb *= 0.93 + h21(vec2(id, ring)) * 0.1;
           diffuseColor.rgb *= mix(0.86, 1.0, smoothstep(0.04, 0.14, gr));
+          float trim = 1.0 - smoothstep(0.12, 0.22, min(abs(r - uPlazaR * 0.78), abs(r - uPlazaR * 0.94)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.38, 0.21), trim * 0.46);
           if (uSnow > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), smoothstep(0.55, 0.9, h21(vec2(id * 0.37, ring * 1.7))) * 0.6);
         }`);
     };
@@ -462,6 +489,7 @@ export class Renderer3D {
     this.renderer.setSize(w, h, false);
     const view = 26 / this.zoom, a = w / h;
     const halfH = a >= 1 ? view / 2 : view / 2 / a, halfW = halfH * a;
+    this.worldPerCssPixel = 2 * halfH / Math.max(1, h);
     // Shadow box sized to the visible ground (the tilted view sees ~1.6x more ground vertically): sharper when zoomed in.
     const ext = Math.min(48, Math.max(14, Math.max(halfW, halfH * 1.6) * 1.15)); Object.assign(this.sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext }); this.sun.shadow.camera.updateProjectionMatrix();
     Object.assign(this.camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
@@ -698,11 +726,14 @@ export class Renderer3D {
 
     for (const k of this.enemyCount.keys()) this.enemyCount.set(k, 0);
     let ns = 0, nh = 0, ncl = 0; const sc2 = this.summonMeshes.map(() => 0);
-    const bar = (x: number, y: number, top: number, width: number, frac: number, color: number, id = -1) => {
-      this.m.compose(this.v.set(x, top, y), camQ, this.s.set(width, 1, 1)); this.hpBg.setMatrixAt(nh, this.m);
+    const bar = (x: number, y: number, top: number, width: number, frac: number, color: number, id = -1, prominent = false) => {
+      // Fixed CSS-pixel minimum on narrow/zoomed-out screens, without a DOM node for each unit.
+      const px = this.worldPerCssPixel, height = Math.max(prominent ? 0.17 : 0.12, px * (prominent ? 4 : 3));
+      width = Math.max(width, px * (prominent ? 33 : 20));
+      this.m.compose(this.v.set(x, top, y), camQ, this.s.set(width + px * 2, height + px * 2, 1)); this.hpBg.setMatrixAt(nh, this.m);
       let tr = frac; if (id >= 0) { tr = this.trail[id]; if (!(tr >= frac) || tr > 1) tr = frac; else tr = Math.max(frac, tr - Math.max(0.5 * dt, (tr - frac) * dt * 3)); this.trail[id] = tr; }
-      this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, tr), 1, 1)); this.hpTr.setMatrixAt(nh, this.m);
-      this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), 1, 1));
+      this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, tr), height, 1)); this.hpTr.setMatrixAt(nh, this.m);
+      this.m.compose(this.v.set(x, top, y).add(this.tv2.set(-width / 2, 0, 0).applyQuaternion(camQ)), camQ, this.s.set(width * Math.max(0, frac), height, 1));
       this.hpFg.setMatrixAt(nh, this.m); this.hpFg.setColorAt(nh, this.col.setHex(color)); nh++;
     };
     let spawnFx = 0, ne = 0;
@@ -761,7 +792,7 @@ export class Renderer3D {
         im.setColorAt(n, this.col);
         if (elite && ne < 200) { this.m.compose(this.v.set(x, 0.12, y), this.q.setFromAxisAngle(UP, this.time * 1.5 + i), this.s.setScalar(r * 1.5)); this.eliteRings.setMatrixAt(ne++, this.m); }
         this.enemyCount.set(type, n + 1);
-        if (w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], 0xe0553d, i);
+        if (boss || w.hp[i] < w.maxHp[i]) bar(x, y, sc * 2.3 + 0.5, boss ? 5 : Math.max(1.4, r * 2.6), w.hp[i] / w.maxHp[i], boss ? 0xff994f : 0xff686a, i, boss);
       } else if (k === KIND.summon) {
         const clone = w.type[i] === 1;
         if (w.type[i] === TOWER && this.pv.length < 420 && Math.random() < dt * 3) this.sparkle(x, y, 0.4, ELEM_COL[g.elemOf[i]] === 0xffffff ? 0xffe6a0 : ELEM_COL[g.elemOf[i]], 1, 1.5, 0.6); // the crystal's element
@@ -790,7 +821,7 @@ export class Renderer3D {
         const leg = mv ? Math.sin(o.walk) * 0.65 : 0, swing = this.lunge[id] > 0 ? -1.4 * Math.sin((0.18 - this.lunge[id]) / 0.18 * Math.PI) : leg * 0.6;
         o.rig.legL.rotation.x = leg; o.rig.legR.rotation.x = -leg; o.rig.armL.rotation.x = -leg * 0.6; o.rig.armR.rotation.x = swing;
         o.rig.root.position.set(this.sx[id], mv ? (1 - Math.cos(2 * o.walk)) * 0.065 : 0, this.sy[id]); o.rig.root.rotation.y = o.ang;
-        bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x5ab0ff, id);
+        bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x65cbff, id, true);
       });
     }
     // Hero, its ring, shield bubble and the level-up pillar.
@@ -866,7 +897,7 @@ export class Renderer3D {
       const marked = g.markedEnemy();
       this.markIcon.visible = marked >= 0;
       if (marked >= 0) { this.markIcon.position.set(w.x[marked], w.r[marked] * 2.6 + 1.6 + Math.sin(this.time * 4) * 0.2, w.y[marked]); this.markIcon.rotation.y += dt * 3; }
-      this.heroRing.position.set(hx, 0.06, hy);
+      this.heroRing.position.set(hx, 0.23, hy);
       { // healing at the fountain: green motes rising around the hero
         const f = this.map.fountain, near = Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius + 2;
         if (near && (w.hp[h] < w.maxHp[h] || g.mana < g.maxMana()) && (this.healFxT -= dt) <= 0) { this.healFxT = 0.12; this.sparkle(hx, hy, 1.1, 0x7dff9a, 2, 2.2, 0.9); } }
@@ -880,8 +911,8 @@ export class Renderer3D {
         const am = this.aura.material as THREE.MeshBasicMaterial; am.color.setHex(nLeg > 0 ? 0xffd36a : HERO_COL[cls] ?? 0x9fd8ff); am.opacity = 0.3 + power * 0.3;
       }
       if (nLeg > 0 && (this.auraT -= dt) <= 0) { this.auraT = 0.3 / nLeg; this.sparkle(w.x[h], w.y[h], 1.3, 0xffe08a, 2, 2.5, 0.9); }
-      (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e);
-      bar(hx, hy, 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x5ccf6a, h);
+      (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e).lerp(Renderer3D.HERO_RIM_LIGHT, 0.32);
+      bar(hx, hy, 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x76e39a, h, true);
       if (this.lunge[h] > 0) this.lunge[h] -= dt;
     }
     const shielded = alive && ((g.shieldT > 0 && g.shield > 0) || g.invulnT > 0);
@@ -905,15 +936,17 @@ export class Renderer3D {
     const tg = g.telegraphs();
     while (this.warns.length < Math.min(tg.length, 8)) {
       const mk = (op: number) => new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: op, depthWrite: false });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), mk(0.8));
-      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), mk(0.25)); ring.add(fill); ring.renderOrder = 8; this.scene.add(ring); this.warns.push(ring);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.89, 1, 48).rotateX(-Math.PI / 2), mk(0.86));
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), mk(0.25)); ring.add(fill);
+      const edge = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.035, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x391219, transparent: true, opacity: 0.8, depthWrite: false }));
+      edge.renderOrder = 7; ring.add(edge); ring.renderOrder = 8; this.scene.add(ring); this.warns.push(ring);
     }
     this.warns.forEach((m, i) => {
       const t = tg[i]; m.visible = !!t; if (!t) return;
       m.position.set(t.x, 0.3, t.y); m.scale.setScalar(t.r);
       const fill = m.children[0] as THREE.Mesh, pulse = t.k >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 10) : 1;
-      fill.scale.setScalar(Math.max(0.05, t.k)); (fill.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.17 * t.k * pulse;
-      (m.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.4 * t.k * pulse;
+      fill.scale.setScalar(Math.max(0.05, t.k)); (fill.material as THREE.MeshBasicMaterial).opacity = 0.13 + 0.22 * t.k * pulse;
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.75 + 0.2 * t.k * pulse;
     });
     this.zones.forEach((z, i) => { const d = sh.zones[i]; z.visible = !!d; if (d) { z.position.set(d.x, 0.15, d.y); z.scale.set(d.r, 1, d.r); (z.material as THREE.MeshBasicMaterial).color.setHex(CAST_COL[cls] ?? 0x9fe0ff); (z.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.time * 6) * 0.12; z.rotation.y = this.time * 0.8 * (i % 2 ? -1 : 1); } });
     for (const f of this.flashes) { if (f.t <= 0) { f.mesh.visible = false; continue; } f.t -= dt; const k = 1 - f.t / f.T; if (f.col) { f.mesh.scale.set(f.r * (1 - k * 0.6), 1, f.r * (1 - k * 0.6)); } else f.mesh.scale.setScalar(f.r * (0.4 + 0.6 * Math.sqrt(k))); (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (f.col ? 0.7 : 0.9); }

@@ -17,6 +17,8 @@ import storyJson from '../data/story.json';
 import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
+import { campaignDifficulty } from './balance';
+export { DIFFICULTY_IDS, WIN_TARGET, newDifficultyId, expeditionDifficulty } from './balance';
 
 export const farm = farmJson;
 export type EconomyConfig = typeof economyJson;
@@ -105,7 +107,8 @@ export type EnemyAbility =
   | { type: 'summon_at_hp'; hp: number; unit: string; count: number; elite?: boolean }
   | { type: 'enrage'; hp: number; attackSpeed: number }
   | { type: 'leap'; every: number; range: number; minRange: number; damageMult: number }
-  | { type: 'harden'; every: number; armor: number; duration: number };
+  | { type: 'harden'; every: number; armor: number; duration: number }
+  | { type: 'marked_strike'; every: number; range: number; radius: number; windup: number; damageMult: number; slow?: number };
 export type MapDef = typeof mapJson;
 export const map: MapDef = mapJson;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
@@ -123,7 +126,8 @@ export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as Ma
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;
 export interface DifficultyDef { name: string; enemyHp: number; enemyDmg: number; gold: number; waveInterval: number; extraEliteEvery?: number; bastionHp?: number }
-export const difficulty = difficultyJson as Record<string, DifficultyDef>;
+export const legacyDifficulty = difficultyJson as Record<string, DifficultyDef>;
+export const difficulty: Record<string, DifficultyDef> = campaignDifficulty;
 
 export interface Content {
   economy: EconomyConfig; heroes: Record<string, HeroDef>; stats: typeof statsJson; items: ItemDef[];
@@ -161,3 +165,5 @@ export function validateContent(c: Content = content): string[] {
     if (h.talents && h.talents.length !== c.stats.talentLevels.length) errs.push(`${id}: needs ${c.stats.talentLevels.length} talent tiers`);
   return errs;
 }
+
+export { BOSS_VARIANT_IDS, pickBossVariant } from './bossRoster';

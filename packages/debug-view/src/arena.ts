@@ -3,6 +3,8 @@ export const ARENA_KEY = 'lb_arena_v1', MASTERY_UNLOCK = 100;
 export const ARENA_HEROES = {
   warrior: { name: 'Бранд', role: 'Ломает стойку', hp: 112, damage: 15, range: 1, skill: 'Пробой', alt: 'Ответный удар' },
   archer: { name: 'Иллея', role: 'Держит дистанцию', hp: 94, damage: 11, range: 3, skill: 'Выстрел с отскоком', alt: 'Прицельный выстрел' },
+  ravna: { name: 'Равна', role: 'Атакует из стойки', hp: 110, damage: 13, range: 1, skill: 'Щитовой выпад', alt: 'Стойка с ответом' },
+  mirra: { name: 'Мирра', role: 'Бьёт разрядом издали', hp: 98, damage: 12, range: 2, skill: 'Дальняя искра', alt: 'Пробойный разряд' },
   lera: { name: 'Лера', role: 'Контролирует клетки', hp: 100, damage: 12, range: 2, skill: 'Дракончик', alt: 'Огненная искра' },
 } as const;
 export type ArenaHero = keyof typeof ARENA_HEROES;
@@ -34,7 +36,7 @@ export type Intent = { type: Exclude<ArenaAction,'skill'>; range: number; damage
 const actions = ['advance','retreat','quick','heavy','guard','skill'] as const;
 const heroIds = Object.keys(ARENA_HEROES) as ArenaHero[];
 const fresh = (): ArenaProgress => ({ wins:0, coins:150, xp:0, alt:false, gear:{}, fight:null });
-export const freshArena = (): ArenaSave => ({ version:1,hero:'warrior',heroes:{warrior:fresh(),archer:fresh(),lera:fresh()} });
+export const freshArena = (): ArenaSave => ({ version:1,hero:'warrior',heroes:{warrior:fresh(),archer:fresh(),lera:fresh(),ravna:fresh(),mirra:fresh()} });
 const hasHero = (v: unknown): v is ArenaHero => typeof v === 'string' && heroIds.includes(v as ArenaHero);
 const integer = (v:unknown, min:number, max:number):v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => number = () => 0): ArenaSave {
@@ -101,7 +103,7 @@ export function allowed(id:ArenaHero,p:ArenaProgress,action:ArenaAction) {
   if(action==='retreat') return f.p>0;
   if(action==='quick') return gap<=range && f.stamina>=1;
   if(action==='heavy') return gap<=range && f.stamina>=3;
-  if(action==='skill') return f.stamina>=3 && (id==='lera' ? !f.dragon : gap<=range+(id==='archer'&&p.alt?1:0));
+  if(action==='skill') return f.stamina>=3 && (id==='lera' ? !f.dragon : gap<=range+((id==='archer'&&p.alt)||(id==='mirra'&&!p.alt)?1:0));
   return action==='guard';
 }
 export function canAim(p:ArenaProgress,cell:number) {
@@ -120,6 +122,8 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   if (action==='skill') {
     f.stamina-=3;
     if(id==='warrior') { damage=stats.damage+(p.alt?3:8); defense=p.alt; ignore=!p.alt; }
+    if(id==='ravna') { damage=stats.damage+(p.alt?2:6); defense=true; if(p.alt&&(intent.type==='quick'||intent.type==='heavy')) damage+=6; }
+    if(id==='mirra') { damage=stats.damage+(p.alt?9:5); ignore=p.alt; }
     if(id==='archer') { damage=stats.damage+(p.alt?11:4); if(!p.alt && f.p>0) f.p--; }
     if(id==='lera' && cell!==undefined) {
       if(p.alt) { damage=19; log.push('Искра взорвалась.'); }

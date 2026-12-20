@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -158,7 +158,7 @@ export class Game {
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
-  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number } | undefined)[] = [];
+  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number }> } | undefined)[] = [];
   private auraSpd = new Float32Array(CAPACITY);
   private auraArm = new Float32Array(CAPACITY);
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
@@ -170,6 +170,8 @@ export class Game {
 
   readonly endless: boolean;
   readonly diff: import('@lb/content').DifficultyDef;
+  readonly difficultyId: string;
+  readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
   private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'returnAt',
     'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
@@ -203,9 +205,10 @@ export class Game {
   }
 
   readonly expedition: ExpeditionRun | undefined;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
-    if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false, difficulty:opts.difficulty==='hard'?'hard':'normal' };
+    this.legacyBalance = opts.legacyBalance === true;
+    if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
     if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
@@ -213,7 +216,10 @@ export class Game {
     this.wave = this.chapter.waveOffset; this.lastWave = this.chapter.waveOffset + Math.max(5, Math.round(opts.waves ?? c.economy.waveCount)); // the player picks how many waves
     this.dt = 1 / c.combat.tickRate;
     this.endless = !!opts.endless; this.adaptive = !!opts.adaptive;
-    this.diff = c.difficulty[opts.difficulty ?? 'normal'] ?? c.difficulty.normal;
+    const ds = this.expedition && !this.legacyBalance && c.difficulty === defaultContent.difficulty ? expeditionDifficulty : c.difficulty;
+    const requested = this.legacyBalance ? (opts.difficulty ?? 'normal') : newDifficultyId(opts.difficulty);
+    this.difficultyId = Object.hasOwn(ds, requested) ? requested : 'normal';
+    this.diff = (ds as Content['difficulty'])[this.difficultyId];
     this.rng = makeRng(seed);
     this.grid = new Grid(c.map.size, c.combat.gridCell);
     this.enemyTypes = Object.keys(c.enemies);
@@ -332,6 +338,9 @@ export class Game {
   readonly farmHome = new Map<number, { x: number; y: number }>();
   farmCooldown = 0;
   farmClears = 0;
+  farmThroughTick = -1;
+  private farmClosed = false;
+  get farmLocked() { return this.finalStage > 0 && this.tick > this.farmThroughTick; }
   previousThroughTick = -1;
   // Replay commands from pre-objective saves with their original gold and spawn rules.
   classicThroughTick = -1;
@@ -353,6 +362,7 @@ export class Game {
     return (this.tick <= this.classicThroughTick ? classic : reward) * (this.chapter.goldMult ?? 1);
   }
   private farmStep() {
+    if (this.farmLocked) { this.closeFarm(); return; }
     if (this.farmHome.size || this.tick <= this.legacyThroughTick) return;
     const old = this.tick <= this.previousThroughTick;
     if (!old && !this.farmActive()) return;
@@ -377,6 +387,25 @@ export class Game {
       w.gold[id] = this.farmGold; w.xp[id] = 0;
       this.farmHome.set(id, home);
     }
+  }
+  private closeFarm() {
+    if (!this.farmLocked || this.farmClosed) return;
+    this.farmClosed = true;
+    for (const id of this.farmHome.keys()) if (this.w.alive[id]) this.w.remove(id);
+    this.farmHome.clear();
+    this.farmCooldown = 0;
+    const previous = this.cur, { x, y } = this.c.map.heroSpawn;
+    for (let p = 0; p < this.playerCount; p++) {
+      this.view(p);
+      const h = this.heroId;
+      if (!this.onFarm(h)) continue;
+      this.w.x[h] = x + (p ? (p % 2 ? 2.4 : -2.4) * Math.ceil(p / 2) : 0);
+      this.w.y[h] = y;
+      this.heroMove = { dx:0, dy:0 }; this.heroMoveTo = null; this.focus = -1; this.dash = null;
+      this.anchor = { x:this.w.x[h], y };
+      if (this.returnAt) this.cancelReturn();
+    }
+    this.view(previous);
   }
   private campStep() {
     const cp = this.camp; if (!cp || this.campHome.size) return;
@@ -677,14 +706,16 @@ export class Game {
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
     const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
     const bw = w <= last ? (bossWaves.includes(w) ? w : E.isBossWave(w, ec) ? bossWaves.find(x => x > w) ?? -1 : -1) : E.isBossWave(w, ec) ? bossWaves[(Math.ceil(w / 10) - 1) % bossWaves.length] : -1; // endless: the cycle restarts
-    let bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw);
+    let bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw && !BOSS_VARIANT_IDS.includes(id));
     if (bossType >= 0) {
-      // Story: the chapter's own Вестник steps out on its last boss wave, with that wave's strength.
+      // Story: the chapter's own herald steps out on its last boss wave, with that wave's strength.
       let lastBoss = !this.endless && w <= this.lastWave;
       for (let x = w + 1; lastBoss && x <= this.lastWave; x++) if (E.isBossWave(x, ec)) lastBoss = false;
-      const mb = lastBoss && this.chapter.mainBoss ? this.enemyTypes.indexOf(this.chapter.mainBoss) : -1;
-      if (mb >= 0 && mb !== bossType) { pushSpawn(mb); this.queue[this.queue.length - 1].bossAs = bw; bossType = mb; }
-      else pushSpawn(bossType);
+      const canonical = lastBoss && this.chapter.mainBoss && c.enemies[this.chapter.mainBoss] ? this.chapter.mainBoss : this.enemyTypes[bossType];
+      const chosen = pickBossVariant(canonical, this.chapter.id, w, false, this.seed, c.enemies);
+      bossType = this.enemyTypes.indexOf(chosen);
+      pushSpawn(bossType);
+      if (c.enemies[chosen].boss !== bw) this.queue[this.queue.length - 1].bossAs = bw;
     }
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
     this.events.push({ t: 'waveStarted', wave: w, objective, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
@@ -752,7 +783,13 @@ export class Game {
     for (let i = 0; i < w.n; i++) {
       const e = this.ext[i]; if (!e || !w.alive[i] || w.kind[i] !== KIND.enemy) continue;
       const list = this.c.enemies[this.enemyTypes[w.type[i]]]?.abilities ?? [];
-      list.forEach((a, k) => { if ((a.type === 'stomp' || a.type === 'fire_ring') && e.t[k] < lead) out.push({ x: w.x[i], y: w.y[i], r: a.radius, k: Math.min(1, 1 - e.t[k] / lead) }); });
+      list.forEach((a, k) => {
+        if ((a.type === 'stomp' || a.type === 'fire_ring') && e.t[k] < lead) out.push({ x: w.x[i], y: w.y[i], r: a.radius, k: Math.min(1, 1 - e.t[k] / lead) });
+        if (a.type === 'marked_strike') {
+          const mark = e.marks?.[k];
+          if (mark) out.push({ x: mark.x, y: mark.y, r: a.radius, k: Math.max(0, Math.min(1, 1 - mark.t / a.windup)) });
+        }
+      });
     }
     return out;
   }
@@ -1396,6 +1433,32 @@ export class Game {
           fire(1.5); w.setTarget(id, h); this.damage(h, w.dmg[id] * a.damageMult, id);
           break;
         }
+        case 'marked_strike': { // Mark a fixed point; moving out avoids the entire hit.
+          const marks = e.marks ?? (e.marks = {}), mark = marks[k];
+          if (!mark) {
+            let target = -1, best = a.range;
+            for (const hero of this.heroIds()) {
+              if (!w.alive[hero] || this.heroHidden(hero)) continue;
+              const gap = w.gap(id, hero);
+              if (gap <= best) { target = hero; best = gap; }
+            }
+            if (target >= 0) marks[k] = { x: w.x[target], y: w.y[target], t: a.windup };
+            break;
+          }
+          mark.t -= this.dt;
+          if (mark.t > 0) break;
+          delete marks[k]; e.t[k] = a.every;
+          this.events.push({ t: 'enemyAbility', id, ability: a.type, x: mark.x, y: mark.y, r: a.radius });
+          this.defendersIn(mark.x, mark.y, a.radius, j => {
+            if (w.kind[j] !== KIND.hero) return;
+            this.damage(j, w.dmg[id] * a.damageMult, id);
+            if (a.slow && w.alive[j]) {
+              w.slow[j] = Math.max(w.slowT[j] > 0 ? w.slow[j] : 0, a.slow);
+              w.slowT[j] = Math.max(w.slowT[j], 2);
+            }
+          });
+          break;
+        }
         case 'harden': // shield wall: brief armor boost while fighting
           if (e.hard > 0 || w.validTarget(id) < 0) break;
           e.hard = a.duration; e.hardArmor = a.armor; w.armor[id] += a.armor; fire(1.5);
@@ -1790,11 +1853,13 @@ export class Game {
   finalStage = 0; // 0 not yet, 1 bosses on the field
   private startFinal() {
     const c = this.c, w = this.w, h = this.heroId;
-    const bosses = Object.entries(c.enemies).filter(([, d]) => d.boss).sort((a, b) => a[1].boss! - b[1].boss!).map(([id]) => id);
+    const bosses = Object.entries(c.enemies).filter(([id, d]) => d.boss && !BOSS_VARIANT_IDS.includes(id)).sort((a, b) => a[1].boss! - b[1].boss!).map(([id]) => id);
     const heroDps = w.dmg[h] / Math.max(0.2, w.atkInt[h]), names: string[] = [];
     c.map.gates.forEach((_, gi) => {
-      const type = bosses[(bosses.length - c.map.gates.length + gi + bosses.length) % bosses.length], t = this.enemyTypes.indexOf(type);
-      this.spawnEnemy({ at: 0, type: t, gate: gi, elite: false });
+      const canonical = bosses[(bosses.length - c.map.gates.length + gi + bosses.length) % bosses.length];
+      const variant = this.legacyBalance ? canonical : pickBossVariant(canonical,this.chapter.id,this.wave,true,this.seed,c.enemies);
+      const type = names.includes(variant) ? canonical : variant;
+      this.spawnEnemy({ at:0, type:this.enemyTypes.indexOf(type), gate:gi, elite:false, bossAs:type===canonical?undefined:c.enemies[canonical].boss });
       const id = this.lastSpawned;
       if (this.tick > this.soloGuardThroughTick) this.waitingBosses.add(id);
       // Tougher than the hero: at least a minute of the hero's own damage to bring down, hits that hurt.
@@ -1802,6 +1867,7 @@ export class Game {
       w.maxHp[id] = w.hp[id] = hp; w.dmg[id] = dmg; w.gold[id] *= 3; names.push(type);
     });
     this.finalStage = 1;
+    this.closeFarm();
     this.events.push({ t: 'finalBattle', bosses: names });
   }
   private checkEnd() {

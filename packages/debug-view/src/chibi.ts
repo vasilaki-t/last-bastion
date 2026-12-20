@@ -186,6 +186,8 @@ export function buildMerged(L: Look, q = 10): THREE.BufferGeometry {
 
 // Matched to the owner's hand-drawn portraits (assets/heroes).
 export const HERO_LOOKS: Record<string, Look> = {
+  ravna: { eye: 0xa47850, skin: 0xdeadc0, body: 0x602d40, trim: 0xb7c4c9, accent: 0xffad60, hair: 0x31211d, head: 'crest', weapon: 'hammer', offhand: 'kite', cape: 0x632b40, pauldron: 0x9aa8a9, helm: 0x8f9c9e, shield: 0x602d40, emblem: 0xffad60, braid: true, fringe: true, boots: 0x592b26 },
+  mirra: { eye: 0x56e6c5, skin: 0xd89573, body: 0x234c47, trim: 0xbc763d, accent: 0x86fce1, hair: 0x382625, head: 'goggles', weapon: 'staff', robe: true, hem: 0xbc763d, sleeves: true, braid: true, cape: 0x153d48, boots: 0x593c30 },
   warrior: { eye: 0x3a6ab0, skin: 0xf1c7a0, body: 0x2f5aa8, trim: 0xc8d0da, accent: 0xd03a2a, hair: 0x7a4a22, head: 'helmet', weapon: 'sword', offhand: 'shield', pauldron: 0xc8d0da, boots: 0x7a4a2a, shield: 0x2a4a9a, emblem: 0xd03a2a, fringe: true },
   archer: { eye: 0x3a8a4a, skin: 0xf1c7a0, body: 0x3f8f4f, trim: 0x2f7a3a, accent: 0xf2c14e, hair: 0xe8c060, head: 'hood', weapon: 'bow', cape: 0x2f7a3a, back: 'quiver', boots: 0x7a5030, fringe: true },
   mage: { eye: 0x6a5ac0, skin: 0xf1c7a0, body: 0x3a4fb8, trim: 0x2c3c9a, accent: 0x8fe0ff, hair: 0xc8c8d4, head: 'wizard', weapon: 'staff', robe: true, brim: 0x2c3c9a, hem: 0xd8b04a, sleeves: true, long: true, fringe: true },
@@ -205,6 +207,9 @@ export const HERO_LOOKS: Record<string, Look> = {
   chronist: { eye: 0x4ab8e0, skin: 0xf1c7a0, body: 0x2a3a9a, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe0e0ea, head: 'tall', weapon: 'hourglass', robe: true, helm: 0x6a4a2a, brim: 0x2a9aa0, hem: 0xd8b04a, sleeves: true, fringe: true },
 };
 export const ENEMY_LOOKS: Record<string, Look> = {
+  siege_breaker: { eye: 0xf78e4c, skin: 0x808089, body: 0x3e4957, trim: 0x8a98a7, accent: 0xd9853c, hair: 0x282938, head: 'helmet', weapon: 'hammer', offhand: 'kite', pauldron: 0xa5a8b3, helm: 0x768391, shield: 0x303c4e, emblem: 0xd9853c },
+  bog_matron: { eye: 0x98ff81, skin: 0x829548, body: 0x294332, trim: 0x92ad4c, accent: 0xbeff54, hair: 0x7b654e, head: 'antlers', weapon: 'staff', robe: true, cape: 0x304632, hem: 0x92ad4c, sleeves: true, long: true, fringe: true },
+  storm_regent: { eye: 0x75dbe6, skin: 0x9c7a59, body: 0x2d3f60, trim: 0xc68c50, accent: 0x68edff, hair: 0x988480, head: 'tall', weapon: 'staff', robe: true, cape: 0x3c4565, hem: 0xc68c50, sleeves: true },
   raider: { skin: 0x7aa04a, body: 0x8a3a2a, trim: 0x5a3a2a, accent: 0xe8dcc0, hair: 0x2a2a1a, head: 'horned', weapon: 'sword', boots: 0x3a2a1a },
   crossbow: { skin: 0x7aa04a, body: 0x6a3a8a, trim: 0x4a2a5a, accent: 0xf2c14e, hair: 0x2a2a1a, head: 'hood', weapon: 'bow', boots: 0x3a2a1a },
   plate: { skin: 0x7aa04a, body: 0x6a6f7a, trim: 0x8a8f9a, accent: 0xb03a2a, hair: 0x2a2a1a, head: 'helmet', weapon: 'sword', offhand: 'kite', pauldron: 0x8a8f9a, boots: 0x3a3a3a },

@@ -2508,5 +2508,62 @@
     "consumable": true,
     "stack": 5,
     "tier": 1
+  },
+  {
+    "id": "ravna_buckle",
+    "name": "Пряжка дозорной",
+    "shop": "arcane",
+    "recipe": {
+      "components": [
+        "belt_strength",
+        "leather_armor"
+      ],
+      "cost": 280
+    },
+    "mods": {
+      "str": 10,
+      "armor": 5,
+      "hpRegen": 1.5
+    },
+    "tier": 2,
+    "unique": true
+  },
+  {
+    "id": "scout_clasp",
+    "name": "Застёжка курьера",
+    "shop": "arcane",
+    "recipe": {
+      "components": [
+        "gloves_agility",
+        "wanderer_feather"
+      ],
+      "cost": 290
+    },
+    "mods": {
+      "agi": 11,
+      "attackSpeed": 0.075,
+      "moveSpeed": 0.45
+    },
+    "tier": 2,
+    "unique": true
+  },
+  {
+    "id": "mirra_prism",
+    "name": "Грозовая призма",
+    "shop": "arcane",
+    "recipe": {
+      "components": [
+        "robe_wisdom",
+        "mana_stone"
+      ],
+      "cost": 290
+    },
+    "mods": {
+      "int": 10,
+      "manaRegen": 2.4,
+      "spellPower": 0.055
+    },
+    "tier": 2,
+    "unique": true
   }
 ]

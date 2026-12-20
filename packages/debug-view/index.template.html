@@ -159,7 +159,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <div class="setrow"><span>Обучение</span><button id="setTut">Показать снова</button></div>
 <div id="setGame"><div class="setrow"><button id="sgWave" type="button">Волна раньше</button><button id="sgSpd" type="button">Скорость ×1</button></div><div class="setrow"><button id="sgZo" type="button">− Отдалить</button><button id="sgZi" type="button">+ Приблизить</button></div></div><div id="setInfo"></div><button id="setClose" class="go">Готово</button></div></div><div class="ov" id="statsOv" hidden><div class="card"><h1 id="stTitle">Характеристики</h1><div id="stGrid"></div><button id="stClose" class="go">Закрыть</button></div></div><div class="ov" id="realmOv" hidden><div class="card realmCard" role="dialog" aria-labelledby="realmTitle">
 <h1 id="realmTitle">Походы героев</h1><p class="legend">10 волн и финальные боссы. Герой сохраняет постоянные характеристики, а золото и вещи начинаются заново. Можно играть одному или с друзьями.</p>
-<div class="realmFields"><label>Герой <select id="realmHero"></select></label><label>Сложность <select id="realmDifficulty"><option value="normal">Обычная</option><option value="hard">Тяжёлая</option></select></label></div>
+<div class="realmFields"><label>Герой <select id="realmHero"></select></label><label>Сложность <select id="realmDifficulty"></select><small id="realmDiffTarget" class="legend"></small></label></div>
 <div id="realmStats" aria-live="polite"></div><div id="realmMsg" role="status"></div>
 <div class="realmButtons"><button id="realmSolo" type="button" class="go">В поход одному</button><button id="realmInvite" type="button">Играть с друзьями</button>
 <button id="realmResume" type="button" hidden>Продолжить соло-поход</button><button id="realmDrop" type="button" hidden>Сбросить забег, не героя</button>
@@ -183,9 +183,9 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <div><h1>Последний бастион</h1><p class="tag">Удержите крепость: волны врагов, четыре дороги, финальная битва с боссами.</p></div></div>
 <div id="nextRun" hidden></div><div id="resume" hidden></div>
 <div class="mode">
-<label class="field"><span>Сложность</span><select id="diff"></select></label>
+<label class="field"><span>Сложность</span><select id="diff"></select><small id="diffTarget" class="legend"></small></label>
 <label class="field"><span>Волн</span><select id="wavesSel"><option value="20">20</option><option value="30">30</option><option value="50" selected>50</option><option value="75">75</option><option value="100">100</option></select></label>
-<label class="switch"><input type="checkbox" id="adapt" checked><i></i><span>Подстройка сложности<small>Если волна далась тяжело, следующие враги слабее; если легко — сильнее.</small></span></label>
+<label class="switch"><input type="checkbox" id="adapt"><i></i><span>Подстройка сложности<small>Если волна далась тяжело, следующие враги слабее; если легко — сильнее.</small></span></label>
 <label class="switch"><input type="checkbox" id="endless"><i></i><span>Бесконечный режим<small>Волны не кончаются — сколько продержитесь?</small></span></label>
 </div>
 <button id="realmBtn" type="button" class="realmLaunch"></button><div class="menuActions"><button id="arenaBtn" type="button"></button><button id="coopBtn" type="button"></button><button id="journalBtn" type="button"></button><button id="cfg2" type="button"></button></div><details id="masteryPanel"><summary>Мастерство героев <span id="masteryCount"></span></summary><p>Общий опыт героя из кампании и арены. Сохраняется в этом браузере и не меняет боевые характеристики.</p><label>Герой <select id="masteryHero"></select></label><div id="masteryDetail" aria-live="polite"></div></details><h2 class="sec">Выберите героя</h2>

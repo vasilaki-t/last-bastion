@@ -7,9 +7,9 @@ const NEW = ['berserk', 'shaman', 'engineer', 'druid', 'huntress', 'chronist'];
 const summons = (g: Game) => { let k = 0; for (let i = 0; i < g.w.n; i++) if (g.w.alive[i] && g.w.kind[i] === KIND.summon) k++; return k; };
 
 describe('07-D heroes', () => {
-  it('there are 17 heroes, each with 4 abilities and 10 talent tiers', () => {
-    expect(Object.keys(content.heroes).length).toBe(17);
-    for (const id of NEW) { expect(content.heroes[id].abilities.length).toBe(4); expect(content.heroes[id].talents!.length).toBe(10); }
+  it('roster has 19 heroes and every new hero has 4 abilities and 10 talent tiers', () => {
+    expect(Object.keys(content.heroes).length).toBe(19);
+    for (const id of [...NEW, 'ravna', 'mirra']) { expect(content.heroes[id].abilities.length).toBe(4); expect(content.heroes[id].talents!.length).toBe(10); }
   });
   for (const id of NEW) for (const key of ['Q', 'W', 'E', 'R'] as SkillKey[]) {
     const a = content.heroes[id].abilities.find(x => x.key === key)!;

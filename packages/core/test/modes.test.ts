@@ -1,6 +1,6 @@
 // Campaign of 50 waves, endless mode, difficulty levels (spec 09, spec 03 §8).
 import { describe, expect, it } from 'vitest';
-import { content } from '@lb/content';
+import { content, DIFFICULTY_IDS, WIN_TARGET, BOSS_VARIANT_IDS } from '@lb/content';
 import { Game, KIND } from '../src/index';
 
 const jump = (g: Game, wave: number) => { while (g.wave < wave) { g.push({ t: 'callWave' }); g.step(); } };
@@ -8,7 +8,7 @@ const jump = (g: Game, wave: number) => { while (g.wave < wave) { g.push({ t: 'c
 describe('modes', () => {
   it('the campaign has 50 waves with bosses at 40 and 50', () => {
     expect(content.economy.waveCount).toBe(50);
-    expect(Object.values(content.enemies).filter(e => e.boss).map(e => e.boss).sort((a, b) => a! - b!)).toEqual([10, 20, 30, 40, 50]);
+    expect(Object.entries(content.enemies).filter(([id,e]) => e.boss && !BOSS_VARIANT_IDS.includes(id)).map(([,e]) => e.boss).sort((a, b) => a! - b!)).toEqual([10, 20, 30, 40, 50]);
   });
   it('without endless mode the waves stop at 50', () => {
     const g = new Game(1, 'archer'); g.w.hp[g.bastionId] = g.w.maxHp[g.bastionId] = 1e12;
@@ -17,18 +17,26 @@ describe('modes', () => {
     expect(g.wave).toBe(50);
   });
   it('endless mode keeps going and cycles bosses (wave 60 → the Stone guardian again)', () => {
-    const g = new Game(1, 'archer', undefined, { endless: true }); g.w.hp[g.bastionId] = g.w.maxHp[g.bastionId] = 1e12;
+    const enemies=Object.fromEntries(Object.entries(content.enemies).filter(([id])=>!BOSS_VARIANT_IDS.includes(id)));
+    const g = new Game(1, 'archer', { ...content, enemies }, { endless: true }); g.w.hp[g.bastionId] = g.w.maxHp[g.bastionId] = 1e12;
     const bosses: string[] = [];
     for (let i = 0; i < 60; i++) { g.push({ t: 'callWave' }); g.step(); for (const e of g.events) if (e.t === 'waveStarted' && e.boss) bosses.push(e.boss); g.events.length = 0; }
     expect(g.wave).toBe(60);
-    expect(bosses).toEqual(['guardian', 'guardian', 'swarm_queen', 'swarm_queen', 'rift_lord', 'rift_lord', 'frost_titan', 'frost_titan', 'void_herald', 'void_herald', 'guardian', 'guardian']);
+    expect(bosses.map(id=>content.enemies[id].boss)).toEqual([10,10,20,20,30,30,40,40,50,50,10,10]);
   });
-  it('difficulty scales enemy HP and the Bastion (Hell vs Normal HP ratio, Bastion ×0.7)', () => {
-    const n = new Game(1, 'mage'), h = new Game(1, 'mage', undefined, { difficulty: 'hell' });
-    expect(h.w.maxHp[h.bastionId]).toBeCloseTo(n.w.maxHp[n.bastionId] * 0.7, 3);
-    const a = n.spawnEnemyAt('raider', 0, 30), b = h.spawnEnemyAt('raider', 0, 30);
-    expect(h.w.maxHp[b] / n.w.maxHp[a]).toBeCloseTo(2.99 / 1.3, 5); // Hell vs Normal multipliers
-    expect(h.w.kind[b]).toBe(KIND.enemy);
+  it('four preset target rates correspond to monotonically stronger enemies, also in expeditions', () => {
+    expect(Object.keys(content.difficulty)).toEqual(DIFFICULTY_IDS);
+    expect(DIFFICULTY_IDS.map(id=>WIN_TARGET[id])).toEqual([70,50,30,10]);
+    for(const expedition of [undefined,{id:'bastionnew',bonus:[{str:0,agi:0,int:0}]}]) {
+      const games=DIFFICULTY_IDS.map(difficulty=>new Game(1,'mage',undefined,{difficulty,expedition}));
+      expect(games.map(g=>g.difficultyId)).toEqual(DIFFICULTY_IDS);
+      for(let i=1;i<games.length;i++){
+        const [low,high]=[games[i-1],games[i]],a=low.spawnEnemyAt('raider',0,30),b=high.spawnEnemyAt('raider',0,30);
+        expect(high.w.maxHp[b]).toBeGreaterThan(low.w.maxHp[a]);
+        expect(high.w.dmg[b]).toBeGreaterThan(low.w.dmg[a]);
+        expect(high.w.kind[b]).toBe(KIND.enemy);
+      }
+    }
   });
 });
 
