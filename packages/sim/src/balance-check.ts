@@ -12,7 +12,7 @@ if (!tier || !['campaign','expedition'].includes(mode) || seeds.some(s=>!Number.
 const strategies = ['balanced','fortress'];
 const rows: {hero:string;strategy:string;seed:number;outcome:string;wave:number;tick:number}[] = [];
 for(const hero of Object.keys(content.heroes)) for(const seed of seeds) for(const strategy of strategies) {
-  const g=new Game(seed,hero,undefined,{autoLearn:true,difficulty:tier,waves,adaptive:false,
+  const g=new Game(seed,hero,undefined,{autoLearn:true,difficulty:tier,waves,adaptive:false,expeditionHeroTuning:process.env.BALANCE_ORIGINAL!== '1',
     ...(mode==='expedition'?{expedition:{id:'benchmarkv2',bonus:[{str:0,agi:0,int:0}]}}:{})});
   const bot=newBot(content.strategies.find(x=>x.id===strategy)!,seed);
   while(g.state==='playing'&&g.tick<130000) {

@@ -234,7 +234,7 @@ function buildSkills() {
   domLast.clear(); // fresh elements: forget cached values
   const g = game!;
   $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
-  const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
+  const cls = g.heroClassOf(g.cur) || 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   const pv = previews[cls];
   if (pv) { const art = !!HERO_ART[cls]; $('portrait').style.backgroundImage = `url(${pv}), ${$('portrait').style.backgroundImage}`; $('portrait').style.backgroundSize = art ? '175%, cover' : '200%, cover'; $('portrait').style.backgroundPosition = art ? '50% 16%, center' : '50% 14%, center'; $('pInit').textContent = ''; }
@@ -333,7 +333,7 @@ function renderStats() {
   const armRed = Math.round(armorReduction(s.armor, eco) * 100), aps = (1 + s.attackSpeed) / s.interval;
   const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ru'), pc = (v: number) => Math.round(v * 100) + '%';
   const cell = (label: string, v: string, cls = '') => `<div class="${cls}"><b>${v}</b>${label}</div>`;
-  const hid = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? '';
+  const hid = g.heroClassOf(g.cur);
   $('stTitle').innerHTML = (HERO_ART[hid] ? `<img class="stArt" src="${HERO_ART[hid]}" alt="">` : '') + `<span>${g.hero.def.name} · ур. ${g.hero.level}<small>${ROLE[hid]?.[0] ?? ''}</small>${story.heroes[hid] ? `<em class="why">${story.heroes[hid]}</em>` : ''}</span>`;
   $('stGrid').innerHTML = '<h4>Атрибуты</h4>' +
     cell('Сила' + (prim === 'str' ? ' ★ основная' : ''), f1(s.str), prim === 'str' ? 'prim' : '') +
@@ -563,7 +563,7 @@ function handle(ev: GameEvent[]) {
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
       persist(true); // drop the save of a finished run right away
-      const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
+      const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       saveJournal({id:historyMode+'-'+cls+'-'+g.seed+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt)});
@@ -606,7 +606,7 @@ function sendCmd(c: Command) { if (!game) return; if (net) net.send(c); else gam
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 9;
+const COOP_RULES = 10;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }

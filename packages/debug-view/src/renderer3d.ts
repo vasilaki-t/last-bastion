@@ -721,7 +721,7 @@ export class Renderer3D {
     this.camera.lookAt(this.target); this.wCenter.value.copy(this.target); uHero.value.set(tx, w.alive[h] ? 1 : 0, ty);
     this.sun.position.set(this.target.x + 22, 48, this.target.z + 12); this.sun.target.position.copy(this.target);
     const camQ = this.camera.quaternion;
-    const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior';
+    const cls = g.heroClassOf(g.cur) || 'warrior';
     if (cls !== this.heroCls) this.makeHero(cls);
 
     for (const k of this.enemyCount.keys()) this.enemyCount.set(k, 0);

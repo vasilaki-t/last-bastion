@@ -24,3 +24,24 @@ it('keeps old and new personal scores under distinct balance rules',()=>{
   expect(localRanking(rows,{difficulty:key,mode:'solo',chapter:1}).map(x=>x.id)).toEqual(['new']);
   expect(localRanking(rows,{difficulty:'normal',mode:'solo',chapter:1}).map(x=>x.id)).toEqual(['old']);
 });
+
+it('keeps the exact v8 expedition rules when resuming and saving an expedition with Lera',async()=>{
+ const id='priorhero123',expedition={id,bonus:[{str:0,agi:0,int:0}]};
+ const direct=new Game(503,'lera',undefined,{difficulty:'normal',expedition,expeditionHeroTuning:false});
+ const fresh=new Game(503,'lera',undefined,{difficulty:'normal',expedition});
+ expect(fresh.expeditionHeroTuning).toBe(true);
+ expect(fresh.hero.def).not.toEqual(direct.hero.def);
+ expect(fresh.heroClassOf(0)).toBe(direct.heroClassOf(0));
+ expect(new Game(503,'lera').hero.def).toEqual(direct.hero.def);
+ const cmds:[number,Command][]=[[0,{t:'callWave'}],[20,{t:'learn',key:'W'}],[55,{t:'cast',key:'W',x:1,y:15}],[85,{t:'moveTo',x:2,y:9}]];
+ for(let i=0;i<460;i++){for(const [tick,c] of cmds)if(tick===direct.tick)direct.push(c);direct.step();}
+ const key='lb_expedition_run_v1';
+ store().setItem(key,JSON.stringify({v:1,build:2178102133,seed:503,hero:'lera',difficulty:'normal',expedition,endless:false,tick:460,wave:direct.wave,level:direct.hero.level,savedAt:10,cmds}));
+ try {
+  const restored=await resume(()=>{},true);
+  expect(restored?.expeditionHeroTuning).toBe(false);
+  expect(restored?.stateHash()).toBe(direct.stateHash());
+  persist(true);
+  expect((await resume(()=>{},true))?.stateHash()).toBe(direct.stateHash());
+ } finally {store().removeItem(key);}
+});

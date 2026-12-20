@@ -36,7 +36,7 @@ describe('persistent private expeditions',()=>{
     expect(readBonus({str:0,agi:'6',int:0})).toEqual(emptyBonus());
     expect(readExpedition({id,bonus:[emptyBonus()]},2)).toBeUndefined();
     for(const cls of Object.keys(content.heroes)) {
-      const base=new Game(91,cls), full=new Game(91,cls,undefined,{expedition:{id,bonus:[{str:6,agi:0,int:6}]},chapter:4,waves:100,endless:true});
+      const base=new Game(91,cls,undefined,{expedition:{id,bonus:[emptyBonus()]}}), full=new Game(91,cls,undefined,{expedition:{id,bonus:[{str:6,agi:0,int:6}]},chapter:4,waves:100,endless:true});
       expect(full.chapter.id).toBe(1);expect(full.lastWave).toBe(EXPEDITION_WAVES);expect(full.endless).toBe(false);
       expect(full.gold).toBe(base.gold);expect(full.hero.items).toEqual(base.hero.items);
       expect(full.stats.moveSpeed).toBe(base.stats.moveSpeed);

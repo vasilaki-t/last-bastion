@@ -18,6 +18,7 @@ import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
+import { tunedExpeditionHeroes } from './expeditionTuning';
 export { DIFFICULTY_IDS, WIN_TARGET, newDifficultyId, expeditionDifficulty } from './balance';
 
 export const farm = farmJson;
@@ -135,6 +136,7 @@ export interface Content {
   map: MapDef; enemies: Record<string, EnemyDef>; combat: typeof combatJson; difficulty: Record<string, DifficultyDef>;
 }
 export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies, map, enemies, combat, difficulty };
+export const expeditionHeroes = tunedExpeditionHeroes(heroes);
 
 /** Content checks that run in tests and CI (spec 04 §7, «Схемы»). */
 export function validateContent(c: Content = content): string[] {
