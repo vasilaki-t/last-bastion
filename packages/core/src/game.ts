@@ -28,7 +28,7 @@ type CommandBody =
   | { t: 'buy'; plaza?: boolean; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
-  | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean }
+  | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | { t: 'dodge' }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome'; plaza?: boolean } // Altar of experience
@@ -70,6 +70,7 @@ type GameEventBody =
   | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
+  | { t: 'dodged'; x: number; y: number }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
   | { t: 'castFailed'; key: SkillKey; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
   | { t: 'learned'; key: SkillKey; level: number }
@@ -88,10 +89,12 @@ type GameEventBody =
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
 interface Missile { x: number; y: number; vx: number; vy: number; left: number; dmg: number; hitR: number; pierce: boolean; explodeR: number; hit: Set<number>; slow?: number; slowT?: number }
-interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean; heal: number }
+interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean; heal: number; healAllies?:boolean }
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
-interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number> }
+interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number>; avoid?: boolean }
 const DASH_SPEED = 35;
+export const DODGE_COOLDOWN = 8, DODGE_DISTANCE = 5.2;
+const DODGE_SPEED = 28, DODGE_HOLD = 1.6;
 /** Summoned unit kinds (index stored in world.type for rendering). */
 /** Attack elements: 0 none, 1 freeze (chance to freeze), 2 ice (slow), 3 fire (burn), 4 poison (long poison). */
 export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
@@ -164,6 +167,9 @@ export class Game {
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
   facing = { x: 0, y: -1 };
   private dash: Dash | null = null;
+  private dodgeAt = 0;
+  get dodgeCooldown() { return Math.max(0,this.dodgeAt-this.tick)*this.dt; }
+  canDodge() { return this.state==='playing' && !!this.w.alive[this.heroId] && this.w.stun[this.heroId]<=0 && !this.dash && this.dodgeAt<=this.tick; }
   private missiles: Missile[] = [];
   private zones: Zone[] = [];
   private delayed: Delayed[] = [];
@@ -174,7 +180,7 @@ export class Game {
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
   private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'returnAt',
-    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
+    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
   cur = 0;
@@ -201,7 +207,7 @@ export class Game {
   private freshPlayer(c: Content) {
     Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
-      heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
+      heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
 
   readonly expedition: ExpeditionRun | undefined;
@@ -599,6 +605,7 @@ export class Game {
       else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'returnScroll') this.startReturn();
+      else if (c.t === 'dodge') this.startDodge();
       else if (c.t === 'autoRepair' && typeof c.on === 'boolean' && (!c.on || this.atShop('bastion', true))) this.autoRepair = c.on;
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
@@ -933,6 +940,7 @@ export class Game {
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
       w.alive[id] = 0; // the hero id is never reused
+      if (this.dash?.avoid) this.dash=null;
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');
       this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;
     } else if (w.kind[id] === KIND.bastion) {
@@ -996,7 +1004,10 @@ export class Game {
       else return;
     }
     const runSpeed = w.speed[h] + (this.buff.t > 0 ? this.buff.move : 0);
-    if (this.dash) { this.dashStep(); return; }
+    if (this.dash) {
+      if (this.dash.avoid && w.stun[h]>0) this.dash=null;
+      else { this.dashStep(); return; }
+    }
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
 
     let { dx, dy } = this.heroMove, moving = false;
@@ -1017,9 +1028,11 @@ export class Game {
       (!this.farmHome.has(e) || this.tick <= this.previousThroughTick || this.onFarm(h)) &&
       (moving || !a || Math.hypot(w.x[e] - a.x, w.y[e] - a.y) - w.r[e] <= leash);
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
+    // Don't auto-chase back into the mark immediately after a dodge. Explicit targets still work.
+    const holdAfterDodge = t < 0 && this.dodgeCooldown > DODGE_COOLDOWN - DODGE_HOLD;
     if (t < 0) {
       this.focus = -1;
-      const look = moving ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
+      const look = (moving || holdAfterDodge) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
       if (t >= 0 && (w.gap(h, t) > look || !nearAnchor(t))) t = -1;
       if (t < 0) {
@@ -1032,7 +1045,7 @@ export class Game {
       return;
     }
     if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) { if (w.atkCd[h] <= 0) this.attack(h, t); }
-    else if (!moving) this.moveToward(h, w.x[t], w.y[t], runSpeed);
+    else if (!moving && !holdAfterDodge) this.moveToward(h, w.x[t], w.y[t], runSpeed);
   }
 
   private enemyUpdate(id: number) {
@@ -1254,7 +1267,7 @@ export class Game {
           const at = e.atCaster || e.followCaster || self, amount = this.lv(e.amount, ctx) * sp, tick = e.tick ?? 0.5;
           // A whole number of pulses (duration / tick), so float drift never adds an extra one.
           this.zones.push({ x: at ? w.x[h] : ctx.x, y: at ? w.y[h] : ctx.y, r: e.radius!, pulses: Math.max(1, Math.round(this.lv(e.duration, ctx) / tick)), tick, next: 0,
-            dmg: e.perSecond ? amount * tick : amount, slow: this.lv(e.slow, ctx), slowT: e.slowDuration ?? tick, follow: !!e.followCaster, heal: this.lv(e.heal, ctx) * tick });
+            dmg: e.perSecond ? amount * tick : amount, slow: this.lv(e.slow, ctx), slowT: e.slowDuration ?? tick, follow: !!e.followCaster, heal: this.lv(e.heal, ctx) * tick, healAllies:e.healAllies });
           break;
         }
         case 'heal_self': this.healHero(this.lv(e.amount, ctx)); break;
@@ -1313,9 +1326,49 @@ export class Game {
     }
   }
   private healHero(v: number) { const w = this.w, h = this.heroId; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + v); }
+  /** Dodge is deliberate displacement, not damage or immunity. */
+  private startDodge() {
+    if (!this.canDodge()) return;
+    const h=this.heroId, w=this.w, m=this.heroMove;
+    const goal=this.heroMoveTo;
+    let dx=m.dx,dy=m.dy;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx,dy)<.05) {
+      dx=goal?goal.x-w.x[h]:this.facing.x; dy=goal?goal.y-w.y[h]:this.facing.y;
+    }
+    const n=Math.hypot(dx,dy);
+    if(!Number.isFinite(n)||n<.05)return;
+    if(this.returnAt)this.cancelReturn();
+    this.heroMoveTo=null;this.anchor=null;this.focus=-1;
+    this.facing={x:dx/n,y:dy/n};
+    this.dash={dx:dx/n,dy:dy/n,left:DODGE_DISTANCE,dmg:0,width:0,hit:new Set(),avoid:true};
+    this.dodgeAt=this.tick+Math.ceil(DODGE_COOLDOWN/this.dt);
+    this.events.push({t:'dodged',x:w.x[h],y:w.y[h]});
+  }
+  private dodgeBlocked(x:number,y:number,h:number) {
+    const w=this.w, r=w.r[h], half=this.c.map.size/2-1;
+    if(Math.abs(x)>half || Math.abs(y)>half)return true;
+    // Query all cells touched by the hero, including the neighboring side of a wall.
+    for(let cx=Math.floor((x-r)/8);cx<=Math.floor((x+r)/8);cx++)
+      for(let cy=Math.floor((y-r)/8);cy<=Math.floor((y+r)/8);cy++)
+        for(const o of this.obs.get(cx*1000+cy)??[]){
+          const d=(x-o.x)**2+(y-o.y)**2;
+          if(d<(o.r+r)**2 && d<(w.x[h]-o.x)**2+(w.y[h]-o.y)**2)return true;
+        }
+    return false;
+  }
   private dashStep() {
     const w = this.w, h = this.heroId, d = this.dash!, half = this.c.map.size / 2 - 1;
-    const s = Math.min(d.left, DASH_SPEED * this.dt);
+    const s = Math.min(d.left, (d.avoid ? DODGE_SPEED : DASH_SPEED) * this.dt);
+    if (d.avoid) {
+      // Small substeps keep the roll from tunneling across thin scenery.
+      const n=Math.ceil(s/.35), dx=d.dx*s/n, dy=d.dy*s/n;
+      for(let i=0;i<n;i++){
+        const x=w.x[h]+dx,y=w.y[h]+dy;
+        if(this.dodgeBlocked(x,y,h)){this.dash=null;return;}
+        w.x[h]=x;w.y[h]=y;
+      }
+      d.left-=s;if(d.left<=1e-6)this.dash=null;return;
+    }
     w.x[h] = Math.max(-half, Math.min(half, w.x[h] + d.dx * s)); w.y[h] = Math.max(-half, Math.min(half, w.y[h] + d.dy * s));
     d.left -= s;
     if (d.dmg > 0) this.forEnemiesIn(w.x[h], w.y[h], d.width, j => { if (!d.hit.has(j)) { d.hit.add(j); this.damage(j, d.dmg, h, false, true); } });
@@ -1343,6 +1396,12 @@ export class Game {
         z.next += z.tick; z.pulses--;
         this.forEnemiesIn(z.x, z.y, z.r, j => { if (z.dmg) this.damage(j, z.dmg, h, false, true); if (z.slow) this.applySlow(j, z.slow, z.slowT); });
         if (z.heal && w.alive[h] && Math.hypot(w.x[h] - z.x, w.y[h] - z.y) <= z.r) this.healHero(z.heal);
+        if(z.healAllies && z.heal>0 && this.playerCount>1){
+          for(const ally of this.heroIds()){
+            if(ally===h || !w.alive[ally] || Math.hypot(w.x[ally]-z.x,w.y[ally]-z.y)>z.r)continue;
+            w.hp[ally]=Math.min(w.maxHp[ally],w.hp[ally]+z.heal*.6);
+          }
+        }
       }
     }
     this.zones = this.zones.filter(z => z.pulses > 0);
@@ -1853,6 +1912,10 @@ export class Game {
   // ---------- final battle ----------
   // After the last wave a boss steps out of every portal, each tougher than the hero; the game is won only when all fall.
   readonly waitingBosses = new Set<number>();
+  private finalBossRoster: {id:number;gen:number}[]=[];
+  get finalBossTotal() { return this.finalBossRoster.length; }
+  finalBossAlive(id:number,gen:number) { return !!this.w.alive[id] && this.w.gen[id]===gen; }
+  finalBossMarkers() { return this.finalBossRoster.map(({id,gen},i)=>({id,number:i+1,alive:this.finalBossAlive(id,gen)})); }
   finalStage = 0; // 0 not yet, 1 bosses on the field
   private startFinal() {
     const c = this.c, w = this.w, h = this.heroId;
@@ -1864,6 +1927,7 @@ export class Game {
       const type = names.includes(variant) ? canonical : variant;
       this.spawnEnemy({ at:0, type:this.enemyTypes.indexOf(type), gate:gi, elite:false, bossAs:type===canonical?undefined:c.enemies[canonical].boss });
       const id = this.lastSpawned;
+      this.finalBossRoster.push({id,gen:w.gen[id]});
       if (this.tick > this.soloGuardThroughTick) this.waitingBosses.add(id);
       // Tougher than the hero: at least a minute of the hero's own damage to bring down, hits that hurt.
       const hp = Math.max(w.maxHp[id] * 2.5, heroDps * 60), dmg = Math.max(w.dmg[id] * 1.5, w.maxHp[h] * 0.08);

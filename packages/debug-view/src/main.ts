@@ -49,6 +49,7 @@ function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.di
 
 // ---------- start ----------
 const ROLE: Record<string, [string, string]> = {
+  vera:['Курьер рубежа','Рывки сквозь строй и щит, чтобы пережить ответ.'], sokol:['Стрелок каменоломен','Рикошеты по врагам в группе и отскок назад.'], niva:['Хранительница сада','Замедляет волны, лечится в роще и укрепляет Бастион.'],
   ravna: ['Дозорная', 'Держит узкие проходы, замедляет волны и защищается щитом.'],
   mirra: ['Грозомерка', 'Цепные разряды и зоны контроля; опасна на расстоянии.'],
   lera: ['Повелительница драконов', 'Огненное дыхание веером, призыв дракончиков, драконья стая.'], roma: ['Громила с крюком', 'Якорный крюк подтягивает врага, удар по палубе, якорная мельница.'], lancer: ['Копейщик', 'Выпад копьём, вихрь, небесное копьё с неба.'], frostwitch: ['Ледяная ведьма', 'Ледяные осколки, заморозка, ледяной щит, вьюга.'], stoneguard: ['Каменный страж', 'Сотрясение, каменная кожа, голем, землетрясение.'],
@@ -225,7 +226,7 @@ const BOSS_HINT: Record<string,string> = {
   bog_matron: 'Перехватывайте гончих и выходите из красных кругов.',
   storm_regent: 'Не стойте в красном круге. Под конец босс атакует быстрее.',
 };
-const ABIL_ICON: Record<string, string> = { ravna_breaker: 'hammer', ravna_bulwark: 'shield', ravna_oath: 'shield', ravna_last_line: 'aura', mirra_sparks: 'bounce', mirra_field: 'aura', mirra_coil: 'burst', mirra_thunderhead: 'rain', lera_breath: 'fire', lera_drake: 'wing', lera_scales: 'shield', lera_flight: 'army', roma_hook: 'chain', roma_slam: 'hammer', roma_vest: 'shield', roma_mill: 'burst', lancer_lunge: 'spear', lancer_whirl: 'burst', lancer_stance: 'aura', lancer_skyspear: 'meteor', frost_shards: 'fan', frost_ring: 'frost', frost_armor: 'shield', frost_blizzard: 'rain', stone_slam: 'hammer', stone_skin: 'shield', stone_golem: 'army', stone_quake: 'burst', warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
+const ABIL_ICON: Record<string, string> = { vera_pierce:'dash', vera_crossguard:'shield', vera_stride:'wing', vera_wake:'burst', sokol_pin:'spear', sokol_roll:'blink', sokol_angle:'bounce', sokol_crossfire:'rain', niva_thorn:'spear', niva_grove:'sun', niva_bark:'shield', niva_seal:'aura', ravna_breaker: 'hammer', ravna_bulwark: 'shield', ravna_oath: 'shield', ravna_last_line: 'aura', mirra_sparks: 'bounce', mirra_field: 'aura', mirra_coil: 'burst', mirra_thunderhead: 'rain', lera_breath: 'fire', lera_drake: 'wing', lera_scales: 'shield', lera_flight: 'army', roma_hook: 'chain', roma_slam: 'hammer', roma_vest: 'shield', roma_mill: 'burst', lancer_lunge: 'spear', lancer_whirl: 'burst', lancer_stance: 'aura', lancer_skyspear: 'meteor', frost_shards: 'fan', frost_ring: 'frost', frost_armor: 'shield', frost_blizzard: 'rain', stone_slam: 'hammer', stone_skin: 'shield', stone_golem: 'army', stone_quake: 'burst', warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
   mage_fireball: 'fire', mage_nova: 'frost', mage_blink: 'blink', mage_meteor: 'meteor', assassin_backstab: 'dagger', assassin_mark: 'eye', assassin_shadowstep: 'smoke', assassin_clones: 'clones',
   paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army',
   berserk_spin: 'burst', berserk_blood: 'fire', berserk_leap: 'dash', berserk_frenzy: 'counter', shaman_chain: 'bounce', shaman_totem: 'sun', shaman_wolves: 'army', shaman_storm: 'rain', engineer_turret: 'crown', engineer_mines: 'burst', engineer_repair: 'shield', engineer_golem: 'army', druid_roots: 'curse', druid_swarm: 'smoke', druid_bear: 'shield', druid_treant: 'army', huntress_beast: 'eye', huntress_net: 'frost', huntress_mark: 'eye', huntress_pack: 'army', chrono_slow: 'frost', chrono_rewind: 'roll', chrono_haste: 'dash', chrono_stop: 'aura' };
@@ -280,7 +281,7 @@ function buildSkills() {
     btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1); });
   }
 }
-const names: Record<string, string> = { ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
+const names: Record<string, string> = { vera_pierce:'Прорыв', vera_crossguard:'Путевой щит', vera_stride:'Лёгкий шаг', vera_wake:'Сквозь строй', sokol_pin:'Меткий выстрел', sokol_roll:'Отскок', sokol_angle:'Угол рикошета', sokol_crossfire:'Перекрёстный обстрел', niva_thorn:'Терновый круг', niva_grove:'Целебная роща', niva_bark:'Живая крепь', niva_seal:'Печать корней', ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 /** How far and how wide an aimable ability reaches (for the aim marker). */
 function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
   if (a.id === 'lera_drake') return { range: DRAGON_DEPLOY_RANGE, radius: 2 };
@@ -445,6 +446,10 @@ addEventListener('keydown', e => {
   if (!game) return;
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
+  if (e.code === 'Space') {
+    if(e.target instanceof HTMLElement && e.target.closest('button,input,select,textarea,[contenteditable="true"]'))return;
+    e.preventDefault(); if(!e.repeat)quickDodge();return;
+  }
   if (e.code === 'KeyT' && !e.repeat) quickReturn();
   if (e.code === 'KeyN') sendCmd({ t: 'callWave' });
   if (e.code === 'KeyB') { const s = game.nearShop(); if (s) { if (shopOpen) { shopOpen = null; shopKey = ''; renderShop(); } else openShop(s); } return; }
@@ -540,6 +545,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
     else if (e.t === 'boonPicked') { const d = boonDef(e.id); if (d) tip(`Дар: ${d.name} — ${d.desc}`, 3); renderBoons(); }
     else if (e.t === 'thunder') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.4, c: '#ffe25a' }); r3d?.shake(0.08); }
+    else if (e.t === 'dodged') { rings.push({x:e.x,y:e.y,r:1.65,t:.3,c:'#b8f1ff'}); vib(18); }
     else if (e.t === 'returnStarted') tip('Возврат к бастиону… Не двигайтесь', 2);
     else if (e.t === 'returnCancelled') tip('Возврат прерван, свиток сохранён', 2);
     else if (e.t === 'returnArrived') { r3d?.showMarker(e.x, e.y); tip('Вы вернулись к бастиону', 2); }
@@ -553,7 +559,7 @@ function handle(ev: GameEvent[]) {
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Босс призывает гончих', summon_at_hp: 'Босс зовёт подкрепление', enrage: 'Босс в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'bossAwake') { const id=g.enemyTypes[g.w.type[e.id]]; banner('Босс вступил в бой', content.enemies[id]?.name ?? ''); if (BOSS_HINT[id]) tip(BOSS_HINT[id], 5); }
     else if (e.t === 'waveCleared') { const xp=g.expedition?earnExpedition(g,e.wave):earnMastery(g,e.wave); if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3); }
-    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip(`Ферма закрыта. Боссы ждут у порталов: подойдите на ${g.c.combat.enemyAggroRadius} м.`, 6); r3d?.shake(0.8); }
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip('Боссы пронумерованы на мини-карте. Подходите к ним по одному; из красной зоны выходите уворотом.', 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
@@ -606,7 +612,7 @@ function sendCmd(c: Command) { if (!game) return; if (net) net.send(c); else gam
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 10;
+const COOP_RULES = 11;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
@@ -1165,6 +1171,21 @@ $('grow').addEventListener('click', e => {
   if (b.dataset.pt) sendCmd({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
 });
 
+let dangerGame:Game|null=null,dangerTick=-1,dangerAtHero=false;
+function dodgeWarning(g:Game) {
+  if (dangerGame!==g || dangerTick!==g.tick) {
+    dangerGame=g;dangerTick=g.tick;
+    const w=g.w,h=g.heroId;
+    dangerAtHero=g.telegraphs().some(m=>Math.hypot(m.x-w.x[h],m.y-w.y[h])<=m.r+w.r[h] && m.k<1);
+  }
+  return dangerAtHero;
+}
+function quickDodge() {
+  const g=game;
+  if(!g || paused || shopOpen || !$('storyOv').hidden || !$('end').hidden || !$('settings').hidden || !g.canDodge()) return;
+  pushMove();shopWant=null;sendCmd({t:'dodge'});
+}
+$('dodge').onclick=quickDodge;
 function quickReturn() {
   const g = game;
   if (!g || paused || g.state !== 'playing' || !g.returnScrolls() || g.inPlaza() || g.returnAt || (g.itemCds[RETURN_SCROLL] ?? 0) > 0) return;
@@ -1210,7 +1231,7 @@ function minimap() {
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
-  const open = new Set((game?.c.map ?? content.map).gateOrder.slice(0, dirs.count));
+  const open = new Set(g.endless || g.wave<g.lastWave ? g.c.map.gateOrder.slice(0, dirs.count) : []);
   for (const gt of (game?.c.map ?? content.map).gates) {
     mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();
     const [gx, gy] = gt.road[0];
@@ -1245,6 +1266,14 @@ function minimap() {
     const kd = w.kind[i];
     if (kd === KIND.enemy) { if (w.flags[i] & FLAG.neutral) continue; mmc.fillStyle = w.flags[i] & FLAG.boss ? '#ff3aff' : '#ff5a3a'; const s = w.flags[i] & FLAG.boss ? 6 : 3; mmc.fillRect(P(w.x[i]) - s / 2, P(w.y[i]) - s / 2, s, s); }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
+  }
+  for(const m of g.finalBossMarkers()){
+    if(!m.alive)continue;
+    const x=Math.max(10,Math.min(S-10,P(w.x[m.id]))),y=Math.max(10,Math.min(S-10,P(w.y[m.id])));
+    mmc.beginPath();mmc.arc(x,y,8,0,Math.PI*2);
+    mmc.fillStyle=g.waitingBosses.has(m.id)?'#2b1c36':'#8a283a';mmc.fill();
+    mmc.strokeStyle=g.waitingBosses.has(m.id)?'#f4ce7e':'#ffb29b';mmc.lineWidth=2;mmc.stroke();
+    mmc.fillStyle='#fff6d8';mmc.font='bold 10px system-ui';mmc.textAlign='center';mmc.fillText(String(m.number),x,y+3.4);
   }
   if (g.playerCount > 1) for (const id of g.heroIds()) if (id !== g.heroId && w.alive[id]) { mmc.fillStyle = '#5ab0ff'; mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), 3.5, 0, 7); mmc.fill(); }
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
@@ -1339,7 +1368,8 @@ function hud() {
   { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); if (el.textContent !== t) { el.textContent = t; el.hidden = !t; } }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
-  T('cTimer', (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}` + (threat ? ` · ${threat}` : ''));
+  T('cTimer',g.finalBossTotal?`Боссы: ${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
+    (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}` + (threat ? ` · ${threat}` : ''));
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   const bastionHealth = Math.max(0, Math.min(1, w.hp[g.bastionId] / w.maxHp[g.bastionId]));
   Wd('bastBar', bastionHealth);
@@ -1350,8 +1380,13 @@ function hud() {
   const poor = g.gold < (g.bastionPrice('repair') ?? 0);
   auto.classList.toggle('poor', poor);
   auto.title = poor ? 'Авторемонт: не хватает золота' : 'Авторемонт включён';
+  const dodge=$('dodge') as HTMLButtonElement, dodgeSeconds=Math.ceil(g.dodgeCooldown);
+  dodge.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || paused || !$('storyOv').hidden;
+  dodge.disabled=!g.canDodge();
+  dodge.classList.toggle('danger',!dodge.hidden && dodgeWarning(g));
+  T('dodge',dodgeSeconds?`${dodgeSeconds} с`:'Уворот');
   const scroll = $('returnScroll') as HTMLButtonElement, charges = g.returnScrolls(), cd = Math.max(0, Math.ceil(g.itemCds[RETURN_SCROLL] ?? 0));
-  scroll.hidden = !farmVisible || !charges || g.inPlaza();
+  scroll.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || !charges || g.inPlaza();
   scroll.disabled = !!g.returnAt || cd > 0;
   T('returnScroll', g.returnAt ? '↩ …' : cd ? cd + ' с' : 'ТП ' + charges);
   scroll.setAttribute('aria-label', g.returnAt ? 'Возврат к бастиону начат' : `Свиток возврата к бастиону, осталось ${charges}`);

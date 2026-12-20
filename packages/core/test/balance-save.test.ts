@@ -45,3 +45,22 @@ it('keeps the exact v8 expedition rules when resuming and saving an expedition w
   expect((await resume(()=>{},true))?.stateHash()).toBe(direct.stateHash());
  } finally {store().removeItem(key);}
 });
+
+it('continues a v9 tuned expedition and can save a dodge in the same run',async()=>{
+ const id='rollsaveme',expedition={id,bonus:[{str:0,agi:0,int:0}]};
+ const opts={difficulty:'normal',expedition};
+ const old=new Game(503,'lera',undefined,opts);
+ const cmds:[number,Command][]=[[0,{t:'callWave'}],[20,{t:'learn',key:'W'}],[30,{t:'cast',key:'W',x:1,y:15}]];
+ for(let i=0;i<120;i++){for(const [tick,c] of cmds)if(tick===old.tick)old.push(c);old.step();}
+ const key='lb_expedition_run_v1';
+ store().setItem(key,JSON.stringify({v:1,build:3682988999,seed:503,hero:'lera',...opts,expeditionHeroTuning:true,endless:false,tick:120,wave:old.wave,level:old.hero.level,savedAt:10,cmds}));
+ try {
+  const restored=await resume(()=>{},true);
+  expect(restored?.expeditionHeroTuning).toBe(true);
+  expect(restored?.stateHash()).toBe(old.stateHash());
+  restored!.push({t:'dodge'});restored!.run(8);persist(true);
+  const resumed=await resume(()=>{},true);
+  expect(resumed?.dodgeCooldown).toBeGreaterThan(7);
+  expect(resumed?.stateHash()).toBe(restored?.stateHash());
+ } finally {store().removeItem(key);}
+});

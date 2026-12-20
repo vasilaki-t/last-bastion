@@ -89,6 +89,7 @@ export function soundEvents(ev: GameEvent[], g: Game) {
       abilitySound(new Set(flat.map(x => String(x.type))), flat);
     });
     else if (e.t === 'levelUp') play('lvl', 300, () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'triangle', 0.06), i * 70)));
+    else if(e.t==='dodged' && (e.p===undefined || e.p===g.cur))play('dodge',120,()=>tone(410,.13,'triangle',.035,-215));
     else if (e.t === 'heroDied') play('die', 500, () => tone(220, 0.6, 'sawtooth', 0.07, -160));
     else if (e.t === 'waveStarted') play('wave', 500, () => { tone(110, 0.5, 'square', 0.05); if (e.boss) setTimeout(() => tone(82, 0.9, 'sawtooth', 0.07), 300); });
     else if (e.t === 'bought' || e.t === 'upgraded') play('buy', 100, () => tone(880, 0.12, 'triangle', 0.05, 220));

@@ -40,3 +40,20 @@ it('new item trees are valid and previous Arena profiles retain progress',()=>{
     expect(readArena(JSON.stringify(restored))).toEqual(restored);
   }
 });
+
+it('Vera, Sokol and Niva fill three stats and can share a co-op expedition roster',()=>{
+  const g=new Game(8,'vera',undefined,{coop:['vera','sokol','niva']});
+  expect(g.heroIds().map((_,slot)=>g.heroClassOf(slot))).toEqual(['vera','sokol','niva']);
+  expect(['vera','sokol','niva'].map(id=>content.heroes[id].primary)).toEqual(['str','agi','int']);
+});
+it('each new hero can use their signature defensive move',()=>{
+  for(const id of ['vera','sokol','niva']) {
+    const g=new Game(8,id), h=g.heroId;
+    g.w.x[h]=40;g.w.y[h]=40;
+    g.hero.skills.W=1;g.mana=10000;
+    expect(g.cast('W'),id).toBe(true);
+    if(id==='vera') expect(g.shield).toBeGreaterThan(0);
+    else if(id==='sokol') expect(Math.hypot(g.w.x[h]-40,g.w.y[h]-40)).toBeGreaterThan(3);
+    else expect(g.debugShapes().zones).toHaveLength(1);
+  }
+});

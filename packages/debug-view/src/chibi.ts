@@ -186,6 +186,9 @@ export function buildMerged(L: Look, q = 10): THREE.BufferGeometry {
 
 // Matched to the owner's hand-drawn portraits (assets/heroes).
 export const HERO_LOOKS: Record<string, Look> = {
+  vera: { eye:0xd4a350,skin:0xd39c83,body:0x94492f,trim:0xe0ad64,accent:0xffdc87,hair:0x3b2220,head:'band',weapon:'spear',offhand:'kite',cape:0x5e332c,shield:0x8a3b2e,emblem:0xffdc87,fringe:true },
+  sokol: { eye:0x89d2c4,skin:0xd0ac88,body:0x3d5361,trim:0x775647,accent:0xbde4ec,hair:0x261c20,head:'hood',weapon:'bow',back:'quiver',cape:0x293841,boots:0x774c36 },
+  niva: { eye:0x81cf72,skin:0xedbf91,body:0x416543,trim:0xd9b065,accent:0xf6e3a3,hair:0x937255,head:'antlers',weapon:'staff',robe:true,hem:0xbeb470,sleeves:true,braid:true,cape:0x214f3a },
   ravna: { eye: 0xa47850, skin: 0xdeadc0, body: 0x602d40, trim: 0xb7c4c9, accent: 0xffad60, hair: 0x31211d, head: 'crest', weapon: 'hammer', offhand: 'kite', cape: 0x632b40, pauldron: 0x9aa8a9, helm: 0x8f9c9e, shield: 0x602d40, emblem: 0xffad60, braid: true, fringe: true, boots: 0x592b26 },
   mirra: { eye: 0x56e6c5, skin: 0xd89573, body: 0x234c47, trim: 0xbc763d, accent: 0x86fce1, hair: 0x382625, head: 'goggles', weapon: 'staff', robe: true, hem: 0xbc763d, sleeves: true, braid: true, cape: 0x153d48, boots: 0x593c30 },
   warrior: { eye: 0x3a6ab0, skin: 0xf1c7a0, body: 0x2f5aa8, trim: 0xc8d0da, accent: 0xd03a2a, hair: 0x7a4a22, head: 'helmet', weapon: 'sword', offhand: 'shield', pauldron: 0xc8d0da, boots: 0x7a4a2a, shield: 0x2a4a9a, emblem: 0xd03a2a, fringe: true },

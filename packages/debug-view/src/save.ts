@@ -1,7 +1,7 @@
 // Run save/resume by command log: the core is deterministic (seeded RNG, fixed tick, command-driven),
 // so a run is fully described by its seed, options and the commands with the tick they were issued on.
 import { content, farm, legacyDifficulty, expeditionDifficulty, expeditionHeroes, BOSS_VARIANT_IDS, type Content } from '@lb/content';
-import { ADDED_HERO_IDS, ADDED_ITEM_IDS } from '../../content/src/extraRoster';
+import { ADDED_HERO_IDS, ADDED_ITEM_IDS, LATEST_HERO_IDS } from '../../content/src/extraRoster';
 import { Game, readExpedition, type Carry, type Command, type ExpeditionRun } from '@lb/core';
 
 const KEY = 'lb_run_v1', EXP_KEY = 'lb_expedition_run_v1';
@@ -13,15 +13,15 @@ interface SaveData extends SaveMeta { expeditionHeroTuning?: boolean; farmThroug
 // cannot silently turn into a different fight. New runs use the calibrated profiles.
 export const legacyContent:Content = {
   ...content, difficulty:legacyDifficulty,
-  heroes:Object.fromEntries(Object.entries(content.heroes).filter(([id])=>!ADDED_HERO_IDS.includes(id))),
+  heroes:Object.fromEntries(Object.entries(content.heroes).filter(([id])=>!ADDED_HERO_IDS.includes(id) && !LATEST_HERO_IDS.includes(id))),
   items:content.items.filter(i=>!ADDED_ITEM_IDS.includes(i.id)),
   enemies:Object.fromEntries(Object.entries(content.enemies).filter(([id])=>!BOSS_VARIANT_IDS.includes(id))),
 };
 function fingerprint() {
-  const s = 'chapters-9' + JSON.stringify(content) + JSON.stringify(farm) + JSON.stringify(expeditionDifficulty) + JSON.stringify(expeditionHeroes);
+  const s = 'chapters-10' + JSON.stringify(content) + JSON.stringify(farm) + JSON.stringify(expeditionDifficulty) + JSON.stringify(expeditionHeroes);
   let h = 2166136261; for(let i=0;i<s.length;i++) {h^=s.charCodeAt(i);h=Math.imul(h,16777619);} return h>>>0;
 }
-const BUILD = fingerprint(), PRE_HERO_TUNING=2178102133, PRE_BALANCE=269835977, PRE_MOBILITY=3940331526, PRE_TRADE=472358521, SOLO=3525110928, CLASSIC=556047840, PREVIOUS=1595832183, ORIGINAL=2613699486;
+const BUILD = fingerprint(), PRE_DODGE=3682988999, PRE_HERO_TUNING=2178102133, PRE_BALANCE=269835977, PRE_MOBILITY=3940331526, PRE_TRADE=472358521, SOLO=3525110928, CLASSIC=556047840, PREVIOUS=1595832183, ORIGINAL=2613699486;
 
 /** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
 const memStore = new Map<string, string>();
@@ -88,14 +88,14 @@ export function clearSave(realm = false) { store().removeItem(saveKey(realm)); i
 export function stopTracking() { meta = null; game = null; cmds = []; }
 
 export function savedRun(realm=false): (SaveData & { compatible: boolean }) | null {
-  try { const raw = store().getItem(saveKey(realm)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)) return null; return { ...d, legacyBalance:(d.build!==BUILD && d.build!==PRE_HERO_TUNING) || d.legacyBalance===true, compatible: d.build === BUILD || d.build===PRE_HERO_TUNING || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
+  try { const raw = store().getItem(saveKey(realm)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)) return null; return { ...d, legacyBalance:(d.build!==BUILD && d.build!==PRE_DODGE && d.build!==PRE_HERO_TUNING) || d.legacyBalance===true, compatible: d.build === BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
 }
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
 export async function resume(onProgress: (k: number) => void,realm=false): Promise<Game | null> {
   const d = savedRun(realm); if (!d || !d.compatible) return null;
   const legacyBalance=d.legacyBalance===true;
-  const currentTerrain=d.build===BUILD || d.build===PRE_HERO_TUNING;
-  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, expeditionHeroTuning:d.build===BUILD && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
+  const currentTerrain=d.build===BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING;
+  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, expeditionHeroTuning:(d.build===BUILD || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
   g.farmThroughTick = currentTerrain ? d.farmThroughTick??-1 : d.tick;
   const modern = currentTerrain || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE;
   g.itemTradeThroughTick = currentTerrain || d.build === PRE_BALANCE || d.build === PRE_MOBILITY ? d.itemTradeThroughTick ?? -1 : d.tick;

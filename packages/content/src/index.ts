@@ -43,7 +43,7 @@ export interface EffectDef {
   type: 'damage_area' | 'stun_area' | 'slow_area' | 'dash' | 'blink' | 'projectiles' | 'zone' | 'delayed' | 'heal_self' | 'heal_bastion'
     | 'empower_attack' | 'mark' | 'stealth' | 'summon' | 'shield' | 'invulnerable' | 'curse' | 'buff' | 'chain' | 'hook';
   element?: Element; unit?: 'clone' | 'skeleton' | 'wolf' | 'turret' | 'golem' | 'treant' | 'beast' | 'drake'; atPoint?: boolean;
-  attackSpeed?: LevelValue; damageMult?: LevelValue; move?: LevelValue; lifesteal?: LevelValue; dmgShare?: LevelValue; hpShare?: number; hp?: LevelValue; dmg?: LevelValue; heal?: LevelValue; armor?: LevelValue; bastion?: boolean;
+  attackSpeed?: LevelValue; damageMult?: LevelValue; move?: LevelValue; lifesteal?: LevelValue; dmgShare?: LevelValue; hpShare?: number; hp?: LevelValue; dmg?: LevelValue; heal?: LevelValue; healAllies?: boolean; armor?: LevelValue; bastion?: boolean;
   radius?: number; amount?: LevelValue; duration?: LevelValue; distance?: LevelValue; width?: number;
   count?: LevelValue; spread?: number; speed?: number; range?: number; pierce?: boolean; hitRadius?: number; explodeRadius?: number;
   tick?: number; perTick?: boolean; perSecond?: boolean; slow?: LevelValue; slowDuration?: number; followCaster?: boolean; atCaster?: boolean;

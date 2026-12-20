@@ -8497,5 +8497,1242 @@
     }
    ]
   ]
+ },
+ "vera": {
+  "name": "Вера",
+  "primary": "str",
+  "base": {
+   "str": 24,
+   "agi": 14,
+   "int": 12
+  },
+  "growth": {
+   "str": 1.95,
+   "agi": 0.98,
+   "int": 0.78
+  },
+  "baseHp": 207,
+  "baseMana": 100,
+  "baseDamage": 25,
+  "attackInterval": 1.5,
+  "range": 1.8,
+  "moveSpeed": 5.8,
+  "baseArmor": 3,
+  "skillOrder": [
+   "R",
+   "Q",
+   "W",
+   "E"
+  ],
+  "abilities": [
+   {
+    "key": "Q",
+    "id": "vera_pierce",
+    "kind": "active",
+    "maxLevel": 10,
+    "target": "direction",
+    "cooldown": [
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8
+    ],
+    "mana": [
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55
+    ],
+    "damage": [
+     72,
+     126,
+     180,
+     234,
+     288,
+     342,
+     396,
+     450,
+     504,
+     558
+    ],
+    "botUse": "target",
+    "botRadius": 7,
+    "effects": [
+     {
+      "type": "dash",
+      "distance": 5.8,
+      "width": 1.6,
+      "amount": "damage"
+     }
+    ]
+   },
+   {
+    "key": "W",
+    "id": "vera_crossguard",
+    "kind": "active",
+    "maxLevel": 10,
+    "target": "self",
+    "cooldown": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "mana": [
+     65,
+     65,
+     65,
+     65,
+     65,
+     65,
+     65,
+     65,
+     65,
+     65
+    ],
+    "damage": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "botUse": "aoe",
+    "botRadius": 4,
+    "effects": [
+     {
+      "type": "shield",
+      "amount": [
+       165,
+       210,
+       255,
+       300,
+       345,
+       390,
+       435,
+       480,
+       525,
+       570
+      ],
+      "duration": 4
+     }
+    ]
+   },
+   {
+    "key": "E",
+    "id": "vera_stride",
+    "kind": "passive",
+    "maxLevel": 10,
+    "passiveMods": [
+     {
+      "attackSpeed": 0.018,
+      "moveSpeed": 0.04
+     },
+     {
+      "attackSpeed": 0.036,
+      "moveSpeed": 0.08
+     },
+     {
+      "attackSpeed": 0.054,
+      "moveSpeed": 0.12
+     },
+     {
+      "attackSpeed": 0.072,
+      "moveSpeed": 0.16
+     },
+     {
+      "attackSpeed": 0.09,
+      "moveSpeed": 0.2
+     },
+     {
+      "attackSpeed": 0.108,
+      "moveSpeed": 0.24
+     },
+     {
+      "attackSpeed": 0.126,
+      "moveSpeed": 0.28
+     },
+     {
+      "attackSpeed": 0.144,
+      "moveSpeed": 0.32
+     },
+     {
+      "attackSpeed": 0.162,
+      "moveSpeed": 0.36
+     },
+     {
+      "attackSpeed": 0.18,
+      "moveSpeed": 0.4
+     }
+    ]
+   },
+   {
+    "key": "R",
+    "id": "vera_wake",
+    "kind": "ultimate",
+    "maxLevel": 5,
+    "target": "direction",
+    "cooldown": [
+     58,
+     58,
+     58,
+     58,
+     58
+    ],
+    "mana": [
+     140,
+     140,
+     140,
+     140,
+     140
+    ],
+    "damage": [
+     400,
+     675,
+     950,
+     1225,
+     1500
+    ],
+    "botUse": "target",
+    "botRadius": 7,
+    "effects": [
+     {
+      "type": "dash",
+      "distance": 11,
+      "width": 3,
+      "amount": "damage"
+     },
+     {
+      "type": "slow_area",
+      "radius": 3.8,
+      "amount": 0.38,
+      "duration": 2.6
+     }
+    ]
+   }
+  ],
+  "botBuild": [
+   "leather_armor",
+   "iron_sword",
+   "vampire_fang",
+   "bloodthirst",
+   "chainmail",
+   "ring_regen",
+   "guardian_armor",
+   "boots",
+   "gloves_agility",
+   "wind_boots",
+   "battle_axe",
+   "predator_claws",
+   "reaper_blade",
+   "belt_strength"
+  ],
+  "cleave": {
+   "radius": 2.25,
+   "share": 0.42
+  },
+  "talents": [
+   [
+    {
+     "name": "+4 силы",
+     "mods": {
+      "str": 4
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+5 силы",
+     "mods": {
+      "str": 5
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+7 силы",
+     "mods": {
+      "str": 7
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+8 силы",
+     "mods": {
+      "str": 8
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+10 силы",
+     "mods": {
+      "str": 10
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+12 силы",
+     "mods": {
+      "str": 12
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+13 силы",
+     "mods": {
+      "str": 13
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "R",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+15 силы",
+     "mods": {
+      "str": 15
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "R",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+16 силы",
+     "mods": {
+      "str": 16
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "R",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+18 силы",
+     "mods": {
+      "str": 18
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "R",
+      "cooldown": -0.12
+     }
+    }
+   ]
+  ],
+  "botGoals": [
+   "ravna_buckle",
+   "bloodthirst",
+   "knight_shield"
+  ]
+ },
+ "sokol": {
+  "name": "Сокол",
+  "primary": "agi",
+  "base": {
+   "str": 16,
+   "agi": 24,
+   "int": 14
+  },
+  "growth": {
+   "str": 1.04,
+   "agi": 1.95,
+   "int": 0.91
+  },
+  "baseHp": 178,
+  "baseMana": 100,
+  "baseDamage": 25,
+  "attackInterval": 1.4,
+  "range": 8.4,
+  "moveSpeed": 5.6,
+  "baseArmor": 1,
+  "skillOrder": [
+   "R",
+   "E",
+   "Q",
+   "W"
+  ],
+  "abilities": [
+   {
+    "key": "Q",
+    "id": "sokol_pin",
+    "kind": "active",
+    "maxLevel": 10,
+    "target": "direction",
+    "cooldown": [
+     8.5,
+     8.5,
+     8.5,
+     8.5,
+     8.5,
+     8.5,
+     8.5,
+     8.5,
+     8.5,
+     8.5
+    ],
+    "mana": [
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55
+    ],
+    "damage": [
+     83,
+     139,
+     195,
+     251,
+     307,
+     363,
+     419,
+     475,
+     531,
+     587
+    ],
+    "botUse": "target",
+    "botRadius": 8,
+    "effects": [
+     {
+      "type": "projectiles",
+      "count": 1,
+      "amount": "damage",
+      "speed": 22,
+      "range": 10,
+      "pierce": true,
+      "hitRadius": 0.64
+     }
+    ]
+   },
+   {
+    "key": "W",
+    "id": "sokol_roll",
+    "kind": "active",
+    "maxLevel": 10,
+    "target": "away",
+    "cooldown": [
+     13,
+     13,
+     13,
+     13,
+     13,
+     13,
+     13,
+     13,
+     13,
+     13
+    ],
+    "mana": [
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55,
+     55
+    ],
+    "damage": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "botUse": "escape",
+    "botRadius": 5,
+    "effects": [
+     {
+      "type": "blink",
+      "distance": 4.6
+     }
+    ]
+   },
+   {
+    "key": "E",
+    "id": "sokol_angle",
+    "kind": "passive",
+    "maxLevel": 10,
+    "ricochetBounces": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2
+    ],
+    "ricochetShare": [
+     0.31,
+     0.34,
+     0.36,
+     0.39,
+     0.41,
+     0.43,
+     0.46,
+     0.49,
+     0.52,
+     0.55
+    ]
+   },
+   {
+    "key": "R",
+    "id": "sokol_crossfire",
+    "kind": "ultimate",
+    "maxLevel": 5,
+    "target": "cluster",
+    "cooldown": [
+     49,
+     49,
+     49,
+     49,
+     49
+    ],
+    "mana": [
+     130,
+     130,
+     130,
+     130,
+     130
+    ],
+    "damage": [
+     125,
+     198,
+     271,
+     344,
+     417
+    ],
+    "botUse": "aoe",
+    "botRadius": 7,
+    "range": 9,
+    "effects": [
+     {
+      "type": "zone",
+      "radius": 4.8,
+      "duration": 5,
+      "tick": 0.5,
+      "amount": "damage",
+      "perSecond": true,
+      "slow": 0.33,
+      "slowDuration": 1
+     }
+    ]
+   }
+  ],
+  "botBuild": [
+   "gloves_agility",
+   "boots",
+   "wind_boots",
+   "iron_sword",
+   "vampire_fang",
+   "bloodthirst",
+   "battle_axe",
+   "predator_claws",
+   "reaper_blade",
+   "chainmail",
+   "ring_regen",
+   "guardian_armor",
+   "belt_strength"
+  ],
+  "talents": [
+   [
+    {
+     "name": "+4 ловкости",
+     "mods": {
+      "agi": 4
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+5 ловкости",
+     "mods": {
+      "agi": 5
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+7 ловкости",
+     "mods": {
+      "agi": 7
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+8 ловкости",
+     "mods": {
+      "agi": 8
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+10 ловкости",
+     "mods": {
+      "agi": 10
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+12 ловкости",
+     "mods": {
+      "agi": 12
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+13 ловкости",
+     "mods": {
+      "agi": 13
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "R",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+15 ловкости",
+     "mods": {
+      "agi": 15
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "R",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+16 ловкости",
+     "mods": {
+      "agi": 16
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "R",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+18 ловкости",
+     "mods": {
+      "agi": 18
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "R",
+      "cooldown": -0.12
+     }
+    }
+   ]
+  ],
+  "botGoals": [
+   "tempest_boots",
+   "storm_herald",
+   "vampire_maw",
+   "shadow_veil",
+   "titan_plate"
+  ]
+ },
+ "niva": {
+  "name": "Нива",
+  "primary": "int",
+  "base": {
+   "str": 15,
+   "agi": 14,
+   "int": 25
+  },
+  "growth": {
+   "str": 0.91,
+   "agi": 0.78,
+   "int": 2.3
+  },
+  "baseHp": 208,
+  "baseMana": 100,
+  "baseDamage": 24,
+  "attackInterval": 1.7,
+  "range": 7.4,
+  "moveSpeed": 5.3,
+  "baseArmor": 2,
+  "skillOrder": [
+   "R",
+   "Q",
+   "W",
+   "E"
+  ],
+  "abilities": [
+   {
+    "key": "Q",
+    "id": "niva_thorn",
+    "kind": "active",
+    "maxLevel": 10,
+    "target": "cluster",
+    "cooldown": [
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8
+    ],
+    "mana": [
+     64,
+     64,
+     64,
+     64,
+     64,
+     64,
+     64,
+     64,
+     64,
+     64
+    ],
+    "damage": [
+     112,
+     181,
+     251,
+     320,
+     390,
+     459,
+     529,
+     598,
+     668,
+     738
+    ],
+    "botUse": "aoe",
+    "botRadius": 7,
+    "range": 9,
+    "effects": [
+     {
+      "type": "damage_area",
+      "radius": 4.3,
+      "amount": "damage"
+     },
+     {
+      "type": "slow_area",
+      "radius": 4.3,
+      "amount": 0.38,
+      "duration": 2
+     },
+     {
+      "type": "stun_area",
+      "radius": 4.3,
+      "duration": 0.6
+     }
+    ]
+   },
+   {
+    "key": "W",
+    "id": "niva_grove",
+    "kind": "active",
+    "maxLevel": 10,
+    "target": "self",
+    "cooldown": [
+     17,
+     17,
+     17,
+     17,
+     17,
+     17,
+     17,
+     17,
+     17,
+     17
+    ],
+    "mana": [
+     70,
+     70,
+     70,
+     70,
+     70,
+     70,
+     70,
+     70,
+     70,
+     70
+    ],
+    "damage": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "botUse": "aoe",
+    "botRadius": 4,
+    "effects": [
+     {
+      "type": "zone",
+      "atCaster": true,
+      "radius": 4.6,
+      "duration": 6,
+      "tick": 0.5,
+      "heal": [
+       25,
+       31,
+       37,
+       43,
+       49,
+       55,
+       61,
+       67,
+       73,
+       79
+      ],
+      "healAllies": true
+     },
+     {
+      "type": "heal_self",
+      "amount": [
+       85,
+       105,
+       125,
+       145,
+       165,
+       185,
+       205,
+       225,
+       245,
+       265
+      ]
+     }
+    ]
+   },
+   {
+    "key": "E",
+    "id": "niva_bark",
+    "kind": "passive",
+    "maxLevel": 10,
+    "passiveMods": [
+     {
+      "bastionArmorAura": 0.55,
+      "manaRegen": 0.5
+     },
+     {
+      "bastionArmorAura": 1.1,
+      "manaRegen": 1
+     },
+     {
+      "bastionArmorAura": 1.65,
+      "manaRegen": 1.5
+     },
+     {
+      "bastionArmorAura": 2.2,
+      "manaRegen": 2
+     },
+     {
+      "bastionArmorAura": 2.75,
+      "manaRegen": 2.5
+     },
+     {
+      "bastionArmorAura": 3.3,
+      "manaRegen": 3
+     },
+     {
+      "bastionArmorAura": 3.85,
+      "manaRegen": 3.5
+     },
+     {
+      "bastionArmorAura": 4.4,
+      "manaRegen": 4
+     },
+     {
+      "bastionArmorAura": 4.95,
+      "manaRegen": 4.5
+     },
+     {
+      "bastionArmorAura": 5.5,
+      "manaRegen": 5
+     }
+    ]
+   },
+   {
+    "key": "R",
+    "id": "niva_seal",
+    "kind": "ultimate",
+    "maxLevel": 5,
+    "target": "cluster",
+    "cooldown": [
+     53,
+     53,
+     53,
+     53,
+     53
+    ],
+    "mana": [
+     150,
+     150,
+     150,
+     150,
+     150
+    ],
+    "damage": [
+     138,
+     218,
+     298,
+     378,
+     458
+    ],
+    "botUse": "aoe",
+    "botRadius": 7,
+    "range": 9,
+    "effects": [
+     {
+      "type": "zone",
+      "radius": 5.7,
+      "duration": 6,
+      "tick": 0.5,
+      "amount": "damage",
+      "perSecond": true,
+      "slow": 0.43,
+      "slowDuration": 1
+     }
+    ]
+   }
+  ],
+  "botBuild": [
+   "robe_wisdom",
+   "mana_stone",
+   "storm_staff",
+   "boots",
+   "leather_armor",
+   "ring_regen",
+   "chainmail",
+   "guardian_armor",
+   "vampire_fang",
+   "iron_sword",
+   "bloodthirst",
+   "belt_strength"
+  ],
+  "talents": [
+   [
+    {
+     "name": "+4 интеллекта",
+     "mods": {
+      "int": 4
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+5 интеллекта",
+     "mods": {
+      "int": 5
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+7 интеллекта",
+     "mods": {
+      "int": 7
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+8 интеллекта",
+     "mods": {
+      "int": 8
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+10 интеллекта",
+     "mods": {
+      "int": 10
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "Q",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+12 интеллекта",
+     "mods": {
+      "int": 12
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "Q",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+13 интеллекта",
+     "mods": {
+      "int": 13
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "R",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+15 интеллекта",
+     "mods": {
+      "int": 15
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "R",
+      "cooldown": -0.12
+     }
+    }
+   ],
+   [
+    {
+     "name": "+16 интеллекта",
+     "mods": {
+      "int": 16
+     }
+    },
+    {
+     "name": "Ключевое умение: +9% урона",
+     "ability": {
+      "key": "R",
+      "damage": 0.09
+     }
+    }
+   ],
+   [
+    {
+     "name": "+18 интеллекта",
+     "mods": {
+      "int": 18
+     }
+    },
+    {
+     "name": "−12% перезарядки ключевого умения",
+     "ability": {
+      "key": "R",
+      "cooldown": -0.12
+     }
+    }
+   ]
+  ],
+  "botGoals": [
+   "pilgrim_boots",
+   "sage_crown",
+   "eternity_staff",
+   "guardian_armor",
+   "bastion_aegis"
+  ],
+  "element": "fire"
  }
 }
