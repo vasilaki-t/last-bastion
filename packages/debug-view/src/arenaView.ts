@@ -10,15 +10,15 @@ const SKILL_HINT = {
   lera: ['Выбери свободную клетку: дракон бьёт рядом два хода.', 'Выбери клетку рядом с врагом: одна вспышка вместо призыва.'],
 } as const;
 const gearText = (g:typeof ARENA_GEAR[number]) => [g.damage?'+ '+g.damage+' урон':'',g.hp?'+ '+g.hp+' ОЗ':'',g.stamina?'+ '+g.stamina+' выносливость':''].filter(Boolean).join(' · ');
-export function installArena(root:HTMLElement, openButton:HTMLButtonElement, menu:HTMLElement, art:Record<string,string>) {
+export function installArena(root:HTMLElement, openButton:HTMLButtonElement, menu:HTMLElement, art:Record<string,string>, campaignXp: (hero:ArenaHero)=>number = ()=>0, onChanged:()=>void = ()=>{}) {
   const read = () => { try { return localStorage.getItem(ARENA_KEY); } catch { return null; } };
-  let profile=readArena(read()), aim=false, unavailable=false;
+  let profile=readArena(read(),campaignXp), aim=false, unavailable=false;
   const persist=()=>{try{localStorage.setItem(ARENA_KEY,JSON.stringify(profile));unavailable=false;}catch{unavailable=true;}};
   const portrait=(key:string, cls='')=>art[key]?'<img class="'+cls+'" src="'+escape(art[key])+'" alt="">':'';
   function render(keepFocus?:string) {
     const id=profile.hero, p=profile.heroes[id], h=ARENA_HEROES[id], f=p.fight, active=f?.status==='active';
     const slot=f?.status==='won'?Math.max(0,p.wins-1):Math.min(3,p.wins), rival=ARENA_ENEMIES[slot], stats=combatStats(id,p);
-    const mode=p.alt?1:0, skill=p.alt?h.alt:h.skill;
+    const mode=p.alt?1:0, skill=p.alt?h.alt:h.skill, extra=campaignXp(id), total=p.xp+extra;
     const pick=HEROES.map(k=>{const hh=ARENA_HEROES[k],s=profile.heroes[k];return `<button type="button" data-ar="hero:${k}" aria-pressed="${k===id}" class="ar-hero">${portrait(k)}<span><b>${hh.name}</b><small>${hh.role}</small><small>${s.wins}/4 побед</small></span></button>`;}).join('');
     let screen='';
     if (active && f) {
@@ -53,16 +53,17 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     }
     root.innerHTML=`<div class="ar-shell"><header class="ar-head"><div><small>Последний бастион · отдельный режим</small><h1 id="arTitle">Арена чемпионов</h1></div><button type="button" data-ar="close">В меню</button></header>
       <div class="ar-roster">${pick}</div>
-      <div class="ar-profile"><span>Мастерство <b>${p.xp}</b> ${p.xp<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}</span><span>${p.coins} жет.</span>
-        ${p.xp>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${SKILL_HINT[id][mode]}">Стиль: ${skill}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>
+      <div class="ar-profile"><span>Мастерство <b>${total}</b> ${total<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}<small>Кампания ${extra} · Арена ${p.xp}</small></span><span>${p.coins} жет.</span>
+        ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${SKILL_HINT[id][mode]}">Стиль: ${skill}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>
+      ${!active && total>=MASTERY_UNLOCK ? '<p class="ar-notice">Доступны два стиля. Нажми «Стиль», чтобы сменить приём до дуэли.</p>' : ''}
       ${unavailable?'<p class="ar-notice" role="status">Браузер не даёт сохранить прогресс. Не закрывай вкладку.</p>':''}
       ${screen}</div>`;
     if (keepFocus) root.querySelector<HTMLElement>(`[data-ar="${keepFocus}"]:not([disabled])`)?.focus({preventScroll:true});
   }
   function open() {
-    profile=readArena(read()??(unavailable?JSON.stringify(profile):null)); aim=false; root.hidden=false;menu.inert=true;root.scrollTop=0;render('close');
+    profile=readArena(read()??(unavailable?JSON.stringify(profile):null),campaignXp); aim=false; root.hidden=false;menu.inert=true;root.scrollTop=0;render('close');
   }
-  function close(){ root.hidden=true;menu.inert=false;aim=false;openButton.focus({preventScroll:true}); }
+  function close(){ root.hidden=true;menu.inert=false;aim=false;onChanged();openButton.focus({preventScroll:true}); }
   openButton.addEventListener('click',open);
   root.addEventListener('click',e=>{
     const b=(e.target as Element).closest<HTMLButtonElement>('[data-ar]');
@@ -74,7 +75,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     if(cmd==='hero' && HEROES.includes(val as ArenaHero)){profile.hero=val as ArenaHero;aim=false;}
     else if(cmd==='buy') profile.heroes[id]=purchaseGear(p,val as GearId);
     else if(cmd==='fight'){profile.heroes[id]=beginDuel(id,p);aim=false;}
-    else if(cmd==='style' && p.xp>=MASTERY_UNLOCK && p.fight?.status!=='active') p.alt=!p.alt;
+    else if(cmd==='style' && p.xp+campaignXp(id)>=MASTERY_UNLOCK && p.fight?.status!=='active') p.alt=!p.alt;
     else if(cmd==='act' && val==='skill' && id==='lera' && allowed(id,p,'skill')) {aim=!aim;render(keyboard?key:undefined);return;}
     else if(cmd==='aim' && aim){profile.heroes[id]=duelTurn(id,p,'skill',Number(val));aim=false;}
     else if(cmd==='act'){profile.heroes[id]=duelTurn(id,p,val as ArenaAction);aim=false;}
@@ -94,5 +95,5 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       }
     }
   },{capture:true});
-  addEventListener('storage',e=>{if(e.key===ARENA_KEY && !root.hidden && e.newValue){profile=readArena(e.newValue);aim=false;render();}});
+  addEventListener('storage',e=>{if(e.key===ARENA_KEY && !root.hidden && e.newValue){profile=readArena(e.newValue,campaignXp);aim=false;render();}});
 }

@@ -49,6 +49,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
   | { t: 'boonOffer'; options: string[] } | { t: 'boonPicked'; id: string } | { t: 'thunder'; x: number; y: number; r: number }
+  | { t: 'waveCleared'; wave: number }
   | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string; objective?: 'rush' | 'siege' }
   | { t: 'speed'; v: number }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
@@ -117,6 +118,8 @@ export class Game {
   speed = 1;
   state: 'playing' | 'won' | 'lost' = 'playing';
   wave = 0;
+  /** Highest wave fully cleared, including when rebuilding from an old command log. */
+  clearedWave = 0;
   /** Campaign chapter (map) and the last wave of this game (offset + waveCount). */
   readonly chapter: ChapterDef; readonly lastWave: number;
   nextWaveIn: number;
@@ -587,6 +590,8 @@ export class Game {
       if (this.waveSpawnedTick < 0) this.waveSpawnedTick = this.tick;
       if (this.waveClearTick < 0 && this.waveBastionHp >= 0 && this.enemyCountAlive() === 0) {
         this.waveClearTick = this.tick;
+        this.clearedWave = Math.max(this.clearedWave, this.wave - this.chapter.waveOffset);
+        this.events.push({ t: 'waveCleared', wave: this.clearedWave });
         // Grant the opening shopping window once on clear. An explicit call wins.
         if (pending && !called)
           this.nextWaveIn = Math.max(this.nextWaveIn, c.combat.firstWaveDelay);

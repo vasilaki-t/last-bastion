@@ -168,7 +168,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <label class="switch"><input type="checkbox" id="adapt" checked><i></i><span>Подстройка сложности<small>Если волна далась тяжело, следующие враги слабее; если легко — сильнее.</small></span></label>
 <label class="switch"><input type="checkbox" id="endless"><i></i><span>Бесконечный режим<small>Волны не кончаются — сколько продержитесь?</small></span></label>
 </div>
-<button id="arenaBtn" type="button"><b>⚔ Арена чемпионов</b><small>Пошаговые дуэли 1 на 1 · отдельный режим</small></button><h2 class="sec">Выберите героя</h2>
+<button id="arenaBtn" type="button"><b>⚔ Арена чемпионов</b><small>Пошаговые дуэли 1 на 1 · отдельный режим</small></button><details id="masteryPanel"><summary>Мастерство героев <span id="masteryCount"></span></summary><p>Общий опыт героя из кампании и арены. Сохраняется в этом браузере и не меняет боевые характеристики.</p><label>Герой <select id="masteryHero"></select></label><div id="masteryDetail" aria-live="polite"></div></details><h2 class="sec">Выберите героя</h2>
 <div id="heroes"></div>
 <div class="row2"><button id="coopBtn" type="button"></button><button id="cfg2" type="button"></button></div>
 <details class="help"><summary>Как играть</summary>
@@ -377,7 +377,12 @@ html:has(#arena:not([hidden])),body:has(#arena:not([hidden])){touch-action:pan-y
 #arena .ar-hero small{line-height:1.13}
 #arena .ar-profile,#arena .ar-round{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;color:#f2d8af}
 #arena .ar-profile{padding:6px 9px;background:#211c24;border:1px solid #5f4937;border-radius:9px}
-#arena .ar-profile button{padding:4px 9px}
+#arena .ar-profile button{padding:8px 11px;min-height:44px}
+#arena .ar-profile span small{display:block;font-size:11px;color:#b9a998}
+#masteryPanel{margin:10px 0;padding:8px 10px;border:1px solid #705636;border-radius:10px;background:#221e1c;color:#f8e0ae;text-align:left;font:14px/1.4 system-ui}
+#masteryPanel summary{cursor:pointer;min-height:36px;align-content:center;font-weight:700}#masteryPanel p{margin:5px 0 8px}#masteryPanel label{display:flex;align-items:center;gap:8px}#masteryHero{min-height:40px;max-width:100%}
+#masteryDetail progress{display:block;width:100%;margin:6px 0;accent-color:#e6b94b}#masteryDetail small{display:block;color:#c7b6a0}
+#heroes .masteryBadge:not(:empty){display:block;color:#f6cb62;font:700 11px system-ui;margin-top:3px}
 #arena .ar-duel-head{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #arena .ar-meter span{display:flex;gap:4px;justify-content:space-between;font-size:12px}
 #arena progress{display:block;width:100%;height:10px;accent-color:#80cf99}

@@ -37,7 +37,7 @@ const fresh = (): ArenaProgress => ({ wins:0, coins:150, xp:0, alt:false, gear:{
 export const freshArena = (): ArenaSave => ({ version:1,hero:'warrior',heroes:{warrior:fresh(),archer:fresh(),lera:fresh()} });
 const hasHero = (v: unknown): v is ArenaHero => typeof v === 'string' && heroIds.includes(v as ArenaHero);
 const integer = (v:unknown, min:number, max:number):v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-export function readArena(raw: string | null): ArenaSave {
+export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => number = () => 0): ArenaSave {
   const save = freshArena();
   try {
     const v = JSON.parse(raw ?? 'null');
@@ -48,7 +48,7 @@ export function readArena(raw: string | null): ArenaSave {
       if (!p || !integer(p.wins,0,4) || !integer(p.coins,0,740)) continue;
       n.wins = p.wins; n.coins = p.coins;
       n.xp = ARENA_ENEMIES.slice(0,n.wins).reduce((a,e)=>a+e.xp,0);
-      n.alt = p.alt === true && n.xp >= MASTERY_UNLOCK;
+      n.alt = p.alt === true && n.xp + campaignXp(id) >= MASTERY_UNLOCK;
       for (const g of ARENA_GEAR) if (p.gear?.[g.slot] === g.id) n.gear[g.slot] = g.id;
       const f = p.fight, b = combatStats(id,n);
       if (f && integer(f.round,1,60) && integer(f.p,0,6) && integer(f.e,f.p+1,6) && integer(f.hp,0,b.maxHp) &&

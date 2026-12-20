@@ -3,6 +3,8 @@ declare const __BUILD__: string;
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
 import { installArena } from './arenaView';
+import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
+import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
 import { chapters, content, story, farm } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART } from './heroArt';
@@ -47,11 +49,43 @@ const ROLE: Record<string, [string, string]> = {
   engineer: ['Инженер', 'Турели, мины, ремонт Бастиона, механический голем.'], druid: ['Друид', 'Корни, рой ос, облик медведя, древесные стражи.'],
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews: Record<string, string> = { ...heroPreviews(), ...HERO_ART };
-installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews);
+const readMastery = () => readProfile(store().getItem(PROFILE_KEY));
+installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, id=>campaignXp(readMastery(),id), renderMastery);
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content, abil: () => ({ ICON, ABIL_ICON, names, describeAbility }) }; // debug: item reference sheets
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
-  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<br><small class="${h.primary}">${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i></span></button>`).join('');
+  `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<br><small class="${h.primary}">${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i><i class="masteryBadge" data-mastery="${id}"></i></span></button>`).join('');
+const masterySelect=$('masteryHero') as HTMLSelectElement;
+masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
+function renderMastery() {
+  const profile=readMastery(), arena=readArena(store().getItem(ARENA_KEY)), id=masterySelect.value, m=mastery(profile,arena,id);
+  let trained=0;
+  for(const badge of Array.from(document.querySelectorAll<HTMLElement>('#heroes [data-mastery]'))) {
+    const x=mastery(profile,arena,badge.dataset.mastery!);
+    if(x.xp) trained++;
+    badge.textContent=x.xp?`${x.rank} · ${x.xp} ОМ`:'';
+  }
+  $('masteryCount').textContent=trained?`· героев с прогрессом: ${trained}`:'';
+  const marks=profile.campaign[id]??{};
+  const map=chapters.find(c=>!marks[c.id]?.won)??chapters.find(c=>(marks[c.id]?.wave??0)<50);
+  const nextWave=map&&MILESTONES.find(([wave])=>(marks[map.id]?.wave??0)<wave);
+  const goal=!map?'Все цели кампании выполнены.':nextWave?`${map.name}: очистить ${nextWave[0]}-ю волну (+${nextWave[1]} ОМ)`:`${map.name}: победить боссов главы (+${CHAPTER_XP} ОМ)`;
+  const b=m.next?`До «${m.next[1]}»: ${m.next[0]-m.xp} ОМ`:'Высший ранг';
+  const style=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id)?`<small>${m.xp>=MASTERY_UNLOCK?'Второй стиль на арене открыт.':`Второй стиль на арене через ${MASTERY_UNLOCK-m.xp} ОМ.`}</small>`:'';
+  $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ОМ</b><progress aria-label="До следующего ранга" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b} · Кампания ${m.campaign} · Арена ${m.duel}</small><p>${goal}</p>${style}`;
+}
+function earnMastery(g:Game,cleared:number,won=false) {
+  if(g.endless) return 0;
+  const id=g.heroClassOf(net?me:0), {profile,earned}=awardCampaign(readMastery(),id,g.chapter.id,cleared,won);
+  if(!earned) return 0;
+  try { store().setItem(PROFILE_KEY,JSON.stringify(profile)); } catch { return 0; }
+  masterySelect.value=id;
+  renderMastery();
+  return earned;
+}
+masterySelect.addEventListener('change',renderMastery);
+addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY)renderMastery();});
+renderMastery();
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   unlockAudio();
@@ -118,7 +152,7 @@ function showResume() {
     unlockAudio(); go.setAttribute('disabled', ''); go.textContent = 'Загрузка… 0%';
     const g = await resume(k => { go.textContent = `Загрузка… ${Math.round(k * 100)}%`; });
     if (!g) { showResume(); return; }
-    game = g; float = []; run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+    game = g; earnMastery(g,g.clearedWave); float = []; run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
     $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(true);
   };
 }
@@ -464,6 +498,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Королева призывает гончих', summon_at_hp: 'Владыка зовёт элитную свиту', enrage: 'Владыка в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'bossAwake') banner('Босс вступил в бой', content.enemies[g.enemyTypes[g.w.type[e.id]]]?.name ?? '');
+    else if (e.t === 'waveCleared') { const xp=earnMastery(g,e.wave); if(xp)tip(`+${xp} мастерства героя`,3); }
     else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip(`Боссы ждут у порталов. Подойдите на ${g.c.combat.enemyAggroRadius} м и победите каждого.`, 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
@@ -471,6 +506,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'adapt') tip(e.why === 'hard' ? `Тяжело — враги ослаблены (${pct(e.mult)})` : `Легко справляетесь — враги усилены (${pct(e.mult)}), золота за них больше`, 2.5);
     else if (e.t === 'gameOver') {
+      const masteryGain=earnMastery(g,e.won?e.wave-g.chapter.waveOffset:g.clearedWave,e.won);
       persist(true); // drop the save of a finished run right away
       const cls = Object.keys(content.heroes).find(id => content.heroes[id] === g.hero.def) ?? 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       const diffId = Object.keys(content.difficulty).find(k => content.difficulty[k] === g.diff) ?? 'normal';
@@ -478,7 +514,7 @@ function handle(ev: GameEvent[]) {
       const best = rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
-      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
       const next = e.won && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
       const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
       $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
