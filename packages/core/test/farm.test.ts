@@ -107,12 +107,15 @@ it('fills nine distinct recommendations per shop for every hero and map, respect
     for (const shop of ['forge', 'arcane']) {
       const items = g.recommendations(shop);
       expect(new Set(items.map(i => i.id)).size).toBe(9);
-      expect(items[0].chapter ?? 1).toBe(ch.id);
+      const goals=g.equipmentRoute().filter(i=>i.shop===shop);
+      if(goals.length)expect(items[0]).toBe(goals[0]);
       expect(items.every(i => i.shop === shop && (i.chapter ?? 1) <= ch.id)).toBe(true);
       g.hero.backpack.push(items[0].id);
       const next = g.recommendations(shop);
       expect(next).toHaveLength(9);
-      expect(next.slice(0, 8)).toEqual(items.slice(1));
+      const otherGoals=goals.filter(i=>i.id!==items[0].id);
+      if(otherGoals.length)expect(next[0]).toBe(otherGoals[0]);
+      expect(new Set(next.map(i=>i.id)).size).toBe(9);
       expect(next).not.toContain(items[0]);
       g.hero.backpack.pop();
     }

@@ -5,6 +5,7 @@ import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pick
 import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
+import { chapterEquipment } from './itemRoutes';
 import { obstacles, type Obstacle } from './props';
 import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
@@ -1612,13 +1613,13 @@ export class Game {
     return this.nearShop() === id || (plaza && this.inPlaza() &&
       (id === 'bastion' || id === 'forge' || (this.tick > this.previousThroughTick && this.c.map.shops.some(s => s.id === id))));
   }
-  /** Follow the hero's build into this chapter, then fill vacant slots with matching gear. */
+  /** The intended nine-slot loadout; never changes prices, equipment, or a replay. */
+  equipmentRoute(): ItemDef[] {
+    return chapterEquipment(this.c.items, this.heroClassOf(this.cur), this.chapter.id);
+  }
+  /** Show hero goals and affordable steps toward them, not unrelated newest-chapter gear. */
   recommendations(shop: string, actionableFirst = false): ItemDef[] {
-    let goals = this.hero.def.botGoals ?? [];
-    for (let chapter = 2; chapter <= this.chapter.id; chapter++) {
-      const upgrades = this.c.items.filter(i => i.chapter === chapter);
-      goals = goals.map(id => upgrades.find(i => i.recipe?.components.includes(id))?.id ?? id);
-    }
+    const route = this.equipmentRoute(), routeIds = new Set(route.map(i => i.id));
     const owned = new Set([...this.hero.items, ...this.hero.backpack]);
     const primary = this.hero.def.primary;
     const affinity = (i: ItemDef) => {
@@ -1627,23 +1628,35 @@ export class Game {
         : primary === 'agi' ? ['attackSpeed', 'crit', 'damage', 'moveSpeed'] : ['armor', 'hpRegen', 'damage', 'lifesteal'];
       return (primary in mods ? 4 : 0) + traits.filter(k => k in mods).length;
     };
-    const rank = (i: ItemDef) => goals.includes(i.id) ? goals.indexOf(i.id) : goals.length;
+    const parts = new Map<string, number>();
+    function walk(id: string, index: number, game: Game) {
+      for (const c of game.item(id)?.recipe?.components ?? []) {
+        if ((parts.get(c) ?? Infinity) <= index) continue;
+        parts.set(c,index);
+        walk(c,index,game);
+      }
+    }
+    route.forEach((i,index)=>{ if (!owned.has(i.id)) walk(i.id,index,this); });
+    const rank = (i: ItemDef) => {
+      const goal = route.findIndex(x => x.id === i.id);
+      return goal >= 0 ? goal : parts.has(i.id) ? 10 + parts.get(i.id)! : 30;
+    };
     const candidates = this.c.items.filter(i => i.shop === shop && !i.consumable && !owned.has(i.id) && (i.chapter ?? 1) <= this.chapter.id)
-      .sort((a, b) => (b.chapter ?? 1) - (a.chapter ?? 1) || rank(a) - rank(b)
-        || affinity(b) - affinity(a) || (b.tier ?? 1) - (a.tier ?? 1));
-    if (!actionableFirst) return candidates.slice(0, 9);
-    // Keep long-term goals visible, but surface up to three useful purchases the player can make now.
-    const equipped = [...this.hero.items];
+      .sort((a, b) => rank(a)-rank(b) || affinity(b)-affinity(a) || (b.tier ?? 1)-(a.tier ?? 1));
+    if (!actionableFirst) return candidates.slice(0,9);
+    // Reserve equipped route pieces. A chapter step may consume its old version, but
+    // a quick recommendation must not cannibalize another already-equipped route goal.
     const actionable = candidates.flatMap(i => {
-      const plan = this.recipePlan(i), remaining = [...equipped];
-      for (const part of plan.use) { const k = remaining.indexOf(part); if (k >= 0) remaining.splice(k, 1); }
-      const fits = remaining.length < ITEM_SLOTS || (!i.recipe && this.hero.backpack.length < PACK_SLOTS);
-      return fits && this.gold >= plan.cost ? [{ item: i, ready: !!i.recipe && plan.use.length === i.recipe.components.length && plan.cost === i.recipe.cost }] : [];
-    }).sort((a, b) => Number(b.ready) - Number(a.ready)).slice(0, 3).map(x => x.item);
-    const currentChapterGoal = this.chapter.id > 1 ? candidates.find(i => i.chapter === this.chapter.id) : undefined;
-    const first = [...new Map([...(currentChapterGoal ? [currentChapterGoal] : []), ...actionable].map(i => [i.id, i])).values()];
-    const promoted = new Set(first.map(i => i.id));
-    return [...first, ...candidates.filter(i => !promoted.has(i.id))].slice(0, 9);
+      const plan = this.recipePlan(i);
+      const freed = plan.use.filter(x => this.hero.items.includes(x)).length;
+      const fits = this.hero.items.length - freed < ITEM_SLOTS;
+      const safe = plan.use.every(id => !routeIds.has(id));
+      return fits && safe && this.gold>=plan.cost ? [{ item:i, ready:!!i.recipe && plan.use.length>0 }] : [];
+    }).sort((a,b)=>Number(b.ready)-Number(a.ready)).slice(0,3).map(x=>x.item);
+    const nextGoal = candidates.find(i => routeIds.has(i.id) && i.chapter === this.chapter.id);
+    const first = [...new Map([...actionable, ...(nextGoal ? [nextGoal] : [])].map(i=>[i.id,i])).values()];
+    const promoted = new Set(first.map(i=>i.id));
+    return [...first,...candidates.filter(i=>!promoted.has(i.id))].slice(0,9);
   }
   item(id: string): ItemDef | undefined { return this.c.items.find(i => i.id === id); }
   itemPrice(it: ItemDef) { return it.recipe ? it.recipe.cost : it.price!; }

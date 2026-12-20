@@ -10,6 +10,14 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true): QuickBuyChoice 
   if (!g.atShop(shop, plaza)) return null;
   const hero = g.hero;
   const itemDefs = new Map(g.c.items.map(i => [i.id, i]));
+  const goals=new Set(g.equipmentRoute().map(i=>i.id)), components=new Set<string>();
+  const walk=(id:string)=>{
+    for(const part of itemDefs.get(id)?.recipe?.components??[]){
+      if(components.has(part))continue;
+      components.add(part);walk(part);
+    }
+  };
+  for(const id of goals)if(!hero.items.includes(id)&&!hero.backpack.includes(id))walk(id);
   const calculate = (items: string[], itemLevels: typeof hero.itemLevels) => applyBoons(
     heroStats({ ...hero, items, itemLevels }, g.c, g.tick <= g.mobilityThroughTick), hero.boons, g.c.stats.critCap,
   );
@@ -46,6 +54,8 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true): QuickBuyChoice 
       kind = item.recipe ? 'craft' : 'buy';
       // Don't sacrifice an existing active skill, paid upgrades or consumable charges.
       if (consumed.some(id => itemDefs.get(id)?.active || itemDefs.get(id)?.consumable || (itemLevels[id] ?? 1) > 1)) continue;
+      // A helpful sidegrade must not consume another piece in the nine-piece build.
+      if(consumed.some(id=>equipped.has(id)&&goals.has(id)))continue;
       for (const id of consumed) {
         const slot = items.indexOf(id);
         if (slot >= 0) items.splice(slot, 1);
@@ -66,7 +76,8 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true): QuickBuyChoice 
     }
     if (kind !== 'upgrade' && item.active) gain += 1;
     if (gain <= EPSILON) continue;
-    const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1);
+    const towardsBuild=goals.has(item.id)?1.55:components.has(item.id)?1.24:1;
+    const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1) * towardsBuild;
     if (!best || score > bestScore + EPSILON || (Math.abs(score - bestScore) <= EPSILON && (cost < best.cost
       || (cost === best.cost && item.id < best.item.id)))) {
       best = { item, cost, kind, consumed }; bestScore = score;

@@ -2,6 +2,7 @@ declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
+import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
@@ -9,7 +10,9 @@ import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
 import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
-import { HERO_ART } from './heroArt';
+import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
+import { LATEST_HERO_ART } from './latestHeroArt';
+const HERO_ART: Record<string,string>={...LEGACY_HERO_ART,...LATEST_HERO_ART};
 import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
@@ -142,7 +145,7 @@ function renderJournal(){
   $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
     const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
     const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
-    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString('ru-RU')+'</small></div>';
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small></div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
@@ -238,7 +241,7 @@ function buildSkills() {
   const cls = g.heroClassOf(g.cur) || 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   const pv = previews[cls];
-  if (pv) { const art = !!HERO_ART[cls]; $('portrait').style.backgroundImage = `url(${pv}), ${$('portrait').style.backgroundImage}`; $('portrait').style.backgroundSize = art ? '175%, cover' : '200%, cover'; $('portrait').style.backgroundPosition = art ? '50% 16%, center' : '50% 14%, center'; $('pInit').textContent = ''; }
+  if (pv) { const art = !!HERO_ART[cls]; $('portrait').style.backgroundImage = `url(${pv}), ${$('portrait').style.backgroundImage}`; $('portrait').style.backgroundSize = LATEST_HERO_ART[cls] ? 'cover, cover' : art ? '175%, cover' : '200%, cover'; $('portrait').style.backgroundPosition = art ? '50% 16%, center' : '50% 14%, center'; $('pInit').textContent = ''; }
   else $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) {
     const btn = $('sk' + k);
@@ -332,7 +335,7 @@ function renderStats() {
   const g = game; if (!g) return;
   const s = g.stats, w = g.w, h = g.heroId, prim = g.hero.def.primary, eco = g.c.economy;
   const armRed = Math.round(armorReduction(s.armor, eco) * 100), aps = (1 + s.attackSpeed) / s.interval;
-  const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ru'), pc = (v: number) => Math.round(v * 100) + '%';
+  const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString(displayLocale()), pc = (v: number) => Math.round(v * 100) + '%';
   const cell = (label: string, v: string, cls = '') => `<div class="${cls}"><b>${v}</b>${label}</div>`;
   const hid = g.heroClassOf(g.cur);
   $('stTitle').innerHTML = (HERO_ART[hid] ? `<img class="stArt" src="${HERO_ART[hid]}" alt="">` : '') + `<span>${g.hero.def.name} · ур. ${g.hero.level}<small>${ROLE[hid]?.[0] ?? ''}</small>${story.heroes[hid] ? `<em class="why">${story.heroes[hid]}</em>` : ''}</span>`;
@@ -577,7 +580,7 @@ function handle(ev: GameEvent[]) {
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
-      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString('ru')], ['Золото', Math.round(run.gold).toLocaleString('ru')], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : []), ...(realmGain ? [['Опыт походов', '+' + realmGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString(displayLocale())], ['Золото', Math.round(run.gold).toLocaleString(displayLocale())], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : []), ...(realmGain ? [['Опыт походов', '+' + realmGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
       const next = e.won && !g.expedition && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
       const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
       $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
@@ -823,7 +826,7 @@ function drawOverlay() {
   const field = game.farm;
   if (Math.hypot(game.w.x[game.heroId] - field.x, game.w.y[game.heroId] - field.y) < 25) {
     const p = r3d.project(field.x, field.y, 4);
-    const label = farmLabel(game);
+    const label = t(farmLabel(game));
     c.strokeText(label, p.x, p.y); c.fillStyle = '#ffe98a'; c.fillText(label, p.x, p.y);
   }
   for (const f of float) { const p = r3d.project(f.x, f.y, 2.5 + (1 - f.t) * 1.5); c.globalAlpha = Math.min(1, f.t * 2); const age = (f.big ? 1.1 : 0.8) - f.t, pop = age < 0.14 ? 1.7 - age / 0.14 * 0.7 : 1; /* numbers pop in big, then settle */ c.font = `bold ${Math.round((f.big ? (small ? 19 : 24) : (small ? 12 : 15)) * pop)}px system-ui,sans-serif`; c.strokeText(f.s, p.x, p.y); c.fillStyle = f.c; c.fillText(f.s, p.x, p.y); }
@@ -871,8 +874,8 @@ function draw() {
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
   c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
-  c.fillStyle = '#ffe98a'; c.fillText(farmLabel(g), g.farm.x, g.farm.y - farm.radius - 1);
-  for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id, sh.x, sh.y + 3.4); }
+  c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);
+  for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; c.fillStyle = '#6a2a8a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
   const sh = g.debugShapes();
   for (const mark of g.telegraphs()) {
@@ -962,16 +965,19 @@ function renderShop() {
   const sh = shopOpen as ShopId | null;
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
-  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
+  const key = [sh, settings.inv, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
-  $('inv').innerHTML = `<div class="invh">Предметы <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
+  $('inv').innerHTML = `<div class="invh">Надето <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
     return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack"><span>Рюкзак <b>${g.hero.backpack.length}/${PACK_SLOTS}</b> · без бонусов</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
-  { const ready = g.hero.items.filter(id => id && g.item(id)?.active && !(g.itemCds[id] > 0)).length; const t = settings.inv ? '' : ready ? String(ready) : ''; if ($('invN').textContent !== t) $('invN').textContent = t;
+  { const ready = g.hero.items.some(id => id && g.item(id)?.active && !(g.itemCds[id] > 0));
+    const pill=$('invN'), count=settings.inv || sh ? '' : `${g.hero.items.length}/${ITEM_SLOTS}`;
+    if (pill.textContent !== count) pill.textContent = count;
+    pill.classList.toggle('ready-item',ready);
     document.body.classList.toggle('invForce', !!sh); } // with a shop open the items are shown too (to sell or move)
   if (!sh) { el.hidden = true; return; }
   el.hidden = false;
@@ -992,7 +998,7 @@ function renderShop() {
     const plan = !up && i.recipe ? g.recipePlan(i) : null;
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
-    const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.id === RETURN_SCROLL ? `К бастиону за ${RETURN_CHANNEL.toLocaleString('ru')} с. Движение и урон прерывают. Перезарядка ${RETURN_COOLDOWN} с · до ${i.stack} в стопке` : i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${BOOTS.has(i.id) ? ' · скорость только от лучшей пары' : ''}${i.active ? '. Активный' : ''}`;
+    const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.id === RETURN_SCROLL ? `К бастиону за ${RETURN_CHANNEL.toLocaleString(displayLocale())} с. Движение и урон прерывают. Перезарядка ${RETURN_COOLDOWN} с · до ${i.stack} в стопке` : i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${BOOTS.has(i.id) ? ' · скорость только от лучшей пары' : ''}${i.active ? '. Активный' : ''}`;
     const replaced = plan?.use.length === 1 && i.recipe?.components.length === 1 && plan.use[0] === i.recipe.components[0] ? g.item(plan.use[0]) : undefined;
     const lostActive = replaced?.active && !i.active;
     const lostBonus = replaced ? Object.fromEntries(Object.entries(replaced.mods ?? {}).filter(([k, v]) => ((i.mods as Record<string, number> | undefined)?.[k] ?? 0) < v).map(([k, v]) => [k, v])) : {};
@@ -1004,8 +1010,12 @@ function renderShop() {
   const quick=(sh==='forge'||sh==='arcane') && canTrade ? (pick
     ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em></span></span>`,pick.cost)
     : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') : '';
+  const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
+  const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
+  const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>
+    <ol>${gearRoute.map(i=>`<li>${escapeHtml(i.name)} <small>${g.hero.items.includes(i.id)?'Надето':g.hero.backpack.includes(i.id)?'В рюкзаке':'Цель'}</small></li>`).join('')}</ol></details>` : '';
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(g.chapter.name)}</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = quick + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + content.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = quick + routeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -1255,7 +1265,7 @@ function minimap() {
   }
   mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
   mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
-  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : 'Ф', P(g.farm.x), P(g.farm.y) + 4);
+  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4);
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
@@ -1321,7 +1331,7 @@ function bossHud() {
   el.hidden = false;
   const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), waiting = g!.waitingBosses.has(b), k = name + Math.ceil(hp) + waiting;
   if (k === bossKey) return; bossKey = k;
-  $('bossName').textContent = waiting ? `Боссы ждут · подойдите на ${g!.c.combat.enemyAggroRadius} м` : `${name} — ${Math.ceil(hp).toLocaleString('ru')} / ${Math.round(w!.maxHp[b]).toLocaleString('ru')}`;
+  $('bossName').textContent = waiting ? `Боссы ждут · подойдите на ${g!.c.combat.enemyAggroRadius} м` : `${name} — ${Math.ceil(hp).toLocaleString(displayLocale())} / ${Math.round(w!.maxHp[b]).toLocaleString(displayLocale())}`;
   $('bossHp').style.width = (hp / w!.maxHp[b] * 100).toFixed(1) + '%';
 }
 // DOM writes only when a value changes (writing every frame costs layout/parse time on phones).
@@ -1365,7 +1375,7 @@ function hud() {
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
   Hh('cWave', `${g.chapter.id > 1 ? '<i class="chn" title="Карта ' + g.chapter.id + '">' + ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][g.chapter.id] + '</i>' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + (g.lastWave - g.chapter.waveOffset)}`);
-  { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); if (el.textContent !== t) { el.textContent = t; el.hidden = !t; } }
+  { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); T('buffB',t);el.hidden=!t; }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
   T('cTimer',g.finalBossTotal?`Боссы: ${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
@@ -1389,7 +1399,7 @@ function hud() {
   scroll.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || !charges || g.inPlaza();
   scroll.disabled = !!g.returnAt || cd > 0;
   T('returnScroll', g.returnAt ? '↩ …' : cd ? cd + ' с' : 'ТП ' + charges);
-  scroll.setAttribute('aria-label', g.returnAt ? 'Возврат к бастиону начат' : `Свиток возврата к бастиону, осталось ${charges}`);
+  const returnLabel=g.returnAt ? 'Возврат к бастиону начат' : `Свиток возврата к бастиону, осталось ${charges}`; if(!same('returnLabel',returnLabel))scroll.setAttribute('aria-label',returnLabel);
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
   T('lvl', String(g.hero.level));
   Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);
@@ -1520,7 +1530,7 @@ $('realmResume').onclick=async()=>{
   }finally{button.disabled=false;renderRealm();}
 };
 $('realmDrop').onclick=()=>{
-  if(!confirm('Удалить только текущий соло-поход? Постоянный герой и его очки сохранятся.'))return;
+  if(!confirm(t('Удалить только текущий соло-поход? Постоянный герой и его очки сохранятся.')))return;
   clearSave(true);renderRealm();
 };
 $('realmInvite').onclick=()=>{
@@ -1550,3 +1560,5 @@ addEventListener('storage',e=>{if(e.key===EXPEDITION_KEY&&!$('realmOv').hidden)r
 // ---------- wave count (start screen; remembered) ----------
 function wavesOn() { return Number(($('wavesSel') as HTMLSelectElement).value) || 50; }
 { const sel = $('wavesSel') as HTMLSelectElement; try { const v = localStorage.getItem('lb_waves'); if (v) sel.value = v; } catch { /* default */ } sel.onchange = () => { try { localStorage.setItem('lb_waves', sel.value); } catch { /* ignore */ } }; }
+
+installLocalization();

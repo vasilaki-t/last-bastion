@@ -86,4 +86,14 @@ describe('one-tap gear shopping', () => {
     expect(g.buy('blade')).toBe(true);
     expect(pickQuickBuy(g, 'forge')).toBeNull();
   });
+  it('favors role gear on comparable stats and does not consume a separate goal for a sidegrade',()=>{
+    const armor=gear('titan_plate',{str:5,armor:3});
+    const alt=gear('alt',{str:5,armor:3});
+    const side=gear('side',{str:18,armor:20},{price:undefined,recipe:{components:['titan_plate'],cost:425}});
+    const g=gWith([armor,alt,side]);g.gold=100;
+    expect(pickQuickBuy(g,'forge')?.item.id).toBe(armor.id);
+    expect(g.buy(armor.id)).toBe(true);
+    g.gold=1000;
+    expect(pickQuickBuy(g,'forge')?.item.id).not.toBe(side.id);
+  });
 });
