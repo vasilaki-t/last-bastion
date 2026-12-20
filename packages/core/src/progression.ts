@@ -113,7 +113,8 @@ export interface Stats {
   /** Micro-bash: chance per basic attack of a very short stun plus bonus damage. */
   bash: number;
 }
-export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
+export const BOOTS = new Set(['boots', 'wind_boots', 'pilgrim_boots', 'tempest_boots']);
+export function heroStats(h: HeroState, c: Content = defaultContent, legacyMobility = false): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
   const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellVamp: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0, bash: 0 };
   const itemMods = (id: string): ItemMods[] => {
@@ -123,7 +124,14 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     return [it.mods ?? {}, up];
   };
   const passives = d.abilities.flatMap(a => (a.passiveMods && (h.skills[a.key] ?? 0) > 0 ? [a.passiveMods[h.skills[a.key] - 1]] : []));
-  const sources = [...h.items.flatMap(itemMods), ...chosenTalents(h).map(t => t.mods ?? {}), ...passives];
+  let bootsSpeed = 0;
+  const gear = h.items.flatMap(id => {
+    const mods = itemMods(id);
+    if (legacyMobility || !BOOTS.has(id)) return mods;
+    bootsSpeed = Math.max(bootsSpeed, mods.reduce((total, m) => total + (m.moveSpeed ?? 0), 0));
+    return mods.map(({ moveSpeed: _speed, ...rest }) => rest);
+  });
+  const sources = [...gear, ...chosenTalents(h).map(t => t.mods ?? {}), ...passives];
   for (const mods of sources) {
     for (const [k, v] of Object.entries(mods)) {
       const key = k as keyof ItemMods;
@@ -150,7 +158,7 @@ export function heroStats(h: HeroState, c: Content = defaultContent): Stats {
     lifesteal: m.lifesteal, spellVamp: m.spellVamp,
     hpRegen: st.baseHpRegen + str * st.perStr.hpRegen + m.hpRegen,
     maxMana: d.baseMana + int * st.perInt.mana,
-    moveSpeed: Math.min(st.moveSpeedCap, d.moveSpeed + m.moveSpeed),
+    moveSpeed: Math.min(legacyMobility ? st.moveSpeedCap : st.moveSpeedCap * 1.25, d.moveSpeed * (legacyMobility ? 1 : 1.25) + m.moveSpeed + bootsSpeed),
     manaRegen: st.baseManaRegen + int * st.perInt.manaRegen + m.manaRegen,
     spellPower: 1 + int * st.perInt.spellPower + m.spellPower,
     splash: Math.min(0.9, Math.max(m.splash, d.cleave?.share ?? 0)), splashRadius: Math.max(m.splashRadius, d.cleave?.radius ?? 0),

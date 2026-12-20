@@ -40,7 +40,7 @@ describe('GDD-7 equipment', () => {
     const g = at('forge');
     expect(g.buy('boots')).toBe(true);
     expect(g.buy('boots')).toBe(false);
-    expect(g.w.speed[g.heroId]).toBeCloseTo(g.hero.def.moveSpeed + 1, 5);
+    expect(g.w.speed[g.heroId]).toBeCloseTo(g.hero.def.moveSpeed * 1.25 + 1, 5);
   });
   it('a recipe item can be bought outright: missing parts are paid in the same purchase', () => {
     const g = at('forge'); g.gold = 100000;

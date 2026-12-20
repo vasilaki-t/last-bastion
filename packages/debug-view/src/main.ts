@@ -14,7 +14,7 @@ import { getRecord, submitRecord, syncRecords } from './records';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, persist, resume, savedRun, store, syncFromCloud, track, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, DRAGON_DEPLOY_RANGE, ITEM_SLOTS, PACK_SLOTS, canLearn, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -359,6 +359,7 @@ addEventListener('keydown', e => {
   if (!game) return;
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
+  if (e.code === 'KeyT' && !e.repeat) quickReturn();
   if (e.code === 'KeyN') sendCmd({ t: 'callWave' });
   if (e.code === 'KeyB') { const s = game.nearShop(); if (s) { if (shopOpen) { shopOpen = null; shopKey = ''; renderShop(); } else openShop(s); } return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); return; }
@@ -451,6 +452,10 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
     else if (e.t === 'boonPicked') { const d = boonDef(e.id); if (d) tip(`Дар: ${d.name} — ${d.desc}`, 3); renderBoons(); }
     else if (e.t === 'thunder') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.4, c: '#ffe25a' }); r3d?.shake(0.08); }
+    else if (e.t === 'returnStarted') tip('Возврат к бастиону… Не двигайтесь', 2);
+    else if (e.t === 'returnCancelled') tip('Возврат прерван, свиток сохранён', 2);
+    else if (e.t === 'returnArrived') { r3d?.showMarker(e.x, e.y); tip('Вы вернулись к бастиону', 2); }
+    else if (e.t === 'autoRepaired') tip(`Авторемонт: бастион ${e.hp}% · −${e.cost} з.`, 2);
     else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
     else if (e.t === 'talentPicked') tip('Талант выбран');
@@ -506,8 +511,9 @@ let net: Lockstep | null = null, me = 0, transport: Transport | null = null, net
 /** Every UI command goes through here: straight into the game alone, through lockstep in co-op. */
 function sendCmd(c: Command) { if (!game) return; if (net) net.send(c); else game.push(c); }
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
-const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned']);
+const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
+const COOP_RULES = 7;
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
@@ -517,7 +523,8 @@ function renderLobby() {
   const ps = lobbyPeers().sort(byLead), host = hostId();
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
     return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
-  const iAmHost = transport.me === host, allReady = ps.length > 0 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
+  const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
+  const iAmHost = transport.me === host, allReady = !mixed && ps.length > 0 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
   $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
@@ -525,7 +532,7 @@ function renderLobby() {
   if (!canAuto) autoAt = 0; else if (!autoAt) autoAt = performance.now() + 3000;
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
   const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
-  $('coopMsg').textContent = ps.length > 4 ? 'Не больше 4 игроков.'
+  $('coopMsg').textContent = mixed ? 'У игроков разные версии. Обновите страницу у всех.' : ps.length > 4 ? 'Не больше 4 игроков.'
     : canAuto ? `Все готовы — старт через ${left}…`
     : ps.length <= 1 ? (transport.kind === 'p2p' ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
@@ -533,13 +540,13 @@ function renderLobby() {
   if (canAuto && iAmHost && left <= 0 && !game) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
-function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady } }); }
+function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES } }); }
 function onPeers(peers: NetPeer[]) {
   if (net && game?.state === 'playing') { net.receive(peers); return; }
   renderLobby();
   // A start from the host that lists me begins the game here too.
   const host = peers.find(p => p.id === hostId()), st = host?.state.start as Start | undefined;
-  if (st && st.gid !== startedGid && st.players.includes(transport!.me) && (!$('coopOv').hidden || (st.carryFrom === startedGid && game?.state === 'won'))) beginCoop(st);
+  if (st?.rules === COOP_RULES && st.gid !== startedGid && st.players.includes(transport!.me) && (!$('coopOv').hidden || (st.carryFrom === startedGid && game?.state === 'won'))) beginCoop(st);
 }
 function beginCoop(st: Start) {
   startedGid = st.gid; me = st.players.indexOf(transport!.me);
@@ -599,7 +606,8 @@ $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort(byLead);
-  const st: Start = { gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),
+  if (ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES)) return;
+  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   transport.set({ start: st }); beginCoop(st);
 }
@@ -788,7 +796,7 @@ function renderShop() {
   const sh = shopOpen as ShopId | null;
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
-  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
+  const key = [sh, g.chapter.id, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
   if (key === shopKey) return; shopKey = key;
   const el = $('shop');
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
@@ -818,7 +826,7 @@ function renderShop() {
     const plan = !up && i.recipe ? g.recipePlan(i) : null;
     const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
-    const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${i.active ? '. Активный' : ''}`;
+    const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.id === RETURN_SCROLL ? `К бастиону за ${RETURN_CHANNEL.toLocaleString('ru')} с. Движение и урон прерывают. Перезарядка ${RETURN_COOLDOWN} с · до ${i.stack} в стопке` : i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${BOOTS.has(i.id) ? ' · скорость только от лучшей пары' : ''}${i.active ? '. Активный' : ''}`;
     const replaced = plan?.use.length === 1 && i.recipe?.components.length === 1 && plan.use[0] === i.recipe.components[0] ? g.item(plan.use[0]) : undefined;
     const lostActive = replaced?.active && !i.active;
     const lostBonus = replaced ? Object.fromEntries(Object.entries(replaced.mods ?? {}).filter(([k, v]) => ((i.mods as Record<string, number> | undefined)?.[k] ?? 0) < v).map(([k, v]) => [k, v])) : {};
@@ -827,7 +835,7 @@ function renderShop() {
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}`, price);
   };
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(g.chapter.name)}</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = recRows + content.items.filter(i => i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + content.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.chapter.id).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -835,7 +843,7 @@ function renderShop() {
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave) + bookRows(true);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +
     content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('') + bookRows(false);
-  if (sh === 'bastion') rows = btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
+  if (sh === 'bastion') rows = `<button class="repairToggle" data-act="repairToggle" aria-pressed="${g.autoRepair}" ${!canTrade && !g.autoRepair ? 'disabled' : ''}>Авторемонт: ${g.autoRepair ? 'вкл' : 'выкл'}<em>При ≤${Math.round(AUTO_REPAIR_THRESHOLD * 100)}% ОЗ купит +25% ОЗ за ${g.bastionPrice('repair')} з. Работает издалека, не чаще раза в ${AUTO_REPAIR_COOLDOWN} с.</em></button>` + btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
     + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
@@ -851,6 +859,7 @@ $('shop').addEventListener('click', e => {
   if (a === 'book') sendCmd({ t: 'buyBook', plaza: true, id: v });
   if (a === 'stat') sendCmd({ t: 'buyStat', plaza: true, stat: v as 'str' | 'agi' | 'int', amount: n ? +n : undefined });
   if (a === 'bu') sendCmd({ t: 'bastion', plaza: true, upgrade: v as BastionUpgrade });
+  if (a === 'repairToggle') sendCmd({ t: 'autoRepair', on: !game.autoRepair });
   if (a === 'guard') sendCmd({ t: 'guard' });
   if (a === 'tw') sendCmd({ t: 'tower', plaza: true, kind: v as TowerKind });
   if (a === 'twup') sendCmd({ t: 'towerUp', plaza: true });
@@ -991,6 +1000,13 @@ $('grow').addEventListener('click', e => {
   if (b.dataset.pt) sendCmd({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
 });
 
+function quickReturn() {
+  const g = game;
+  if (!g || paused || g.state !== 'playing' || !g.returnScrolls() || g.inPlaza() || g.returnAt || (g.itemCds[RETURN_SCROLL] ?? 0) > 0) return;
+  shopWant = null; shopOpen = null;
+  sendCmd({ t: 'returnScroll' });
+}
+$('returnScroll').onclick = quickReturn;
 function farmLabel(g: Game) {
   return g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
 }
@@ -1164,6 +1180,15 @@ function hud() {
   T('bastPct', `${Math.ceil(bastionHealth * 100)}%`);
   $('cBast').classList.toggle('alarm', alarm);
   $('bastWarning').hidden = !alarm;
+  const auto = $('bastAuto'); auto.hidden = !g.autoRepair;
+  const poor = g.gold < (g.bastionPrice('repair') ?? 0);
+  auto.classList.toggle('poor', poor);
+  auto.title = poor ? 'Авторемонт: не хватает золота' : 'Авторемонт включён';
+  const scroll = $('returnScroll') as HTMLButtonElement, charges = g.returnScrolls(), cd = Math.max(0, Math.ceil(g.itemCds[RETURN_SCROLL] ?? 0));
+  scroll.hidden = !farmVisible || !charges || g.inPlaza();
+  scroll.disabled = !!g.returnAt || cd > 0;
+  T('returnScroll', g.returnAt ? '↩ …' : cd ? cd + ' с' : 'ТП ' + charges);
+  scroll.setAttribute('aria-label', g.returnAt ? 'Возврат к бастиону начат' : `Свиток возврата к бастиону, осталось ${charges}`);
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
   T('lvl', String(g.hero.level));
   Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);

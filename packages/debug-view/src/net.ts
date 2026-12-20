@@ -103,7 +103,7 @@ export async function p2pTransport(code: string, create: boolean, server?: strin
 
 export const DELAY = 8; // ticks of input delay (0.4 s at 20 Hz): hides network latency
 type Wire = [number, number, Command]; // [seq, tick, command]
-export interface Start { gid: string; seed: number; diff: string; endless: boolean; players: string[]; heroes: string[]; chapter?: number; carryFrom?: string; adaptive?: boolean; waves?: number }
+export interface Start { rules?: number; gid: string; seed: number; diff: string; endless: boolean; players: string[]; heroes: string[]; chapter?: number; carryFrom?: string; adaptive?: boolean; waves?: number }
 
 /** Lockstep driver for one co-op game. */
 export class Lockstep {

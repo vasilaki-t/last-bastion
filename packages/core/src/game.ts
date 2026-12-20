@@ -11,7 +11,7 @@ import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './wo
 import type { EnemyAbility } from '@lb/content';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
-export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number> }
+export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean }
 const structuredCloneLite = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export type Command = CommandBody & { p?: number };
 type CommandBody =
@@ -27,6 +27,7 @@ type CommandBody =
   | { t: 'buy'; plaza?: boolean; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
+  | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome'; plaza?: boolean } // Altar of experience
@@ -75,6 +76,8 @@ type GameEventBody =
   | { t: 'buyFailed'; what: string; reason: BuyFail }
   | { t: 'sold'; item: string; gold: number }
   | { t: 'used'; item: string }
+  | { t: 'returnStarted' } | { t: 'returnCancelled' } | { t: 'returnArrived'; x: number; y: number }
+  | { t: 'autoRepaired'; cost: number; hp: number }
   | { t: 'upgraded'; item: string; level: number }
   | { t: 'chain'; from: number; x: number; y: number }
   | { t: 'splash'; x: number; y: number; r: number }
@@ -91,6 +94,8 @@ const DASH_SPEED = 35;
 /** Attack elements: 0 none, 1 freeze (chance to freeze), 2 ice (slow), 3 fire (burn), 4 poison (long poison). */
 export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
 export const DRAGON_DEPLOY_RANGE = 10;
+export const RETURN_SCROLL = 'scroll_return', RETURN_CHANNEL = 1.5, RETURN_COOLDOWN = 15;
+export const AUTO_REPAIR_THRESHOLD = 0.65, AUTO_REPAIR_COOLDOWN = 3;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
@@ -134,6 +139,10 @@ export class Game {
   tomesThisWave = 0;
   bastionLevels: Record<'hp' | 'armor' | 'dps', number> = { hp: 0, armor: 0, dps: 0 };
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
+  autoRepair = false;
+  returnAt = 0;
+  private autoRepairAt = 0;
+  mobilityThroughTick = -1;
   furyT = 0; // Scroll of fury buff
   itemCds: Record<string, number> = {};
   // 07-B hero effects
@@ -158,7 +167,7 @@ export class Game {
   readonly endless: boolean;
   readonly diff: import('@lb/content').DifficultyDef;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
-  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds',
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'returnAt',
     'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
@@ -184,12 +193,13 @@ export class Game {
     return best;
   }
   private freshPlayer(c: Content) {
-    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {},
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
 
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number } = {}) {
+    this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
     if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
     this.c = c;
@@ -222,7 +232,7 @@ export class Game {
       const def = c.heroes[cls];
       if (!def) throw new Error(`unknown hero ${cls}`);
       this.hero = newHero(def, c, opts.autoLearn ?? false);
-      const cr = opts.carry?.[p]; if (cr && cr.heroClass === cls) { Object.assign(this.hero, structuredCloneLite(cr.hero)); this.gold = cr.gold; }
+      const cr = opts.carry?.[p]; if (cr && cr.heroClass === cls) { Object.assign(this.hero, structuredCloneLite(cr.hero)); this.gold = cr.gold; this.autoRepair = cr.autoRepair ?? false; }
       const h = this.heroId = w.spawn(); this.owner[h] = p;
       w.kind[h] = KIND.hero; w.team[h] = TEAM.defenders; w.r[h] = c.combat.heroRadius;
       w.x[h] = m.heroSpawn.x + (p ? (p % 2 ? 2.4 : -2.4) * Math.ceil(p / 2) : 0); w.y[h] = m.heroSpawn.y;
@@ -460,7 +470,7 @@ export class Game {
   /** Everything a player takes to the next chapter: the hero's growth, items and gold (one entry per player). */
   carryOut(): Carry[] {
     const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1, out: Carry[] = [];
-    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastionDamage: this.w.maxHp[this.bastionId] - this.w.hp[this.bastionId], bastion: { ...this.bastionLevels } }); }
+    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastionDamage: this.w.maxHp[this.bastionId] - this.w.hp[this.bastionId], bastion: { ...this.bastionLevels }, autoRepair: this.autoRepair }); }
     this.view(me); return out;
   }
 
@@ -480,6 +490,7 @@ export class Game {
     this.grid.rebuild(this.w); // first, so commands (casts) see this tick's positions
     this.evTag = this.events.length;
     const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
+    if (this.tick === this.mobilityThroughTick + 1) for (let p = 0; p < n; p++) { this.view(p); this.syncHero(false); }
     this.applyCommands();
     this.view(0); this.waves(); this.campStep(); this.farmStep(); this.stormStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
@@ -505,6 +516,7 @@ export class Game {
     this.separate();
     this.updateProjectiles();
     for (let p = 0; p < n; p++) { this.view(p); this.updateSkills(); }
+    this.tryAutoRepair();
     this.checkEnd();
     this.view(me); this.tagEvents();
   }
@@ -530,6 +542,7 @@ export class Game {
   private applyCommands() {
     for (const c of this.cmds) {
       this.view(c.p ?? 0);
+      if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.focus = -1; } }
       else if (c.t === 'moveTo') { this.heroMoveTo = { x: c.x, y: c.y }; this.focus = -1; }
       else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }
@@ -545,6 +558,8 @@ export class Game {
       else if (c.t === 'buy') this.buy(c.item, c.plaza);
       else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
+      else if (c.t === 'returnScroll') this.startReturn();
+      else if (c.t === 'autoRepair' && typeof c.on === 'boolean' && (!c.on || this.atShop('bastion', true))) this.autoRepair = c.on;
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
       else if (c.t === 'buyTome') this.buyTome(c.plaza);
@@ -814,6 +829,7 @@ export class Game {
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
     const lost = Math.min(w.hp[t], dealt);
     w.hp[t] -= dealt;
+    if (t === this.heroId && dealt > 0 && this.returnAt) this.cancelReturn();
     // Only ability hits leech health. Thorns and attack procs share skill armor rules.
     if (skill === true && lost > 0 && source === this.heroId && w.alive[source] && w.hp[source] > 0 &&
         w.kind[t] === KIND.enemy && this.stats.spellVamp > 0)
@@ -824,6 +840,7 @@ export class Game {
       w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);
     if (t === this.heroId && source >= 0 && w.alive[source] && w.hp[source] > 0 && w.kind[source] === KIND.enemy && dealt > 0) { const k = this.boonN('thorns'); if (k) this.damage(source, dealt * 0.2 * k, t, false, 'proc'); } // «Шипы»
     if (w.hp[t] <= 0) this.die(t);
+    else if (t === this.bastionId && dealt > 0) this.tryAutoRepair();
     return dealt;
   }
   private campCleared() {
@@ -886,7 +903,7 @@ export class Game {
   }
   /** Copies derived hero stats into the world; on level-up the hero keeps the HP it had plus the gain. */
   syncHero(full: boolean) {
-    const w = this.w, h = this.heroId, s = this.stats = applyBoons(heroStats(this.hero, this.c), this.hero.boons, this.c.stats.critCap), d = this.hero.def;
+    const w = this.w, h = this.heroId, s = this.stats = applyBoons(heroStats(this.hero, this.c, this.tick <= this.mobilityThroughTick), this.hero.boons, this.c.stats.critCap), d = this.hero.def;
     const oldMax = w.maxHp[h];
     w.maxHp[h] = s.hp; w.hp[h] = full ? s.hp : Math.min(s.hp, w.hp[h] + Math.max(0, s.hp - oldMax));
     w.dmg[h] = s.damage; w.armor[h] = s.armor; w.range[h] = d.range;
@@ -923,6 +940,11 @@ export class Game {
     for (const k in this.itemCds) if (this.itemCds[k] > 0) this.itemCds[k] -= this.dt;
     for (const k of ['stealthT', 'campBuffT', 'empowerT', 'shieldT', 'invulnT'] as const) if (this[k] > 0) this[k] -= this.dt;
     if (this.buff.t > 0) this.buff.t -= this.dt;
+    if (this.returnAt) {
+      if (w.stun[h] > 0 || this.dash || !this.returnScrolls()) this.cancelReturn();
+      else if (this.tick >= this.returnAt) this.finishReturn();
+      else return;
+    }
     const runSpeed = w.speed[h] + (this.buff.t > 0 ? this.buff.move : 0);
     if (this.dash) { this.dashStep(); return; }
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
@@ -1594,6 +1616,7 @@ export class Game {
   }
   use(slot: number): boolean {
     const h = this.hero, id = h.items[slot], it = id ? this.item(id) : undefined, w = this.w;
+    if (id === RETURN_SCROLL) return this.startReturn();
     if (it?.active) return this.activate(id);
     if (!it?.consumable || !w.alive[this.heroId]) return false;
     const u = it.use as { healOverTime?: number; manaOverTime?: number; duration: number; buff?: { damageMult: number; attackSpeed: number } };
@@ -1602,6 +1625,31 @@ export class Game {
     if (--h.stacks[id] <= 0) { h.items.splice(slot, 1); delete h.stacks[id]; }
     this.events.push({ t: 'used', item: id });
     return true;
+  }
+  returnScrolls() { return this.hero.items.includes(RETURN_SCROLL) ? this.hero.stacks[RETURN_SCROLL] ?? 0 : 0; }
+  private startReturn(): boolean {
+    const h = this.heroId;
+    if (this.state !== 'playing' || !this.w.alive[h] || this.w.stun[h] > 0 || this.dash || this.returnAt || !this.returnScrolls() || this.inPlaza() || (this.itemCds[RETURN_SCROLL] ?? 0) > 0) return false;
+    this.heroMove = { dx: 0, dy: 0 }; this.heroMoveTo = this.anchor = null; this.focus = -1;
+    this.returnAt = this.tick + Math.ceil(RETURN_CHANNEL / this.dt);
+    this.events.push({ t: 'returnStarted' });
+    return true;
+  }
+  private cancelReturn() {
+    this.returnAt = 0;
+    this.events.push({ t: 'returnCancelled' });
+  }
+  private finishReturn() {
+    const { x, y } = this.c.map.heroSpawn;
+    const h = this.heroId, { w, hero } = this;
+    w.x[h] = x + (this.cur ? (this.cur % 2 ? 2.4 : -2.4) * Math.ceil(this.cur / 2) : 0); w.y[h] = y;
+    this.returnAt = 0; this.anchor = { x: w.x[h], y };
+    this.itemCds[RETURN_SCROLL] = RETURN_COOLDOWN;
+    if (--hero.stacks[RETURN_SCROLL] <= 0) {
+      hero.items.splice(hero.items.indexOf(RETURN_SCROLL), 1);
+      delete hero.stacks[RETURN_SCROLL];
+    }
+    this.events.push({ t: 'used', item: RETURN_SCROLL }, { t: 'returnArrived', x: w.x[h], y });
   }
   furyBuff() { return (this.item('scroll_fury')!.use as { buff: { damageMult: number; attackSpeed: number } }).buff; }
   tomePrice() { return E.tomePrice(this.hero.level, this.c.economy); }
@@ -1653,12 +1701,32 @@ export class Game {
     if (price == null) return this.failBuy(what, 'maxed');
     if (u === 'repair' && w.hp[b] >= w.maxHp[b]) return this.failBuy(what, 'full');
     if (!this.pay(what, price)) return false;
-    if (u === 'repair') { w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare); return true; }
+    if (u === 'repair') { this.repairBastion(); return true; }
     this.bastionLevels[u]++;
     if (u === 'hp') { const add = cb.hp * cb.upgrades.hp; w.maxHp[b] += add; w.hp[b] += add; }
     if (u === 'armor') w.armor[b] = cb.armor + this.bastionLevels.armor * cb.upgrades.armor;
     if (u === 'dps') w.dmg[b] = cb.dps * (1 + this.bastionLevels.dps * cb.upgrades.dps) * this.c.map.bastion.attackInterval;
     return true;
+  }
+
+  private repairBastion() {
+    const b = this.bastionId, { w } = this;
+    w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare);
+  }
+  private tryAutoRepair() {
+    const b = this.bastionId, { w } = this;
+    if (this.tick < this.autoRepairAt || !w.alive[b] || w.hp[b] <= 0 || w.hp[b] > w.maxHp[b] * AUTO_REPAIR_THRESHOLD) return;
+    const back = this.cur, cost = this.bastionPrice('repair')!;
+    for (let p = 0; p < this.playerCount; p++) {
+      this.view(p);
+      if (!this.autoRepair || this.gold < cost) continue;
+      this.gold -= cost;
+      this.repairBastion();
+      this.autoRepairAt = this.tick + Math.ceil(AUTO_REPAIR_COOLDOWN / this.dt);
+      this.events.push({ t: 'autoRepaired', cost, hp: Math.ceil(100 * w.hp[b] / w.maxHp[b]) });
+      break;
+    }
+    this.view(back);
   }
 
   // ---------- towers (bought at the Bastion) ----------

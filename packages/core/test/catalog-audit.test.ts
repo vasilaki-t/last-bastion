@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { content } from '@lb/content';
-import { Game, heroStats } from '../src/index';
+import { Game, heroStats, RETURN_SCROLL, RETURN_CHANNEL } from '../src/index';
 
 const go = (g: Game, shop: string) => {
   const p = g.c.map.shops.find(s => s.id === shop)!;
@@ -61,9 +61,11 @@ describe('catalog audit', () => {
     for (const i of content.items.filter(x => x.consumable)) {
       const g = new Game(82, 'mage'); g.gold = 1e6; go(g, i.shop);
       for (let j=0; j<(i.stack ?? 1);j++) expect(g.buy(i.id), i.id).toBe(true);
+      if (i.id === RETURN_SCROLL) { g.w.x[g.heroId] = 48; g.w.y[g.heroId] = 0; }
       const e = g.spawnEnemyAt('raider', g.w.x[g.heroId] + 2, g.w.y[g.heroId]);
       g.w.hp[e] = g.w.maxHp[e] = 1e6; g.refreshGrid();
       expect(g.use(0), i.id).toBe(true);
+      if (i.id === RETURN_SCROLL) { g.w.x[e] = 0; g.run(Math.ceil(RETURN_CHANNEL / g.dt) + 1).forEach(ev => g.events.push(ev)); }
       expect(g.events.some(e1 => e1.t === 'used' && e1.item === i.id), i.id).toBe(true);
       const charges = (i.stack ?? 1) - 1;
       if (charges) expect(g.sellPrice(0), i.id).toBe(Math.floor(charges * i.price! / 2));

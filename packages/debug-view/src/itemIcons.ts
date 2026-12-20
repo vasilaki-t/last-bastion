@@ -29,7 +29,7 @@ const P: Record<string, string> = {
 const ITEM_ICON: Record<string, string> = {
   iron_sword: 'sword', battle_axe: 'axe', leather_armor: 'armor', chainmail: 'mail', belt_strength: 'belt', gloves_agility: 'gloves', robe_wisdom: 'robe',
   ring_regen: 'ring', mana_stone: 'gem', boots: 'boots', predator_claws: 'claws', vampire_fang: 'fang', reaper_blade: 'reaper', guardian_armor: 'shield',
-  storm_staff: 'staff', bloodthirst: 'drop', wind_boots: 'wing', potion_health: 'potion', potion_mana: 'potion', scroll_fury: 'scroll',
+  storm_staff: 'staff', bloodthirst: 'drop', wind_boots: 'wing', potion_health: 'potion', potion_mana: 'potion', scroll_fury: 'scroll', scroll_return: 'scroll',
   wanderer_feather: 'feather', duelist_blade: 'duel', garrison_horn: 'horn', frost_orb: 'orb', bastion_crown: 'crown',
   dagger: 'fang', hood: 'robe', tunic: 'armor', amulet_vigor: 'ring', spell_tome: 'scroll', crystal_shard: 'gem', quiver: 'claws', iron_ring: 'ring',
   wind_blade: 'sword', night_cloak: 'robe', giant_belt: 'belt', sage_amulet: 'ring', tome_power: 'scroll', warden_bracers: 'gloves', blood_dagger: 'drop',

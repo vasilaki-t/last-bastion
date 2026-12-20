@@ -2499,5 +2499,14 @@
       "str": 25,
       "bash": 0.08
     }
+   },
+  {
+    "id": "scroll_return",
+    "name": "Свиток возврата",
+    "price": 80,
+    "shop": "arcane",
+    "consumable": true,
+    "stack": 5,
+    "tier": 1
   }
 ]

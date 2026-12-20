@@ -1,16 +1,16 @@
 // Run save/resume by command log: the core is deterministic (seeded RNG, fixed tick, command-driven),
 // so a run is fully described by its seed, options and the commands with the tick they were issued on.
 import { content, farm } from '@lb/content';
-import { Game, type Carry, type Command } from '@lb/core';
+import { Game, RETURN_SCROLL, type Carry, type Command } from '@lb/core';
 
 const KEY = 'lb_run_v1';
 export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number }
-interface SaveData extends SaveMeta { itemTradeThroughTick?: number; soloGuardThroughTick?: number; classicThroughTick?: number; previousThroughTick?: number; legacyThroughTick?: number; v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
+interface SaveData extends SaveMeta { mobilityThroughTick?: number; itemTradeThroughTick?: number; soloGuardThroughTick?: number; classicThroughTick?: number; previousThroughTick?: number; legacyThroughTick?: number; v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
 /** Content fingerprint: a save only replays correctly against the same balance data. */
 // Older builds replay through their saved tick before switching rules.
-function fingerprint(rules: string) { const s = rules + JSON.stringify(content) + (rules === 'chapters-1' ? '' : JSON.stringify(farm)); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-const BUILD = fingerprint('chapters-6'), PRE_TRADE = fingerprint('chapters-5'), SOLO = 3525110928, CLASSIC = 556047840, PREVIOUS = 1595832183, ORIGINAL = fingerprint('chapters-1'); // shipped chapters-2 fingerprint before the farm rebalance
+function fingerprint(rules: string, legacy = false) { const cfg = legacy ? { ...content, items: content.items.filter(i => i.id !== RETURN_SCROLL) } : content; const s = rules + JSON.stringify(cfg) + (rules === 'chapters-1' ? '' : JSON.stringify(farm)); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const BUILD = fingerprint('chapters-7'), PRE_MOBILITY = fingerprint('chapters-6', true), PRE_TRADE = fingerprint('chapters-5', true), SOLO = 3525110928, CLASSIC = 556047840, PREVIOUS = 1595832183, ORIGINAL = fingerprint('chapters-1', true); // shipped chapters-2 fingerprint before the farm rebalance
 
 /** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
 const memStore = new Map<string, string>();
@@ -67,7 +67,7 @@ export function track(g: Game, m: SaveMeta, prior: [number, Command][] = []) {
 export function persist(force = false) {
   const s = store(); if (!game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
   if (game.state !== 'playing') { s.removeItem(KEY); pushCloud(null, true); return; }
-  const d: SaveData = { v: 1, build: BUILD, ...meta, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
+  const d: SaveData = { v: 1, build: BUILD, ...meta, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
   const json = JSON.stringify(d);
   try { s.setItem(KEY, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
   if (game.tick !== cloudTick) pushCloud(json, force);
@@ -76,14 +76,14 @@ export function clearSave() { store().removeItem(KEY); void cloud().then(d => d?
 export function stopTracking() { meta = null; game = null; cmds = []; }
 
 export function savedRun(): (SaveData & { compatible: boolean }) | null {
-  try { const raw = store().getItem(KEY); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1) return null; return { ...d, compatible: d.build === BUILD || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
+  try { const raw = store().getItem(KEY); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1) return null; return { ...d, compatible: d.build === BUILD || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
 }
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
 export async function resume(onProgress: (k: number) => void): Promise<Game | null> {
   const d = savedRun(); if (!d || !d.compatible) return null;
-  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves });
-  const modern = d.build === BUILD || d.build === PRE_TRADE;
-  g.itemTradeThroughTick = d.build === BUILD ? d.itemTradeThroughTick ?? -1 : d.tick;
+  const g = new Game(d.seed, d.hero, undefined, { difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, mobilityThroughTick: d.build === BUILD ? d.mobilityThroughTick ?? -1 : d.tick });
+  const modern = d.build === BUILD || d.build === PRE_MOBILITY || d.build === PRE_TRADE;
+  g.itemTradeThroughTick = d.build === BUILD || d.build === PRE_MOBILITY ? d.itemTradeThroughTick ?? -1 : d.tick;
   g.soloGuardThroughTick = modern ? d.soloGuardThroughTick ?? -1 : d.tick;
   g.classicThroughTick = modern || d.build === SOLO ? d.classicThroughTick ?? -1 : d.tick;
   g.previousThroughTick = d.build === PREVIOUS ? d.tick : d.previousThroughTick ?? -1;
