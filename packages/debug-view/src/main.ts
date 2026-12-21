@@ -3,7 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
-import { storyClusterRadius } from './storyAim';
+import { storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
@@ -33,7 +33,7 @@ import { Game, KIND, FLAG, housePos, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
-let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;cancel:boolean}|null=null;
+let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;cancel:boolean;direction?:AimDirection}|null=null;
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
@@ -272,9 +272,10 @@ function buildSkills() {
       e.preventDefault();
       if ((e.target as HTMLElement).classList.contains('up')) { sendCmd({ t: 'learn', key: k }); return; }
       const placeDragon = game?.ability(k)?.id === 'lera_drake';
-      const storyCluster = !!game&&fifth?.g===game&&game.ability(k)?.target==='cluster';
-      if (e.pointerType === 'mouse' && !placeDragon&&!storyCluster) { cast(k); return; }
-      if (placeDragon||storyCluster) btn.setPointerCapture(e.pointerId);
+      const storyTarget=game?.ability(k)?.target;
+      const storyAim = !!game&&fifth?.g===game&&(storyTarget==='cluster'||storyTarget==='direction');
+      if (e.pointerType === 'mouse' && !placeDragon&&!storyAim) { cast(k); return; }
+      if (placeDragon||storyAim) btn.setPointerCapture(e.pointerId);
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
       // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
       const h = { id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
@@ -288,11 +289,14 @@ function buildSkills() {
       if (!h.aiming) { h.aiming = true; clearTimeout(h.timer); }
       const rc = btn.getBoundingClientRect();
       h.cancel = e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom;
-      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a,fifth?.g===g);
+      const story=fifth?.g===g;
+      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a,story);
+      const direction=story?storyDirection(a,g.hero.skills[k]??0)??undefined:undefined;
       let dx = p.x - hx, dy = p.y - hy; const l = Math.hypot(dx, dy) || 1;
-      if (l > aim.range) { dx *= aim.range / l; dy *= aim.range / l; }
+      const limit=direction?.range??aim.range;
+      if (l > limit) { dx *= limit / l; dy *= limit / l; }
       h.ax = hx + dx; h.ay = hy + dy;
-      if(fifth?.g===g&&a.target!=='direction')storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel};
+      if(story&&(a.target!=='direction'||direction))storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel,direction};
       r3d?.showAim(hx, hy, h.ax, h.ay, aim.radius, a.target === 'direction', h.cancel);
     });
     const end = (e: PointerEvent, ok: boolean) => {
@@ -953,8 +957,23 @@ function draw() {
   const aim=storyAimRing;
   if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen){
     c.save();c.lineWidth=.22;c.strokeStyle='#81edff';c.fillStyle='rgba(95,217,255,.14)';
-    c.beginPath();c.arc(aim.x,aim.y,aim.r,0,Math.PI*2);c.fill();c.stroke();
-    c.beginPath();c.arc(aim.x,aim.y,.22,0,Math.PI*2);c.stroke();
+    if(aim.direction){
+      const {range,halfAngle,halfWidth}=aim.direction,theta=Math.atan2(aim.y-hy,aim.x-hx);
+      const dx=Math.cos(theta),dy=Math.sin(theta);
+      c.strokeStyle='#a3f5cb';c.fillStyle='rgba(84,233,161,.13)';c.beginPath();
+      if(halfAngle>0){c.moveTo(hx,hy);c.arc(hx,hy,range,theta-halfAngle,theta+halfAngle);}
+      else{
+        c.moveTo(hx-dy*halfWidth,hy+dx*halfWidth);
+        c.lineTo(hx+dx*range-dy*halfWidth,hy+dy*range+dx*halfWidth);
+        c.lineTo(hx+dx*range+dy*halfWidth,hy+dy*range-dx*halfWidth);
+        c.lineTo(hx+dy*halfWidth,hy-dx*halfWidth);
+      }
+      c.closePath();c.fill();c.stroke();
+      c.beginPath();c.moveTo(hx,hy);c.lineTo(hx+dx*range,hy+dy*range);c.stroke();
+    }else{
+      c.beginPath();c.arc(aim.x,aim.y,aim.r,0,Math.PI*2);c.fill();c.stroke();
+      c.beginPath();c.arc(aim.x,aim.y,.22,0,Math.PI*2);c.stroke();
+    }
     c.restore();
   }
   for (const z of sh.zones) { c.fillStyle = 'rgba(160,220,255,.18)'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); }
