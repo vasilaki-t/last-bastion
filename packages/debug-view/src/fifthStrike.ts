@@ -116,6 +116,12 @@ export class FifthBattle {
   bonusActive=false;bonusDone=false;detourReady=false;
   private spawned=new Map<number,number>();
   private bossWardOff=false;
+  private lightningOpenedUntil=0;
+  get stormOpenedWard(){return this.lightningOpenedUntil>this.g.tick;}
+  get stormTargetsWard(){
+    const mark=this.g.storyStormMark();
+    return !!mark&&!!this.ward&&d(mark,this.ward)<=mark.r;
+  }
   get captureStatus(){
     if(this.mission?.kind!=='capture'||this.bonusActive||!this.site)return null;
     const g=this.g,w=g.w,h=g.heroId;
@@ -308,7 +314,7 @@ export class FifthBattle {
     const tier=(this.mission?.chapter??3)-3;
     const dps=Math.max(1,Math.min(65+tier*28,w.dmg[hero]/Math.max(0.25,w.atkInt[hero])));
     const scouts=this.checkpoint.tactic==='scouts'&&!!this.mission?.choice&&this.wave===1;
-    this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;
+    this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;this.lightningOpenedUntil=0;
     this.waveGuards=spec.enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
       const a=i*2.399, r=3+i*.5;
       const ref=this.spawn(id,x+Math.cos(a)*r,y+Math.sin(a)*r,0.38), e=ref.id;
@@ -323,6 +329,7 @@ export class FifthBattle {
       this.boss=this.spawn(spec.boss,x,y,0.2);
       const e=this.boss.id;
       if(spec.boss==='siege_breaker')g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
+      if(spec.boss==='storm_regent')g.storyStorm={id:e,gen:w.gen[e]};
       w.hp[e]=w.maxHp[e]=Math.round(Math.max(430,dps*(13+tier*3)*(scouts ? 0.82 : 1)));
       w.dmg[e]=w.maxHp[hero]*(.047+tier*.006);
       w.armor[e]=Math.min(w.armor[e],16+tier*3);
@@ -358,12 +365,17 @@ export class FifthBattle {
       }
     }
     if(!this.ward)return;
-    if(!alive||d(hero,this.ward)>BOSS_WARD_RADIUS||this.wardGuards.some(e=>this.alive(e))){this.hold=0;return;}
-    this.hold+=dt;
-    if(this.hold>=BOSS_WARD_HOLD){
-      this.ward=null;this.bossWardOff=true;g.storyWard=undefined;
-      w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.22);
-    }
+    const cleared=!this.wardGuards.some(e=>this.alive(e));
+    const strike=g.storyStorm?.strike;
+    const lightning=alive&&cleared&&!!strike&&strike.tick===g.tick&&
+      d(strike,this.ward)<=strike.r&&d(strike,hero)>strike.r+w.r[h];
+    if(!lightning){
+      if(!alive||!cleared||d(hero,this.ward)>BOSS_WARD_RADIUS){this.hold=0;return;}
+      this.hold+=dt;
+      if(this.hold<BOSS_WARD_HOLD)return;
+    }else this.lightningOpenedUntil=g.tick+Math.ceil(3/g.dt);
+    this.ward=null;this.bossWardOff=true;g.storyWard=undefined;
+    w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.22);
   }
   private endMainMission(){
     const bonus=this.mission?.bonus;

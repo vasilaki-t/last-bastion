@@ -919,6 +919,15 @@ export class Game {
   storyWard?: { id:number; gen:number; hpFloor:number };
   storyTitan?: { id:number; gen:number; until:number; windup:number };
   storySiege?: {id:number;gen:number;dx:number;dy:number};
+  storyStorm?: {id:number;gen:number;strike?:{x:number;y:number;r:number;tick:number}};
+  storyStormMark(){
+    const s=this.storyStorm,w=this.w;
+    if(!s||!w.alive[s.id]||s.gen!==w.gen[s.id])return null;
+    const a=this.enemyDef(s.id).abilities?.findIndex(a=>a.type==='marked_strike')??-1;
+    const mark=this.ext[s.id]?.marks?.[a];
+    const ability=this.enemyDef(s.id).abilities?.[a];
+    return mark&&ability?.type==='marked_strike'?{x:mark.x,y:mark.y,r:ability.radius}:null;
+  }
   private siegeFromRear(id:number,source:number,direction:{dx:number;dy:number}){
     const w=this.w,x=w.x[source]-w.x[id],y=w.y[source]-w.y[id],r=Math.hypot(x,y);
     return r>.3&&(x*direction.dx+y*direction.dy)<-0.32*r;
@@ -1604,6 +1613,8 @@ export class Game {
           if (mark.t > 0) break;
           delete marks[k]; e.t[k] = a.every;
           this.events.push({ t: 'enemyAbility', id, ability: a.type, x: mark.x, y: mark.y, r: a.radius });
+          const storm=this.storyStorm;
+          if(storm?.id===id&&storm.gen===w.gen[id])storm.strike={x:mark.x,y:mark.y,r:a.radius,tick:this.tick};
           this.defendersIn(mark.x, mark.y, a.radius, j => {
             if (w.kind[j] !== KIND.hero) return;
             this.damage(j, w.dmg[id] * a.damageMult, id);

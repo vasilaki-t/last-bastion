@@ -2015,10 +2015,15 @@ function renderFifthHud(b:FifthBattle){
   const bossId=boss?b.g.enemyTypes[b.g.w.type[boss.id]]:null;
   const titan=bossId==='frost_titan',exposed=titan&&boss?b.g.storyTitanOpening(boss.id):0;
   const siege=boss&&bossId==='siege_breaker'?b.g.storySiegePanel(boss.id):null;
-  const cue=danger?(b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
-    F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):ward?(
+  const charged=!!ward&&!ward.guards&&b.stormTargetsWard;
+  const cue=danger?(charged?F('Молния метит в печать! Выйди из красного круга.','Lightning is targeting the ward! Leave the red circle.'):
+    b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
+    F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):
+    b.stormOpenedWard?F('Молния разбила печать. Теперь босс уязвим.','Lightning broke the ward. The boss is vulnerable.'):ward?(
     ward.guards?F(`Босс защищён. Стражей у голубой печати: ${ward.guards}.`,`Boss protected. Blue ward guards: ${ward.guards}.`):
     ward.nearby?F('Держи печать, пока не заполнится шкала.','Hold the ward until the bar fills.'):
+    charged?F('Не стой под молнией: она разобьёт печать.','Stay clear of the lightning: it will break the ward.'):
+    bossId==='storm_regent'?F('Удержи печать или наведи на неё молнию и отойди.','Hold the ward, or bait lightning onto it and move away.'):
     F('Стражи побеждены. Встань на голубую метку.','Guards defeated. Stand on the blue marker.')):
     exposed>0?F(`Титан открыт! +30% урона героем · ${Math.ceil(exposed)} с`,`Titan exposed! +30% hero damage · ${Math.ceil(exposed)}s`):
     titan?F('Вымани удар титана и выйди из красного круга. Промах откроет его для контратаки.','Bait the Titan’s stomp and leave the red circle. A miss opens a counterattack.'):
@@ -2026,7 +2031,7 @@ function renderFifthHud(b:FifthBattle){
     siege?siege.rear?F('Ты за щитом. Бей: броня не защищает от удара с тыла.','You are behind the shield. Strike from the rear to bypass its armor.'):
       F(`Щит поднят · ${Math.ceil(siege.seconds)} с. Обойди в зелёный сектор или подожди.`,`Shield up · ${Math.ceil(siege.seconds)}s. Flank into the green sector or wait.`):
     bossId==='siege_breaker'?F('Выходи из красных кругов. Когда поднимет щит, обходи с тыла.','Leave red circles. When the shield rises, flank from the rear.'):'';
-  const cueMode=danger?'danger':ward?'ward':exposed>0||siege?.rear?'opening':siege?'shield':'';
+  const cueMode=danger?'danger':ward?'ward':exposed>0||siege?.rear||b.stormOpenedWard?'opening':siege?'shield':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
   $('fifthGoWard').hidden=danger||!ward?.eligible||ward.nearby||ward.guards>0;
