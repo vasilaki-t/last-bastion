@@ -109,7 +109,8 @@ export class FifthBattle {
       nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.ward.x,w.y[h]-this.ward.y)<=4,
       progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
   }
-  constructor(readonly checkpoint:FifthCheckpoint){
+  constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false){
+    if(practice&&checkpoint.stage!==3)throw new Error('Unsupported story practice');
     const {stage,hero,seed,carry}=checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
@@ -157,6 +158,9 @@ export class FifthBattle {
       const h=g.heroId;
       g.w.x[h]=this.wagon.x>0?this.wagon.x-3:this.wagon.x+3;g.w.y[h]=this.wagon.y;
       if(this.smith)g.gold+=250;
+    } else if(this.practice){
+      this.wave=g.wave=3;
+      this.spawnPassBoss(false);
     } else this.wait=7;
   }
   private spawn(type:string,x:number,y:number,scale:number):EnemyRef {
@@ -227,17 +231,19 @@ export class FifthBattle {
         this.interceptBreached=false;
         this.wait=5;
         if(stage===3&&this.wave===count){
-          const x=12,y=9;
-          this.boss=this.spawn('frost_titan',x,y,0.12);
-          // A chapter boss encounter, not the much larger stock campaign finale.
-          const boss=this.boss.id;
-          w.hp[boss]=w.maxHp[boss]=Math.max(700,w.maxHp[boss]*0.68);
-          w.xp[boss]=350; w.gold[boss]=450;
-          this.waveGuards=[this.boss,...this.encounter({x:15,y:9},['hound','crossbow'],0.32)];
+          this.spawnPassBoss(true);
         }else this.waveGuards=this.encounter(safeDefense[this.wave-1],this.wave===1?['raider','hound','crossbow']:['raider','raider','hound','crossbow'],stage===1?0.85:0.37);
       }
     }
     return this.result;
+  }
+  private spawnPassBoss(withGuards:boolean){
+    const w=this.g.w;
+    this.boss=this.spawn('frost_titan',12,9,0.12);
+    const boss=this.boss.id;
+    w.hp[boss]=w.maxHp[boss]=Math.max(700,w.maxHp[boss]*0.68);
+    w.xp[boss]=this.practice?0:350;w.gold[boss]=this.practice?0:450;
+    this.waveGuards=[this.boss,...(withGuards?this.encounter({x:15,y:9},['hound','crossbow'],0.32):[])];
   }
   private startMissionEncounter(override?:Encounter){
     const spec=override??this.mission?.encounters[this.wave];if(!spec){this.endMainMission();return;}
@@ -379,7 +385,7 @@ export class FifthBattle {
     return {...this.checkpoint,sunken:true,carry};
   }
   nextCheckpoint():FifthCheckpoint|null{
-    if(this.result!=='won')return null;
+    if(this.result!=='won'||this.practice)return null;
     const carry=this.g.carryOut();
     if(this.mission)for(const s of carry)s.gold+=this.mission.reward+(this.bonusDone?this.mission.bonus?.reward??0:0);
     const stars=this.bonusDone?[...new Set([...(this.checkpoint.stars??[]),this.checkpoint.stage])]:this.checkpoint.stars;
