@@ -43,6 +43,7 @@ const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
 export const BOSS_WARD_HOLD=1.6;
+export const suppliesGold=(m:ChronicleMission)=>Math.round(m.reward*0.18);
 export const INTERCEPT_GOLD=75;
 export const INTERCEPT_RADIUS=9;
 const defenseNames=[{ru:'Западная дорога',en:'West road'},{ru:'Южная дорога',en:'South road'}];
@@ -110,7 +111,7 @@ export class FifthBattle {
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
     if(this.mission){
       g.storyEnemyAbilityScale=1+(this.mission.chapter-3)*.12;
-      if(checkpoint.tactic==='provisions'&&this.mission.choice&&!checkpoint.sunken)g.gold+=Math.round(this.mission.reward*0.18);
+      if(checkpoint.tactic==='provisions'&&this.mission.choice&&!checkpoint.sunken)g.gold+=suppliesGold(this.mission);
       if(checkpoint.sunken){
         this.bonusActive=true;
         this.startMissionEncounter(keepEncounters[0]);

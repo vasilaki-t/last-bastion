@@ -3,7 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
@@ -1673,6 +1673,30 @@ function renderStoryStarters(){
   syncStarterChoice();
 }
 fifthHero.addEventListener('change',syncStarterChoice);
+function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoint|null,route:boolean){
+  const tactical=!!m?.choice;
+  const rows=tactical?[
+    ['provisions',F('Взять припасы','Take supplies'),F(`+${suppliesGold(m!)} золота на старте этапа`,`+${suppliesGold(m!)} gold at the start`)],
+    ['scouts',F('Послать разведчиков','Send scouts'),F('У первого отряда меньше здоровья','The opening enemies have less health')],
+  ]:[
+    ['short',F('Тропа кузнеца','Blacksmith’s shortcut'),F('Обоз едет быстрее по короткому пути','Faster caravan on the shortcut')],
+    ['sheltered',F('Тропа лекаря','Healer’s sheltered path'),F('Северная дорога; другой маршрут засад','Northern road with a different ambush route')],
+  ];
+  fifthRoute.replaceChildren(...rows.map(([value,title])=>new Option(title,value)));
+  fifthRoute.value=tactical?(p?.tactic??'provisions'):(p?.path??'short');
+  $('fifthRouteCards').replaceChildren(...(tactical||route?rows.map(([value,title,detail])=>{
+    const button=document.createElement('button');button.type='button';button.dataset.choice=value;
+    button.setAttribute('aria-pressed',String(fifthRoute.value===value));
+    const name=document.createElement('b');name.textContent=title;
+    const note=document.createElement('small');note.textContent=detail;
+    button.append(name,note);
+    button.onclick=()=>{
+      fifthRoute.value=value;
+      $('fifthRouteCards').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    };
+    return button;
+  }):[]));
+}
 function openFifth(){
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   const reward=$('fifthReward') as HTMLSelectElement;
@@ -1717,9 +1741,7 @@ function openFifth(){
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
   $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
-  fifthRoute.replaceChildren(...(choice?[new Option(fifthText(choice.provisions),'provisions'),new Option(fifthText(choice.scouts),'scouts')]:
-     [new Option(F('Короткая тропа кузнеца','Blacksmith’s shortcut'),'short'),new Option(F('Укрытая тропа лекаря','Healer’s sheltered path'),'sheltered')]));
-  fifthRoute.value=choice?p?.tactic??'provisions':p?.path??'short';
+  renderFifthRouteCards(m,p,pickRoute);
   $('fifthPlay').hidden=stage>=FIFTH_TOTAL;
   $('fifthPlay').textContent=fifthBreak?(fifthBreak.outcome==='lost'?F('Повторить этап','Retry stage'):F('Продолжить','Continue')):
     stage===0?F('Играть: спасение кузнеца','Play: rescue the blacksmith'):F('Начать этап','Start stage');
