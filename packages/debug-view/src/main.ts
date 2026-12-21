@@ -2188,8 +2188,8 @@ function renderFifthHud(b:FifthBattle){
     if(captureBar.value!==v)captureBar.value=v;
     if(captureBar.getAttribute('aria-label')!==label)captureBar.setAttribute('aria-label',label);
   }
-  $('fifthGoCapture').hidden=!capture||capture.guards>0||!capture.eligible||capture.nearby;
-  T('fifthGoCapture',F('К точке','Move to point'));
+  $('fifthGoCapture').hidden=!b.readySite;
+  T('fifthGoCapture',capture?F('К точке','Move to point'):F('К метке','Move to marker'));
   const boss=b.boss&&b.alive(b.boss)?b.boss:null;
   const ward=b.wardStatus;
   const danger=!!boss&&dodgeWarning(b.g);
@@ -2410,9 +2410,8 @@ $('fifthGoWard').onclick=()=>{
   goStoryObjective(ward.point);
 };
 $('fifthGoCapture').onclick=()=>{
-  const cap=fifth?.captureStatus;
-  if(!cap?.eligible||cap.guards||cap.nearby||paused)return;
-  goStoryObjective(cap.point);
+  const site=fifth?.readySite;
+  if(site)goStoryObjective(site);
 };
 $('fifthCatchWagon').onclick=()=>{
   const escort=fifth?.escortStatus;

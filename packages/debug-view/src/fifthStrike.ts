@@ -172,6 +172,14 @@ export class FifthBattle {
     const mark=this.g.storyStormMark();
     return !!mark&&!!this.ward&&d(mark,this.ward)<=mark.r;
   }
+  get readySite(){
+    const site=this.site,m=this.mission;
+    if(!site||!m||this.practice||this.result||this.detourReady||this.remaining()||
+      (!this.bonusActive&&m.kind!=='capture'&&m.kind!=='assault'&&m.kind!=='refuge'))return null;
+    const g=this.g,w=g.w,h=g.heroId;
+    const distance=Math.hypot(w.x[h]-site.x,w.y[h]-site.y);
+    return w.alive[h]&&(this.bonusActive?distance>=4:distance>CAPTURE_RADIUS)?site:null;
+  }
   get captureStatus(){
     if(this.mission?.kind!=='capture'||this.bonusActive||!this.site)return null;
     const g=this.g,w=g.w,h=g.heroId;
