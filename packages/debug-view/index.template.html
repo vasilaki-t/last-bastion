@@ -184,7 +184,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <div><h1>Последний бастион</h1><p class="tag">Удержите крепость: волны врагов, четыре дороги, финальная битва с боссами.</p></div></div>
 <div id="nextRun" hidden></div><div id="resume" hidden></div>
 <label class="localeControl startLocale">Язык <select data-locale><option value="auto">Как на устройстве</option><option value="ru">Русский</option><option value="en">English</option></select></label>
-<button id="fifthBtn" type="button" class="realmLaunch">Пятый удар</button>
+<button id="fifthBtn" type="button" class="realmLaunch" aria-describedby="fifthResumeMeta"><img id="fifthResumePortrait" alt="" hidden><span id="fifthResumeInfo"><strong id="fifthLaunchTitle">Пятый удар</strong><small id="fifthResumeMeta" hidden></small><span id="fifthResumeTrack" aria-hidden="true" hidden><i id="fifthResumeFill"></i></span></span></button>
 <div class="mode">
 <label class="field"><span>Сложность</span><select id="diff"></select><small id="diffTarget" class="legend"></small></label>
 <label class="field"><span>Волн</span><select id="wavesSel"><option value="20">20</option><option value="30">30</option><option value="50" selected>50</option><option value="75">75</option><option value="100">100</option></select></label>
@@ -231,7 +231,15 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 #fifthStarters small{font:600 11px/1.1 system-ui;color:#e7d0a4;text-wrap:balance}
 #fifthFullRoster{margin:6px 0;text-align:left}#fifthFullRoster label{display:flex;align-items:center;gap:8px;padding:5px 0}#fifthFullRoster select{min-width:0;max-width:100%}
 #fifthChosenHero{display:block;margin:2px 0 8px;font-size:12px;color:#e1c58c}
-#fifthBtn{width:100%;margin:10px 0 12px;background:linear-gradient(112deg,#f5cc74,#c99033);color:#25190b;border:1px solid #ffdf9d;font-weight:800;min-height:48px}
+#fifthBtn{width:100%;margin:10px 0 12px;background:linear-gradient(112deg,#f5cc74,#c99033);color:#25190b;border:1px solid #ffdf9d;font-weight:800;min-height:48px;align-items:center;justify-content:center;gap:10px}
+#fifthBtn[data-resume="1"]{display:flex;text-align:left;justify-content:flex-start;padding:8px 10px}
+#fifthResumePortrait{width:47px;height:47px;flex:none;object-position:50% 24%;object-fit:cover;border-radius:10px;border:1px solid #785027}
+#fifthResumeInfo{min-width:0;display:block}
+#fifthBtn[data-resume="1"] #fifthResumeInfo{flex:1}
+#fifthResumeMeta{display:block;font:650 12px/1.3 system-ui;margin-top:3px;color:#342014;overflow-wrap:anywhere}
+#fifthResumeTrack{display:block;background:#55351d45;border-radius:999px;height:4px;overflow:hidden;margin-top:6px}
+#fifthResumeFill{height:100%;display:block;background:#593b27;border-radius:inherit}
+#fifthResumeMeta[hidden],#fifthResumePortrait[hidden],#fifthResumeTrack[hidden]{display:none}
 #fifthRewardLabel:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
 #fifthSkipGuide[hidden]{display:none}
 #fifthObjective[data-guide="1"]{border-color:#f1ce75;box-shadow:0 4px 18px #0009}

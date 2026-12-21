@@ -1640,7 +1640,24 @@ const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMissio
     'Repel two attacks and defeat the Frost Keeper. The blacksmith or healer can help if you rescued them in the forest.'),
 ][stage]??F('Заклятие Первого Капитана разрушено. Пять крепостей пережили Пятый удар.','The First Captain’s spell is broken. The five fortresses survived the Fifth Strike.');
 function refreshStoryLaunch(){
-  $('fifthBtn').textContent=fifthMemory&&fifthMemory.stage>0&&fifthMemory.stage<FIFTH_TOTAL?F('Продолжить сюжет «Пятый удар»','Continue The Fifth Strike'):F('Играть: сюжет «Пятый удар»','Play The Fifth Strike');
+  const cp=fifthMemory,done=!!cp&&cp.stage>=FIFTH_TOTAL;
+  const title=done?F('Пятый удар: итоги кампании','The Fifth Strike: campaign results'):
+    cp?F('Продолжить сюжет «Пятый удар»','Continue The Fifth Strike'):F('Играть: сюжет «Пятый удар»','Play The Fifth Strike');
+  $('fifthLaunchTitle').textContent=title;
+  $('fifthBtn').setAttribute('aria-label',title);
+  $('fifthBtn').dataset.resume=cp?'1':'0';
+  const portrait=$('fifthResumePortrait') as HTMLImageElement,meta=$('fifthResumeMeta'),track=$('fifthResumeTrack');
+  portrait.hidden=!cp||!previews[cp.hero];
+  if(cp&&previews[cp.hero]&&portrait.getAttribute('src')!==previews[cp.hero])portrait.src=previews[cp.hero];
+  meta.hidden=!cp;track.hidden=!cp;
+  if(cp){
+    const hero=t(content.heroes[cp.hero].name);
+    const next=done?F('Финал пройден','Final chapter complete'):cp.sunken?fifthText(SUNKEN_NAME):fifthName(cp.stage);
+    meta.textContent=[hero,next,F(`${cp.stage}/${FIFTH_TOTAL} этапов`,`${cp.stage}/${FIFTH_TOTAL} stages`)].filter(Boolean).join(' · ');
+    $('fifthResumeFill').style.width=100*cp.stage/FIFTH_TOTAL+'%';
+  }else{
+    meta.textContent='';$('fifthResumeFill').style.width='0%';
+  }
 }
 refreshStoryLaunch();
 function rememberFifth(p:FifthCheckpoint|null){
