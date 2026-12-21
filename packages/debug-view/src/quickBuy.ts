@@ -93,3 +93,12 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
   }
   return best;
 }
+
+/** A role purchase offered across the plaza, only if this shop has no legal role option. */
+export function pickStoryCrossShop(g:Game,shop:Shop){
+  const other:Shop=shop==='forge'?'arcane':'forge';
+  const matches=(item:ItemDef)=>fitsStoryRole(item,g.hero.def.primary);
+  if(!g.atShop(shop,true)||pickQuickBuy(g,shop,true,matches))return null;
+  const choice=pickQuickBuy(g,other,true,matches);
+  return choice?{...choice,shop:other}:null;
+}
