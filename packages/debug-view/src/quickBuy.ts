@@ -102,3 +102,11 @@ export function pickStoryCrossShop(g:Game,shop:Shop){
   const choice=pickQuickBuy(g,other,true,matches);
   return choice?{...choice,shop:other}:null;
 }
+
+/** An affordable level on currently worn equipment; never swaps a slot or consumes recipe parts. */
+export function pickStoryWornUpgrade(g:Game,shop:Shop){
+  if(!g.atShop(shop,true))return null;
+  const worn=(item:ItemDef)=>!!item.levels&&g.hero.items.includes(item.id);
+  const other:Shop=shop==='forge'?'arcane':'forge';
+  return pickQuickBuy(g,shop,true,worn)??pickQuickBuy(g,other,true,worn);
+}

@@ -12,7 +12,7 @@ import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
-import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop } from './quickBuy';
+import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
@@ -1142,9 +1142,13 @@ function renderShop() {
   const offRole=needsRole&&!rolePick&&(sh==='forge'||sh==='arcane')?pickStoryCrossShop(g,sh):null;
   const quickElsewhere=offRole?btn('quickOther:'+offRole.item.id+':'+offRole.cost,
     `<span class="irow">${itemIcon(offRole.item.id,offRole.item.tier)}<span>${offRole.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy')}: ${escapeHtml(offRole.item.name)}<em>${offRole.shop==='forge'?F('Из кузницы','From the forge'):F('Из таверны магов','From the mage shop')}</em></span></span>`,offRole.cost):'';
+  const worn=fifth?.g===g&&g.hero.items.length>=6&&(sh==='forge'||sh==='arcane')&&
+    pick?.kind!=='upgrade'&&rolePick?.kind!=='upgrade'&&offRole?.kind!=='upgrade'?pickStoryWornUpgrade(g,sh):null;
+  const upgradeRow=worn?btn('quickWorn:'+worn.item.id+':'+worn.cost,
+    `<span class="irow">${itemIcon(worn.item.id,worn.item.tier)}<span>${F('Улучшить надетое','Upgrade equipped')}<em>${escapeHtml(worn.item.name)} · ${F('ур.','lv.')}${(g.hero.itemLevels[worn.item.id]??1)+1}</em></span></span>`,worn.cost):'';
   const quick=(sh==='forge'||sh==='arcane') && canTrade ? (pick
     ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em></span></span>`,pick.cost)
-    : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') + roleRow + quickElsewhere : '';
+    : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') + roleRow + quickElsewhere + upgradeRow : '';
   const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
   const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>
@@ -1173,6 +1177,11 @@ $('shop').addEventListener('click', e => {
   if ((a==='quick'||a==='quickRole'&&fifth?.g===game) && (shopOpen==='forge'||shopOpen==='arcane')) { const g=game;const pick=pickQuickBuy(g,shopOpen,true,a==='quickRole'?it=>fitsStoryRole(it,g.hero.def.primary):undefined); if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;} b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id}); }
   if(a==='quickOther'&&fifth?.g===game&&(shopOpen==='forge'||shopOpen==='arcane')){
     const pick=pickStoryCrossShop(game,shopOpen);
+    if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;}
+    b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id});
+  }
+  if(a==='quickWorn'&&fifth?.g===game&&(shopOpen==='forge'||shopOpen==='arcane')){
+    const pick=pickStoryWornUpgrade(game,shopOpen);
     if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id});
   }
