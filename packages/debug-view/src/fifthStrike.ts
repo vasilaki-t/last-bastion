@@ -155,6 +155,10 @@ export class FifthBattle {
   ward:Point|null=null;
   wardGuards:EnemyRef[]=[];
   bonusActive=false;bonusDone=false;detourReady=false;
+  private primaryCheckpoint:FifthCheckpoint|null=null;
+  takePrimaryCheckpoint(){
+    const p=this.primaryCheckpoint;this.primaryCheckpoint=null;return p;
+  }
   private spawned=new Map<number,number>();
   private bossWardOff=false;
   private lightningOpenedUntil=0;
@@ -441,6 +445,7 @@ export class FifthBattle {
     const bonus=this.mission?.bonus;
     if(bonus&&this.checkpoint.bonusRequested&&!this.bonusActive){
       if(this.checkpoint.stage===SUNKEN_STAGE){this.detourReady=true;return null;}
+      this.primaryCheckpoint=this.checkpointAfterVictory(false);
       this.bonusActive=true;this.startMissionEncounter(bonus.encounter);return this.result;
     }
     this.result='won';return this.result;
@@ -520,10 +525,12 @@ export class FifthBattle {
     return {...this.checkpoint,sunken:true,carry};
   }
   nextCheckpoint():FifthCheckpoint|null{
-    if(this.result!=='won'||this.practice)return null;
+    return this.result==='won'&&!this.practice?this.checkpointAfterVictory(this.bonusDone):null;
+  }
+  private checkpointAfterVictory(bonusDone:boolean):FifthCheckpoint{
     const carry=this.g.carryOut();
-    if(this.mission)for(const s of carry)s.gold+=this.mission.reward+(this.bonusDone?this.mission.bonus?.reward??0:0);
-    const stars=this.bonusDone?[...new Set([...(this.checkpoint.stars??[]),this.checkpoint.stage])]:this.checkpoint.stars;
+    if(this.mission)for(const s of carry)s.gold+=this.mission.reward+(bonusDone?this.mission.bonus?.reward??0:0);
+    const stars=bonusDone?[...new Set([...(this.checkpoint.stars??[]),this.checkpoint.stage])]:this.checkpoint.stars;
     // Gear and attributes carry; a fallen fortress does not poison the next checkpoint.
     for(const s of carry) s.bastionDamage=0;
     return {...this.checkpoint,stage:this.checkpoint.stage+1,smith:this.smith,healer:this.healer,tactic:undefined,bonusRequested:undefined,sunken:undefined,stars,carry};

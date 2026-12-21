@@ -854,7 +854,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
+    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn)fifthPrimarySaved=rememberFifth(primary); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
   }
   if(fifthBreak?.remaining!=null&&!document.hidden){
     fifthBreak.remaining=Math.max(0,fifthBreak.remaining-dt);
@@ -1748,6 +1748,7 @@ const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(
 const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.chapterTitle):stage<2?F('Глава I · Зелёная долина','Chapter I · Green Valley'):F('Глава II · Ледяной перевал','Chapter II · Frost Pass');};
 let fifthReplayReturn:FifthCheckpoint|null=null;
 let detachedStoryStage:number|null=null;
+let fifthPrimarySaved=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
@@ -1783,8 +1784,8 @@ refreshStoryLaunch();
 function rememberFifth(p:FifthCheckpoint|null){
   fifthMemory=p;
   refreshStoryLaunch();
-  try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);}
-  catch{fifthNotice=F('Браузер не сохраняет контрольную точку после закрытия вкладки.','This browser cannot save your checkpoint after closing the tab.');}
+  try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);return true;}
+  catch{fifthNotice=F('Браузер не сохраняет контрольную точку после закрытия вкладки.','This browser cannot save your checkpoint after closing the tab.');return false;}
 }
 const storyStarters=[
   ['warrior','Меч и щит','Sword & shield'],
@@ -2124,7 +2125,7 @@ function renderFifthHud(b:FifthBattle){
   const m=b.mission;
   T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
   const status=b.checkpoint.sunken?F(`Остров ${b.wave}/3 · Иди по мостам.`,`Island ${b.wave}/3 · Stay on the bridges.`)+
-    (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].join(' · ')
+    (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthPrimarySaved?F('Основной бой сохранён.','Main battle saved.'):'',fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].filter(Boolean).join(' · ')
    :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
      b.ward?F('Босс под печатью. Зачисти голубую метку и удерживай её.','The boss is warded. Clear the blue marker and hold it.'):
      b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):(m.kind==='capture'&&b.site)?F('Удерживай отмеченную точку','Hold the marked point'):
@@ -2371,7 +2372,7 @@ function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null)
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();openFifth();return;
   }
-  detachedStoryStage=replayStage;
+  detachedStoryStage=replayStage;fifthPrimarySaved=false;
   closeFifth();unlockAudio();
   game=fifth.g;float=[];rings=[];bolts=[];joy=null;acc=0;speed=1;tut.step=-1;
   run.dmg=run.gold=run.deaths=0;run.start=performance.now();
