@@ -634,7 +634,16 @@ export class Game {
         else {this.bridgeRoute=[];this.heroMoveTo={x:c.x,y:c.y};}
         this.focus=-1;
       }
-      else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }
+      else if (c.t === 'attack') {
+        if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) {
+          const gen=this.w.gen[c.target];
+          // Repeated taps on the same enemy must not restart an island crossing.
+          if(!this.c.map.islands||this.focus!==c.target||this.focusGen!==gen){
+            this.heroMoveTo=null;this.bridgeRoute=[];
+          }
+          this.focus=c.target;this.focusGen=gen;
+        }
+      }
       else if (c.t === 'callWave' && (this.endless || this.wave < this.lastWave)) {
         const bonus = E.earlyCallBonus(this.nextWaveIn, this.c.economy);
         if (bonus) { this.gold += bonus; this.events.push({ t: 'gold', amount: bonus, reason: 'earlyCall' }); }
@@ -1143,6 +1152,7 @@ export class Game {
     const riftWarning=t<0?this.storyRiftMark():null;
     const holdOutsideRift=!!riftWarning&&Math.hypot(w.x[h]-riftWarning.x,w.y[h]-riftWarning.y)>riftWarning.r+w.r[h];
     if (t < 0) {
+      if(this.focus>=0&&c.map.islands){this.heroMoveTo=null;this.bridgeRoute=[];}
       this.focus = -1;
       const look = (moving || holdAfterDodge || holdOutsideRift) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
@@ -1156,8 +1166,18 @@ export class Game {
       if (!moving && a && Math.hypot(w.x[h] - a.x, w.y[h] - a.y) > 0.6) this.moveToward(h, a.x, a.y, runSpeed);
       return;
     }
-    if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) { if (w.atkCd[h] <= 0) this.attack(h, t); }
-    else if (!moving && !holdAfterDodge) this.moveToward(h, w.x[t], w.y[t], runSpeed);
+    const islandFocus=this.focus===t&&!!c.map.islands;
+    if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) {
+      if(islandFocus){this.heroMoveTo=null;this.bridgeRoute=[];}
+      if (w.atkCd[h] <= 0) this.attack(h, t);
+    } else if (!moving && !holdAfterDodge) {
+      if(islandFocus&&!landCrossing(c.map,w.x[h],w.y[h],w.x[t],w.y[t])){
+        if(!this.heroMoveTo){
+          this.bridgeRoute=islandRoute(c.map,w.x[h],w.y[h],w.x[t],w.y[t]);
+          this.heroMoveTo=this.bridgeRoute.shift()??null;
+        }
+      }else this.moveToward(h,w.x[t],w.y[t],runSpeed);
+    }
   }
 
   private enemyUpdate(id: number) {

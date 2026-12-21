@@ -29,6 +29,19 @@ describe('Sunken Keep story detour',()=>{
       expect(Math.hypot(w.x[h]-x,w.y[h]-y),`target ${x},${y}`).toBeLessThan(4);
     }
   });
+  it('an attack order across water finds a bridge and reaches the target without steering',()=>{
+    const g=new Game(42,'warrior',undefined,{chapter:4,storyMap:sunkenKeep}),w=g.w,h=g.heroId;
+    g.nextWaveIn=10000;w.x[h]=-47.5;w.y[h]=17.4;
+    const id=g.spawnEnemyAt('plate',-34,44);
+    w.speed[id]=0;w.dmg[id]=0;w.hp[id]=w.maxHp[id]=10000;
+    expect(landCrossing(sunkenKeep,w.x[h],w.y[h],w.x[id],w.y[id])).toBe(false);
+    for(let i=0;i<850&&w.hp[id]===10000;i++){
+      if(i%10===0)g.push({t:'attack',target:id});
+      g.step();
+      expect(landAt(sunkenKeep,w.x[h],w.y[h])).toBe(true);
+    }
+    expect(w.hp[id]).toBeLessThan(10000);
+  });
   it('preserves stage numbers, carried gear, and adds the star exactly once after the three fights',()=>{
     const starter=new Game(17,'warrior');starter.gold=5000;
     expect(starter.buy('iron_sword',true)).toBe(true);
