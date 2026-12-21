@@ -1742,7 +1742,26 @@ function logPracticeWin(hero:string,ms:number,key=FROST_RECORD_KEY){
     store().setItem(key,JSON.stringify({version:1,byHero:next}));return true;
   }catch{return false;}
 }
+function renderFifthRecap(){
+  const battle=fifthBreak&&fifth?.g===game?fifth:null;
+  $('fifthRecap').hidden=!battle;
+  if(!battle)return;
+  const g=battle.g,seconds=Math.max(0,Math.floor(g.tick*g.dt));
+  const title=battle.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(battle.checkpoint.stage);
+  T('fifthRecapTitle',F('Итог: ','Result: ')+title);
+  const time=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  const pairs=[
+    [F('Время боя','Battle time'),time],
+    [F('Побеждено врагов','Enemies defeated'),g.kills.toLocaleString(displayLocale())],
+    [F('Падений героя','Hero falls'),run.deaths.toLocaleString(displayLocale())],
+  ];
+  $('fifthRecapStats').replaceChildren(...pairs.map(([name,value])=>{
+    const row=document.createElement('div'),label=document.createElement('dt'),number=document.createElement('dd');
+    label.textContent=name;number.textContent=value;row.append(label,number);return row;
+  }));
+}
 function openFifth(){
+  renderFifthRecap();
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   const reward=$('fifthReward') as HTMLSelectElement;
   $('fifthRewardLabel').hidden=!(p?.guided&&stage===1&&(p.smith||p.healer));
