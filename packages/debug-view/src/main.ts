@@ -2,6 +2,7 @@ declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
+import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
@@ -25,7 +26,7 @@ import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankD
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, housePos, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -915,18 +916,22 @@ function draw() {
   if (!game) return;
   const g = game, w = g.w, s = scale(), hx = w.x[g.heroId], hy = w.y[g.heroId];
   c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - hx * s), dpr * (H / 2 - hy * s));
-  const m = (game?.c.map ?? content.map), half = m.size / 2;
-  c.fillStyle = '#243520'; c.fillRect(-half, -half, m.size, m.size);
+  const m = g.c.map, half=m.size/2, storyMap=fifth?.g===g;
+  c.fillStyle='#243520';c.fillRect(-half,-half,m.size,m.size);
   drawIslandLayout(c,m);
-  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#6b5a3a'; c.lineWidth = 4;
-  if(!m.islands)for (const gt of m.gates) { c.beginPath(); gt.road.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); }
-  c.fillStyle = '#5a4c34'; c.beginPath(); c.arc(0, 0, m.plazaRadius, 0, 7); c.fill();
+  if(storyMap)drawStoryGround(c,m,g.chapter.theme);
+  else{
+    c.lineCap=c.lineJoin='round';c.strokeStyle='#6b5a3a';c.lineWidth=4;
+    if(!m.islands)for(const gt of m.gates){c.beginPath();gt.road.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();}
+    c.fillStyle='#5a4c34';c.beginPath();c.arc(0,0,m.plazaRadius,0,7);c.fill();
+  }
+  if(storyMap)drawStoryObstacles(c,m,g.chapter.theme,hx,hy,W/(2*s),H/(2*s));
   c.fillStyle = 'rgba(90,170,255,.35)'; c.beginPath(); c.arc(m.fountain.x, m.fountain.y, m.fountain.radius, 0, 7); c.fill();
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
   if(!m.islands){c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
   c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
-  for (const sh of m.shops) { drawShop2d(c, sh.id, sh.x, sh.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
+  for (const sh of m.shops) { const house=storyMap?housePos(sh):sh;drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
   const sh = g.debugShapes();
   for (const mark of g.telegraphs()) {
@@ -988,7 +993,11 @@ function openShop(id: string) {
 /** The shop under a world point (its yard or the Bastion's walls), or null. */
 function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number; r: number } | null {
   const g = game!, w = g.w, b = g.bastionId;
-  for (const s of g.c.map.shops) if (Math.hypot(p.x - s.x, p.y - s.y) <= s.radius + 0.5) return { id: s.id, x: s.x, y: s.y, r: s.radius };
+  for (const s of g.c.map.shops) {
+    const house=housePos(s);
+    if(Math.hypot(p.x-s.x,p.y-s.y)<=s.radius+0.5||
+      (!view3d&&fifth?.g===g&&Math.hypot(p.x-house.x,p.y-house.y)<=2.5))return {id:s.id,x:s.x,y:s.y,r:s.radius};
+  }
   if (Math.hypot(p.x - w.x[b], p.y - w.y[b]) <= w.r[b] + 1) return { id: 'bastion', x: w.x[b], y: w.y[b], r: w.r[b] + g.c.map.bastion.shopRadius };
   return null;
 }
