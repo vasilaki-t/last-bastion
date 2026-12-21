@@ -9,7 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy } from './quickBuy';
@@ -1939,6 +1939,7 @@ function openFifth(){
   if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
     F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
     F('Спасённый лекарь снова с вами: в засадах его лечение рядом с обозом вдвое сильнее.','The rescued healer is back: healing near the caravan doubles during ambushes.'));
+  if(p&&forgeArmoryAid(p))$('fifthIntro').textContent+='\n\n'+F('Ты зачистил оружейную. Тяжёлый страж во второй засаде остался без части брони.','You cleared the armory. The heavy guard in the second ambush lost part of its armor.');
   if(p&&roadHomeScouts(p))$('fifthIntro').textContent+='\n\n'+F('Ты сорвал засаду на переправе. У караульного поста не осталось катапульты, но дорогу держат стрелки.','You broke the ambush at the crossing. The guard post lost its catapult, but marksmen still hold the road.');
   if(p&&openedCaptainWard(p))$('fifthIntro').textContent+='\n\n'+F('Ты разрушил потайной якорь: у печати Капитана остался один страж вместо двух.','You broke the hidden anchor: the Captain’s ward has one guard instead of two.');
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
@@ -2168,6 +2169,7 @@ function renderFifthHud(b:FifthBattle){
     escort.state==='waiting'?F(`Караван ждёт тебя · ${Math.round(escort.distance)} м`,`Caravan is waiting · ${Math.round(escort.distance)} m`):
     escort.state==='fallen'?F('Караван ждёт возрождения','Caravan is waiting for you to respawn'):
     F('Караван идёт. Держись рядом.','Caravan moving. Stay close.'))+
+    (escort.state==='ambush'&&b.wave===2&&forgeArmoryAid(b.checkpoint)?F(` · У тяжёлого стража −${ARMORY_ARMOR_REDUCTION} брони`,` · Heavy guard: −${ARMORY_ARMOR_REDUCTION} armor`):'')+
     (escort.state==='ambush'&&b.wave===3&&roadHomeScouts(b.checkpoint)?F(' · Катапульта разбита у переправы',' · Catapult lost at the crossing'):'')+
     (escort.fieldAid?F(' · Лекарь помогает в бою',' · Healer is helping in combat'):
       escort.finaleAid==='smith'&&escort.state==='moving'?F(' · Колёса кузнеца: +20% к ходу обоза',' · Blacksmith wheels: +20% wagon speed'):''):null;

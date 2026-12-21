@@ -63,6 +63,10 @@ export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
   if(p.stage!==19)return null;
   return p.smith&&(!p.healer||p.path!=='sheltered')?'smith':p.healer?'healer':null;
 }
+export const FORGE_ARMORY_STAGE=4;
+export const LAST_INGOT_STAGE=5;
+export const ARMORY_ARMOR_REDUCTION=6;
+export const forgeArmoryAid=(p:FifthCheckpoint)=>p.stage===LAST_INGOT_STAGE&&!!p.stars?.includes(FORGE_ARMORY_STAGE);
 export const BROKEN_AMBUSH_STAGE=13;
 export const ROAD_HOME_STAGE=15;
 export const roadHomeScouts=(p:FifthCheckpoint)=>p.stage===ROAD_HOME_STAGE&&!!p.stars?.includes(BROKEN_AMBUSH_STAGE);
@@ -383,6 +387,7 @@ export class FifthBattle {
       w.hp[e]=w.maxHp[e]=Math.round(Math.max(35,dps*(2.2+(i%3)*.5)*strength));
       w.dmg[e]=Math.min(w.dmg[e],w.maxHp[hero]*(.024+tier*.003));
       w.armor[e]=Math.min(w.armor[e],12+tier*2);
+      if(this.wave===2&&id==='plate'&&forgeArmoryAid(this.checkpoint))w.armor[e]=Math.max(0,w.armor[e]-ARMORY_ARMOR_REDUCTION);
       w.xp[e]=Math.floor(30*(1+tier*.45));w.gold[e]=Math.floor((this.mission?.reward??500)*.025);
       return ref;
     });

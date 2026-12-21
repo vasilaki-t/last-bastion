@@ -22,7 +22,7 @@ const choice=(ru:string,en:string):NonNullable<ChronicleMission['choice']>=>({
 export const chronicle:readonly ChronicleMission[]=[
   {
     chapter:3,map:3,chapterTitle:ash,title:tr('Печи Первого Капитана','The First Captain’s Furnaces'),
-    bonus:{title:tr('Оружейная под шлаком','Armory Under the Slag'),objective:tr('Зачисти отмеченную оружейную.','Clear the marked armory.'),encounter:E('Оружейная', 'Armory', ['plate', 'plate', 'healer', 'bomber', 'warlock']),reward:420},
+    bonus:{title:tr('Оружейная под шлаком','Armory Under the Slag'),objective:tr('Зачисти оружейную: у тяжёлого стража во второй засаде на обоз станет меньше брони.','Clear the armory to weaken the heavy guard’s armor in the convoy’s second ambush.'),encounter:E('Оружейная', 'Armory', ['plate', 'plate', 'healer', 'bomber', 'warlock']),reward:420},
     intro:tr('Снег на колёсах обоза не успел растаять, а впереди уже сыплется пепел. В кузницах Капитан отливает новый колокол. Если погасить печи, на этот раз пятый удар можно будет остановить.','Snow still clings to the caravan wheels when ash begins to fall. The Captain is casting a new bell. Shut down the furnaces and this time the fifth strike can be stopped.'),
     objective:tr('Зачисти печи по очереди и подойди к каждой метке.','Clear the furnaces in order and approach each marker.'),
     kind:'assault',reward:500,choice:choice('Под пеплом нашли нетронутый склад. Разобрать припасы или разведать вход?','An untouched storeroom lies beneath the ash. Take supplies or scout the entrance?'),
