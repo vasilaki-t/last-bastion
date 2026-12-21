@@ -63,6 +63,9 @@ export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
   if(p.stage!==19)return null;
   return p.smith&&(!p.healer||p.path!=='sheltered')?'smith':p.healer?'healer':null;
 }
+export const BROKEN_AMBUSH_STAGE=13;
+export const ROAD_HOME_STAGE=15;
+export const roadHomeScouts=(p:FifthCheckpoint)=>p.stage===ROAD_HOME_STAGE&&!!p.stars?.includes(BROKEN_AMBUSH_STAGE);
 export const HIDDEN_ANCHOR_STAGE=18;
 export const openedCaptainWard=(p:FifthCheckpoint)=>p.stage===FIFTH_TOTAL-1&&!!p.stars?.includes(HIDDEN_ANCHOR_STAGE);
 export const BOSS_WARD_HOLD=1.6;
@@ -354,7 +357,9 @@ export class FifthBattle {
     const dps=Math.max(1,Math.min(65+tier*28,w.dmg[hero]/Math.max(0.25,w.atkInt[hero])));
     const scouts=this.checkpoint.tactic==='scouts'&&!!this.mission?.choice&&this.wave===1;
     this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;g.storyCaptainEcho=undefined;this.lightningOpenedUntil=0;
-    this.waveGuards=spec.enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
+    const enemies=roadHomeScouts(this.checkpoint)&&!override&&this.wave===3?
+      spec.enemies.map(id=>id==='catapult'?'crossbow':id):spec.enemies;
+    this.waveGuards=enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
       const a=i*2.399, r=3+i*.5;
       const ref=this.spawn(id,x+Math.cos(a)*r,y+Math.sin(a)*r,0.38), e=ref.id;
       const strength=(scouts ? 0.75 : 1)*(1+tier*.11);

@@ -8,7 +8,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy } from './quickBuy';
@@ -1927,12 +1927,14 @@ function openFifth(){
   if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
     F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
     F('Спасённый лекарь снова с вами: в засадах его лечение рядом с обозом вдвое сильнее.','The rescued healer is back: healing near the caravan doubles during ambushes.'));
+  if(p&&roadHomeScouts(p))$('fifthIntro').textContent+='\n\n'+F('Ты сорвал засаду на переправе. У караульного поста не осталось катапульты, но дорогу держат стрелки.','You broke the ambush at the crossing. The guard post lost its catapult, but marksmen still hold the road.');
   if(p&&openedCaptainWard(p))$('fifthIntro').textContent+='\n\n'+F('Ты разрушил потайной якорь: у печати Капитана остался один страж вместо двух.','You broke the hidden anchor: the Captain’s ward has one guard instead of two.');
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
   $('fifthProgress').textContent+=' · '+F(`звёзды: ${p?.stars?.length??0}/${FIFTH_BONUSES}`,`side objective stars: ${p?.stars?.length??0}/${FIFTH_BONUSES}`);
   $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
   fifthBonus.checked=!!p?.bonusRequested;
   $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(stage===SUNKEN_STAGE?SUNKEN_NAME:m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  if(stage===BROKEN_AMBUSH_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Убирает катапульту с дороги обоза в «Дороге домой».','Removes a catapult from the convoy’s path in The Road Home.');
   if(stage===HIDDEN_ANCHOR_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('В финале одним стражем у печати Капитана меньше.','Removes one guard from the Captain’s ward in the finale.');
   $('fifthJournal').hidden=!!fifthBreak;
   $('fifthJournalTitle').textContent=F('Главы кампании','Campaign chapters');
@@ -2154,6 +2156,7 @@ function renderFifthHud(b:FifthBattle){
     escort.state==='waiting'?F(`Караван ждёт тебя · ${Math.round(escort.distance)} м`,`Caravan is waiting · ${Math.round(escort.distance)} m`):
     escort.state==='fallen'?F('Караван ждёт возрождения','Caravan is waiting for you to respawn'):
     F('Караван идёт. Держись рядом.','Caravan moving. Stay close.'))+
+    (escort.state==='ambush'&&b.wave===3&&roadHomeScouts(b.checkpoint)?F(' · Катапульта разбита у переправы',' · Catapult lost at the crossing'):'')+
     (escort.fieldAid?F(' · Лекарь помогает в бою',' · Healer is helping in combat'):
       escort.finaleAid==='smith'&&escort.state==='moving'?F(' · Колёса кузнеца: +20% к ходу обоза',' · Blacksmith wheels: +20% wagon speed'):''):null;
   const convoyProgress=$('fifthConvoyProgress') as HTMLProgressElement;
