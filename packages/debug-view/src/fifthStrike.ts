@@ -131,6 +131,11 @@ export class FifthBattle {
   openingMoved=false;
   private openingOrigin:Point={x:0,y:0};
   get openingGuardAlive(){return this.spots[0]?.guards.some(e=>this.alive(e))??false;}
+  get openingSmith(){
+    const s=this.spots[0];
+    return this.checkpoint.stage===0&&this.openingGuided&&s&&!s.rescued&&!this.openingGuardAlive&&this.g.w.alive[this.g.heroId]?
+      {x:s.x,y:s.y}:null;
+  }
   get optionalHealer(){
     const w=this.g.w,h=this.g.heroId,s=this.spots[1];
     if(this.checkpoint.stage!==0||this.openingGuided||!this.smith||this.healer||!w.alive[h]||!s)return null;

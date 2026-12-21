@@ -465,11 +465,12 @@ const endTouch = (e: PointerEvent) => {
 };
 addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
 cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
-function goStoryObjective(p:{x:number;y:number}){
+function goStoryObjective(p:{x:number;y:number},preferred?:readonly {x:number;y:number}[]){
   const g=game;if(!g||fifth?.g!==g||paused||shopOpen)return;
   shopWant=null;
+  const last=g.displayedHeroRoute().at(-1);if(last&&Math.hypot(last.x-p.x,last.y-p.y)<.05)return;
   const w=g.w,h=g.heroId;
-  const path=storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
+  const path=preferred??storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
   if(path)g.guideSoloPath(path);else sendCmd({t:'moveTo',x:p.x,y:p.y});
 }
 function tapAt(cx: number, cy: number) {
@@ -1456,8 +1457,7 @@ mm.addEventListener('pointerdown', e => {
       shopWant=null;
       const siege=fifth.defenseSiege,path=mark.label==='healer'?fifth.optionalHealer:null;
       if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
-      else if(path)g.guideSoloPath(path);
-      else goStoryObjective(goal);
+      else goStoryObjective(goal,path??undefined);
       r3d?.showMarker(goal.x,goal.y);
       return;
     }
@@ -2251,6 +2251,8 @@ function renderFifthHud(b:FifthBattle){
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
   T('fifthSkipGuide',F('Пропустить подсказки','Skip tips'));
+  $('fifthGoSmith').hidden=!b.openingSmith;
+  T('fifthGoSmith',F('К кузнецу','Move to blacksmith'));
   $('fifthGoHealer').hidden=!b.optionalHealer;
   T('fifthGoHealer',F('К лекарю','Move to healer'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
@@ -2396,10 +2398,11 @@ $('fifthLearn').onclick=()=>{
   if(!skill||(quickLearnGame===g&&quickLearnTick===g.tick))return;
   quickLearnGame=g;quickLearnTick=g.tick;sendCmd({t:'learn',key:skill});
 };
+$('fifthGoSmith').onclick=()=>{const smith=fifth?.openingSmith;if(smith)goStoryObjective(smith);};
 $('fifthGoHealer').onclick=()=>{
   const path=fifth?.optionalHealer;
   if(!fifth||!path||paused||shopOpen)return;
-  shopWant=null;fifth.g.guideSoloPath(path);
+  const target=path.at(-1);if(target)goStoryObjective(target,path);
 };
 $('fifthGoWard').onclick=()=>{
   const ward=fifth?.wardStatus;
