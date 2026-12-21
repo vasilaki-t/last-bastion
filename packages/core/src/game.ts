@@ -1724,9 +1724,12 @@ export class Game {
     return this.nearShop() === id || (plaza && this.inPlaza() &&
       (id === 'bastion' || id === 'forge' || (this.tick > this.previousThroughTick && this.c.map.shops.some(s => s.id === id))));
   }
+  /** Story revisits earlier maps without locking previously unlocked shop items. */
+  storyShopChapter?:number;
+  get shopChapter(){return this.storyShopChapter??this.chapter.id;}
   /** The intended nine-slot loadout; never changes prices, equipment, or a replay. */
   equipmentRoute(): ItemDef[] {
-    return chapterEquipment(this.c.items, this.heroClassOf(this.cur), this.chapter.id);
+    return chapterEquipment(this.c.items, this.heroClassOf(this.cur), this.shopChapter);
   }
   /** Show hero goals and affordable steps toward them, not unrelated newest-chapter gear. */
   recommendations(shop: string, actionableFirst = false): ItemDef[] {
@@ -1752,7 +1755,7 @@ export class Game {
       const goal = route.findIndex(x => x.id === i.id);
       return goal >= 0 ? goal : parts.has(i.id) ? 10 + parts.get(i.id)! : 30;
     };
-    const candidates = this.c.items.filter(i => i.shop === shop && !i.consumable && !owned.has(i.id) && (i.chapter ?? 1) <= this.chapter.id)
+    const candidates = this.c.items.filter(i => i.shop === shop && !i.consumable && !owned.has(i.id) && (i.chapter ?? 1) <= this.shopChapter)
       .sort((a, b) => rank(a)-rank(b) || affinity(b)-affinity(a) || (b.tier ?? 1)-(a.tier ?? 1));
     if (!actionableFirst) return candidates.slice(0,9);
     // Reserve equipped route pieces. A chapter step may consume its old version, but
@@ -1764,7 +1767,7 @@ export class Game {
       const safe = plan.use.every(id => !routeIds.has(id));
       return fits && safe && this.gold>=plan.cost ? [{ item:i, ready:!!i.recipe && plan.use.length>0 }] : [];
     }).sort((a,b)=>Number(b.ready)-Number(a.ready)).slice(0,3).map(x=>x.item);
-    const nextGoal = candidates.find(i => routeIds.has(i.id) && i.chapter === this.chapter.id);
+    const nextGoal = candidates.find(i => routeIds.has(i.id) && i.chapter === this.shopChapter);
     const first = [...new Map([...actionable, ...(nextGoal ? [nextGoal] : [])].map(i=>[i.id,i])).values()];
     const promoted = new Set(first.map(i=>i.id));
     return [...first,...candidates.filter(i=>!promoted.has(i.id))].slice(0,9);
@@ -1778,7 +1781,7 @@ export class Game {
   private failBuy(what: string, reason: BuyFail) { this.events.push({ t: 'buyFailed', what, reason }); return false; }
   buy(id: string, plaza = false): boolean {
     const it = this.item(id), h = this.hero;
-    if (!it || (it.chapter ?? 1) > this.chapter.id) return this.failBuy(id, 'unknown');
+    if (!it || (it.chapter ?? 1) > this.shopChapter) return this.failBuy(id, 'unknown');
     if (!this.atShop(it.shop, plaza)) return this.failBuy(id, 'tooFar');
     if (it.levels && this.owned(id)) { // buying an owned upgradable item again upgrades it
       const lv = h.itemLevels[id] ?? 1;
@@ -1923,7 +1926,7 @@ export class Game {
     return true;
   }
   /** Great books of later chapters: fixed price that grows per purchase of the same book. */
-  books() { return this.c.economy.shops.books.filter(b => b.chapter <= this.chapter.id); }
+  books() { return this.c.economy.shops.books.filter(b => b.chapter <= this.shopChapter); }
   bookPrice(id: string) { const b = this.c.economy.shops.books.find(x => x.id === id); return b ? Math.round(b.price * b.growth ** (this.hero.books?.[id] ?? 0)) : 0; }
   buyBook(id: string, plaza = false): boolean {
     const b = this.books().find(x => x.id === id), h = this.hero;

@@ -37,7 +37,7 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true): QuickBuyChoice 
   };
   let best: QuickBuyChoice | null = null, bestScore = 0;
   for (const item of g.c.items) {
-    if (item.shop !== shop || item.consumable || (item.chapter ?? 1) > g.chapter.id) continue;
+    if (item.shop !== shop || item.consumable || (item.chapter ?? 1) > g.shopChapter) continue;
     const items = [...hero.items], itemLevels = { ...hero.itemLevels };
     let cost: number, consumed: string[] = [], kind: QuickBuyChoice['kind'] = 'buy';
     if (owned.has(item.id)) {

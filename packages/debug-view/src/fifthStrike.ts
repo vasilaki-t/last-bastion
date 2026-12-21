@@ -146,6 +146,7 @@ export class FifthBattle {
     this.routeName=this.smith&&this.healer&&checkpoint.path?checkpoint.path:this.smith?'short':this.healer?'sheltered':'ridge';
     this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
+    g.storyShopChapter=Math.min(5,this.mission?.chapter??this.chapter);
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
     if(this.practice){
       this.wave=g.wave=3;
