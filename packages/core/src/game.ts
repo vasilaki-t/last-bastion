@@ -822,7 +822,13 @@ export class Game {
       projectiles: this.projectiles.map(p => ({ x: p.x, y: p.y, h: p.arc ? 1.6 + Math.sin(Math.min(1, Math.hypot(p.x - p.arc.x0, p.y - p.arc.y0) / p.arc.d0) * Math.PI) * p.arc.d0 * 0.35 : -1 })),
       missiles: this.missiles.map(m => ({ x: m.x, y: m.y, r: m.explodeR ? 0.5 : 0.25 })),
       zones: this.zones.map(z => ({ x: z.x, y: z.y, r: z.r })),
-      delayed: this.delayed.map(d => ({ x: d.ctx.x, y: d.ctx.y, t: d.t })),
+      delayed: this.delayed.map(d => {
+        const cast=d.ctx.a.effects?.find(e=>e.type==='delayed'&&e.effects===d.effects);
+        const duration=cast?.delay??0;
+        const radius=d.effects.reduce((max,e)=>(e.type==='damage_area'||e.type==='stun_area'||e.type==='slow_area'||e.type==='zone')?
+          Math.max(max,e.radius??0):max,0);
+        return {x:d.ctx.x,y:d.ctx.y,t:d.t,radius,progress:duration>0?Math.max(0,Math.min(1,1-d.t/duration)):null};
+      }),
     };
   }
   /** Read-only: area attacks of bosses that are about to go off (stomp, fire ring), for on-ground warnings.

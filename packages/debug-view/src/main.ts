@@ -329,7 +329,15 @@ let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = 
 let curAffix = '';
 function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
-function showAbilityInfo(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!, lv = g.hero.skills[k] ?? 0; const txt = `${names[a.id] ?? a.id}${lv ? ` (ур. ${lv})` : ' (не изучено)'}: ${describeAbility(a, lv || 1)}`; if (ABILITY_ART[a.id]) tipHtml(`<img class="tai" src="${ABILITY_ART[a.id]}" alt="">${escapeHtml(txt)}`, 4.5); else tip(txt, 4.5); }
+function showAbilityInfo(k:SkillKey){
+  const g=game;if(!g)return;
+  const a=g.ability(k)!,lv=g.hero.skills[k]??0;
+  const aimed=fifth?.g===g&&lv>0&&a.effects&&(a.target==='cluster'||a.target==='direction');
+  const text=`${names[a.id]??a.id}${lv?` (ур. ${lv})`:' (не изучено)'}: ${describeAbility(a,lv||1)}`+
+    (aimed?F(' Перетащи кнопку на поле для прицеливания.',' Drag the button onto the field to aim.'):'');
+  if(ABILITY_ART[a.id])tipHtml(`<img class="tai" src="${ABILITY_ART[a.id]}" alt="">${escapeHtml(text)}`,4.5);
+  else tip(text,4.5);
+}
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
 $('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
@@ -977,7 +985,20 @@ function draw() {
     c.restore();
   }
   for (const z of sh.zones) { c.fillStyle = 'rgba(160,220,255,.18)'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); }
-  for (const d of sh.delayed) { c.strokeStyle = '#ff7a3a'; c.lineWidth = 0.2; c.setLineDash([0.6, 0.5]); c.beginPath(); c.arc(d.x, d.y, 6, 0, 7); c.stroke(); c.setLineDash([]); }
+  for (const d of sh.delayed) {
+    if(fifth?.g===g&&d.radius>0){
+      c.save();
+      c.strokeStyle='#d6b5ff';c.fillStyle='rgba(175,130,255,.14)';c.lineWidth=.24;
+      c.beginPath();c.arc(d.x,d.y,d.radius,0,Math.PI*2);c.fill();c.stroke();
+      if(d.progress!==null){
+        c.strokeStyle='#f0ddff';c.lineWidth=.45;c.beginPath();
+        c.arc(d.x,d.y,d.radius,0-Math.PI/2,d.progress*Math.PI*2-Math.PI/2);c.stroke();
+      }
+      c.restore();
+    }else{
+      c.strokeStyle='#ff7a3a';c.lineWidth=.2;c.setLineDash([.6,.5]);c.beginPath();c.arc(d.x,d.y,6,0,7);c.stroke();c.setLineDash([]);
+    }
+  }
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
