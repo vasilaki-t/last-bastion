@@ -1,6 +1,7 @@
 // Exact normalized strings from the static game shell.
 export const enStatic: Record<string, string> = {
   "Последний бастион": "Last Bastion",
+  "Пятый удар": "The Fifth Strike",
   "Бастион": "Bastion",
   "Отладочный просмотр ядра игры «Последний бастион» в жанре защиты с прокачкой героя. Настоящая игровая логика работает в браузере, мир нарисован сверху простыми кругами: герой, враги, Бастион, дороги к четырём вратам. Можно выбрать героя, двигаться джойстиком или клавиатурой, применять и изучать умения, вызывать волны. Нужен для проверки механик до появления 3D-графики.": "Last Bastion is a browser-based defense game with hero progression. Choose a hero, learn and use abilities, and defend the Bastion from enemy waves along four roads.",
   "Подстройка сложности: сила врагов": "Adaptive difficulty: enemy strength",

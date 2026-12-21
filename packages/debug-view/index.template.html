@@ -190,7 +190,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <label class="switch"><input type="checkbox" id="adapt"><i></i><span>Подстройка сложности<small>Если волна далась тяжело, следующие враги слабее; если легко — сильнее.</small></span></label>
 <label class="switch"><input type="checkbox" id="endless"><i></i><span>Бесконечный режим<small>Волны не кончаются — сколько продержитесь?</small></span></label>
 </div>
-<button id="realmBtn" type="button" class="realmLaunch"></button><div class="menuActions"><button id="arenaBtn" type="button"></button><button id="coopBtn" type="button"></button><button id="journalBtn" type="button"></button><button id="cfg2" type="button"></button></div><details id="masteryPanel"><summary>Мастерство героев <span id="masteryCount"></span></summary><p>Общий опыт героя из кампании и арены. Сохраняется в этом браузере и не меняет боевые характеристики.</p><label>Герой <select id="masteryHero"></select></label><div id="masteryDetail" aria-live="polite"></div></details><h2 class="sec">Выберите героя</h2>
+<button id="fifthBtn" type="button" class="realmLaunch">Пятый удар</button><button id="realmBtn" type="button" class="realmLaunch"></button><div class="menuActions"><button id="arenaBtn" type="button"></button><button id="coopBtn" type="button"></button><button id="journalBtn" type="button"></button><button id="cfg2" type="button"></button></div><details id="masteryPanel"><summary>Мастерство героев <span id="masteryCount"></span></summary><p>Общий опыт героя из кампании и арены. Сохраняется в этом браузере и не меняет боевые характеристики.</p><label>Герой <select id="masteryHero"></select></label><div id="masteryDetail" aria-live="polite"></div></details><h2 class="sec">Выберите героя</h2>
 <div id="heroes"></div>
 
 <details class="help"><summary>Как играть</summary><p><b>Уворот:</b> кнопка «Уворот» или пробел. Отводит героя примерно на пять метров по движению или по взгляду. Пробежать сквозь стену или получить неуязвимость не получится. На мини-карте у каждого финального босса свой номер.</p>
@@ -202,6 +202,25 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 </details>
 <div id="ver" class="ver"></div>
 </div></div>
+<div id="fifthObjective" hidden><div><b id="fifthStage"></b><p id="fifthTask"></p></div><button id="fifthEvac" type="button" hidden></button><button id="fifthExit" type="button"></button></div>
+<div class="ov" id="fifthOv" hidden><div class="card realmCard" role="dialog" aria-modal="true" aria-labelledby="fifthTitle">
+<h1 id="fifthTitle"></h1><p id="fifthIntro"></p><p id="fifthStatus" role="status"></p><label id="fifthPick"><span id="fifthHeroLabel"></span> <select id="fifthHero"></select></label>
+<label id="fifthRouteLabel" hidden><span id="fifthRoutePrompt"></span> <select id="fifthRoute"></select></label>
+<button id="fifthPlay" class="go" type="button"></button> <button id="fifthReset" type="button" hidden></button> <button id="fifthClose" type="button"></button>
+</div></div>
+<style>
+.fifthActive #wave,.fifthActive #sgWave{display:none}
+#fifthIntro{white-space:pre-line}
+#fifthBtn{background:linear-gradient(112deg,#35251f,#343954);font-weight:800}
+#fifthOv .card{width:min(92vw,540px);max-height:85dvh;overflow:auto}
+#fifthOv button{min-height:44px}
+#fifthObjective{position:fixed;z-index:3;left:50%;bottom:calc(149px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(66vw,438px);box-sizing:border-box;padding:8px 10px;border:1px solid #d7ac61;border-radius:12px;display:flex;flex-wrap:wrap;gap:5px 7px;align-items:center;background:#1c1c28ee;color:#ffe6a9;font-size:12px;pointer-events:none}
+#fifthObjective[hidden]{display:none}
+#fifthObjective div{flex:1 0 100%}
+#fifthObjective p{margin:3px 0 0;color:#fdf4d5}
+#fifthObjective button{pointer-events:auto;min-height:36px;padding:4px 8px}
+@media(max-height:500px){#fifthObjective{left:auto;right:7px;transform:none;bottom:148px;width:min(37vw,245px);padding:5px;font-size:11px}}
+</style>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><div id="endHero"></div><div id="endStory" hidden></div><div id="endS"></div><button id="nextMap" class="go" hidden>Следующая карта →</button><button id="again" class="go">Ещё раз</button></div></div>
 <div id="dead" hidden><div>Герой пал<b id="deadT"></b><small>Бастион держится без вас — враги продолжают наступать</small></div></div>
 <style>/* ===== UI theme v2: one consistent, game-like look ===== */
