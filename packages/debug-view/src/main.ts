@@ -1649,6 +1649,30 @@ function rememberFifth(p:FifthCheckpoint|null){
   try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);}
   catch{fifthNotice=F('Браузер не сохраняет контрольную точку после закрытия вкладки.','This browser cannot save your checkpoint after closing the tab.');}
 }
+const storyStarters=[
+  ['warrior','Меч и щит','Sword & shield'],
+  ['archer','Стрелы издалека','Ranged arrows'],
+  ['mage','Огонь и лёд','Fire & ice'],
+] as const;
+function syncStarterChoice(){
+  const value=fifthHero.value;
+  Array.from($('fifthStarters').querySelectorAll<HTMLButtonElement>('button')).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hero===value)));
+  T('fifthChosenHero',F('Герой: ','Hero: ')+t(content.heroes[value]?.name??''));
+}
+function renderStoryStarters(){
+  T('fifthHeroLabel',F('Выбери стиль боя','Choose your fighting style'));
+  T('fifthRosterTitle',F('Все герои','All heroes'));
+  T('fifthRosterLabel',F('Герой','Hero'));
+  $('fifthStarters').replaceChildren(...storyStarters.map(([id,ru,en])=>{
+    const button=document.createElement('button');button.type='button';button.dataset.hero=id;
+    const img=document.createElement('img');img.src=previews[id]??'';img.alt='';img.draggable=false;
+    const name=document.createElement('b');name.textContent=t(content.heroes[id].name);
+    const style=document.createElement('small');style.textContent=F(ru,en);
+    button.append(img,name,style);button.onclick=()=>{fifthHero.value=id;syncStarterChoice();};return button;
+  }));
+  syncStarterChoice();
+}
+fifthHero.addEventListener('change',syncStarterChoice);
 function openFifth(){
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   const reward=$('fifthReward') as HTMLSelectElement;
@@ -1690,7 +1714,6 @@ function openFifth(){
     return li;
   }));
   $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
-  $('fifthHeroLabel').textContent=F('Герой','Hero');
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
   $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
@@ -1704,7 +1727,8 @@ function openFifth(){
   $('fifthClose').textContent=F('В меню','Main menu');
   const current=fifthHero.value;
   fifthHero.replaceChildren(...Object.entries(content.heroes).map(([id,h])=>new Option(t(h.name),id)));
-  if(current)fifthHero.value=current;
+  if(current&&Object.hasOwn(content.heroes,current))fifthHero.value=current;
+  if(!p)renderStoryStarters();
   $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
   $(stage<FIFTH_TOTAL?'fifthPlay':'fifthClose').focus();
 }

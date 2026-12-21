@@ -205,7 +205,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 </div></div>
 <div id="fifthObjective" hidden><div><b id="fifthStage"></b><p id="fifthTask"></p><progress id="fifthConvoyProgress" hidden></progress></div><button id="fifthCatchWagon" type="button" hidden></button><button id="fifthIntercept" class="go" type="button" hidden></button><button id="fifthSkipGuide" type="button" hidden></button><button id="fifthEvac" type="button" hidden></button><button id="fifthExit" type="button"></button></div>
 <div class="ov" id="fifthOv" hidden><div class="card realmCard" role="dialog" aria-modal="true" aria-labelledby="fifthTitle">
-<h1 id="fifthTitle"></h1><p id="fifthIntro"></p><small id="fifthProgress"></small><details id="fifthJournal"><summary id="fifthJournalTitle"></summary><ol id="fifthJournalList"></ol></details><p id="fifthStatus" role="status"></p><label id="fifthPick"><span id="fifthHeroLabel"></span> <select id="fifthHero"></select></label>
+<h1 id="fifthTitle"></h1><p id="fifthIntro"></p><small id="fifthProgress"></small><details id="fifthJournal"><summary id="fifthJournalTitle"></summary><ol id="fifthJournalList"></ol></details><p id="fifthStatus" role="status"></p><section id="fifthPick" aria-labelledby="fifthHeroLabel"><h2 id="fifthHeroLabel"></h2><div id="fifthStarters" role="group" aria-labelledby="fifthHeroLabel"></div><details id="fifthFullRoster"><summary id="fifthRosterTitle"></summary><label><span id="fifthRosterLabel"></span> <select id="fifthHero"></select></label></details><small id="fifthChosenHero" aria-live="polite"></small></section>
 <label id="fifthRouteLabel" hidden><span id="fifthRoutePrompt"></span> <select id="fifthRoute"></select></label>
 <label id="fifthRewardLabel" hidden><span id="fifthRewardPrompt"></span> <select id="fifthReward"></select></label><label id="fifthBonusLabel" class="switch" hidden><input type="checkbox" id="fifthBonus"><i></i><span id="fifthBonusText"></span></label>
 <details id="fifthMapBrief" hidden><summary id="fifthMapTitle"></summary><div id="fifthMapArt"></div></details>
@@ -214,6 +214,16 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <style>
 .fifthActive #wave,.fifthActive #sgWave{display:none}
 #fifthIntro{white-space:pre-line}
+#fifthPick[hidden]{display:none}
+#fifthPick h2{font:700 15px system-ui;margin:9px 0 6px}
+#fifthStarters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
+#fifthStarters button{min-width:0;padding:6px 3px;border-radius:10px;display:grid;justify-items:center;gap:3px;color:#fcf0cc;background:#2d2725;border-color:#6d573d}
+#fifthStarters button[aria-pressed=true]{background:#47371f;border-color:#e7bd6d;box-shadow:inset 0 0 0 1px #e7bd6d}
+#fifthStarters img{width:44px;height:44px;object-fit:cover;object-position:50% 25%;border-radius:9px}
+#fifthStarters b{font-size:13px}
+#fifthStarters small{font:600 11px/1.1 system-ui;color:#e7d0a4;text-wrap:balance}
+#fifthFullRoster{margin:6px 0;text-align:left}#fifthFullRoster label{display:flex;align-items:center;gap:8px;padding:5px 0}#fifthFullRoster select{min-width:0;max-width:100%}
+#fifthChosenHero{display:block;margin:2px 0 8px;font-size:12px;color:#e1c58c}
 #fifthBtn{width:100%;margin:10px 0 12px;background:linear-gradient(112deg,#f5cc74,#c99033);color:#25190b;border:1px solid #ffdf9d;font-weight:800;min-height:48px}
 #fifthRewardLabel:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
 #fifthSkipGuide[hidden]{display:none}
