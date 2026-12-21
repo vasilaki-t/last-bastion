@@ -8,7 +8,7 @@ import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
-import { pickQuickBuy } from './quickBuy';
+import { fitsStoryRole, pickQuickBuy } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
@@ -1068,9 +1068,13 @@ function renderShop() {
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}`, price);
   };
   const pick=sh==='forge'||sh==='arcane'?pickQuickBuy(g,sh,true):null;
+  const otherShop=sh==='forge'?'arcane':sh==='arcane'?'forge':null;
+  const offRole=fifth?.g===g&&otherShop&&g.hero.items.length<ITEM_SLOTS&&(!pick||!fitsStoryRole(pick.item,g.hero.def.primary))?pickQuickBuy(g,otherShop,true):null;
+  const quickElsewhere=offRole&&otherShop&&fitsStoryRole(offRole.item,g.hero.def.primary)?
+    `<button type="button" data-act="quickOther:${otherShop}">${F('Предмет под роль в другом магазине','Role item in the other shop')}<em>${escapeHtml(offRole.item.name)} · ${offRole.cost.toLocaleString(displayLocale())} ${F('з.','g')}</em></button>`:'';
   const quick=(sh==='forge'||sh==='arcane') && canTrade ? (pick
     ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em></span></span>`,pick.cost)
-    : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') : '';
+    : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') + quickElsewhere : '';
   const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
   const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>
@@ -1097,6 +1101,9 @@ $('shop').addEventListener('click', e => {
   const [a, v, n] = b.dataset.act!.split(':');
   if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
   if (a === 'quick' && (shopOpen==='forge'||shopOpen==='arcane')) { const pick=pickQuickBuy(game,shopOpen,true); if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;} b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id}); }
+  if(a==='quickOther'&&fifth?.g===game&&(v==='forge'||v==='arcane')&&game.atShop(v,true)){
+    shopOpen=v;shopKey='';$('shop').scrollTop=0;renderShop();return;
+  }
   if (a === 'buy') sendCmd({ t: 'buy', plaza: true, item: v });
   if (a === 'tome') sendCmd({ t: 'buyTome', plaza: true });
   if (a === 'book') sendCmd({ t: 'buyBook', plaza: true, id: v });

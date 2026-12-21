@@ -4,6 +4,14 @@ import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/co
 export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[] };
 type Shop = 'forge' | 'arcane';
 const EPSILON = 1e-7;
+/** Offensive/role-defining stats; pure armor and max HP remain sensible fallbacks. */
+export function fitsStoryRole(item:ItemDef,primary:'str'|'agi'|'int'){
+  const m=item.mods;
+  return !!m&&((m[primary]??0)>0||(primary==='int'?
+    (m.spellPower??0)>0||(m.spellVamp??0)>0||(m.cdr??0)>0||(m.manaRegen??0)>0:
+    primary==='agi'?(m.attackSpeed??0)>0||(m.crit??0)>0:
+    (m.damage??0)>0||(m.lifesteal??0)>0));
+}
 
 /** One deliberate purchase; does not mutate the game or choose anything that goes into the backpack. */
 export function pickQuickBuy(g: Game, shop: Shop, plaza = true): QuickBuyChoice | null {

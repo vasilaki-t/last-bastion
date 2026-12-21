@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { content, type ItemDef } from '@lb/content';
 import { Game, ITEM_SLOTS } from '../src';
-import { pickQuickBuy } from '../../debug-view/src/quickBuy';
+import { fitsStoryRole, pickQuickBuy } from '../../debug-view/src/quickBuy';
 
 const shop = (g: Game, id = 'forge') => {
   const p = g.c.map.shops.find(p => p.id === id)!;
@@ -96,4 +96,14 @@ describe('one-tap gear shopping', () => {
     g.gold=1000;
     expect(pickQuickBuy(g,'forge')?.item.id).not.toBe(side.id);
   });
+});
+
+it('distinguishes a spell purchase from generic armor without making items class-locked',()=>{
+  const ward=gear('plain_guard',{armor:6,hpRegen:1});
+  const staff=gear('mana_rod',{int:6,spellPower:0.15});
+  expect(fitsStoryRole(ward,'int')).toBe(false);
+  expect(fitsStoryRole(staff,'int')).toBe(true);
+  expect(fitsStoryRole(staff,'agi')).toBe(false);
+  const normal=gWith([staff]);
+  expect(normal.buy(staff.id)).toBe(true);
 });
