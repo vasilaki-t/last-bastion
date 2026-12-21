@@ -918,6 +918,17 @@ export class Game {
   storyEnemyAbilityScale?: number;
   storyWard?: { id:number; gen:number; hpFloor:number };
   storyTitan?: { id:number; gen:number; until:number; windup:number };
+  storySiege?: {id:number;gen:number;dx:number;dy:number};
+  private siegeFromRear(id:number,source:number,direction:{dx:number;dy:number}){
+    const w=this.w,x=w.x[source]-w.x[id],y=w.y[source]-w.y[id],r=Math.hypot(x,y);
+    return r>.3&&(x*direction.dx+y*direction.dy)<-0.32*r;
+  }
+  storySiegePanel(id:number){
+    const s=this.storySiege,w=this.w,e=this.ext[id];
+    if(s?.id!==id||s.gen!==w.gen[id]||!w.alive[id]||!e||e.hard<=0)return null;
+    return {x:w.x[id],y:w.y[id],dx:s.dx,dy:s.dy,seconds:e.hard,
+      rear:!!w.alive[this.heroId]&&this.siegeFromRear(id,this.heroId,s)};
+  }
   storyTitanOpening(id:number){
     const t=this.storyTitan;
     return t?.id===id&&this.w.alive[id]&&this.w.gen[id]===t.gen?Math.max(0,(t.until-this.tick)*this.dt):0;
@@ -931,6 +942,9 @@ export class Game {
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
     { const oh = this.chapter.onHit; if (oh && source >= 0 && w.kind[t] === KIND.hero && w.kind[source] === KIND.enemy) this.applySlow(t, oh.slow, oh.t); } // chapter flavour: chill / mire
     let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0) + (t === this.heroId && this.buff.t > 0 ? this.buff.armor : 0);
+    const storySiege=this.storySiege;
+    if(source===this.heroId&&storySiege?.id===t&&storySiege.gen===w.gen[t]&&this.siegeFromRear(t,source,storySiege))
+      armor-=this.ext[t]?.hardArmor??0;
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
     if(source===this.heroId&&this.storyTitanOpening(t)>0)raw*=1.3;
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
@@ -1134,11 +1148,13 @@ export class Game {
       if (t < 0 && w.gap(id, b) <= w.range[id] + 1) t = b;
       w.setTarget(id, t);
     }
+    const braced=this.storySiege?.id===id&&this.storySiege.gen===w.gen[id]&&(this.ext[id]?.hard??0)>0;
     if (t >= 0) {
       if (w.gap(id, t) <= w.range[id]) { if (w.atkCd[id] <= 0) this.attack(id, t); }
-      else this.moveToward(id, w.x[t], w.y[t], sp);
+      else if(!braced)this.moveToward(id, w.x[t], w.y[t], sp);
       return;
     }
+    if(braced)return;
     const road = this.roads[w.gate[id]], p = road[w.wp[id]];
     if (p) { if (this.moveToward(id, p[0], p[1], sp) < 1) w.wp[id]++; }
     else if(!this.c.map.islands) this.moveToward(id, w.x[b], w.y[b], sp);
@@ -1600,7 +1616,15 @@ export class Game {
         }
         case 'harden': // shield wall: brief armor boost while fighting
           if (e.hard > 0 || w.validTarget(id) < 0) break;
-          e.hard = a.duration; e.hardArmor = a.armor; w.armor[id] += a.armor; fire(1.5);
+          {
+            const siege=this.storySiege,story=siege?.id===id&&siege.gen===w.gen[id];
+            if(story){
+              const target=w.validTarget(id),dx=w.x[target]-x,dy=w.y[target]-y,length=Math.hypot(dx,dy);
+              siege.dx=length>0.01?dx/length:1;siege.dy=length>0.01?dy/length:0;
+            }
+            e.hard=story?4:a.duration;e.hardArmor=story?20:a.armor;
+            w.armor[id]+=e.hardArmor;fire(1.5);
+          }
           break;
       }
     });

@@ -2014,6 +2014,7 @@ function renderFifthHud(b:FifthBattle){
   const danger=!!boss&&dodgeWarning(b.g);
   const bossId=boss?b.g.enemyTypes[b.g.w.type[boss.id]]:null;
   const titan=bossId==='frost_titan',exposed=titan&&boss?b.g.storyTitanOpening(boss.id):0;
+  const siege=boss&&bossId==='siege_breaker'?b.g.storySiegePanel(boss.id):null;
   const cue=danger?(b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
     F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):ward?(
     ward.guards?F(`Босс защищён. Стражей у голубой печати: ${ward.guards}.`,`Boss protected. Blue ward guards: ${ward.guards}.`):
@@ -2022,8 +2023,10 @@ function renderFifthHud(b:FifthBattle){
     exposed>0?F(`Титан открыт! +30% урона героем · ${Math.ceil(exposed)} с`,`Titan exposed! +30% hero damage · ${Math.ceil(exposed)}s`):
     titan?F('Вымани удар титана и выйди из красного круга. Промах откроет его для контратаки.','Bait the Titan’s stomp and leave the red circle. A miss opens a counterattack.'):
 
-    b.practiceBoss==='siege_breaker'?F('Выходи из красного круга. Атакуй, когда спадёт броня.','Leave the red circle. Attack when its armor drops.'):'';
-  const cueMode=danger?'danger':ward?'ward':exposed>0?'opening':'';
+    siege?siege.rear?F('Ты за щитом. Бей: броня не защищает от удара с тыла.','You are behind the shield. Strike from the rear to bypass its armor.'):
+      F(`Щит поднят · ${Math.ceil(siege.seconds)} с. Обойди в зелёный сектор или подожди.`,`Shield up · ${Math.ceil(siege.seconds)}s. Flank into the green sector or wait.`):
+    bossId==='siege_breaker'?F('Выходи из красных кругов. Когда поднимет щит, обходи с тыла.','Leave red circles. When the shield rises, flank from the rear.'):'';
+  const cueMode=danger?'danger':ward?'ward':exposed>0||siege?.rear?'opening':siege?'shield':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
   $('fifthGoWard').hidden=danger||!ward?.eligible||ward.nearby||ward.guards>0;
@@ -2096,6 +2099,20 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
     c.save();c.strokeStyle=ward?'#88dfffe3':zone.guards?'#f6b5639e':'#97e5a6bf';c.lineWidth=2;c.setLineDash(zone.guards?[5,5]:[]);
     ring(1);if(zone.progress>0){c.setLineDash([]);c.strokeStyle=ward?'#c4f4ff':'#d8ffb0';c.lineWidth=4;ring(zone.progress);}
     c.restore();
+  }
+  const boss=fifth.boss,shield=boss?fifth.g.storySiegePanel(boss.id):null;
+  if(shield&&!fifthBreak){
+    const angle=Math.atan2(-shield.dy,-shield.dx),side=Math.acos(.32);
+    c.save();c.strokeStyle='#b9f0a4';c.fillStyle=shield.rear?'#9ce78152':'#9ce78130';c.lineWidth=2;
+    for(const r of [5.2,2.5]){
+      const reverse=r<3;
+      for(let i=0;i<=24;i++){
+        const t=angle+side*(reverse?1-2*i/24:2*i/24-1);
+        const at=project(shield.x+r*Math.cos(t),shield.y+r*Math.sin(t));
+        if(!reverse&&!i){c.beginPath();c.moveTo(at.x,at.y);}else c.lineTo(at.x,at.y);
+      }
+    }
+    c.closePath();c.fill();c.stroke();c.restore();
   }
   for(const m of fifth.markers()){
     const {at,x,y}=fifthMarkerScreen(m,project);

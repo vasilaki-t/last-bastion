@@ -147,6 +147,7 @@ export class FifthBattle {
       else{
         this.boss=this.spawn('siege_breaker',12,9,.2);
         const w=g.w,e=this.boss.id;
+        g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
         w.hp[e]=w.maxHp[e]=920;w.xp[e]=0;w.gold[e]=0;
         this.waveGuards=[this.boss];
       }
@@ -321,6 +322,7 @@ export class FifthBattle {
     if(spec.boss&&g.enemyTypes.includes(spec.boss)){
       this.boss=this.spawn(spec.boss,x,y,0.2);
       const e=this.boss.id;
+      if(spec.boss==='siege_breaker')g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
       w.hp[e]=w.maxHp[e]=Math.round(Math.max(430,dps*(13+tier*3)*(scouts ? 0.82 : 1)));
       w.dmg[e]=w.maxHp[hero]*(.047+tier*.006);
       w.armor[e]=Math.min(w.armor[e],16+tier*3);
