@@ -3,7 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
@@ -1845,6 +1845,20 @@ function renderFifthHud(b:FifthBattle){
     const label=F('Путь каравана','Caravan route progress');
     if(convoyProgress.getAttribute('aria-label')!==label)convoyProgress.setAttribute('aria-label',label);
   }
+  const capture=b.captureStatus;
+  const captureText=capture?F(`Точка ${capture.step}/${capture.total} · `,`Point ${capture.step}/${capture.total} · `)+(
+    capture.guards?F(`Убери стражей: ${capture.guards}`,`Defeat the guards: ${capture.guards}`):
+    capture.nearby?F('Оставайся внутри круга, пока шкала не заполнится','Stay inside the ring until the bar fills'):
+    F('Путь свободен. Войди в зелёный круг','Area clear. Enter the green ring')):null;
+  const captureBar=$('fifthCaptureProgress') as HTMLProgressElement;
+  captureBar.hidden=!capture||capture.guards>0;
+  if(capture){
+    const v=Math.round(capture.progress*100), label=F('Захват точки','Capture progress');
+    if(captureBar.value!==v)captureBar.value=v;
+    if(captureBar.getAttribute('aria-label')!==label)captureBar.setAttribute('aria-label',label);
+  }
+  $('fifthGoCapture').hidden=!capture||capture.guards>0||!capture.eligible||capture.nearby;
+  T('fifthGoCapture',F('К точке','Move to point'));
   const boss=b.boss&&b.alive(b.boss)?b.boss:null;
   const ward=b.wardStatus;
   const danger=!!boss&&dodgeWarning(b.g);
@@ -1873,7 +1887,7 @@ function renderFifthHud(b:FifthBattle){
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??escortText??status);
+  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??escortText??captureText??status);
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
@@ -1902,6 +1916,20 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
       if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);
     }
     c.stroke();c.restore();
+  }
+  const capture=fifth.captureStatus;
+  if(capture&&!fifthBreak){
+    const ring=(fraction:number)=>{
+      const steps=36,n=Math.ceil(steps*fraction);
+      c.beginPath();for(let i=0;i<=n;i++){
+        const a=-Math.PI/2+Math.PI*2*Math.min(i/steps,fraction);
+        const at=project(capture.point.x+CAPTURE_RADIUS*Math.cos(a),capture.point.y+CAPTURE_RADIUS*Math.sin(a));
+        if(i)c.lineTo(at.x,at.y);else c.moveTo(at.x,at.y);
+      }c.stroke();
+    };
+    c.save();c.strokeStyle=capture.guards?'#f6b5639e':'#97e5a6bf';c.lineWidth=2;c.setLineDash(capture.guards?[5,5]:[]);
+    ring(1);if(capture.progress>0){c.setLineDash([]);c.strokeStyle='#d8ffb0';c.lineWidth=4;ring(capture.progress);}
+    c.restore();
   }
   for(const m of fifth.markers()){
     const {at,x,y}=fifthMarkerScreen(m,project);
@@ -1966,6 +1994,11 @@ function runFifth(p:FifthCheckpoint){
   shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
 }
+$('fifthGoCapture').onclick=()=>{
+  const cap=fifth?.captureStatus;
+  if(!cap?.eligible||cap.guards||cap.nearby||paused)return;
+  shopWant=null;sendCmd({t:'moveTo',x:cap.point.x,y:cap.point.y});
+};
 $('fifthCatchWagon').onclick=()=>{
   const escort=fifth?.escortStatus;
   if(!fifth||paused||!escort?.far||escort.state==='fallen')return;

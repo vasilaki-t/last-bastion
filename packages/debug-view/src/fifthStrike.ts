@@ -43,6 +43,8 @@ const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
 export const BOSS_WARD_HOLD=1.6;
+export const CAPTURE_RADIUS=4;
+export const CAPTURE_SECONDS=3;
 export const suppliesGold=(m:ChronicleMission)=>Math.round(m.reward*0.18);
 export const INTERCEPT_GOLD=75;
 export const INTERCEPT_RADIUS=9;
@@ -93,6 +95,13 @@ export class FifthBattle {
   bonusActive=false;bonusDone=false;detourReady=false;
   private spawned=new Map<number,number>();
   private bossWardOff=false;
+  get captureStatus(){
+    if(this.mission?.kind!=='capture'||this.bonusActive||!this.site)return null;
+    const g=this.g,w=g.w,h=g.heroId;
+    return {point:this.site,step:this.wave,total:this.mission.encounters.length,guards:this.remaining(),
+      eligible:!!w.alive[h],nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.site.x,w.y[h]-this.site.y)<=CAPTURE_RADIUS,
+      progress:Math.min(1,this.hold/CAPTURE_SECONDS)};
+  }
   get wardStatus(){
     if(!this.ward)return null;
     const g=this.g,h=g.heroId,w=g.w;
@@ -337,9 +346,9 @@ export class FifthBattle {
     }else if(!this.remaining()){
       const claims=!defense&&m.kind!=='boss';
       if(this.wave&&claims&&this.site){
-        if(!alive||d(hero,this.site)>4){this.hold=0;return null;}
+        if(!alive||d(hero,this.site)>CAPTURE_RADIUS){this.hold=0;return null;}
         this.hold+=dt;
-        if(this.hold<(m.kind==='capture'?3:1))return null;
+        if(this.hold<(m.kind==='capture'?CAPTURE_SECONDS:1))return null;
         if(m.kind==='refuge')w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.25);
       }
       if(this.wave>=m.encounters.length)return this.endMainMission();
