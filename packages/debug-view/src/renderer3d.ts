@@ -2,7 +2,8 @@
 // draws the map, the Bastion, units (one InstancedMesh per model), projectiles, ability effects and HP bars.
 // The game logic never sees it.
 import * as THREE from 'three';
-import { roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
+import { addSunkenScenery } from './sunkenScenery';
+import { landAt, roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
 import { content, farm, maps, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
 import { merge } from './chibi';
@@ -219,6 +220,29 @@ export class Renderer3D {
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
     const field = farm.positions[Object.keys(maps).find(key => maps[key] === m) as keyof typeof farm.positions] ?? farm.positions.map;
     const onFarm = (x: number, y: number) => Math.hypot(x - field.x, y - field.y) < farm.radius + 1;
+    if(m.islands&&m.water){
+      const level=m.water.level;
+      const water=new THREE.Mesh(new THREE.PlaneGeometry(m.size+180,m.size+180).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:m.water.color}));water.position.y=level;G.add(water);
+      const stone=mat(0x4a5553), shore=mat(0x80765b), land=mat(0x55704a), bridge=mat(0xae8251);
+      for(const i of m.islands){
+        const bank=new THREE.Mesh(new THREE.CylinderGeometry(1.04,.99,.7,56),stone);bank.scale.set(i.rx,1,i.ry);bank.position.set(i.x,-.38,i.y);G.add(bank);
+        const lip=new THREE.Mesh(new THREE.CircleGeometry(1.025,56).rotateX(-Math.PI/2),shore);lip.scale.set(i.rx,1,i.ry);lip.position.set(i.x,-.015,i.y);lip.receiveShadow=true;G.add(lip);
+        const cap=new THREE.Mesh(new THREE.CircleGeometry(1,56).rotateX(-Math.PI/2),land);cap.scale.set(i.rx,1,i.ry);cap.position.set(i.x,0.01,i.y);cap.receiveShadow=true;G.add(cap);
+      }
+      for(const b of m.bridges??[]){
+        const [ax,ay]=b.from,[bx,by]=b.to,len=Math.hypot(bx-ax,by-ay),n=Math.ceil(len/.85);
+        const deck=new THREE.Group();deck.position.set((ax+bx)/2,.035,(ay+by)/2);deck.rotation.y=Math.atan2(bx-ax,by-ay);
+        const planks=new THREE.InstancedMesh(new THREE.BoxGeometry(b.width,.18,len/n-.025),bridge,n);
+        for(let j=0;j<n;j++){this.m.makeTranslation(0,0,(j+.5)*len/n-len/2);planks.setMatrixAt(j,this.m);planks.setColorAt(j,this.col.setHSL(.095,.24,.76+((j%4)*.055)));}
+        planks.receiveShadow=true;deck.add(planks);
+        const rail=mat(0x684934);
+        for(const side of [-1,1]){
+          const edge=new THREE.Mesh(new THREE.BoxGeometry(.17,.14,len),rail);edge.position.set(side*(b.width/2-.12),.22,0);deck.add(edge);
+        }
+        G.add(deck);
+      }
+    }
+    if(m.islands)addSunkenScenery(G);
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
     const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
@@ -283,7 +307,7 @@ export class Renderer3D {
         const cs = (m.size + 240) / (SEG / T), cx = -side + (tx + 0.5) * cs, cz = -side + (ty + 0.5) * cs;
         tg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 9, cz), cs * 0.75 + 10);
         tg.boundingBox = new THREE.Box3(new THREE.Vector3(cx - cs / 2, -1, cz - cs / 2), new THREE.Vector3(cx + cs / 2, 19, cz + cs / 2));
-        const tile = new THREE.Mesh(tg, gm); tile.receiveShadow = true; G.add(tile);
+        const tile = new THREE.Mesh(tg, gm); tile.receiveShadow = true; if(!m.islands)G.add(tile);else tg.dispose();
       } }
     const vmat = () => decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
     const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
@@ -315,7 +339,7 @@ export class Renderer3D {
         }
       }
     }
-    edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; G.add(edgeStones); // only a few stones: keep the roads clean
+    edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; if(!m.islands)G.add(edgeStones);else edgeStones.dispose(); // only a few stones: keep the roads clean
     const pm = mat(desert ? 0xe1c99c : swamp ? 0x9c9f82 : winter ? 0xaab6cb : ash ? 0x997968 : 0xceba95);
     // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
     pm.onBeforeCompile = sh => {
@@ -382,7 +406,7 @@ export class Renderer3D {
     }
     for (let i = 0; i < 3000 && (nb < 50 || k < 40); i++) { // bushes and rocks: decoration only, walkable
       const x = (r() - 0.5) * (m.size + 70), y = (r() - 0.5) * (m.size + 70);
-      if (onFarm(x, y) || Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 3) continue;
+      if (!landAt(m,x,y) || onFarm(x, y) || Math.hypot(x, y) < m.plazaRadius + 4 || roadDist(x, y) < 6 || Math.hypot(x - m.fountain.x, y - m.fountain.y) < m.fountain.radius + 3) continue;
       const { edge, h } = lift(x, y), sc = 0.7 + r() * 0.7;
       this.m.compose(this.v.set(x, h, y), this.q.setFromAxisAngle(UP, r() * 6), this.s.set(sc, sc * 0.8, sc));
       if (nb < 50 && edge < 6 && !ash && r() < 0.5) { this.col.setHSL(winter ? 0.58 : 0.3, winter ? 0.2 : 0.08, 0.94); bushes.setMatrixAt(nb, this.m); bushes.setColorAt(nb++, this.col); }
@@ -390,7 +414,7 @@ export class Renderer3D {
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     // Beyond the battlefield: a dense, taller forest on the rim hills (decoration only, out of reach, no shadows).
-    { const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat()); let nf = 0;
+    if(!m.islands){ const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat()); let nf = 0;
       for (let i = 0; i < n * 6 && nf < n; i++) {
         const x = (r() - 0.5) * (m.size + 230), y = (r() - 0.5) * (m.size + 230), d = Math.max(Math.abs(x), Math.abs(y));
         if (d < halfMap + 36 || roadDist(x, y) < 8) continue;
@@ -403,7 +427,7 @@ export class Renderer3D {
     // Split into map cells so the camera and the shadow map skip whatever is off screen.
     conifers.build(G, true, true); rounds.build(G, true, true); bushes.build(G, false, true); rocks.build(G, true, true);
     // (No grass tufts or flowers: a calmer, more laconic ground.)
-    if (swamp) { // murky pools with lily pads along the boardwalks and in the grass (decoration, walkable)
+    if (swamp && !m.islands) { // murky pools with lily pads along the boardwalks and in the grass (decoration, walkable)
       const n = 70, pool = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c4438, transparent: true, opacity: 0.88, depthWrite: false }), n);
       const lily = new THREE.InstancedMesh(new THREE.CircleGeometry(0.28, 8, 0.4, Math.PI * 1.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5e8a3a }), n * 3);
       let np = 0, nl = 0;
@@ -418,7 +442,7 @@ export class Renderer3D {
       pool.count = np; lily.count = nl; pool.receiveShadow = true; G.add(pool, lily);
     }
     // A golden field boundary and two rows of wheat mark the farm without blocking movement.
-    {
+    if(!m.islands){
       const parts: [THREE.BufferGeometry, number][] = [
         [new THREE.RingGeometry(farm.radius - 0.22, farm.radius, 48).rotateX(-Math.PI / 2).translate(0, 0.16, 0), 0xffce43]
       ];

@@ -6,7 +6,7 @@ import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
 import { chapterEquipment } from './itemRoutes';
-import { obstacles, type Obstacle } from './props';
+import { islandRoute, landAt, landCrossing, obstacles, type Obstacle } from './props';
 import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
@@ -213,7 +213,7 @@ export class Game {
 
   readonly expedition: ExpeditionRun | undefined;
   readonly expeditionHeroTuning: boolean;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; storyMap?: Content['map'] } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
     this.legacyBalance = opts.legacyBalance === true;
     this.expeditionHeroTuning = !!this.expedition && !this.legacyBalance && opts.expeditionHeroTuning!==false && c.heroes===defaultContent.heroes;
@@ -221,7 +221,8 @@ export class Game {
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
-    if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
+    if(opts.storyMap&&!this.expedition)c={...c,map:opts.storyMap};
+    else if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
     this.c = c;
     this.wave = this.chapter.waveOffset; this.lastWave = this.chapter.waveOffset + Math.max(5, Math.round(opts.waves ?? c.economy.waveCount)); // the player picks how many waves
     this.dt = 1 / c.combat.tickRate;
@@ -350,7 +351,7 @@ export class Game {
   farmClears = 0;
   farmThroughTick = -1;
   private farmClosed = false;
-  get farmLocked() { return this.finalStage > 0 && this.tick > this.farmThroughTick; }
+  get farmLocked() { return !!this.c.map.islands || this.finalStage > 0 && this.tick > this.farmThroughTick; }
   previousThroughTick = -1;
   // Replay commands from pre-objective saves with their original gold and spawn rules.
   classicThroughTick = -1;
@@ -418,7 +419,7 @@ export class Game {
     this.view(previous);
   }
   private campStep() {
-    const cp = this.camp; if (!cp || this.campHome.size) return;
+    const cp = this.camp; if (this.c.map.islands || !cp || this.campHome.size) return;
     if ((this.campT -= this.dt) > 0) return;
     const types = ['raider', 'raider', 'plate'];
     types.forEach((tp, k) => {
@@ -495,6 +496,7 @@ export class Game {
     this.crisisHp = hp;
   }
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
+  private bridgeRoute:{x:number;y:number}[]=[];
   private obs = new Map<number, Obstacle[]>();
   private buildObstacles() {
     for (const o of obstacles(this.c.map)) {
@@ -538,6 +540,10 @@ export class Game {
     this.evTag = this.events.length;
     const n = this.slots.length > 1 ? this.slots.length : 1, me = this.cur;
     if (this.tick === this.mobilityThroughTick + 1) for (let p = 0; p < n; p++) { this.view(p); this.syncHero(false); }
+    const banks:{h:number;x:number;y:number;gen:number}[]|null=this.c.map.islands?[]:null;
+    if(banks)for(let h=0;h<this.w.n;h++)if(this.w.alive[h]&&(this.w.kind[h]===KIND.hero||this.w.kind[h]===KIND.enemy)){
+      banks.push({h,x:this.w.x[h],y:this.w.y[h],gen:this.w.gen[h]});
+    }
     this.applyCommands();
     this.view(0); this.waves(); this.campStep(); this.farmStep(); this.stormStep();
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
@@ -561,6 +567,26 @@ export class Game {
       else if (this.w.kind[i] === KIND.bastion) { this.view(0); this.bastionUpdate(i); }
     }
     this.separate();
+    if(banks)for(const {h,x,y,gen} of banks)if(this.w.alive[h]&&this.w.gen[h]===gen){
+      const w=this.w,nx=w.x[h],ny=w.y[h],map=this.c.map;
+      // Permit respawn/return to its reserved start; ordinary motion must remain on dry land.
+      const spawn=map.heroSpawn;
+      if(w.kind[h]===KIND.hero&&Math.hypot(nx-spawn.x,ny-spawn.y)<1)continue;
+      if(!landCrossing(map,x,y,nx,ny)){
+        if(landCrossing(map,x,y,nx,y))w.y[h]=y;
+        else if(landCrossing(map,x,y,x,ny))w.x[h]=x;
+        else {w.x[h]=x;w.y[h]=y;}
+      }
+    }
+    if(banks)for(let h=0;h<this.w.n;h++)if(this.w.alive[h]&&this.w.kind[h]===KIND.enemy&&!landAt(this.c.map,this.w.x[h],this.w.y[h])){
+      const w=this.w,x=w.x[h],y=w.y[h];
+      let dry=false;
+      for(let r=.5;r<=6&&!dry;r+=.5)for(let a=0;a<12&&!dry;a++){
+        const tx=x+Math.cos(a*Math.PI/6)*r,ty=y+Math.sin(a*Math.PI/6)*r;
+        if(landAt(this.c.map,tx,ty)){w.x[h]=tx;w.y[h]=ty;dry=true;}
+      }
+      if(!dry)w.remove(h);
+    }
     this.updateProjectiles();
     for (let p = 0; p < n; p++) { this.view(p); this.updateSkills(); }
     this.tryAutoRepair();
@@ -590,8 +616,12 @@ export class Game {
     for (const c of this.cmds) {
       this.view(c.p ?? 0);
       if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
-      if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.focus = -1; } }
-      else if (c.t === 'moveTo') { this.heroMoveTo = { x: c.x, y: c.y }; this.focus = -1; }
+      if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
+      else if (c.t === 'moveTo') {
+        if(this.c.map.islands){this.bridgeRoute=islandRoute(this.c.map,this.w.x[this.heroId],this.w.y[this.heroId],c.x,c.y);this.heroMoveTo=this.bridgeRoute.shift()??null;}
+        else this.heroMoveTo={x:c.x,y:c.y};
+        this.focus=-1;
+      }
       else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }
       else if (c.t === 'callWave' && (this.endless || this.wave < this.lastWave)) {
         const bonus = E.earlyCallBonus(this.nextWaveIn, this.c.economy);
@@ -1024,7 +1054,7 @@ export class Game {
       w.x[h] += dx * hs * this.dt; w.y[h] += dy * hs * this.dt; moving = true;
       const fl = Math.hypot(dx, dy); this.facing = { x: dx / fl, y: dy / fl };
     } else if (this.heroMoveTo) {
-      if (this.moveToward(h, this.heroMoveTo.x, this.heroMoveTo.y, runSpeed) < 0.2) this.heroMoveTo = null; else moving = true;
+      if (this.moveToward(h, this.heroMoveTo.x, this.heroMoveTo.y, runSpeed) < 0.2) this.heroMoveTo = this.bridgeRoute.shift()??null; else moving = true;
     }
     if (moving) this.anchor = null; else if (!this.anchor) this.anchor = { x: w.x[h], y: w.y[h] };
     // GDD §5: a standing hero fights what comes near the spot where it was left (anchor): it steps out at most
@@ -1091,7 +1121,7 @@ export class Game {
     }
     const road = this.roads[w.gate[id]], p = road[w.wp[id]];
     if (p) { if (this.moveToward(id, p[0], p[1], sp) < 1) w.wp[id]++; }
-    else this.moveToward(id, w.x[b], w.y[b], sp);
+    else if(!this.c.map.islands) this.moveToward(id, w.x[b], w.y[b], sp);
   }
 
   /** A stealthed hero (of whichever player) cannot be picked as a target. */

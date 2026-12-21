@@ -1,7 +1,14 @@
-import { content } from '@lb/content';
+import { content, sunkenKeep } from '@lb/content';
 import { FLAG, Game, KIND, type Carry } from '@lb/core';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
 
+export const SUNKEN_STAGE=9;
+export const SUNKEN_NAME={ru:'Затопленная крепость',en:'Sunken Keep'};
+const keepEncounters:Encounter[]=[
+  {at:[-53,12],label:{ru:'Западная переправа',en:'West Crossing'},enemies:['hound','crossbow','plate','bomber']},
+  {at:[-34,44],label:{ru:'Островной дозор',en:'Island Watch'},enemies:['raider','plate','healer','warlock']},
+  {at:[11,53],label:{ru:'Крепостная башня',en:'Keep Tower'},enemies:['catapult','plate','warlock'],boss:'siege_breaker'},
+];
 export const FIFTH_KEY='lb_fifth_strike_v1';
 export type Rescue='smith'|'healer';
 type Point={x:number;y:number};
@@ -14,7 +21,7 @@ export const stages=[
 export const FIFTH_TOTAL=stages.length+chronicle.length, FIFTH_BONUSES=chronicle.filter(m=>m.bonus).length;
 export function fifthMission(stage:number):ChronicleMission|undefined{return chronicle[stage-stages.length];}
 export type FifthCheckpoint={
-  version:1; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; stars?:number[]; carry?:Carry[];
+  version:1; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; carry?:Carry[];
 };
 export function readFifth(raw:string|null):FifthCheckpoint|null {
   try{
@@ -22,6 +29,7 @@ export function readFifth(raw:string|null):FifthCheckpoint|null {
     if(!p||p.version!==1||!Object.hasOwn(content.heroes,p.hero)||!Number.isInteger(p.seed)||
       !Number.isInteger(p.stage)||p.stage<0||p.stage>FIFTH_TOTAL||typeof p.smith!=='boolean'||typeof p.healer!=='boolean'||(p.path!==undefined&&p.path!=='short'&&p.path!=='sheltered')||(p.tactic!==undefined&&p.tactic!=='provisions'&&p.tactic!=='scouts'))return null;
     if((p.bonusRequested!==undefined&&typeof p.bonusRequested!=='boolean')||(p.stars!==undefined&&(!Array.isArray(p.stars)||p.stars.length>FIFTH_TOTAL||p.stars.some(i=>!Number.isInteger(i)||i<4||i>=p.stage))))return null;
+    if(p.sunken!==undefined&&(p.sunken!==true||p.stage!==SUNKEN_STAGE||!p.bonusRequested))return null;
     if(p.stage>0&&(!p.carry?.[0]||p.carry[0].heroClass!==p.hero||!Array.isArray(p.carry[0].hero?.items)||
       !Array.isArray(p.carry[0].hero?.backpack)))return null;
     return p;
@@ -49,7 +57,7 @@ export class FifthBattle {
   hold=0;
   ward:Point|null=null;
   wardGuards:EnemyRef[]=[];
-  bonusActive=false;bonusDone=false;
+  bonusActive=false;bonusDone=false;detourReady=false;
   private spawned=new Map<number,number>();
   private bossWardOff=false;
   constructor(readonly checkpoint:FifthCheckpoint){
@@ -58,13 +66,16 @@ export class FifthBattle {
     this.mission=fifthMission(stage);
     this.chapter=this.mission?.map??(stage<2?1:2);
     this.routeName=this.smith&&this.healer&&checkpoint.path?checkpoint.path:this.smith?'short':this.healer?'sheltered':'ridge';
-    this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy'});
+    this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
     if(this.mission){
       g.storyEnemyAbilityScale=1+(this.mission.chapter-3)*.12;
-      if(checkpoint.tactic==='provisions'&&this.mission.choice)g.gold+=Math.round(this.mission.reward*0.18);
-      if(this.mission.kind==='escort'){
+      if(checkpoint.tactic==='provisions'&&this.mission.choice&&!checkpoint.sunken)g.gold+=Math.round(this.mission.reward*0.18);
+      if(checkpoint.sunken){
+        this.bonusActive=true;
+        this.startMissionEncounter(keepEncounters[0]);
+      } else if(this.mission.kind==='escort'){
         const road=g.c.map.gates[this.mission.escortGate??1].road;
         this.route.push(...road.slice(1,-1).map(xy));
         Object.assign(this.wagon,this.route[0]);
@@ -231,6 +242,7 @@ export class FifthBattle {
   private endMainMission(){
     const bonus=this.mission?.bonus;
     if(bonus&&this.checkpoint.bonusRequested&&!this.bonusActive){
+      if(this.checkpoint.stage===SUNKEN_STAGE){this.detourReady=true;return null;}
       this.bonusActive=true;this.startMissionEncounter(bonus.encounter);return this.result;
     }
     this.result='won';return this.result;
@@ -242,6 +254,7 @@ export class FifthBattle {
       w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.013*dt);
     if(this.bonusActive){
       if(!this.remaining()&&alive&&this.site&&d(hero,this.site)<4){
+        if(this.checkpoint.sunken&&this.wave<keepEncounters.length){this.startMissionEncounter(keepEncounters[this.wave]);return null;}
         this.bonusDone=true;this.result='won';
       }
       return this.result;
@@ -279,7 +292,7 @@ export class FifthBattle {
   markers():Marker[]{
     if(this.mission){
       if(this.ward)return [{...this.ward,label:'ward',color:'#89e5ff'}];
-      if(this.bonusActive&&this.site)return [{...this.site,label:'site',color:'#9be5a4',name:this.mission.bonus?.title}];
+      if(this.bonusActive&&this.site)return [{...this.site,label:'site',color:'#9be5a4',name:this.checkpoint.sunken?keepEncounters[this.wave-1]?.label:this.mission.bonus?.title}];
       if(this.mission.kind==='escort')return [{...this.wagon,label:'wagon',color:'#f4da89'}];
       if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',name:this.mission.encounters[this.wave-1]?.label}];
       if(this.site)return [{...this.site,label:'site',color:'#ffcc69',name:this.mission.encounters[this.wave-1]?.label}];
@@ -290,6 +303,11 @@ export class FifthBattle {
     if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6'}];
     return [];
   }
+  detourCheckpoint():FifthCheckpoint|null{
+    if(!this.detourReady)return null;
+    const carry=this.g.carryOut();for(const s of carry)s.bastionDamage=0;
+    return {...this.checkpoint,sunken:true,carry};
+  }
   nextCheckpoint():FifthCheckpoint|null{
     if(this.result!=='won')return null;
     const carry=this.g.carryOut();
@@ -297,6 +315,6 @@ export class FifthBattle {
     const stars=this.bonusDone?[...new Set([...(this.checkpoint.stars??[]),this.checkpoint.stage])]:this.checkpoint.stars;
     // Gear and attributes carry; a fallen fortress does not poison the next checkpoint.
     for(const s of carry) s.bastionDamage=0;
-    return {...this.checkpoint,stage:this.checkpoint.stage+1,smith:this.smith,healer:this.healer,tactic:undefined,bonusRequested:undefined,stars,carry};
+    return {...this.checkpoint,stage:this.checkpoint.stage+1,smith:this.smith,healer:this.healer,tactic:undefined,bonusRequested:undefined,sunken:undefined,stars,carry};
   }
 }

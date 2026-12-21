@@ -1,0 +1,39 @@
+{
+  "size": 160,
+  "bastion": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5},
+  "heroSpawn": {"x": 6, "y": 7},
+  "plazaRadius": 17,
+  "gates": [
+    {"id": "north", "road": [[-11, -64], [-9, -54], [-6, -44], [-5, -35], [-5, -23], [-3, -14], [0, -4]]},
+    {"id": "east", "road": [[66, -5], [56, -3], [44, -1], [35, 1], [24, 3], [15, 3], [4, 0]]},
+    {"id": "south", "road": [[16, 65], [13, 55], [9, 44], [7, 34], [6, 22], [4, 13], [0, 4]]},
+    {"id": "west", "road": [[-67, 14], [-54, 12], [-44, 9], [-34, 8], [-25, 6], [-15, 5], [-4, 0]]}
+  ],
+  "gateOrder": ["north", "south", "east", "west"],
+  "shops": [
+    {"id": "xp_altar", "x": -11, "y": -10, "radius": 4},
+    {"id": "training", "x": 11, "y": -10, "radius": 4},
+    {"id": "forge", "x": 12, "y": 10, "radius": 4},
+    {"id": "arcane", "x": -11, "y": 11, "radius": 4}
+  ],
+  "fountain": {"x": -4, "y": 14, "radius": 4, "regenMult": 5, "healPct": 0.06},
+  "reserved": [{"id": "neutral_camp_ne", "x": 55, "y": -11}, {"id": "boss_arena_se", "x": 11, "y": 53}],
+  "camp": {"x": -34, "y": 44, "radius": 6},
+  "islands": [
+    {"x": 0, "y": 0, "rx": 25, "ry": 22},
+    {"x": -8, "y": -51, "rx": 17, "ry": 18},
+    {"x": 53, "y": -3, "rx": 18, "ry": 16},
+    {"x": 11, "y": 53, "rx": 19, "ry": 17},
+    {"x": -53, "y": 12, "rx": 18, "ry": 17},
+    {"x": -34, "y": 44, "rx": 13, "ry": 12}
+  ],
+  "bridges": [
+    {"from": [-5, -19], "to": [-5, -40], "width": 6.5},
+    {"from": [21, 3], "to": [43, 0], "width": 7.5},
+    {"from": [6, 19], "to": [9, 44], "width": 6.5},
+    {"from": [-22, 6], "to": [-43, 9], "width": 7},
+    {"from": [-49, 21], "to": [-39, 40], "width": 5.5},
+    {"from": [-27, 46], "to": [0, 50], "width": 5.5}
+  ],
+  "water": {"level": -0.12, "color": 1917786}
+}

@@ -12,6 +12,7 @@ import map2Json from '../data/map2.json';
 import map3Json from '../data/map3.json';
 import map4Json from '../data/map4.json';
 import map5Json from '../data/map5.json';
+import map6Json from '../data/map6.json';
 import chaptersJson from '../data/chapters.json';
 import storyJson from '../data/story.json';
 import enemiesJson from '../data/enemies.json';
@@ -110,8 +111,11 @@ export type EnemyAbility =
   | { type: 'leap'; every: number; range: number; minRange: number; damageMult: number }
   | { type: 'harden'; every: number; armor: number; duration: number }
   | { type: 'marked_strike'; every: number; range: number; radius: number; windup: number; damageMult: number; slow?: number };
-export type MapDef = typeof mapJson;
+export type Island = {x:number;y:number;rx:number;ry:number};
+export type Bridge = {from:number[];to:number[];width:number};
+export type MapDef = typeof mapJson & {islands?:Island[];bridges?:Bridge[];water?:{level:number;color:number}};
 export const map: MapDef = mapJson;
+export const sunkenKeep: MapDef = map6Json as MapDef;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
 export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; storm?: { every: number; duration: number; enemySpeed: number; bastionSlow: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
   /** Enemy strength and rewards of the whole chapter relative to the first. */
@@ -123,7 +127,7 @@ export const chapters = chaptersJson as ChapterDef[];
 export type StoryLine = [string, string];
 export interface StoryDef { speakers: Record<string, { name: string; role: string }>; prologue: StoryLine[]; chapters: Record<string, { intro: StoryLine[]; boss: string; win: StoryLine[] }>; final: string; epilogue: StoryLine[]; endless: string; heroes: Record<string, string> }
 export const story = storyJson as unknown as StoryDef;
-export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef, map5: map5Json as MapDef };
+export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef, map5: map5Json as MapDef, map6: sunkenKeep };
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;
 export interface DifficultyDef { name: string; enemyHp: number; enemyDmg: number; gold: number; waveInterval: number; extraEliteEvery?: number; bastionHp?: number }

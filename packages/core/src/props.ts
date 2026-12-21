@@ -15,6 +15,43 @@ export function roadDist(m: MapDef, x: number, y: number) {
   }
   return best;
 }
+/** Water is only blocking on maps that opt into authored islands/bridges. */
+export function landAt(m:MapDef,x:number,y:number):boolean {
+  if(!m.islands)return true;
+  if(m.islands.some(i=>((x-i.x)/i.rx)**2+((y-i.y)/i.ry)**2<=1))return true;
+  return (m.bridges??[]).some(b=>{
+    const [ax,ay]=b.from,[bx,by]=b.to,dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+    if(!len)return false;
+    const t=((x-ax)*dx+(y-ay)*dy)/len;
+    return t>=0&&t<=1&&Math.hypot(x-ax-t*dx,y-ay-t*dy)<=b.width/2;
+  });
+}
+export function landCrossing(m:MapDef,x:number,y:number,tx:number,ty:number):boolean {
+  const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/0.5));
+  for(let i=1;i<=n;i++)if(!landAt(m,x+(tx-x)*i/n,y+(ty-y)*i/n))return false;
+  return true;
+}
+/** Short dry path for tap-to-move. Joystick still gives direct steering. */
+export function islandRoute(m:MapDef,x:number,y:number,tx:number,ty:number):{x:number;y:number}[]{
+  if(!m.islands||!landAt(m,tx,ty))return [];
+  if(landCrossing(m,x,y,tx,ty))return [{x:tx,y:ty}];
+  const n=[[x,y],[tx,ty],...(m.bridges??[]).flatMap(b=>[b.from,b.to]),...m.islands.map(i=>[i.x,i.y])];
+  const distance=n.map(()=>Infinity),prev=n.map(()=>-1),visited=new Set<number>();distance[0]=0;
+  for(let k=0;k<n.length;k++){
+    let a=-1;
+    for(let i=0;i<n.length;i++)if(!visited.has(i)&&distance[i]<(a<0?Infinity:distance[a]))a=i;
+    if(a<0)break;if(a===1)break;visited.add(a);
+    for(let i=1;i<n.length;i++){
+      if(i===a||visited.has(i))continue;
+      const [ax,ay]=n[a],[bx,by]=n[i],d=distance[a]+Math.hypot(ax-bx,ay-by);
+      if(d<distance[i]&&landCrossing(m,ax,ay,bx,by)){distance[i]=d;prev[i]=a;}
+    }
+  }
+  if(prev[1]<0)return [];
+  const path:{x:number;y:number}[]=[];
+  for(let a=1;a>0;a=prev[a])path.unshift({x:n[a][0],y:n[a][1]});
+  return path;
+}
 /** Shop houses stand a little behind their trading spot, facing the plaza. */
 export const housePos = (s: { x: number; y: number }) => ({ x: s.x * 1.25, y: s.y * 1.25 });
 export const lanterns = (m: MapDef) => [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2 + Math.PI / 4; return { x: Math.cos(a) * (m.plazaRadius - 0.8), y: Math.sin(a) * (m.plazaRadius - 0.8) }; });
@@ -22,6 +59,7 @@ export const lanterns = (m: MapDef) => [0, 1, 2, 3].map(i => { const a = i * Mat
 const cache = new WeakMap<MapDef, Tree[]>();
 /** Conifers and round trees around the battlefield, clear of the plaza, roads and shops. */
 export function trees(m: MapDef): Tree[] {
+  if(m.islands)return []; // Hand-authored coastal ruins; never place random collision props on bridge approaches.
   let t = cache.get(m); if (t) return t;
   t = []; const r = makeRng(7), half = m.size / 2; let nc = 0, nr = 0;
   for (let i = 0; i < 6000 && (nc < 420 || nr < 140); i++) {

@@ -2,14 +2,15 @@ declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { sunkenKeepBriefing } from './sunkenKeepBriefing';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
-import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS } from '@lb/content';
+import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -803,7 +804,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; r3d?.beforeStep(game); game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game&&fifth.update()) { finishFifth();break; } }
+    while (game && acc >= game.dt) { acc -= game.dt; r3d?.beforeStep(game); game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
   }
   const tSim = performance.now();
   if (r3d && game) r3d.alpha = Math.min(1, Math.max(0, acc / game.dt)); // draw between the last two ticks
@@ -864,6 +865,22 @@ function drawOverlay() {
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>r3d!.project(x,y,1));
   drawJoy(c);
 }
+function drawIslandLayout(c:CanvasRenderingContext2D,map:MapDef,project:(n:number)=>number=(n)=>n,unit=1){
+  if(!map.islands)return;
+  c.save();
+  c.fillStyle='#244b60';const size=map.size*unit;c.fillRect(project(-map.size/2),project(-map.size/2),size,size);
+  for(const i of map.islands){
+    c.fillStyle='#506d49';c.strokeStyle='#a59973';c.lineWidth=1.1*unit;
+    c.beginPath();c.ellipse(project(i.x),project(i.y),i.rx*unit,i.ry*unit,0,0,Math.PI*2);c.fill();c.stroke();
+  }
+  c.lineCap='butt';
+  for(const b of map.bridges??[]){
+    c.beginPath();c.moveTo(project(b.from[0]),project(b.from[1]));c.lineTo(project(b.to[0]),project(b.to[1]));
+    c.strokeStyle='#554836';c.lineWidth=(b.width+.7)*unit;c.stroke();
+    c.strokeStyle='#bc955e';c.lineWidth=b.width*unit;c.stroke();
+  }
+  c.restore();
+}
 function draw() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a18'; c.fillRect(0, 0, W, H);
   if (!game) return;
@@ -871,14 +888,15 @@ function draw() {
   c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - hx * s), dpr * (H / 2 - hy * s));
   const m = (game?.c.map ?? content.map), half = m.size / 2;
   c.fillStyle = '#243520'; c.fillRect(-half, -half, m.size, m.size);
+  drawIslandLayout(c,m);
   c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#6b5a3a'; c.lineWidth = 4;
-  for (const gt of m.gates) { c.beginPath(); gt.road.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); }
+  if(!m.islands)for (const gt of m.gates) { c.beginPath(); gt.road.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); }
   c.fillStyle = '#5a4c34'; c.beginPath(); c.arc(0, 0, m.plazaRadius, 0, 7); c.fill();
   c.fillStyle = 'rgba(90,170,255,.35)'; c.beginPath(); c.arc(m.fountain.x, m.fountain.y, m.fountain.radius, 0, 7); c.fill();
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
-  c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
+  if(!m.islands){c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
-  c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);
+  c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
   for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; c.fillStyle = '#6a2a8a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
   const sh = g.debugShapes();
@@ -1243,12 +1261,13 @@ function minimap() {
   const ash = g.chapter.theme === 'ash';
   const swamp = g.chapter.theme === 'swamp', desert = g.chapter.theme === 'desert';
   mmc.fillStyle = desert ? '#8a7448' : swamp ? '#2a3624' : winter ? '#5a6a7e' : ash ? '#3a2e2c' : '#2f4a26'; mmc.fillRect(0, 0, S, S);
+  drawIslandLayout(mmc,g.c.map,P,k);
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
   const open = new Set(g.endless || g.wave<g.lastWave ? g.c.map.gateOrder.slice(0, dirs.count) : []);
   for (const gt of (game?.c.map ?? content.map).gates) {
-    mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();
+    if(!g.c.map.islands){mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();}
     const [gx, gy] = gt.road[0];
     mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
     mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
@@ -1268,9 +1287,9 @@ function minimap() {
       mmc.closePath(); mmc.fill();
     }
   }
-  mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
+  if(!g.c.map.islands){mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
   mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
-  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4);
+  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4);}
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
@@ -1582,6 +1601,7 @@ const fifthHero=$('fifthHero') as HTMLSelectElement, fifthRoute=$('fifthRoute') 
 const fifthText=(v:{ru:string;en:string})=>F(v.ru,v.en);
 const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.title):stages[stage]?fifthText(stages[stage]):'';};
 const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.chapterTitle):stage<2?F('Глава I · Зелёная долина','Chapter I · Green Valley'):F('Глава II · Ледяной перевал','Chapter II · Frost Pass');};
+let fifthReplayReturn:FifthCheckpoint|null=null;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
   F('В полночь лесной колокол ударил пять раз. Первый Капитан запустил заклятие, связавшее пять крепостей. Пока Бастион держится, выведи кузнеца и лекаря: их помощь изменит путь через перевал.',
@@ -1600,13 +1620,18 @@ function rememberFifth(p:FifthCheckpoint|null){
 function openFifth(){
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   $('fifthTitle').textContent=F('Пятый удар','The Fifth Strike');
+  $('fifthExplore').hidden=!(p&&p.stage>SUNKEN_STAGE);
+  $('fifthExplore').textContent=fifthText(SUNKEN_NAME);
+  $('fifthMapBrief').hidden=stage<SUNKEN_STAGE;
+  $('fifthMapTitle').textContent=F('Карта: Затопленная крепость','Map: Sunken Keep');
+  if(stage>=SUNKEN_STAGE)$('fifthMapArt').innerHTML=sunkenKeepBriefing(displayLocale()!=='ru-RU');
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
-  $('fifthIntro').textContent=(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
+  $('fifthIntro').textContent=p?.sunken?fifthText(SUNKEN_NAME)+'\n'+F('Три острова занял осадный резерв. Иди по мостам и зачисти все метки.','The siege reserve holds three islands. Cross the bridges and clear every marked site.'):(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
   $('fifthProgress').textContent+=' · '+F(`звёзды: ${p?.stars?.length??0}/${FIFTH_BONUSES}`,`side objective stars: ${p?.stars?.length??0}/${FIFTH_BONUSES}`);
-  $('fifthBonusLabel').hidden=!m?.bonus;
+  $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
   fifthBonus.checked=!!p?.bonusRequested;
-  $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(stage===SUNKEN_STAGE?SUNKEN_NAME:m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
   $('fifthJournalTitle').textContent=F('Главы кампании','Campaign chapters');
   const groups=new Map<string,{first:number;last:number}>();
   for(let i=0;i<FIFTH_TOTAL;i++){
@@ -1622,7 +1647,7 @@ function openFifth(){
   $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
   $('fifthHeroLabel').textContent=F('Герой','Hero');
   $('fifthPick').hidden=!!p;
-  $('fifthRouteLabel').hidden=!(pickRoute||choice);
+  $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
   $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
   fifthRoute.replaceChildren(...(choice?[new Option(fifthText(choice.provisions),'provisions'),new Option(fifthText(choice.scouts),'scouts')]:
      [new Option(F('Короткая тропа кузнеца','Blacksmith’s shortcut'),'short'),new Option(F('Укрытая тропа лекаря','Healer’s sheltered path'),'sheltered')]));
@@ -1648,6 +1673,14 @@ function leaveFifth(){
 }
 function finishFifth(){
   if(!fifth)return;
+  if(fifthReplayReturn){
+    const base=fifthReplayReturn;fifthReplayReturn=null;
+    const earned=fifth.bonusDone&&!base.stars?.includes(SUNKEN_STAGE);
+    const carry=earned?base.carry?.map(s=>({...s,gold:s.gold+(fifth!.mission?.bonus?.reward??0)})):base.carry;
+    if(earned)rememberFifth({...base,carry,stars:[...(base.stars??[]),SUNKEN_STAGE]});
+    fifthNotice=fifth.bonusDone?F('Крепость зачищена.','The keep is clear.'):F('Экспедиция завершена. Сюжетный прогресс сохранён.','Trip ended. Story progress is unchanged.');
+    leaveFifth();return;
+  }
   const next=fifth.nextCheckpoint();
   const mission=fifth.mission;
   fifthNotice=next?(next.stage>=FIFTH_TOTAL?F('Кампания пройдена.','Campaign complete.'):
@@ -1660,8 +1693,9 @@ function finishFifth(){
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
   const m=b.mission;
-  T('fifthStage',fifthName(stage));
-  const status=m&&b.bonusActive&&m.bonus?[fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].join(' · ')
+  T('fifthStage',b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  const status=b.checkpoint.sunken?F(`Остров ${b.wave}/3 · Иди по мостам.`,`Island ${b.wave}/3 · Stay on the bridges.`)+
+    (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].join(' · ')
    :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
      b.ward?F('Босс под печатью. Зачисти голубую метку и удерживай её.','The boss is warded. Clear the blue marker and hold it.'):
      b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):(m.kind==='capture'&&b.site)?F('Удерживай отмеченную точку','Hold the marked point'):
@@ -1702,10 +1736,18 @@ $('fifthPlay').onclick=()=>{
   let p=fifthMemory??{version:1,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
   if(p.stage>=FIFTH_TOTAL||!Object.hasOwn(content.heroes,p.hero))return;
   if(p.stage===2&&p.smith&&p.healer)p={...p,path:fifthRoute.value==='sheltered'?'sheltered':'short'};
-  if(fifthMission(p.stage)?.choice)p={...p,tactic:fifthRoute.value==='scouts'?'scouts':'provisions'};
-  if(fifthMission(p.stage)?.bonus)p={...p,bonusRequested:fifthBonus.checked};
+  if(!p.sunken&&fifthMission(p.stage)?.choice)p={...p,tactic:fifthRoute.value==='scouts'?'scouts':'provisions'};
+  if(!p.sunken&&fifthMission(p.stage)?.bonus)p={...p,bonusRequested:fifthBonus.checked};
+  fifthReplayReturn=null;rememberFifth(p);runFifth(p);
+};
+$('fifthExplore').onclick=()=>{
+  const p=fifthMemory;if(!p||p.stage<=SUNKEN_STAGE)return;
+  fifthReplayReturn=p;
+  runFifth({...p,stage:SUNKEN_STAGE,sunken:true,bonusRequested:true});
+};
+function runFifth(p:FifthCheckpoint){
   if(transport)leaveRoom();
-  stopTracking();fifthNotice='';rememberFifth(p);
+  stopTracking();fifthNotice='';
   try{fifth=new FifthBattle(p);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     openFifth();return;
@@ -1716,8 +1758,9 @@ $('fifthPlay').onclick=()=>{
   document.body.classList.add('fifthActive');
   $('start').hidden=true;$('end').hidden=true;$('fifthObjective').hidden=false;
   $('fifthExit').textContent=F('К этапам','Story menu');$('fifthEvac').textContent=F('Увести спасённых','Evacuate survivors');
+  shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
-};
+}
 $('fifthEvac').onclick=()=>{
   if(fifth?.bonusActive){fifth.skipBonus();if(fifth.result)finishFifth();return;}
   if(!fifth || (!fifth.supports()&&!confirm(F('Отступить? В горах караван пойдёт по опасной дороге без помощи.','Retreat? Without help, the caravan will take the dangerous ridge road.'))))return;
