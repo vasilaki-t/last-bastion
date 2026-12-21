@@ -872,6 +872,9 @@ export class Game {
       if (spl > 0 && splR > 0) { this.forEnemiesIn(tx, ty, splR, j => { if (j !== t) this.damage(j, dmg * spl, id); }); if (!this.hero.def.cleave || spl > this.hero.def.cleave.share) this.events.push({ t: 'splash', x: tx, y: ty, r: splR }); } // splash: cleave, items, buffs
     }
   }
+  /** Scripted story sandbox overrides. Unset for all normal/campaign/co-op saves. */
+  storyEnemyAbilityScale?: number;
+  storyWard?: { id:number; gen:number; hpFloor:number };
   /** Applies armor (GDD §4.1), lifesteal, and handles death. Returns damage dealt. */
   damage(t: number, raw: number, source: number, crit = false, skill: boolean | 'proc' = false): number {
     const w = this.w;
@@ -885,6 +888,8 @@ export class Game {
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
+    const ward=this.storyWard;
+    if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
     w.hp[t] -= dealt;
     if (t === this.heroId && dealt > 0 && this.returnAt) this.cancelReturn();
@@ -1413,7 +1418,7 @@ export class Game {
 
   // ---------- enemy abilities (spec 02 §2–3) ----------
   private enemyDef(id: number) { return this.c.enemies[this.enemyTypes[this.w.type[id]]]; }
-  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m * (this.chapter.dmgMult ?? 1) * this.adapt; }
+  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m * (this.storyEnemyAbilityScale ?? this.chapter.dmgMult ?? 1) * this.adapt; }
   private eliteAuras() {
     const w = this.w, c = this.c.combat;
     this.auraSpd.fill(0, 0, w.n); this.auraArm.fill(0, 0, w.n);

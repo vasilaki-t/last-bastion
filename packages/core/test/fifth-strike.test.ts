@@ -57,3 +57,85 @@ describe('The Fifth Strike checkpoints',()=>{
     expect(lost.update()).toBe('lost');expect(lost.nextCheckpoint()).toBeNull();
   });
 });
+
+import { FIFTH_TOTAL, fifthMission } from '../../debug-view/src/fifthStrike';
+
+describe('Extended chronicle',()=>{
+  it('continues pilot completion into chapter three and verifies all authored mission rules',()=>{
+    const oldCampaign=new FifthBattle(fresh);
+    oldCampaign.clock=0;oldCampaign.update();
+    const initial=oldCampaign.nextCheckpoint()!;
+    let save=readFifth(JSON.stringify({...initial,stage:4}))!;
+    expect(fifthMission(save.stage)?.chapter).toBe(3);
+    expect(FIFTH_TOTAL).toBe(21);
+    const kinds=new Set<string>();
+    for(let stage=4;stage<FIFTH_TOTAL;stage++){
+      expect(save.stage).toBe(stage);
+      const b=new FifthBattle(save), mission=b.mission!;
+      kinds.add(mission.kind);
+      expect(b.chapter).toBe(mission.map);
+      expect(mission.encounters.length).toBeGreaterThan(0);
+      expect(mission.encounters.flatMap(e=>[...e.enemies,...(e.boss?[e.boss]:[])])
+        .every(id=>b.g.enemyTypes.includes(id))).toBe(true);
+      const initialGold=b.g.gold;
+      for(let ticks=0;ticks<10000&&!b.result;ticks++){
+        if(b.ward){move(b,b.ward.x,b.ward.y);defeat(b,b.wardGuards);}
+        else if(mission.kind==='escort')move(b,b.wagon.x,b.wagon.y);
+        else if(b.site)move(b,b.site.x,b.site.y);
+        defeat(b,b.waveGuards);b.update();
+      }
+      expect(b.result,`stage ${stage+1}`).toBe('won');
+      save=readFifth(JSON.stringify(b.nextCheckpoint()))!;
+      expect(save.carry![0].gold).toBeGreaterThanOrEqual(initialGold+mission.reward);
+    }
+    expect(save.stage).toBe(FIFTH_TOTAL);
+    expect(kinds).toEqual(new Set(['defense','escort','assault','capture','refuge','boss','finale']));
+  });
+});
+
+it('late boss ward blocks finishing damage until its ward is captured',()=>{
+  const stage=Array.from({length:FIFTH_TOTAL},(_,i)=>i).find(i=>{
+    const m=fifthMission(i);return m&&m.chapter>=5&&m.encounters.some(e=>e.boss);
+  })!;
+  const b=new FifthBattle({...fresh,stage});
+  for(let i=0;i<10000&&!b.ward;i++){
+    if(b.site)move(b,b.site.x,b.site.y);
+    defeat(b,b.waveGuards);b.update();
+  }
+  expect(b.ward).not.toBeNull();
+  const id=b.boss!.id,g=b.g,w=g.w;
+  expect(w.hp[id]).toBeGreaterThan(1);
+  expect(g.damage(id,1e9,g.heroId)).toBe(0);
+  move(b,b.ward!.x,b.ward!.y);defeat(b,b.wardGuards);
+  for(let i=0;i<120&&b.ward;i++)b.update();
+  expect(b.ward).toBeNull();expect(g.storyWard).toBeUndefined();
+  expect(g.damage(id,1e9,g.heroId)).toBeGreaterThan(0);
+});
+
+it('opted-in side encounters reward their star once; skip still saves main success',()=>{
+  const b1=new FifthBattle(fresh);b1.clock=0;b1.update();
+  const stage=4,m=fifthMission(stage)!;
+  const setup={...b1.nextCheckpoint()!,stage,bonusRequested:true};
+  const clearMain=(b:FifthBattle)=>{
+    for(let i=0;i<10000&&!b.bonusActive;i++){
+      if(b.site)move(b,b.site.x,b.site.y);
+      defeat(b,b.waveGuards);b.update();
+    }
+    expect(b.bonusActive).toBe(true);expect(b.result).toBeNull();
+  };
+  const b=new FifthBattle(setup);clearMain(b);
+  expect(b.remaining()).toBeGreaterThan(0);
+  defeat(b,b.waveGuards);move(b,b.site!.x,b.site!.y);
+  expect(b.update()).toBe('won');
+  expect(b.nextCheckpoint()?.stars).toEqual([stage]);
+  expect(b.nextCheckpoint()?.carry?.[0].gold).toBe(Math.floor(b.g.gold)+m.reward+m.bonus!.reward);
+  expect(readFifth(JSON.stringify(b.nextCheckpoint()))?.stars).toEqual([stage]);
+  const skipped=new FifthBattle(setup);clearMain(skipped);skipped.skipBonus();
+  expect(skipped.nextCheckpoint()?.stage).toBe(5);
+  expect(skipped.nextCheckpoint()?.stars).toBeUndefined();
+  expect(skipped.nextCheckpoint()?.carry?.[0].gold).toBe(Math.floor(skipped.g.gold)+m.reward);
+  const defeated=new FifthBattle(setup);clearMain(defeated);
+  defeated.g.damage(defeated.g.bastionId,1e9,-1);
+  expect(defeated.update()).toBe('won');expect(defeated.nextCheckpoint()?.stage).toBe(5);
+  expect(defeated.nextCheckpoint()?.stars).toBeUndefined();
+});

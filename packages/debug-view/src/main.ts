@@ -2,7 +2,7 @@ declare const __BUILD__: string;
 // Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
 // Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
 import { ui } from './uiIcons';
-import { FIFTH_KEY, FifthBattle, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
@@ -1386,7 +1386,7 @@ function hud() {
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
-  if(storyBattle) T('cWave',F('Этап','Stage')+' '+(storyBattle.checkpoint.stage+1)+'/4');
+  if(storyBattle) T('cWave',F('Этап','Stage')+' '+(storyBattle.checkpoint.stage+1)+'/'+FIFTH_TOTAL);
   else Hh('cWave', `${g.chapter.id > 1 ? '<i class="chn" title="Карта ' + g.chapter.id + '">' + ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][g.chapter.id] + '</i>' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + (g.lastWave - g.chapter.waveOffset)}`);
   { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); T('buffB',t);el.hidden=!t; }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
@@ -1578,9 +1578,12 @@ installLocalization();
 
 // The Fifth Strike: checkpointed story battles, intentionally separate from regular saves and rankings.
 const F=(ru:string,en:string)=>displayLocale()==='ru-RU'?ru:en;
-const fifthHero=$('fifthHero') as HTMLSelectElement, fifthRoute=$('fifthRoute') as HTMLSelectElement;
+const fifthHero=$('fifthHero') as HTMLSelectElement, fifthRoute=$('fifthRoute') as HTMLSelectElement, fifthBonus=$('fifthBonus') as HTMLInputElement;
+const fifthText=(v:{ru:string;en:string})=>F(v.ru,v.en);
+const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.title):stages[stage]?fifthText(stages[stage]):'';};
+const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.chapterTitle):stage<2?F('Глава I · Зелёная долина','Chapter I · Green Valley'):F('Глава II · Ледяной перевал','Chapter II · Frost Pass');};
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
-const fifthCopy=(stage:number):string=>[
+const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
   F('В полночь лесной колокол ударил пять раз. Первый Капитан запустил заклятие, связавшее пять крепостей. Пока Бастион держится, выведи кузнеца и лекаря: их помощь изменит путь через перевал.',
     'At midnight the forest bell rang five times. The First Captain cast a spell binding five fortresses. Rescue the blacksmith and healer while the Bastion holds. Their help will determine your route through the pass.'),
   F('Зачисти две волны у Бастиона. Выжившие будут сопровождать караван в следующей главе.','Clear two attacks on the Bastion. The people you rescued will support the caravan in the next chapter.'),
@@ -1588,24 +1591,43 @@ const fifthCopy=(stage:number):string=>[
     'Stay near the caravan. It stops if you move too far away or an ambush is still active. Follow the gold marker on the minimap.'),
   F('Отбей два нападения и победи ледяного хранителя. Кузнец или лекарь помогут, если ты вывел их из леса.',
     'Repel two attacks and defeat the Frost Keeper. The blacksmith or healer can help if you rescued them in the forest.'),
-][stage]??F('Вы провели караван и удержали Ледяной перевал. Первые две главы пройдены.','The caravan made it through and the Frost Pass held. You completed the first two chapters.');
+][stage]??F('Заклятие Первого Капитана разрушено. Пять крепостей пережили Пятый удар.','The First Captain’s spell is broken. The five fortresses survived the Fifth Strike.');
 function rememberFifth(p:FifthCheckpoint|null){
   fifthMemory=p;
   try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);}
   catch{fifthNotice=F('Браузер не сохраняет контрольную точку после закрытия вкладки.','This browser cannot save your checkpoint after closing the tab.');}
 }
 function openFifth(){
-  const p=fifthMemory, stage=p?.stage??0;
+  const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   $('fifthTitle').textContent=F('Пятый удар','The Fifth Strike');
-  $('fifthIntro').textContent=(stage<4 ? F(stage<2?'Глава I · Зелёная долина':'Глава II · Ледяной перевал',stage<2?'Chapter I · Green Valley':'Chapter II · Frost Pass')+' · '+(displayLocale()==='ru-RU'?stages[stage].ru:stages[stage].en)+'\n' : '')+fifthCopy(stage);
+  const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
+  $('fifthIntro').textContent=(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
+  $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
+  $('fifthProgress').textContent+=' · '+F(`звёзды: ${p?.stars?.length??0}/${FIFTH_BONUSES}`,`side objective stars: ${p?.stars?.length??0}/${FIFTH_BONUSES}`);
+  $('fifthBonusLabel').hidden=!m?.bonus;
+  fifthBonus.checked=!!p?.bonusRequested;
+  $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  $('fifthJournalTitle').textContent=F('Главы кампании','Campaign chapters');
+  const groups=new Map<string,{first:number;last:number}>();
+  for(let i=0;i<FIFTH_TOTAL;i++){
+    const key=fifthChapter(i), old=groups.get(key);
+    if(old)old.last=i;else groups.set(key,{first:i,last:i});
+  }
+  $('fifthJournalList').replaceChildren(...Array.from(groups,([name,{first,last}])=>{
+    const li=document.createElement('li'), complete=stage>last, current=stage>=first&&stage<=last;
+    if(current)li.setAttribute('aria-current','step');
+    li.textContent=name+' · '+(complete?F('пройдено','complete'):current?F('текущая глава','current chapter'):F('впереди','upcoming'));
+    return li;
+  }));
   $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
   $('fifthHeroLabel').textContent=F('Герой','Hero');
   $('fifthPick').hidden=!!p;
-  $('fifthRouteLabel').hidden=!(p?.stage===2&&p.smith&&p.healer);
-  $('fifthRoutePrompt').textContent=F('Маршрут каравана','Caravan route');
-  fifthRoute.replaceChildren(new Option(F('Короткая тропа кузнеца','Blacksmith’s shortcut'),'short'),new Option(F('Укрытая тропа лекаря','Healer’s sheltered path'),'sheltered'));
-  fifthRoute.value=p?.path??'short';
-  $('fifthPlay').hidden=stage>=4;
+  $('fifthRouteLabel').hidden=!(pickRoute||choice);
+  $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
+  fifthRoute.replaceChildren(...(choice?[new Option(fifthText(choice.provisions),'provisions'),new Option(fifthText(choice.scouts),'scouts')]:
+     [new Option(F('Короткая тропа кузнеца','Blacksmith’s shortcut'),'short'),new Option(F('Укрытая тропа лекаря','Healer’s sheltered path'),'sheltered')]));
+  fifthRoute.value=choice?p?.tactic??'provisions':p?.path??'short';
+  $('fifthPlay').hidden=stage>=FIFTH_TOTAL;
   $('fifthPlay').textContent=p?F('Начать этап','Start stage'):F('Начать историю','Start story');
   $('fifthReset').textContent=F('Начать заново','Restart story');$('fifthReset').hidden=!p;
   $('fifthClose').textContent=F('В меню','Main menu');
@@ -1613,7 +1635,7 @@ function openFifth(){
   fifthHero.replaceChildren(...Object.entries(content.heroes).map(([id,h])=>new Option(t(h.name),id)));
   if(current)fifthHero.value=current;
   $('fifthOv').hidden=false;$('start').inert=true;
-  $(stage<4?'fifthPlay':'fifthClose').focus();
+  $(stage<FIFTH_TOTAL?'fifthPlay':'fifthClose').focus();
 }
 function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
@@ -1627,15 +1649,24 @@ function leaveFifth(){
 function finishFifth(){
   if(!fifth)return;
   const next=fifth.nextCheckpoint();
-  fifthNotice=next?F(next.stage===4?'Обе главы пройдены.':'Этап пройден. Снаряжение и золото сохранены.',next.stage===4?'Both chapters completed.':'Stage cleared. Gear and gold carried over.'):
+  const mission=fifth.mission;
+  fifthNotice=next?(next.stage>=FIFTH_TOTAL?F('Кампания пройдена.','Campaign complete.'):
+    [mission?.after?fifthText(mission.after):!(mission)?F('Этап пройден. Снаряжение и золото сохранены.','Stage cleared. Gear and gold carried over.'):'',
+      mission?F(`Награда: +${(mission.reward+(fifth.bonusDone?mission.bonus?.reward??0:0)).toLocaleString(displayLocale())} золота.`,`Reward: +${(mission.reward+(fifth.bonusDone?mission.bonus?.reward??0:0)).toLocaleString(displayLocale())} gold.`):''].filter(Boolean).join(' ')):
     F('Этап не пройден. Можно начать с той же контрольной точки.','Stage failed. Retry from the same checkpoint.');
   if(next) rememberFifth(next);
   leaveFifth();
 }
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
-  T('fifthStage',displayLocale()==='ru-RU'?stages[stage].ru:stages[stage].en);
-  const status=stage===0?F(`Зачисти метки и подойди к уцелевшим: ${b.supports()}/2 · ${Math.ceil(b.clock)} с`,
+  const m=b.mission;
+  T('fifthStage',fifthName(stage));
+  const status=m&&b.bonusActive&&m.bonus?[fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].join(' · ')
+   :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
+     b.ward?F('Босс под печатью. Зачисти голубую метку и удерживай её.','The boss is warded. Clear the blue marker and hold it.'):
+     b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):(m.kind==='capture'&&b.site)?F('Удерживай отмеченную точку','Hold the marked point'):
+     ['assault','refuge'].includes(m.kind)&&b.site?F('Подойди к метке','Approach the marker'):F(`Готовься: ${Math.ceil(b.wait)} с`,`Starts in ${Math.ceil(b.wait)}s`)].join(' · ')
+   :stage===0?F(`Зачисти метки и подойди к уцелевшим: ${b.supports()}/2 · ${Math.ceil(b.clock)} с`,
     `Clear the markers and approach the survivors: ${b.supports()}/2 · ${Math.ceil(b.clock)}s`)
     :stage===2?F((b.routeName==='short'?'Короткая тропа кузнеца':b.routeName==='sheltered'?'Укрытая тропа лекаря':'Дорога по гребню')+
       (b.remaining()?' · Устрани засаду':' · Держись рядом с караваном'),
@@ -1643,20 +1674,20 @@ function renderFifthHud(b:FifthBattle){
       (b.remaining()?' · Clear the ambush':' · Stay near the caravan'))
     :F(`Нападение ${b.wave}/${stage===1?2:3}`,`Attack ${b.wave}/${stage===1?2:3}`)+(b.remaining()?F(` · врагов ${b.remaining()}`,` · ${b.remaining()} enemies`):F(` · готовься ${Math.ceil(b.wait)} с`,` · starts in ${Math.ceil(b.wait)}s`));
   T('fifthTask',status);
-  $('fifthEvac').hidden=stage!==0||(!b.supports()&&b.clock>105);
-  T('fifthEvac',b.supports()?F('Увести спасённых','Evacuate survivors'):F('Отступить без спасённых','Retreat without rescues'));
+  $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
+  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?F('Увести спасённых','Evacuate survivors'):F('Отступить без спасённых','Retreat without rescues'));
 }
 function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)=>{x:number;y:number}){
   if(!fifth)return;
   const labels:Record<Marker['label'],string>={
-    smith:F('Кузнец','Blacksmith'),healer:F('Лекарь','Healer'),wagon:F('Караван','Caravan'),boss:F('Хранитель','Keeper')
+    smith:F('Кузнец','Blacksmith'),healer:F('Лекарь','Healer'),wagon:F('Караван','Caravan'),boss:F('Противник','Boss'),site:F('Цель','Objective'),ward:F('Печать','Ward')
   };
   c.save();c.setTransform(dpr,0,0,dpr,0,0);c.textAlign='center';c.font='bold 13px system-ui';c.lineWidth=3;
   for(const m of fifth.markers()){
     const at=project(m.x,m.y);
     const x=Math.max(49,Math.min(W-49,at.x)),y=Math.max(111,Math.min(H-119,at.y));
     c.fillStyle=m.color;c.strokeStyle='#18131f';c.beginPath();c.moveTo(x,y-7);c.lineTo(x+7,y);c.lineTo(x,y+7);c.lineTo(x-7,y);c.closePath();c.fill();c.stroke();
-    c.strokeText(labels[m.label],x,y-12);c.fillText(labels[m.label],x,y-12);
+    const label=m.name?fifthText(m.name):labels[m.label];c.strokeText(label,x,y-12,140);c.fillText(label,x,y-12,140);
   }
   c.restore();
 }
@@ -1669,8 +1700,10 @@ $('fifthReset').onclick=()=>{
 $('fifthPlay').onclick=()=>{
   const hero=fifthHero.value;
   let p=fifthMemory??{version:1,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
-  if(p.stage>=4||!Object.hasOwn(content.heroes,p.hero))return;
+  if(p.stage>=FIFTH_TOTAL||!Object.hasOwn(content.heroes,p.hero))return;
   if(p.stage===2&&p.smith&&p.healer)p={...p,path:fifthRoute.value==='sheltered'?'sheltered':'short'};
+  if(fifthMission(p.stage)?.choice)p={...p,tactic:fifthRoute.value==='scouts'?'scouts':'provisions'};
+  if(fifthMission(p.stage)?.bonus)p={...p,bonusRequested:fifthBonus.checked};
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';rememberFifth(p);
   try{fifth=new FifthBattle(p);}catch{
@@ -1686,10 +1719,11 @@ $('fifthPlay').onclick=()=>{
   buildSkills();setPaused(false);renderFifthHud(fifth);
 };
 $('fifthEvac').onclick=()=>{
+  if(fifth?.bonusActive){fifth.skipBonus();if(fifth.result)finishFifth();return;}
   if(!fifth || (!fifth.supports()&&!confirm(F('Отступить? В горах караван пойдёт по опасной дороге без помощи.','Retreat? Without help, the caravan will take the dangerous ridge road.'))))return;
   fifth.evacuate();if(fifth.result)finishFifth();
 };
-$('fifthExit').onclick=()=>{fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
+$('fifthExit').onclick=()=>{if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
 $('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeFifth();}});
 addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFifth(e.newValue);if(!$('fifthOv').hidden)openFifth();}});
 addEventListener('lb-language-change',()=>{
