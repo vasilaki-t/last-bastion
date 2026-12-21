@@ -62,7 +62,7 @@ export const chronicle:readonly ChronicleMission[]=[
     chapter:4,map:4,chapterTitle:mire,title:tr('Цена переправы','The Price of Passage'),
     bonus:{title:tr('Не оставить осаду','No Siege Left Standing'),objective:tr('Разбей оставшиеся катапульты и их прикрытие после обороны причала.','Destroy the remaining catapults and their escort after defending the wharf.'),encounter:E('Осадный резерв', 'Siege Reserve', ['catapult', 'catapult', 'plate', 'healer', 'warlock', 'hound']),reward:750},
     intro:tr('Хозяйка трясины пришла за паромщиком. Не пытайся удержать всё болото. Достаточно не дать ей добраться до причала.','The Bog Matron has come for the ferryman. You don’t have to hold the entire marsh. Keep her away from the wharf.'),
-    objective:tr('Защити переправу от четырёх атак и одолей Хозяйку трясины.','Defend the crossing against four attacks and defeat the Bog Matron.'),
+    objective:tr('Защити переправу от четырёх атак. Уведи гончих к кругу Хозяйки и отойди: они увязнут.','Defend the crossing against four attacks. Lead the hounds into the Matron’s circle and step out to bog them down.'),
     kind:'defense',reward:1100,
     encounters:[E('Удар с берега','Bank Attack',['hound','hound','raider','crossbow','bomber']),E('Ход по настилу','Causeway Attack',['plate','plate','healer','warlock','crossbow']),E('Осадный отряд','Siege Party',['catapult','plate','hound','bomber','warlock','healer']),E('Хозяйка трясины','Bog Matron',['hound','crossbow','healer'],'bog_matron')],
     after:tr('Паромщик знает, откуда Капитан: из города за дюнами. Там уже много лет не видели рассвета.','The ferryman knows where the Captain came from: a city beyond the dunes that hasn’t seen a dawn in years.')

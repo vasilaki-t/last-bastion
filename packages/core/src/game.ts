@@ -939,6 +939,7 @@ export class Game {
   storySiege?: {id:number;gen:number;dx:number;dy:number};
   storyStorm?: {id:number;gen:number;strike?:{x:number;y:number;r:number;tick:number}};
   storyRift?: {id:number;gen:number;windup:number};
+  storyBog?: {id:number;gen:number;snareUntil:number};
   storyRiftMark(){
     const r=this.storyRift,w=this.w;
     if(!r||!w.alive[r.id]||w.gen[r.id]!==r.gen)return null;
@@ -1665,6 +1666,14 @@ export class Game {
           this.events.push({ t: 'enemyAbility', id, ability: a.type, x: mark.x, y: mark.y, r: a.radius });
           const storm=this.storyStorm;
           if(storm?.id===id&&storm.gen===w.gen[id])storm.strike={x:mark.x,y:mark.y,r:a.radius,tick:this.tick};
+          const bog=this.storyBog;
+          if(bog?.id===id&&bog.gen===w.gen[id]&&w.alive[h]&&Math.hypot(w.x[h]-mark.x,w.y[h]-mark.y)>a.radius+w.r[h]){
+            this.forEnemiesIn(mark.x,mark.y,a.radius,j=>{
+              if(this.enemyTypes[w.type[j]]!=='hound'||(w.flags[j]&FLAG.neutral))return;
+              this.applySlow(j,.50,3);
+              bog.snareUntil=this.tick+Math.ceil(3/this.dt);
+            });
+          }
           this.defendersIn(mark.x, mark.y, a.radius, j => {
             if (w.kind[j] !== KIND.hero) return;
             this.damage(j, w.dmg[id] * a.damageMult, id);
