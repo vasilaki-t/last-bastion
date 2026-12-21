@@ -3,6 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
+import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
@@ -1748,6 +1749,17 @@ function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoi
   }):[]));
 }
 const frostTime=(ms:number)=>(ms/1000).toLocaleString(displayLocale(),{maximumFractionDigits:1})+F(' с','s');
+const replayScoreText=(s:ReplayScore)=>F(`падений: ${s.falls} · ${frostTime(s.ms)}`,`falls: ${s.falls} · ${frostTime(s.ms)}`);
+function savedReplayRecords(){try{return readReplayRecords(store().getItem(STORY_REPLAY_RECORD_KEY));}catch{return {};}}
+function logReplayWin(p:FifthCheckpoint,score:ReplayScore){
+  try{
+    const id=replayRecordId(p),next=improveReplayRecord(savedReplayRecords(),id,score);
+    if(!next)return false;
+    store().setItem(STORY_REPLAY_RECORD_KEY,JSON.stringify({version:1,scores:next}));
+    return true;
+  }catch{return false;}
+}
+
 const SIEGE_PRACTICE_KEY='lb_siege_practice_v1';
 function practiceBest(hero:string,key=FROST_RECORD_KEY){try{return readFrostRecords(store().getItem(key))[hero];}catch{return undefined;}}
 function logPracticeWin(hero:string,ms:number,key=FROST_RECORD_KEY){
@@ -1843,6 +1855,7 @@ function openFifth(){
     const key=fifthChapter(i), old=groups.get(key);
     if(old)old.last=i;else groups.set(key,{first:i,last:i});
   }
+  const replayRecords=savedReplayRecords();
   const previouslyOpen=new Set(Array.from($('fifthJournalList').querySelectorAll<HTMLDetailsElement>('details[open]')).map(d=>d.dataset.chapter));
   $('fifthJournalList').replaceChildren(...Array.from(groups,([name,{first,last}])=>{
     const li=document.createElement('li'), complete=stage>last, current=stage>=first&&stage<=last;
@@ -1876,8 +1889,16 @@ function openFifth(){
           again.type='button';again.className='fifthStageReplay';again.dataset.replay=String(i);again.dataset.replayChoice=choice;
           again.textContent=names[choice];
           again.setAttribute('aria-label',names[choice]+' · '+fifthName(i));
+          const selected=fifthReplayWithChoice(replay,choice);
+          const best=replayRecords[replayRecordId(selected)];
           again.title=F('С текущим снаряжением, без наград и изменения сюжета.','Current gear; no rewards or changes to story progress.');
-          again.onclick=()=>{fifthReplayReturn=null;runFifth(fifthReplayWithChoice(replay,choice),false,i);};
+          if(best){
+            const score=document.createElement('span');score.className='fifthReplayBest';
+            score.textContent=F('Лучший: ','Best: ')+replayScoreText(best);
+            again.append(score);
+            again.setAttribute('aria-label',again.getAttribute('aria-label')+' · '+score.textContent);
+          }
+          again.onclick=()=>{fifthReplayReturn=null;runFifth(selected,false,i);};
           return again;
         });
         if(variants.length>1){
@@ -1958,8 +1979,13 @@ function finishFifth(){
   if(!fifth||fifthBreak)return;
   if(detachedStoryStage!==null){
     const label=fifthName(detachedStoryStage);
-    fifthNotice=(fifth.result==='won'?F(`Повтор пройден: ${label}.`,`Replay cleared: ${label}.`):
-      F(`Повтор завершён: ${label}.`,`Replay ended: ${label}.`))+' '+F('Сюжет и награды не изменились.','Story progress and rewards are unchanged.');
+    if(fifth.result==='won'){
+      const score={falls:run.deaths,ms:Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000))};
+      const best=logReplayWin(fifth.checkpoint,score);
+      fifthNotice=F(`Повтор пройден: ${label}. `,`Replay cleared: ${label}. `)+replayScoreText(score)+'. '+
+        (best?F('Личный рекорд в этом варианте. ','Personal best for this option. '):'');
+    }else fifthNotice=F(`Повтор завершён: ${label}. `,`Replay ended: ${label}. `);
+    fifthNotice+=F('Сюжет и награды не изменились.','Story progress and rewards are unchanged.');
     leaveFifth();return;
   }
   if(fifth.practice){
