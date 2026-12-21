@@ -1720,8 +1720,8 @@ function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoi
     ['provisions',F('Взять припасы','Take supplies'),F(`+${suppliesGold(m!)} золота на старте этапа`,`+${suppliesGold(m!)} gold at the start`)],
     ['scouts',F('Послать разведчиков','Send scouts'),F('У первого отряда меньше здоровья','The opening enemies have less health')],
   ]:[
-    ['short',F('Тропа кузнеца','Blacksmith’s shortcut'),F('Обоз едет быстрее по короткому пути','Faster caravan on the shortcut')],
-    ['sheltered',F('Тропа лекаря','Healer’s sheltered path'),F('Северная дорога; другой маршрут засад','Northern road with a different ambush route')],
+    ['short',F('Тропа кузнеца','Blacksmith’s shortcut'),F('Быстрый обоз. Тяжёлый страж в последней засаде.','A faster caravan. An armored guard in the final ambush.')],
+    ['sheltered',F('Тропа лекаря','Healer’s sheltered path'),F('Путь дольше, засады легче. Рядом с обозом лекарь лечит сильнее.','A longer route with lighter ambushes. The healer is stronger near the caravan.')],
   ];
   fifthRoute.replaceChildren(...rows.map(([value,title])=>new Option(title,value)));
   fifthRoute.value=tactical?(p?.tactic??'provisions'):(p?.path??'short');
@@ -1985,7 +1985,8 @@ function renderFifthHud(b:FifthBattle){
     escort.state==='ambush'?F(`Караван ждёт: врагов ${escort.enemies}`,`Caravan stopped: ${escort.enemies} enemies`):
     escort.state==='waiting'?F(`Караван ждёт тебя · ${Math.round(escort.distance)} м`,`Caravan is waiting · ${Math.round(escort.distance)} m`):
     escort.state==='fallen'?F('Караван ждёт возрождения','Caravan is waiting for you to respawn'):
-    F('Караван идёт. Держись рядом.','Caravan moving. Stay close.')):null;
+    F('Караван идёт. Держись рядом.','Caravan moving. Stay close.'))+
+    (escort.fieldAid?F(' · Лекарь помогает в бою',' · Healer is helping in combat'):''):null;
   const convoyProgress=$('fifthConvoyProgress') as HTMLProgressElement;
   convoyProgress.hidden=!escort;
   if(escort){

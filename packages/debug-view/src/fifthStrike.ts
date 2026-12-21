@@ -83,6 +83,7 @@ export class FifthBattle {
     const enemies=this.remaining();
     const limit=this.checkpoint.stage===2?(this.startedEscort?8:7):8;
     return {distance,enemies,far:distance>=limit,leg:this.wagonLeg,total:this.route.length-1,
+      fieldAid:this.checkpoint.stage===2&&this.routeName==='sheltered'&&distance<8&&!!enemies&&!!w.alive[h],
       state:!w.alive[h]?'fallen':enemies?'ambush':distance>=limit?'waiting':'moving'} as const;
   }
   openingGuided=false;
@@ -225,7 +226,10 @@ export class FifthBattle {
       else if(this.clock===0)this.result='won';
     }else if(stage===2){
       if(!w.alive[h])return null;
-      if(this.healer&&d(this.wagon,hero)<8)w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*0.025*dt);
+      if(this.healer&&d(this.wagon,hero)<8){
+        const aid=this.routeName==='sheltered'&&this.remaining()>0?0.05:0.025;
+        w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*aid*dt);
+      }
       if(!this.startedEscort&&d(this.wagon,hero)<7){
         this.startedEscort=true;
         this.waveGuards=this.encounter(this.wagon,['hound','raider'],0.27);
@@ -236,7 +240,14 @@ export class FifthBattle {
         const length=d(this.wagon,next),step=(this.routeName==='short'?4.1:3.3)*dt;
         if(length<=step){
           Object.assign(this.wagon,next);this.wagonLeg++;
-          this.waveGuards=this.encounter(next,this.routeName==='short'?['crossbow','raider']:['hound','raider','crossbow'],0.31);
+          this.waveGuards=this.routeName==='short'?this.encounter(next,['crossbow','plate'],0.36):
+            this.encounter(next,['hound','raider','crossbow'],this.routeName==='sheltered'?0.26:0.31);
+          if(this.routeName==='short'){
+            const shield=this.waveGuards[1].id;
+            w.hp[shield]=w.maxHp[shield]=Math.min(w.maxHp[shield],w.maxHp[h]*0.24);
+            w.armor[shield]=Math.min(w.armor[shield],12);
+            w.gold[shield]=Math.round(killGold(Math.max(1,g.wave),g.c.enemies.raider.rewardMult,false,g.c.economy)*g.diff.gold*(g.chapter.goldMult??1));
+          }
         }else{
           this.wagon.x+=(next.x-this.wagon.x)*step/length;
           this.wagon.y+=(next.y-this.wagon.y)*step/length;

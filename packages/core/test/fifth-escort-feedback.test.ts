@@ -22,3 +22,26 @@ describe('Caravan status mirrors the escort without changing combat',()=>{
     expect(readFifth(JSON.stringify(p))).toEqual(p);
   });
 });
+
+it('makes the shortcut a single armored encounter and rewards staying beside the healer on the longer road',()=>{
+  const short=new FifthBattle({...base,path:'short'}),safe=new FifthBattle({...base,path:'sheltered'});
+  const exercise=(b:FifthBattle)=>{
+    const g=b.g,w=g.w,h=g.heroId;
+    b.update();w.hp[h]=w.maxHp[h]*0.5;
+    const startHp=w.hp[h];b.update();
+    const aid=w.hp[h]-startHp;
+    for(const e of b.waveGuards)g.damage(e.id,1e6,h);
+    for(let i=0;i<1000&&!b.wagonLeg;i++){
+      w.x[h]=b.wagon.x;w.y[h]=b.wagon.y;b.update();
+    }
+    expect(b.wagonLeg).toBe(1);
+    return {aid,types:b.waveGuards.map(e=>g.enemyTypes[w.type[e.id]])};
+  };
+  const east=exercise(short),north=exercise(safe);
+  expect(east.types).toEqual(['crossbow','plate']);
+  expect(north.types).toEqual(['hound','raider','crossbow']);
+  expect(north.aid/east.aid).toBeCloseTo(2,2);
+  expect(safe.escortStatus?.fieldAid).toBe(true);
+  expect(short.escortStatus?.fieldAid).toBe(false);
+  expect(safe.route.length).toBeGreaterThan(short.route.length);
+});
