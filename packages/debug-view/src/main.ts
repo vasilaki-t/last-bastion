@@ -1640,6 +1640,7 @@ const fifthText=(v:{ru:string;en:string})=>F(v.ru,v.en);
 const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.title):stages[stage]?fifthText(stages[stage]):'';};
 const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.chapterTitle):stage<2?F('Глава I · Зелёная долина','Chapter I · Green Valley'):F('Глава II · Ледяной перевал','Chapter II · Frost Pass');};
 let fifthReplayReturn:FifthCheckpoint|null=null;
+let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
   F('В полночь лесной колокол ударил пять раз. Первый Капитан запустил заклятие, связавшее пять крепостей. Пока Бастион держится, выведи кузнеца и лекаря: их помощь изменит путь через перевал.',
@@ -1833,8 +1834,19 @@ function openFifth(){
   fifthHero.replaceChildren(...Object.entries(content.heroes).map(([id,h])=>new Option(t(h.name),id)));
   if(current&&Object.hasOwn(content.heroes,current))fifthHero.value=current;
   if(!p)renderStoryStarters();
+  $('fifthRematch').hidden=!fifthPracticeRetry;
+  T('fifthRematch',F('Повторить бой','Fight again'));
+  $('fifthProgress').hidden=!!fifthPracticeRetry;
+  if(fifthPracticeRetry){
+    const siege=fifthPracticeRetry.stage===9;
+    T('fifthTitle',siege?F('Осадный сокрушитель','Siege Breaker'):F('Ледяной титан','Frost Titan'));
+    T('fifthIntro',F('Результат тренировки','Practice result'));
+    T('fifthClose',F('К главам','Back to chapters'));
+    for(const id of ['fifthPractice','fifthSiegePractice','fifthExplore','fifthMapBrief','fifthJournal','fifthPlay','fifthReset','fifthRouteLabel','fifthRewardLabel','fifthBonusLabel'])
+      $(id).hidden=true;
+  }
   $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
-  $(stage<FIFTH_TOTAL?'fifthPlay':'fifthClose').focus();
+  $(fifthPracticeRetry?'fifthRematch':stage<FIFTH_TOTAL?'fifthPlay':'fifthClose').focus();
 }
 function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
@@ -1870,6 +1882,7 @@ function finishFifth(){
   if(!fifth||fifthBreak)return;
   if(fifth.practice){
     if(fifth.result==='won'){
+      fifthPracticeRetry=fifth.checkpoint;
       const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
       const siege=fifth.practiceBoss==='siege_breaker';
       const best=logPracticeWin(fifth.checkpoint.hero,ms,siege?SIEGE_PRACTICE_KEY:FROST_RECORD_KEY);
@@ -1877,7 +1890,10 @@ function finishFifth(){
         F(`Титан повержен за ${frostTime(ms)}.`,`Titan defeated in ${frostTime(ms)}.`))+
         (best?F(' Новый личный рекорд!',' New personal best!'):'')+
         F(' Прогресс сюжета не изменился.',' Story progress is unchanged.');
-    }else fifthNotice=F('Тренировка окончена. Прогресс сюжета не изменился.','Practice ended. Story progress is unchanged.');
+    }else {
+      if(fifth.result==='lost')fifthPracticeRetry=fifth.checkpoint;
+      fifthNotice=F('Тренировка окончена. Прогресс сюжета не изменился.','Practice ended. Story progress is unchanged.');
+    }
     leaveFifth();return;
   }
   if(fifthReplayReturn){
@@ -2064,7 +2080,14 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   c.restore();
 }
 $('fifthBtn').onclick=()=>{fifthNotice='';openFifth();};
-const exitFifthSheet=()=>{if(fifthBreak)clearFifthBattle();closeFifth();};
+const exitFifthSheet=()=>{
+  if(fifthPracticeRetry){fifthPracticeRetry=null;openFifth();return;}
+  if(fifthBreak)clearFifthBattle();closeFifth();
+};
+$('fifthRematch').onclick=()=>{
+  const p=fifthPracticeRetry;
+  if(p){fifthPracticeRetry=null;runFifth(p,true);}
+};
 $('fifthClose').onclick=exitFifthSheet;
 $('fifthHold').onclick=()=>{if(fifthBreak){fifthBreak.remaining=null;showFifthCountdown();$('fifthPlay').focus();}};
 $('fifthReset').onclick=()=>{
