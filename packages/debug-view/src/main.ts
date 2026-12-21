@@ -2236,8 +2236,9 @@ function renderFifthHud(b:FifthBattle){
     if(wardBar.value!==v)wardBar.value=v;
     if(wardBar.getAttribute('aria-label')!==label)wardBar.setAttribute('aria-label',label);
   }
-  $('fifthCatchWagon').hidden=!escort||!escort.far||escort.state==='fallen';
-  T('fifthCatchWagon',F('Догнать караван','Catch up to caravan'));
+  const ambush=b.escortAmbushPoint;
+  $('fifthCatchWagon').hidden=!escort||escort.state==='fallen'||(!ambush&&(!escort.far||escort.state==='ambush'));
+  T('fifthCatchWagon',ambush?F('К засаде','Move to ambush'):F('Догнать караван','Catch up to caravan'));
   const skill=danger?undefined:storySuggestedSkill(b);
   $('fifthLearn').hidden=!skill;
   if(skill){
@@ -2422,8 +2423,10 @@ $('fifthGoCapture').onclick=()=>{
 };
 $('fifthCatchWagon').onclick=()=>{
   const escort=fifth?.escortStatus;
-  if(!fifth||paused||!escort?.far||escort.state==='fallen')return;
-  goStoryObjective(fifth.wagon);
+  if(!fifth||paused||!escort||escort.state==='fallen')return;
+  const ambush=fifth.escortAmbushPoint;
+  if(ambush)goStoryObjective(ambush);
+  else if(escort.far&&escort.state!=='ambush')goStoryObjective(fifth.wagon);
 };
 $('fifthCallAttack').onclick=()=>{
   if(paused||shopOpen||!fifth?.callIncomingAttack())return;

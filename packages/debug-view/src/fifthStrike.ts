@@ -131,6 +131,16 @@ export class FifthBattle {
         distance<8&&!!enemies&&!!w.alive[h],
       state:!w.alive[h]?'fallen':enemies?'ambush':distance>=limit?'waiting':'moving'} as const;
   }
+  get escortAmbushPoint():Point|null{
+    if(this.escortStatus?.state!=='ambush')return null;
+    const {g}=this,w=g.w,h=g.heroId;
+    let target=-1,best=Infinity;
+    for(const e of this.waveGuards)if(this.alive(e)){
+      const distance=Math.hypot(w.x[e.id]-w.x[h],w.y[e.id]-w.y[h]);
+      if(distance<best){best=distance;target=e.id;}
+    }
+    return target>=0&&best>Math.max(12,w.range[h]+4)?{x:w.x[target],y:w.y[target]}:null;
+  }
   openingGuided=false;
   openingMoved=false;
   private openingOrigin:Point={x:0,y:0};
@@ -515,6 +525,11 @@ export class FifthBattle {
     return this.result;
   }
   markers():Marker[]{
+    const escortMarkers=():Marker[]=>{
+      const ambush=this.escortAmbushPoint;
+      return [...(ambush?[{...ambush,label:'attack' as const,color:'#ff9e78',name:{ru:'Засада',en:'Ambush'}}]:[]),
+        {...this.wagon,label:'wagon',color:'#f4da89'}];
+    };
     if(this.practice)return this.boss&&this.alive(this.boss)?[{
       x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',
       name:this.practiceBoss==='siege_breaker'?{ru:'Осадный сокрушитель',en:'Siege Breaker'}:{ru:'Ледяной титан',en:'Frost Titan'}
@@ -522,7 +537,7 @@ export class FifthBattle {
     if(this.mission){
       if(this.ward)return [{...this.ward,label:'ward',color:'#89e5ff'}];
       if(this.bonusActive&&this.site)return [{...this.site,label:'site',color:'#9be5a4',name:this.checkpoint.sunken?keepEncounters[this.wave-1]?.label:this.mission.bonus?.title}];
-      if(this.mission.kind==='escort')return [{...this.wagon,label:'wagon',color:'#f4da89'}];
+      if(this.mission.kind==='escort')return escortMarkers();
       if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',name:this.mission.encounters[this.wave-1]?.label}];
       const incoming=this.incomingAttack;
       if(incoming)return [{x:incoming.x,y:incoming.y,label:'attack',color:incoming.siege?'#ff876d':'#ffd07d',name:incoming.label}];
@@ -534,7 +549,7 @@ export class FifthBattle {
     if(warning)return [{...warning,label:'attack',color:'#ff9e78'}];
     const siege=this.defenseSiege;
     if(siege)return [{x:siege.x,y:siege.y,label:'siege',color:'#ff876e'}];
-    if(this.checkpoint.stage===2)return [{...this.wagon,label:'wagon',color:'#f4da89'}];
+    if(this.checkpoint.stage===2)return escortMarkers();
     if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6'}];
     return [];
   }
