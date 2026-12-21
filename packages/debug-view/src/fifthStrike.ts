@@ -42,6 +42,7 @@ type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
+export const BOSS_WARD_HOLD=1.6;
 export const INTERCEPT_GOLD=75;
 export const INTERCEPT_RADIUS=9;
 const defenseNames=[{ru:'Западная дорога',en:'West road'},{ru:'Южная дорога',en:'South road'}];
@@ -91,6 +92,13 @@ export class FifthBattle {
   bonusActive=false;bonusDone=false;detourReady=false;
   private spawned=new Map<number,number>();
   private bossWardOff=false;
+  get wardStatus(){
+    if(!this.ward)return null;
+    const g=this.g,h=g.heroId,w=g.w;
+    return {guards:this.wardGuards.filter(e=>this.alive(e)).length,
+      nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.ward.x,w.y[h]-this.ward.y)<=4,
+      progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
+  }
   constructor(readonly checkpoint:FifthCheckpoint){
     const {stage,hero,seed,carry}=checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
@@ -284,7 +292,7 @@ export class FifthBattle {
     if(!this.ward)return;
     if(!alive||d(hero,this.ward)>4||this.wardGuards.some(e=>this.alive(e))){this.hold=0;return;}
     this.hold+=dt;
-    if(this.hold>=1.6){
+    if(this.hold>=BOSS_WARD_HOLD){
       this.ward=null;this.bossWardOff=true;g.storyWard=undefined;
       w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.22);
     }

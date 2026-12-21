@@ -103,11 +103,19 @@ it('late boss ward blocks finishing damage until its ward is captured',()=>{
     defeat(b,b.waveGuards);b.update();
   }
   expect(b.ward).not.toBeNull();
+  expect(b.wardStatus).toMatchObject({guards:2,progress:0});
   const id=b.boss!.id,g=b.g,w=g.w;
   expect(w.hp[id]).toBeGreaterThan(1);
   expect(g.damage(id,1e9,g.heroId)).toBe(0);
-  move(b,b.ward!.x,b.ward!.y);defeat(b,b.wardGuards);
+  const ward={...b.ward!};
+  move(b,ward.x,ward.y);defeat(b,b.wardGuards);b.update();
+  expect(b.wardStatus).toMatchObject({guards:0,nearby:true});
+  expect(b.wardStatus!.progress).toBeGreaterThan(0);
+  move(b,ward.x+6,ward.y);b.update();
+  expect(b.wardStatus).toMatchObject({nearby:false,progress:0});
+  move(b,ward.x,ward.y);
   for(let i=0;i<120&&b.ward;i++)b.update();
+  expect(b.wardStatus).toBeNull();
   expect(b.ward).toBeNull();expect(g.storyWard).toBeUndefined();
   expect(g.damage(id,1e9,g.heroId)).toBeGreaterThan(0);
 });

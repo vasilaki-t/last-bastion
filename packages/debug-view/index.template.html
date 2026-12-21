@@ -203,7 +203,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 </details>
 <div id="ver" class="ver"></div>
 </div></div>
-<div id="fifthObjective" hidden><div><b id="fifthStage"></b><p id="fifthTask"></p><progress id="fifthConvoyProgress" hidden></progress></div><button id="fifthCatchWagon" type="button" hidden></button><button id="fifthIntercept" class="go" type="button" hidden></button><button id="fifthSkipGuide" type="button" hidden></button><button id="fifthEvac" type="button" hidden></button><button id="fifthExit" type="button"></button></div>
+<div id="fifthObjective" hidden><div><b id="fifthStage"></b><p id="fifthTask"></p><progress id="fifthConvoyProgress" hidden></progress><p id="fifthBossCue" hidden></p><progress id="fifthWardProgress" max="100" hidden></progress></div><button id="fifthCatchWagon" type="button" hidden></button><button id="fifthIntercept" class="go" type="button" hidden></button><button id="fifthSkipGuide" type="button" hidden></button><button id="fifthEvac" type="button" hidden></button><button id="fifthExit" type="button"></button></div>
 <div class="ov" id="fifthOv" hidden><div class="card realmCard" role="dialog" aria-modal="true" aria-labelledby="fifthTitle">
 <h1 id="fifthTitle"></h1><p id="fifthIntro"></p><small id="fifthProgress"></small><details id="fifthJournal"><summary id="fifthJournalTitle"></summary><ol id="fifthJournalList"></ol></details><p id="fifthStatus" role="status"></p><section id="fifthPick" aria-labelledby="fifthHeroLabel"><h2 id="fifthHeroLabel"></h2><div id="fifthStarters" role="group" aria-labelledby="fifthHeroLabel"></div><details id="fifthFullRoster"><summary id="fifthRosterTitle"></summary><label><span id="fifthRosterLabel"></span> <select id="fifthHero"></select></label></details><small id="fifthChosenHero" aria-live="polite"></small></section>
 <label id="fifthRouteLabel" hidden><span id="fifthRoutePrompt"></span> <select id="fifthRoute"></select></label>
@@ -246,6 +246,13 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 #fifthObjective p{margin:3px 0 0;color:#fdf4d5}
 #fifthConvoyProgress{display:block;width:100%;height:6px;margin-top:5px;accent-color:#eab965}
 #fifthConvoyProgress[hidden],#fifthCatchWagon[hidden]{display:none}
+#fifthObjective #fifthBossCue{font-weight:750;color:#ffe4ae}
+#fifthObjective[data-boss-cue="danger"]{border-color:#ff9879;background:#361f28f5}
+#fifthObjective[data-boss-cue="danger"] #fifthBossCue{color:#ffbea7}
+#fifthObjective[data-boss-cue="ward"]{border-color:#88dfff}
+#fifthObjective[data-boss-cue="ward"] #fifthBossCue{color:#a9e8ff}
+#fifthWardProgress{display:block;width:100%;height:6px;margin-top:5px;accent-color:#91e0ff}
+#fifthWardProgress[hidden],#fifthBossCue[hidden]{display:none}
 #fifthObjective button{pointer-events:auto;min-height:36px;padding:4px 8px}
 #fifthObjective #fifthIntercept{width:auto;font-size:12px;font-weight:800;box-shadow:none;border-radius:9px}
 @media(max-height:500px){#fifthObjective{left:auto;right:7px;transform:none;bottom:148px;width:min(37vw,245px);padding:5px;font-size:11px}}

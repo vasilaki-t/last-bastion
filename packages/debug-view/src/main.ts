@@ -1823,6 +1823,26 @@ function renderFifthHud(b:FifthBattle){
     const label=F('Путь каравана','Caravan route progress');
     if(convoyProgress.getAttribute('aria-label')!==label)convoyProgress.setAttribute('aria-label',label);
   }
+  const boss=b.boss&&b.alive(b.boss)?b.boss:null;
+  const ward=b.wardStatus;
+  const danger=!!boss&&dodgeWarning(b.g);
+  const titan=boss&&b.g.enemyTypes[b.g.w.type[boss.id]]==='frost_titan';
+  const cue=danger?(b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
+    F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):ward?(
+    ward.guards?F(`Босс защищён. Стражей у голубой печати: ${ward.guards}.`,`Boss protected. Blue ward guards: ${ward.guards}.`):
+    ward.nearby?F('Держи печать, пока не заполнится шкала.','Hold the ward until the bar fills.'):
+    F('Стражи побеждены. Встань на голубую метку.','Guards defeated. Stand on the blue marker.')):
+    titan?F('Смотри под ноги: титан оглушает в красном круге.','Watch your feet: the Titan stuns inside the red circle.'):'';
+  const cueMode=danger?'danger':ward?'ward':'';
+  if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
+  $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
+  const wardBar=$('fifthWardProgress') as HTMLProgressElement;
+  wardBar.hidden=!ward||!!ward.guards;
+  if(ward){
+    const v=Math.round(ward.progress*100),label=F('Открытие голубой печати','Opening the blue ward');
+    if(wardBar.value!==v)wardBar.value=v;
+    if(wardBar.getAttribute('aria-label')!==label)wardBar.setAttribute('aria-label',label);
+  }
   $('fifthCatchWagon').hidden=!escort||!escort.far||escort.state==='fallen';
   T('fifthCatchWagon',F('Догнать караван','Catch up to caravan'));
   const guide=b.openingGuided;
