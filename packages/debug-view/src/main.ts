@@ -480,8 +480,8 @@ function tapAt(cx: number, cy: number) {
     const opening=fifth.checkpoint.stage<=1,clearedSite=fifth.readySite;
     const marker=fifth.markers().find(m=>{
       const at=fifthMarkerScreen(m),off=Math.hypot(at.at.x-at.x,at.at.y-at.y)>8;
-      const canTap=opening?(m.label==='attack'||m.label==='siege'||off):
-        (m.label==='site'&&!!clearedSite&&m.x===clearedSite.x&&m.y===clearedSite.y&&off);
+      const canTap=m.label==='siege'||(opening?(m.label==='attack'||off):
+        (m.label==='site'&&!!clearedSite&&m.x===clearedSite.x&&m.y===clearedSite.y&&off));
       return canTap&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
     });
     if(marker){
@@ -2265,6 +2265,9 @@ function renderFifthHud(b:FifthBattle){
   const boss=b.boss&&b.alive(b.boss)?b.boss:null;
   const ward=b.wardStatus;
   const danger=!!boss&&dodgeWarning(b.g);
+  const lateSiege=b.mission&&!b.bonusActive&&!ward&&!danger&&!!b.g.w.alive[b.g.heroId]?b.defenseSiege:null;
+  $('fifthTargetSiege').hidden=!lateSiege;
+  T('fifthTargetSiege',F('Атаковать катапульту','Target catapult'));
   const bossId=boss?b.g.enemyTypes[b.g.w.type[boss.id]]:null;
   const titan=bossId==='frost_titan',exposed=titan&&boss?b.g.storyTitanOpening(boss.id):0;
   const siege=boss&&bossId==='siege_breaker'?b.g.storySiegePanel(boss.id):null;
@@ -2517,6 +2520,11 @@ $('fifthCatchWagon').onclick=()=>{
 $('fifthCallAttack').onclick=()=>{
   if(paused||shopOpen||!fifth||!fifth.pullFerryAmbush()&&!fifth.callIncomingAttack())return;
   renderFifthHud(fifth);
+};
+$('fifthTargetSiege').onclick=()=>{
+  if(paused||shopOpen||!fifth||$('fifthTargetSiege').hidden)return;
+  const siege=fifth.defenseSiege;
+  if(siege){shopWant=null;sendCmd({t:'attack',target:siege.id});}
 };
 $('fifthIntercept').onclick=()=>{
   const point=fifth?.defenseWarning;

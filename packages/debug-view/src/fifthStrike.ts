@@ -112,9 +112,17 @@ export class FifthBattle {
   private interceptResolved=0;
   private defenseCatapult:EnemyRef|null=null;
   get defenseSiege(){
-    const e=this.defenseCatapult;
+    if(this.result)return null;
+    const g=this.g,w=g.w,base=g.bastionId;
+    let e=this.defenseCatapult;
+    if(this.mission?.kind==='defense'||this.mission?.kind==='finale'){
+      let closest=Infinity;e=null;
+      for(const ref of this.waveGuards)if(this.alive(ref)&&g.enemyTypes[w.type[ref.id]]==='catapult'){
+        const distance=w.dist(ref.id,base);
+        if(distance<closest){e=ref;closest=distance;}
+      }
+    }
     if(!e||!this.alive(e))return null;
-    const w=this.g.w;
     return {id:e.id,x:w.x[e.id],y:w.y[e.id]};
   }
   get incomingAttack(){
@@ -584,6 +592,8 @@ export class FifthBattle {
       if(this.ward)return [{...this.ward,label:'ward',color:'#89e5ff'}];
       if(this.bonusActive&&this.site)return [{...this.site,label:'site',color:'#9be5a4',name:this.checkpoint.sunken?keepEncounters[this.wave-1]?.label:this.mission.bonus?.title}];
       if(this.mission.kind==='escort')return escortMarkers();
+      const siege=this.defenseSiege;
+      if(siege)return [{x:siege.x,y:siege.y,label:'siege',color:'#ff876e'}];
       if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',name:this.mission.encounters[this.wave-1]?.label}];
       const incoming=this.incomingAttack;
       if(incoming)return [{x:incoming.x,y:incoming.y,label:'attack',color:incoming.siege?'#ff876d':'#ffd07d',name:incoming.label}];
