@@ -1764,11 +1764,28 @@ function openFifth(){
     const key=fifthChapter(i), old=groups.get(key);
     if(old)old.last=i;else groups.set(key,{first:i,last:i});
   }
+  const previouslyOpen=new Set(Array.from($('fifthJournalList').querySelectorAll<HTMLDetailsElement>('details[open]')).map(d=>d.dataset.chapter));
   $('fifthJournalList').replaceChildren(...Array.from(groups,([name,{first,last}])=>{
     const li=document.createElement('li'), complete=stage>last, current=stage>=first&&stage<=last;
+    const section=document.createElement('details');section.dataset.chapter=String(first);
+    section.open=current||previouslyOpen.has(String(first));
+    const summary=document.createElement('summary');
+    const total=last-first+1,done=Math.max(0,Math.min(total,stage-first));
+    summary.textContent=name+' · '+done+'/'+total;
     if(current)li.setAttribute('aria-current','step');
-    li.textContent=name+' · '+(complete?F('пройдено','complete'):current?F('текущая глава','current chapter'):F('впереди','upcoming'));
-    return li;
+    if(complete)li.dataset.done='1';
+    const list=document.createElement('ol');
+    list.start=first+1;
+    for(let i=first;i<=last;i++){
+      const row=document.createElement('li');row.className='fifthMissionItem';
+      const title=document.createElement('span');title.textContent=fifthName(i);
+      const status=document.createElement('small');
+      status.textContent=i<stage?F('Пройдено','Completed'):i===stage?F('Далее','Next'):F('Впереди','Upcoming');
+      if(i===stage)row.setAttribute('aria-current','step');
+      if(p?.stars?.includes(i))status.textContent+=' ★';
+      row.append(title,status);list.append(row);
+    }
+    section.append(summary,list);li.append(section);return li;
   }));
   $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
   $('fifthPick').hidden=!!p;
