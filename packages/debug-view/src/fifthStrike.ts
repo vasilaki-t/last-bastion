@@ -290,6 +290,7 @@ export class FifthBattle {
     const w=this.g.w;
     this.boss=this.spawn('frost_titan',12,9,0.12);
     const boss=this.boss.id;
+    this.g.storyTitan={id:boss,gen:this.boss.gen,windup:1.15,until:0};
     w.hp[boss]=w.maxHp[boss]=Math.max(700,w.maxHp[boss]*0.68);
     w.xp[boss]=this.practice?0:350;w.gold[boss]=this.practice?0:450;
     this.waveGuards=[this.boss,...(withGuards?this.encounter({x:15,y:9},['hound','crossbow'],0.32):[])];

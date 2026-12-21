@@ -833,7 +833,11 @@ export class Game {
       const e = this.ext[i]; if (!e || !w.alive[i] || w.kind[i] !== KIND.enemy) continue;
       const list = this.c.enemies[this.enemyTypes[w.type[i]]]?.abilities ?? [];
       list.forEach((a, k) => {
-        if ((a.type === 'stomp' || a.type === 'fire_ring') && e.t[k] < lead) out.push({ x: w.x[i], y: w.y[i], r: a.radius, k: Math.min(1, 1 - e.t[k] / lead) });
+        const titan=this.storyTitan;
+        if(a.type==='stomp'&&titan?.id===i&&titan.gen===w.gen[i]){
+          const mark=e.marks?.[k];
+          if(mark)out.push({x:mark.x,y:mark.y,r:a.radius,k:Math.max(0,Math.min(1,1-mark.t/titan.windup))});
+        }else if ((a.type === 'stomp' || a.type === 'fire_ring') && e.t[k] < lead) out.push({ x: w.x[i], y: w.y[i], r: a.radius, k: Math.min(1, 1 - e.t[k] / lead) });
         if (a.type === 'marked_strike') {
           const mark = e.marks?.[k];
           if (mark) out.push({ x: mark.x, y: mark.y, r: a.radius, k: Math.max(0, Math.min(1, 1 - mark.t / a.windup)) });
@@ -913,6 +917,11 @@ export class Game {
   /** Scripted story sandbox overrides. Unset for all normal/campaign/co-op saves. */
   storyEnemyAbilityScale?: number;
   storyWard?: { id:number; gen:number; hpFloor:number };
+  storyTitan?: { id:number; gen:number; until:number; windup:number };
+  storyTitanOpening(id:number){
+    const t=this.storyTitan;
+    return t?.id===id&&this.w.alive[id]&&this.w.gen[id]===t.gen?Math.max(0,(t.until-this.tick)*this.dt):0;
+  }
   /** Applies armor (GDD §4.1), lifesteal, and handles death. Returns damage dealt. */
   damage(t: number, raw: number, source: number, crit = false, skill: boolean | 'proc' = false): number {
     const w = this.w;
@@ -923,6 +932,7 @@ export class Game {
     { const oh = this.chapter.onHit; if (oh && source >= 0 && w.kind[t] === KIND.hero && w.kind[source] === KIND.enemy) this.applySlow(t, oh.slow, oh.t); } // chapter flavour: chill / mire
     let armor = w.armor[t] + (w.kind[t] === KIND.enemy ? this.auraArm[t] - (this.armorDownT[t] > 0 ? this.armorDown[t] : 0) : 0) + (t === this.heroId && this.buff.t > 0 ? this.buff.armor : 0);
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
+    if(source===this.heroId&&this.storyTitanOpening(t)>0)raw*=1.3;
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
@@ -1100,6 +1110,8 @@ export class Game {
     if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
     const def = this.enemyDef(id);
     if (def.abilities) { this.enemyAbilities(id, def.abilities); if (!w.alive[id]) return; }
+    if(this.storyTitan?.id===id&&this.storyTitan.gen===w.gen[id]&&
+      (Object.keys(this.ext[id]?.marks??{}).length||this.storyTitanOpening(id)>0))return;
     let slow = w.slowT[id] > 0 ? w.slow[id] : 0;
     if (slow < (def.slowResist ?? 0)) slow = 0;
     slow *= def.slowMult ?? 1;
@@ -1489,6 +1501,27 @@ export class Game {
     const heroIn = (r: number) => w.alive[h] && !this.heroHidden(h) && w.gap(id, h) <= r;
     if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0; } // shield wall ends
     list.forEach((a, k) => {
+      const titan=this.storyTitan;
+      if(a.type==='stomp'&&titan?.id===id&&titan.gen===w.gen[id]){
+        const mark=e.marks?.[k];
+        if(!mark){
+          e.t[k]-=this.dt;
+          if(e.t[k]<=0&&heroIn(a.radius+0.5))(e.marks??={})[k]={x,y,t:titan.windup};
+          return;
+        }
+        mark.t-=this.dt;
+        if(mark.t>0)return;
+        delete e.marks![k];
+        e.t[k]=a.every;
+        this.events.push({t:'enemyAbility',id,ability:'stomp',x:mark.x,y:mark.y,r:a.radius});
+        if(w.alive[h]&&!this.heroHidden(h)){
+          if(Math.hypot(w.x[h]-mark.x,w.y[h]-mark.y)<=a.radius+w.r[h]){
+            this.damage(h,w.dmg[id]*a.damageMult,id);
+            if(w.alive[h])w.stun[h]=Math.max(w.stun[h],a.stun);
+          }else titan.until=this.tick+Math.ceil(2.75/this.dt);
+        }
+        return;
+      }
       if ('every' in a) { e.t[k] -= this.dt; if (e.t[k] > 0) return; }
       const fire = (r: number) => { if ('every' in a) e.t[k] = a.every; this.events.push({ t: 'enemyAbility', id, ability: a.type, x, y, r }); };
       switch (a.type) {

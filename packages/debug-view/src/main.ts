@@ -2013,15 +2013,17 @@ function renderFifthHud(b:FifthBattle){
   const ward=b.wardStatus;
   const danger=!!boss&&dodgeWarning(b.g);
   const bossId=boss?b.g.enemyTypes[b.g.w.type[boss.id]]:null;
-  const titan=bossId==='frost_titan';
+  const titan=bossId==='frost_titan',exposed=titan&&boss?b.g.storyTitanOpening(boss.id):0;
   const cue=danger?(b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
     F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):ward?(
     ward.guards?F(`Босс защищён. Стражей у голубой печати: ${ward.guards}.`,`Boss protected. Blue ward guards: ${ward.guards}.`):
     ward.nearby?F('Держи печать, пока не заполнится шкала.','Hold the ward until the bar fills.'):
     F('Стражи побеждены. Встань на голубую метку.','Guards defeated. Stand on the blue marker.')):
-    titan?F('Смотри под ноги: титан оглушает в красном круге.','Watch your feet: the Titan stuns inside the red circle.'):
+    exposed>0?F(`Титан открыт! +30% урона героем · ${Math.ceil(exposed)} с`,`Titan exposed! +30% hero damage · ${Math.ceil(exposed)}s`):
+    titan?F('Вымани удар титана и выйди из красного круга. Промах откроет его для контратаки.','Bait the Titan’s stomp and leave the red circle. A miss opens a counterattack.'):
+
     b.practiceBoss==='siege_breaker'?F('Выходи из красного круга. Атакуй, когда спадёт броня.','Leave the red circle. Attack when its armor drops.'):'';
-  const cueMode=danger?'danger':ward?'ward':'';
+  const cueMode=danger?'danger':ward?'ward':exposed>0?'opening':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
   $('fifthGoWard').hidden=danger||!ward?.eligible||ward.nearby||ward.guards>0;
