@@ -9,7 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade } from './quickBuy';
@@ -1769,6 +1769,7 @@ const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(
 const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.chapterTitle):stage<2?F('Глава I · Зелёная долина','Chapter I · Green Valley'):F('Глава II · Ледяной перевал','Chapter II · Frost Pass');};
 let fifthReplayReturn:FifthCheckpoint|null=null;
 let detachedStoryStage:number|null=null;
+let fifthLastReplay:FifthCheckpoint|null=null;
 let fifthPrimarySaved=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
@@ -1894,6 +1895,24 @@ function renderFifthRecap(){
   $('fifthRecapStats').replaceChildren(...pairs.map(([name,value])=>{
     const row=document.createElement('div'),label=document.createElement('dt'),number=document.createElement('dd');
     label.textContent=name;number.textContent=value;row.append(label,number);return row;
+  }));
+}
+function renderReplayFollowups(){
+  const parent=$('fifthReplayFollowup'),p=fifthLastReplay;
+  parent.hidden=!p;
+  if(!p){parent.replaceChildren();return;}
+  parent.setAttribute('aria-label',F('Ещё раз пройти этап','Replay this stage again'));
+  const labels={
+    same:F('Повторить этот этап','Replay this stage'),short:F('Короткая тропа','Shortcut'),
+    sheltered:F('Укрытая тропа','Sheltered route'),provisions:F('Припасы','Supplies'),scouts:F('Разведка','Scouts')
+  };
+  parent.replaceChildren(...fifthReplayFollowups(p).map((choice,i)=>{
+    const button=document.createElement('button');button.type='button';button.dataset.followup=choice;
+    if(i===0)button.className='go';
+    button.textContent=choice==='same'?labels.same:
+      (i===0?F('Ещё раз: ','Again: '):F('Попробовать: ','Try: '))+labels[choice];
+    button.onclick=()=>runFifth(fifthReplayWithChoice(p,choice),false,p.stage);
+    return button;
   }));
 }
 function openFifth(){
@@ -2039,6 +2058,7 @@ function openFifth(){
     replayHint.textContent=F('Пройденные этапы можно повторять с текущим снаряжением. Награды и прогресс остаются прежними.','Replay completed stages with current gear. It does not change rewards or story progress.');
     $('fifthJournalList').before(replayHint);
   }
+  renderReplayFollowups();
   $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
@@ -2065,7 +2085,8 @@ function openFifth(){
       $(id).hidden=true;
   }
   $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
-  $(fifthPracticeRetry?'fifthRematch':stage<FIFTH_TOTAL?'fifthPlay':'fifthClose').focus();
+  const followup=$('fifthReplayFollowup').querySelector('button');
+  (followup??$(fifthPracticeRetry?'fifthRematch':stage<FIFTH_TOTAL?'fifthPlay':'fifthClose')).focus();
 }
 function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
@@ -2108,6 +2129,7 @@ function finishFifth(){
         (best?F('Личный рекорд в этом варианте. ','Personal best for this option. '):'');
     }else fifthNotice=F(`Повтор завершён: ${label}. `,`Replay ended: ${label}. `);
     fifthNotice+=F('Сюжет и награды не изменились.','Story progress and rewards are unchanged.');
+    fifthLastReplay=fifth.checkpoint;
     leaveFifth();return;
   }
   if(fifth.practice){
@@ -2369,6 +2391,7 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
 }
 $('fifthBtn').onclick=()=>{fifthNotice='';openFifth();};
 const exitFifthSheet=()=>{
+  fifthLastReplay=null;
   if(fifthPracticeRetry){fifthPracticeRetry=null;openFifth();return;}
   if(fifthBreak)clearFifthBattle();closeFifth();
 };
@@ -2380,7 +2403,7 @@ $('fifthClose').onclick=exitFifthSheet;
 $('fifthHold').onclick=()=>{if(fifthBreak){fifthBreak.remaining=null;showFifthCountdown();$('fifthPlay').focus();}};
 $('fifthReset').onclick=()=>{
   if(!confirm(F('Сбросить только историю «Пятый удар»?','Reset only The Fifth Strike story?')))return;
-  fifthNotice='';rememberFifth(null);openFifth();
+  fifthNotice='';fifthLastReplay=null;rememberFifth(null);openFifth();
 };
 $('fifthPlay').onclick=continueFifth;
 function continueFifth(){
@@ -2418,7 +2441,7 @@ $('fifthSiegePractice').onclick=()=>{
 };
 function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null){
   if(transport)leaveRoom();
-  stopTracking();fifthNotice='';fifthBreak=null;
+  stopTracking();fifthNotice='';fifthBreak=null;fifthLastReplay=null;
   try{fifth=new FifthBattle(p,practice);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();openFifth();return;

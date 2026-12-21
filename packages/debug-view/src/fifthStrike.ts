@@ -53,6 +53,12 @@ export function fifthReplayWithChoice(p:FifthCheckpoint,choice:FifthReplayChoice
   return choice==='short'||choice==='sheltered'?{...p,path:choice}:
     choice==='provisions'||choice==='scouts'?{...p,tactic:choice}:p;
 }
+export function fifthReplayFollowups(p:FifthCheckpoint):FifthReplayChoice[]{
+  const options=fifthReplayChoices(p);
+  if(options.length<2)return options;
+  const selected=p.stage===2?p.path:p.tactic;
+  return selected&&options.includes(selected)?[selected,...options.filter(choice=>choice!==selected)]:options;
+}
 type EnemyRef={id:number;gen:number};
 type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
