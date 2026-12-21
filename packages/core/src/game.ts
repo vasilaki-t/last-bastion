@@ -829,6 +829,11 @@ export class Game {
    *  k grows 0 → 1 over the last `lead` seconds; 1 = ready (a stomp waits for the hero to come in range). */
   telegraphs(lead = 1.2): { x: number; y: number; r: number; k: number }[] {
     const out: { x: number; y: number; r: number; k: number }[] = [], w = this.w;
+    const echo=this.storyCaptainEcho;
+    if(echo?.mark&&w.alive[echo.id]&&echo.gen===w.gen[echo.id]){
+      const {x,y,r,until,duration}=echo.mark;
+      out.push({x,y,r,k:Math.max(0,Math.min(.999,1-(until-this.tick)/duration))});
+    }
     for (let i = 0; i < w.n; i++) {
       const e = this.ext[i]; if (!e || !w.alive[i] || w.kind[i] !== KIND.enemy) continue;
       const list = this.c.enemies[this.enemyTypes[w.type[i]]]?.abilities ?? [];
@@ -920,6 +925,11 @@ export class Game {
   storyTitan?: { id:number; gen:number; until:number; windup:number };
   storySiege?: {id:number;gen:number;dx:number;dy:number};
   storyStorm?: {id:number;gen:number;strike?:{x:number;y:number;r:number;tick:number}};
+  storyCaptainEcho?: {id:number;gen:number;mark?:{x:number;y:number;r:number;until:number;duration:number};openingUntil:number};
+  storyCaptainOpening(id:number){
+    const echo=this.storyCaptainEcho;
+    return echo?.id===id&&echo.gen===this.w.gen[id]&&this.w.alive[id]?Math.max(0,(echo.openingUntil-this.tick)*this.dt):0;
+  }
   storyStormMark(){
     const s=this.storyStorm,w=this.w;
     if(!s||!w.alive[s.id]||s.gen!==w.gen[s.id])return null;
@@ -956,6 +966,7 @@ export class Game {
       armor-=this.ext[t]?.hardArmor??0;
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
     if(source===this.heroId&&this.storyTitanOpening(t)>0)raw*=1.3;
+    if(source===this.heroId&&this.storyCaptainOpening(t)>0)raw*=1.25;
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }

@@ -2031,7 +2031,12 @@ function renderFifthHud(b:FifthBattle){
   const titan=bossId==='frost_titan',exposed=titan&&boss?b.g.storyTitanOpening(boss.id):0;
   const siege=boss&&bossId==='siege_breaker'?b.g.storySiegePanel(boss.id):null;
   const charged=!!ward&&!ward.guards&&b.stormTargetsWard;
-  const cue=danger?(charged?F('Молния метит в печать! Выйди из красного круга.','Lightning is targeting the ward! Leave the red circle.'):
+  const echo=b.g.storyCaptainEcho?.mark;
+  const captainOpen=boss?b.g.storyCaptainOpening(boss.id):0;
+  const cue=echo?(danger?F('Отголосок Капитана! Уйди из отмеченного места.','Captain’s echo! Leave the marked spot.'):
+    F('Не возвращайся в красный круг до удара.','Stay outside the red circle until the echo strikes.')):
+    captainOpen>0?F(`Капитан открыт! +25% урона героем · ${Math.ceil(captainOpen)} с`,`Captain exposed! +25% hero damage · ${Math.ceil(captainOpen)}s`):
+    danger?(charged?F('Молния метит в печать! Выйди из красного круга.','Lightning is targeting the ward! Leave the red circle.'):
     b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
     F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):
     b.stormOpenedWard?F('Молния разбила печать. Теперь босс уязвим.','Lightning broke the ward. The boss is vulnerable.'):ward?(
@@ -2046,7 +2051,7 @@ function renderFifthHud(b:FifthBattle){
     siege?siege.rear?F('Ты за щитом. Бей: броня не защищает от удара с тыла.','You are behind the shield. Strike from the rear to bypass its armor.'):
       F(`Щит поднят · ${Math.ceil(siege.seconds)} с. Обойди в зелёный сектор или подожди.`,`Shield up · ${Math.ceil(siege.seconds)}s. Flank into the green sector or wait.`):
     bossId==='siege_breaker'?F('Выходи из красных кругов. Когда поднимет щит, обходи с тыла.','Leave red circles. When the shield rises, flank from the rear.'):'';
-  const cueMode=danger?'danger':ward?'ward':exposed>0||siege?.rear||b.stormOpenedWard?'opening':siege?'shield':'';
+  const cueMode=danger?'danger':ward?'ward':exposed>0||captainOpen>0||siege?.rear||b.stormOpenedWard?'opening':siege?'shield':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
   $('fifthGoWard').hidden=danger||!ward?.eligible||ward.nearby||ward.guards>0;

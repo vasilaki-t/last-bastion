@@ -323,7 +323,7 @@ export class FifthBattle {
     const tier=(this.mission?.chapter??3)-3;
     const dps=Math.max(1,Math.min(65+tier*28,w.dmg[hero]/Math.max(0.25,w.atkInt[hero])));
     const scouts=this.checkpoint.tactic==='scouts'&&!!this.mission?.choice&&this.wave===1;
-    this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;this.lightningOpenedUntil=0;
+    this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;g.storyCaptainEcho=undefined;this.lightningOpenedUntil=0;
     this.waveGuards=spec.enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
       const a=i*2.399, r=3+i*.5;
       const ref=this.spawn(id,x+Math.cos(a)*r,y+Math.sin(a)*r,0.38), e=ref.id;
@@ -385,6 +385,22 @@ export class FifthBattle {
     }else this.lightningOpenedUntil=g.tick+Math.ceil(3/g.dt);
     this.ward=null;this.bossWardOff=true;g.storyWard=undefined;
     w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.22);
+    if(this.mission?.kind==='finale'&&g.enemyTypes[w.type[ward.id]]==='void_herald'&&alive){
+      const duration=Math.ceil(1.65/g.dt);
+      g.storyCaptainEcho={id:ward.id,gen:w.gen[ward.id],mark:{...hero,r:4.5,duration,until:g.tick+duration},openingUntil:0};
+    }
+  }
+  private resolveCaptainEcho(hero:Point,alive:boolean){
+    const g=this.g,w=g.w,h=g.heroId,echo=g.storyCaptainEcho;
+    if(!echo)return;
+    if(!w.alive[echo.id]||w.gen[echo.id]!==echo.gen){g.storyCaptainEcho=undefined;return;}
+    const mark=echo.mark;
+    if(!mark||g.tick<mark.until)return;
+    echo.mark=undefined;
+    g.events.push({t:'enemyAbility',id:echo.id,ability:'marked_strike',x:mark.x,y:mark.y,r:mark.r});
+    if(!alive)return;
+    if(d(mark,hero)<=mark.r+w.r[h])g.damage(h,w.maxHp[h]*.09,echo.id);
+    else echo.openingUntil=g.tick+Math.ceil(4/g.dt);
   }
   private endMainMission(){
     const bonus=this.mission?.bonus;
@@ -396,7 +412,7 @@ export class FifthBattle {
   }
   private advanceMission(hero:Point,alive:boolean,dt:number){
     const m=this.mission!, g=this.g, w=g.w,h=g.heroId;
-    this.normalizeReinforcements();this.bossPhase(hero,alive,dt);
+    this.normalizeReinforcements();this.bossPhase(hero,alive,dt);this.resolveCaptainEcho(hero,alive);
     const aid=lastConvoyAid(this.checkpoint);
     if(this.healer&&alive&&(m.kind==='escort'?d(hero,this.wagon)<8:Math.hypot(hero.x,hero.y)<12)){
       const heal=aid==='healer'&&this.remaining()>0?.026:.013;
