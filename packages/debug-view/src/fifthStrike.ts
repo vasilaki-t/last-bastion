@@ -460,6 +460,7 @@ export class FifthBattle {
       if(this.hold<BOSS_WARD_HOLD)return;
     }else this.lightningOpenedUntil=g.tick+Math.ceil(3/g.dt);
     this.ward=null;this.bossWardOff=true;g.storyWard=undefined;
+    if(g.enemyTypes[w.type[ward.id]]==='frost_titan')g.storyTitan={id:ward.id,gen:w.gen[ward.id],windup:1.15,until:0};
     w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.22);
     if(this.mission?.kind==='finale'&&g.enemyTypes[w.type[ward.id]]==='void_herald'&&alive){
       const duration=Math.ceil(1.65/g.dt);

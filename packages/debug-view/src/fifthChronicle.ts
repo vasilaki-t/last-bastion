@@ -115,7 +115,7 @@ export const chronicle:readonly ChronicleMission[]=[
     chapter:6,map:2,chapterTitle:winter,title:tr('Цена повторения','The Cost of Repetition'),
     bonus:{title:tr('Снежный караул','Snow Watch'),objective:tr('Одолей последний отряд, который всё ещё повторяет бой на перевале.','Defeat the last detachment still repeating its battle at the pass.'),encounter:E('Последний караул', 'Final Watch', ['plate', 'crossbow', 'healer', 'warlock'], 'siege_breaker'),reward:950},
     intro:tr('Ледяной Титан снова на перевале, но теперь он зовёт кого-то по именам из списка. Это не страж Капитана, а память о том, кого он так боится потерять.','The Frost Titan is back, calling names from the list. He isn’t the Captain’s guard, but a memory of the people the Captain is afraid to lose.'),
-    objective:tr('Разбей дозор и победи Титана. Уходи из-под топота и не давай призванным врагам окружить тебя.','Break the watch and defeat the Titan. Dodge the stomp and keep its summons from surrounding you.'),
+    objective:tr('Разбей дозор и сними печать Титана. После этого уклоняйся от топота и бей в ответ.','Break the watch and remove the Titan’s ward. Then dodge its stomp and counterattack.'),
     kind:'boss',reward:1550,
     encounters:[E('Павший дозор','Fallen Watch',['plate','plate','crossbow','bomber','healer','warlock']),E('Ледяной круг','Ring of Ice',['plate','catapult','warlock','healer','bomber','hound']),E('Ледяной Титан','Frost Titan',['hound','crossbow','plate'],'frost_titan')],
     after:tr('Перевал запомнил другую развязку. В долине звонят на сбор: до последнего удара осталась одна осада.','The pass remembers a different ending. The valley bell sounds the muster: one siege remains before the final strike.')

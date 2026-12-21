@@ -35,3 +35,27 @@ describe('Fifth Strike Titan counterattack',()=>{
     expect(g.storyTitanOpening(id)).toBe(0);
   });
 });
+
+it('reuses the telegraphed counterattack after opening the returning Titan’s ward, not before',()=>{
+  const b=new FifthBattle({...p,stage:16}),g=b.g,w=g.w,h=g.heroId;
+  for(let n=0;n<20&&!b.boss;n++){
+    for(const e of b.waveGuards)if(b.alive(e))g.damage(e.id,1e6,h);
+    b.update();
+  }
+  const id=b.boss!.id;
+  expect(g.enemyTypes[w.type[id]]).toBe('frost_titan');
+  expect(g.storyTitan).toBeUndefined();
+  const floor=g.storyWard!.hpFloor;
+  g.damage(id,1e6,h);b.update();
+  expect(w.hp[id]).toBe(floor);
+  expect(b.ward).not.toBeNull();
+  expect(g.storyTitan).toBeUndefined();
+  for(const e of b.wardGuards)g.damage(e.id,1e6,h);
+  w.x[h]=b.ward!.x;w.y[h]=b.ward!.y;
+  for(let n=0;n<42&&b.ward;n++)b.update();
+  expect(b.ward).toBeNull();
+  expect(g.storyWard).toBeUndefined();
+  expect(g.storyTitan).toMatchObject({id,gen:w.gen[id],windup:1.15,until:0});
+  expect(g.damage(id,5,h)).toBeGreaterThan(0);
+  expect(w.hp[id]).toBeLessThan(floor);
+});
