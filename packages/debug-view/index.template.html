@@ -346,6 +346,17 @@ body.fifthActive #bossBar[data-ward="true"] s{background:linear-gradient(90deg,#
   #fifthObjective[data-journey="1"]>div{order:-2}
 
 }
+@media(pointer:coarse) and (max-height:340px) and (max-width:530px) and (orientation:landscape){
+  #fifthObjective:has(#fifthBossCue:not([hidden])){width:46vw}
+  #fifthObjective:has(#fifthBossCue:not([hidden])) #fifthLearn{
+    position:fixed;bottom:calc(9px + env(safe-area-inset-bottom));
+    left:calc(104px + env(safe-area-inset-left));max-width:calc(50vw - 104px)
+  }
+  body.fifthActive:has(#bossBar:not([hidden])):not(.invForce) #mm{
+    width:72px!important;height:72px!important
+  }
+}
+
 
 </style>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><div id="endHero"></div><div id="endStory" hidden></div><div id="endS"></div><button id="nextMap" class="go" hidden>Следующая карта →</button><button id="again" class="go">Ещё раз</button></div></div>
