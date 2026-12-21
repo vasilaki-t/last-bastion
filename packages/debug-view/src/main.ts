@@ -1985,7 +1985,12 @@ function renderFifthHud(b:FifthBattle){
       (b.routeName==='short'?'Blacksmith’s shortcut':b.routeName==='sheltered'?'Healer’s sheltered path':'Ridge road')+
       (b.remaining()?' · Clear the ambush':' · Stay near the caravan'))
     :F(`Нападение ${b.wave}/${stage===1?2:3}`,`Attack ${b.wave}/${stage===1?2:3}`)+(b.remaining()?F(` · врагов ${b.remaining()}`,` · ${b.remaining()} enemies`):F(` · готовься ${Math.ceil(b.wait)} с`,` · starts in ${Math.ceil(b.wait)}s`));
-  const warning=b.defenseWarning;
+  const warning=b.defenseWarning,incoming=b.incomingAttack;
+  const attackPreview=incoming?[
+    fifthText(incoming.label)+F(` · через ${Math.ceil(b.wait)} с`,` · in ${Math.ceil(b.wait)}s`),
+    incoming.siege?F(`Катапульт: ${incoming.siege}`,`Catapults: ${incoming.siege}`):'',
+    incoming.boss?F('В отряде босс','Boss in the attack'):''
+  ].filter(Boolean).join(' · '):null;
   const defense=stage===1?(warning?[
     F(`${fifthText(warning.name)} · атака через ${Math.ceil(b.wait)} с.`,`${fifthText(warning.name)} · attack in ${Math.ceil(b.wait)}s.`),
     warning.siege?F('Катапульта бьёт издали. Перехвати её, пока прикрытие не дошло до ворот.','The catapult hits from afar. Intercept it before its escort reaches the gate.'):
@@ -2078,7 +2083,9 @@ function renderFifthHud(b:FifthBattle){
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??escortText??captureText??status);
+  T('fifthTask',b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??escortText??captureText??status);
+  $('fifthCallAttack').hidden=!incoming;
+  T('fifthCallAttack',F('Начать атаку','Start the attack'));
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
@@ -2246,6 +2253,10 @@ $('fifthCatchWagon').onclick=()=>{
   const escort=fifth?.escortStatus;
   if(!fifth||paused||!escort?.far||escort.state==='fallen')return;
   shopWant=null;sendCmd({t:'moveTo',x:fifth.wagon.x,y:fifth.wagon.y});
+};
+$('fifthCallAttack').onclick=()=>{
+  if(paused||shopOpen||!fifth?.callIncomingAttack())return;
+  renderFifthHud(fifth);
 };
 $('fifthIntercept').onclick=()=>{
   const point=fifth?.defenseWarning;

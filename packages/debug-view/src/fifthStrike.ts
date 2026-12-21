@@ -41,6 +41,7 @@ type EnemyRef={id:number;gen:number};
 type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
+const lateAttackSites=[[-20,0],[0,20],[21,0],[0,-21]];
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
 export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
   if(p.stage!==19)return null;
@@ -74,6 +75,19 @@ export class FifthBattle {
     if(!e||!this.alive(e))return null;
     const w=this.g.w;
     return {id:e.id,x:w.x[e.id],y:w.y[e.id]};
+  }
+  get incomingAttack(){
+    const m=this.mission;
+    if(!m||(m.kind!=='defense'&&m.kind!=='finale')||this.bonusActive||this.result||
+      !this.g.w.alive[this.g.heroId]||this.wait<=0||this.remaining())return null;
+    const spec=m.encounters[this.wave];if(!spec)return null;
+    return {...xy(spec.at??lateAttackSites[this.wave%4]),label:spec.label??m.title,
+      siege:spec.enemies.filter(id=>id==='catapult').length,boss:spec.boss};
+  }
+  callIncomingAttack(){
+    if(!this.incomingAttack)return false;
+    this.startMissionEncounter();this.wait=4;
+    return true;
   }
   get defenseWarning(){
     return this.checkpoint.stage===1 && !this.remaining() && this.wave<2
@@ -315,7 +329,7 @@ export class FifthBattle {
     const spec=override??this.mission?.encounters[this.wave];if(!spec){this.endMainMission();return;}
     const g=this.g, hero=g.heroId, w=g.w;
     const [x,y]=spec.at??(override?g.c.map.gates[(this.wave+2)%4].road.at(-2)!.map((a,i)=>a+(i?-8:5)):this.mission?.kind==='escort'?[this.wagon.x,this.wagon.y]:
-      this.mission?.kind==='defense'||this.mission?.kind==='finale'?[[-20,0],[0,20],[21,0],[0,-21]][this.wave%4]:
+      this.mission?.kind==='defense'||this.mission?.kind==='finale'?lateAttackSites[this.wave%4]:
       g.c.map.gates[(this.wave+1)%4].road.at(-2)!);
     this.wave++;g.wave=Math.min(4,this.wave);
     this.hold=0;
@@ -465,6 +479,8 @@ export class FifthBattle {
       if(this.bonusActive&&this.site)return [{...this.site,label:'site',color:'#9be5a4',name:this.checkpoint.sunken?keepEncounters[this.wave-1]?.label:this.mission.bonus?.title}];
       if(this.mission.kind==='escort')return [{...this.wagon,label:'wagon',color:'#f4da89'}];
       if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',name:this.mission.encounters[this.wave-1]?.label}];
+      const incoming=this.incomingAttack;
+      if(incoming)return [{x:incoming.x,y:incoming.y,label:'attack',color:incoming.siege?'#ff876d':'#ffd07d',name:incoming.label}];
       if(this.site)return [{...this.site,label:'site',color:'#ffcc69',name:this.mission.encounters[this.wave-1]?.label}];
       return [];
     }
