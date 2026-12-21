@@ -42,7 +42,10 @@ type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
-export type Marker=Point&{label:'smith'|'healer'|'wagon'|'boss'|'site'|'ward';color:string;name?:{ru:string;en:string}};
+export const INTERCEPT_GOLD=75;
+export const INTERCEPT_RADIUS=9;
+const defenseNames=[{ru:'Западная дорога',en:'West road'},{ru:'Южная дорога',en:'South road'}];
+export type Marker=Point&{label:'smith'|'healer'|'wagon'|'boss'|'site'|'ward'|'attack';color:string;name?:{ru:string;en:string}};
 export class FifthBattle {
   readonly g:Game;
   readonly chapter:number;
@@ -51,7 +54,14 @@ export class FifthBattle {
   readonly wagon:Point={x:0,y:0};
   readonly routeName:'short'|'sheltered'|'ridge';
   smith:boolean; healer:boolean; result:'won'|'lost'|null=null;
-  wave=0; wait=0; clock=125; wagonLeg=0; waveGuards:EnemyRef[]=[];
+  wave=0; wait=0; clock=125;
+  intercepts=0; interceptBreached=false;
+  private interceptResolved=0;
+  get defenseWarning(){
+    return this.checkpoint.stage===1 && !this.remaining() && this.wave<2
+      ? {...safeDefense[this.wave],name:defenseNames[this.wave]}:null;
+  }
+   wagonLeg=0; waveGuards:EnemyRef[]=[];
   boss:EnemyRef|null=null;
   private startedEscort=false;
   openingGuided=false;
@@ -173,12 +183,21 @@ export class FifthBattle {
     }else{
       if(this.healer&&w.alive[h]&&d(hero,{x:w.x[g.bastionId],y:w.y[g.bastionId]})<15)
         w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*0.018*dt);
+      if(stage===1&&this.wave>this.interceptResolved){
+        const bx=w.x[g.bastionId],by=w.y[g.bastionId];
+        if(this.waveGuards.some(e=>this.alive(e)&&Math.hypot(w.x[e.id]-bx,w.y[e.id]-by)<=INTERCEPT_RADIUS))this.interceptBreached=true;
+        if(!this.remaining()){
+          this.interceptResolved=this.wave;
+          if(!this.interceptBreached){this.intercepts++;g.gold+=INTERCEPT_GOLD;}
+        }
+      }
       if(this.remaining())return null;
       const count=stage===1?2:3;
       if(this.wave===count){this.result='won';return this.result;}
       this.wait=Math.max(0,this.wait-dt);
       if(this.wait===0){
         this.wave++;g.wave=this.wave;
+        this.interceptBreached=false;
         this.wait=5;
         if(stage===3&&this.wave===count){
           const x=12,y=9;
@@ -321,6 +340,8 @@ export class FifthBattle {
       return [];
     }
     if(this.checkpoint.stage===0)return this.spots.filter(s=>!s.rescued&&(!this.openingGuided||s.key==='smith')).map(({x,y,key})=>({x,y,label:key,color:'#ffcc69'}));
+    const warning=this.defenseWarning;
+    if(warning)return [{...warning,label:'attack',color:'#ff9e78'}];
     if(this.checkpoint.stage===2)return [{...this.wagon,label:'wagon',color:'#f4da89'}];
     if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6'}];
     return [];

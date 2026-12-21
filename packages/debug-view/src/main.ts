@@ -3,7 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
@@ -446,10 +446,10 @@ cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(
 function tapAt(cx: number, cy: number) {
   if (!game) return;
   // Clamped story markers remain real navigation targets on narrow screens.
-  if(fifth?.g===game&&fifth.checkpoint.stage===0){
+  if(fifth?.g===game&&fifth.checkpoint.stage<=1){
     const marker=fifth.markers().find(m=>{
       const at=fifthMarkerScreen(m);
-      return Math.hypot(at.at.x-at.x,at.at.y-at.y)>8&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
+      return (m.label==='attack'||Math.hypot(at.at.x-at.x,at.at.y-at.y)>8)&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
     });
     if(marker){shopWant=null;sendCmd({t:'moveTo',x:marker.x,y:marker.y});return;}
   }
@@ -1749,6 +1749,10 @@ function finishFifth(){
     [mission?.after?fifthText(mission.after):!(mission)?F('Этап пройден. Снаряжение и золото сохранены.','Stage cleared. Gear and gold carried over.'):'',
       mission?F(`Награда: +${(mission.reward+(fifth.bonusDone?mission.bonus?.reward??0:0)).toLocaleString(displayLocale())} золота.`,`Reward: +${(mission.reward+(fifth.bonusDone?mission.bonus?.reward??0:0)).toLocaleString(displayLocale())} gold.`):''].filter(Boolean).join(' ')):
     F('Этап не пройден. Можно начать с той же контрольной точки.','Stage failed. Retry from the same checkpoint.');
+  if(next&&fifth.intercepts){
+    const gold=fifth.intercepts*INTERCEPT_GOLD;
+    fifthNotice+=' '+F(`Перехваты: +${gold} золота.`,`Intercept bonuses: +${gold} gold.`);
+  }
   if(next) rememberFifth(next);
   showFifthBreak(next?'won':'lost');
 }
@@ -1769,13 +1773,22 @@ function renderFifthHud(b:FifthBattle){
       (b.routeName==='short'?'Blacksmith’s shortcut':b.routeName==='sheltered'?'Healer’s sheltered path':'Ridge road')+
       (b.remaining()?' · Clear the ambush':' · Stay near the caravan'))
     :F(`Нападение ${b.wave}/${stage===1?2:3}`,`Attack ${b.wave}/${stage===1?2:3}`)+(b.remaining()?F(` · врагов ${b.remaining()}`,` · ${b.remaining()} enemies`):F(` · готовься ${Math.ceil(b.wait)} с`,` · starts in ${Math.ceil(b.wait)}s`));
+  const warning=b.defenseWarning;
+  const defense=stage===1?(warning?F(
+    `${fifthText(warning.name)} · атака через ${Math.ceil(b.wait)} с. Перехват до линии у ворот: +${INTERCEPT_GOLD} золота.`,
+    `${fifthText(warning.name)} · attack in ${Math.ceil(b.wait)}s. Intercept before the gate line: +${INTERCEPT_GOLD} gold.`):
+    F(`Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
+      `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
+    (b.intercepts?F(` Получено: +${b.intercepts*INTERCEPT_GOLD} золота.`,` Earned: +${b.intercepts*INTERCEPT_GOLD} gold.`):''):null;
   const guide=b.openingGuided;
   const mobile=matchMedia('(pointer: coarse)').matches;
   const guideText=!b.openingMoved?(mobile?F('Коснись земли или потяни слева, чтобы идти к золотой метке.','Tap the ground or drag on the left to move toward the gold marker.'):F('Кликни по земле у золотой метки. Можно идти и на WASD.','Click the ground near the gold marker. WASD also moves.')):
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):status);
+  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??status);
+  $('fifthIntercept').hidden=!warning;
+  T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
   T('fifthSkipGuide',F('Пропустить подсказки','Skip tips'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
@@ -1791,9 +1804,18 @@ function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:nu
 function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)=>{x:number;y:number}){
   if(!fifth)return;
   const labels:Record<Marker['label'],string>={
-    smith:F('Кузнец','Blacksmith'),healer:F('Лекарь','Healer'),wagon:F('Караван','Caravan'),boss:F('Противник','Boss'),site:F('Цель','Objective'),ward:F('Печать','Ward')
+    smith:F('Кузнец','Blacksmith'),healer:F('Лекарь','Healer'),wagon:F('Караван','Caravan'),boss:F('Противник','Boss'),site:F('Цель','Objective'),ward:F('Печать','Ward'),attack:F('Нападение','Attack')
   };
   c.save();c.setTransform(dpr,0,0,dpr,0,0);c.textAlign='center';c.font='bold 13px system-ui';c.lineWidth=3;
+  if(fifth.checkpoint.stage===1&&!fifthBreak){
+    const g=fifth.g,x=g.w.x[g.bastionId],y=g.w.y[g.bastionId];
+    c.save();c.strokeStyle=fifth.interceptBreached?'#bdb8a580':'#f2cb73bb';c.lineWidth=2;c.setLineDash([7,5]);c.beginPath();
+    for(let i=0;i<=48;i++){
+      const a=i*2*Math.PI/48,p=project(x+INTERCEPT_RADIUS*Math.cos(a),y+INTERCEPT_RADIUS*Math.sin(a));
+      if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);
+    }
+    c.stroke();c.restore();
+  }
   for(const m of fifth.markers()){
     const {at,x,y}=fifthMarkerScreen(m,project);
     const off=Math.hypot(x-at.x,y-at.y)>8;
@@ -1848,6 +1870,11 @@ function runFifth(p:FifthCheckpoint){
   shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
 }
+$('fifthIntercept').onclick=()=>{
+  const point=fifth?.defenseWarning;
+  if(!point||paused)return;
+  shopWant=null;sendCmd({t:'moveTo',x:point.x,y:point.y});
+};
 $('fifthSkipGuide').onclick=()=>{fifth?.startOpeningCountdown();if(fifth)renderFifthHud(fifth);};
 $('fifthEvac').onclick=()=>{
   if(fifth?.bonusActive){fifth.skipBonus();if(fifth.result)finishFifth();return;}
