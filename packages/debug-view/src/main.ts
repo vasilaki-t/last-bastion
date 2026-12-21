@@ -2189,6 +2189,7 @@ function finishFifth(){
   showFifthBreak(next?'won':'lost');
 }
 let quickLearnGame:Game|null=null,quickLearnTick=-1;
+const shortStoryScreen=matchMedia('(pointer:coarse) and (max-height:400px) and (orientation:landscape)');
 function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
   const g=b.g,h=g.hero;
   if(b.openingGuided||h.points<=0||!g.w.alive[g.heroId]||fifthBreak||g.state!=='playing')return;
@@ -2319,20 +2320,28 @@ function renderFifthHud(b:FifthBattle){
   const guideText=!b.openingMoved?(mobile?F('Коснись земли или потяни слева, чтобы идти к золотой метке.','Tap the ground or drag on the left to move toward the gold marker.'):F('Кликни по земле у золотой метки. Можно идти и на WASD.','Click the ground near the gold marker. WASD also moves.')):
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
+  const compactJourney=shortStoryScreen.matches&&!b.practice&&(stage===0||!!escort);
+  $('fifthObjective').dataset.journey=compactJourney?'1':'0';
+  const compactIntro=compactJourney&&stage===0?(guide?(!b.openingMoved?
+    F('Коснись земли или потяни слева.','Tap the ground or drag on the left.'):
+    b.openingGuardAlive?F('Коснись врага, чтобы атаковать.','Tap the enemy to attack.'):
+      F('Подойди к кузнецу у золотой метки.','Approach the blacksmith at the gold marker.')):
+    b.supports()?F(`Спасено: ${b.supports()}/2 · ${b.smith?"К лекарю":"К кузнецу"} · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2 · ${b.smith?"Find the healer":"Find the blacksmith"} · ${Math.ceil(b.clock)}s`):
+      F(`Зачисти золотые метки · ${Math.ceil(b.clock)} с`,`Clear the gold markers · ${Math.ceil(b.clock)}s`)):null;
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??escortText??captureText??status);
+  T('fifthTask',compactIntro??(b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??escortText??captureText??status));
   $('fifthCallAttack').hidden=!incoming;
   T('fifthCallAttack',F('Начать атаку','Start the attack'));
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
-  T('fifthSkipGuide',F('Пропустить подсказки','Skip tips'));
+  T('fifthSkipGuide',compactJourney?F('Без подсказок','Skip tips'):F('Пропустить подсказки','Skip tips'));
   $('fifthGoSmith').hidden=!b.openingSmith;
   T('fifthGoSmith',F('К кузнецу','Move to blacksmith'));
   $('fifthGoHealer').hidden=!b.optionalHealer;
   T('fifthGoHealer',F('К лекарю','Move to healer'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
-  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?F('Увести спасённых','Evacuate survivors'):F('Отступить без спасённых','Retreat without rescues'));
+  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(compactJourney?F('Эвакуация','Evacuate'):F('Увести спасённых','Evacuate survivors')):F('Отступить без спасённых','Retreat without rescues'));
 }
 function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:number}){
   const g=game!;

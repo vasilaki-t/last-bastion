@@ -333,6 +333,16 @@ body.fifthActive #bossBar[data-ward="true"] s{background:linear-gradient(90deg,#
   }
   #fifthObjective:has(#fifthBossCue:not([hidden])) #fifthTask{display:none}
   #fifthObjective:has(#fifthBossCue:not([hidden])) button{margin:0;padding-inline:5px}
+  #fifthObjective[data-journey="1"]{
+    right:var(--edge,12px);bottom:calc(var(--row,80px) + 62px);
+    width:min(56vw,300px);gap:3px 5px;line-height:1.2
+  }
+  #fifthObjective[data-journey="1"] button{
+    width:auto;margin:0;padding:3px 6px;min-height:36px;font:700 11px/1.2 system-ui
+  }
+  #fifthObjective[data-journey="1"] :is(#fifthGoSmith,#fifthGoHealer,#fifthCatchWagon){order:-1}
+  #fifthObjective[data-journey="1"]>div{order:-2}
+
 }
 
 </style>
