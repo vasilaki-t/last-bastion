@@ -9,7 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade } from './quickBuy';
@@ -1956,6 +1956,7 @@ function openFifth(){
     F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
     F('Спасённый лекарь снова с вами: в засадах его лечение рядом с обозом вдвое сильнее.','The rescued healer is back: healing near the caravan doubles during ambushes.'));
   if(p&&forgeArmoryAid(p))$('fifthIntro').textContent+='\n\n'+F('Ты зачистил оружейную. Тяжёлый страж во второй засаде остался без части брони.','You cleared the armory. The heavy guard in the second ambush lost part of its armor.');
+  if(p&&oasisWaterAid(p))$('fifthIntro').textContent+='\n\n'+F('Запас воды уцелел: в убежищах восстановится 35% здоровья вместо 25%.','The reserve water is safe: shelters restore 35% health instead of 25%.');
   if(p&&roadHomeScouts(p))$('fifthIntro').textContent+='\n\n'+F('Ты сорвал засаду на переправе. У караульного поста не осталось катапульты, но дорогу держат стрелки.','You broke the ambush at the crossing. The guard post lost its catapult, but marksmen still hold the road.');
   if(p&&openedCaptainWard(p))$('fifthIntro').textContent+='\n\n'+F('Ты разрушил потайной якорь: у печати Капитана остался один страж вместо двух.','You broke the hidden anchor: the Captain’s ward has one guard instead of two.');
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
@@ -1963,6 +1964,8 @@ function openFifth(){
   $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
   fifthBonus.checked=!!p?.bonusRequested;
   $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(stage===SUNKEN_STAGE?SUNKEN_NAME:m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  if(stage===FORGE_ARMORY_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Ослабляет тяжёлого стража в следующей засаде.','Weakens the heavy guard in the next convoy ambush.');
+  if(stage===RESERVE_WATER_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Следующие убежища восстановят 35% здоровья вместо 25%.','The next shelters restore 35% health instead of 25%.');
   if(stage===BROKEN_AMBUSH_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Убирает катапульту с дороги обоза в «Дороге домой».','Removes a catapult from the convoy’s path in The Road Home.');
   if(stage===HIDDEN_ANCHOR_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('В финале одним стражем у печати Капитана меньше.','Removes one guard from the Captain’s ward in the finale.');
   $('fifthJournal').hidden=!!fifthBreak;
@@ -2152,12 +2155,14 @@ function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
   const m=b.mission;
   T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  const refugeHeal=Math.round(100*(REFUGE_HEAL_SHARE+(oasisWaterAid(b.checkpoint)?RESERVE_WATER_HEAL_EXTRA:0)));
   const status=b.checkpoint.sunken?F(`Остров ${b.wave}/3 · Иди по мостам.`,`Island ${b.wave}/3 · Stay on the bridges.`)+
     (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthPrimarySaved?F('Основной бой сохранён.','Main battle saved.'):'',fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].filter(Boolean).join(' · ')
    :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
      b.ward?F('Босс под печатью. Зачисти голубую метку и удерживай её.','The boss is warded. Clear the blue marker and hold it.'):
      b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):(m.kind==='capture'&&b.site)?F('Удерживай отмеченную точку','Hold the marked point'):
-     ['assault','refuge'].includes(m.kind)&&b.site?F('Подойди к метке','Approach the marker'):F(`Готовься: ${Math.ceil(b.wait)} с`,`Starts in ${Math.ceil(b.wait)}s`)].join(' · ')
+     m.kind==='refuge'&&b.site?F(`Подойди к метке · восстановится ${refugeHeal}% здоровья`,`Approach the marker · restore ${refugeHeal}% health`):
+     m.kind==='assault'&&b.site?F('Подойди к метке','Approach the marker'):F(`Готовься: ${Math.ceil(b.wait)} с`,`Starts in ${Math.ceil(b.wait)}s`)].join(' · ')
    :stage===0?F(`Зачисти метки и подойди к уцелевшим: ${b.supports()}/2 · ${Math.ceil(b.clock)} с`,
     `Clear the markers and approach the survivors: ${b.supports()}/2 · ${Math.ceil(b.clock)}s`)
     :stage===2?F((b.routeName==='short'?'Короткая тропа кузнеца':b.routeName==='sheltered'?'Укрытая тропа лекаря':'Дорога по гребню')+

@@ -67,6 +67,11 @@ export const FORGE_ARMORY_STAGE=4;
 export const LAST_INGOT_STAGE=5;
 export const ARMORY_ARMOR_REDUCTION=6;
 export const forgeArmoryAid=(p:FifthCheckpoint)=>p.stage===LAST_INGOT_STAGE&&!!p.stars?.includes(FORGE_ARMORY_STAGE);
+export const RESERVE_WATER_STAGE=10;
+export const OASIS_REFUGE_STAGE=11;
+export const REFUGE_HEAL_SHARE=.25;
+export const RESERVE_WATER_HEAL_EXTRA=.10;
+export const oasisWaterAid=(p:FifthCheckpoint)=>p.stage===OASIS_REFUGE_STAGE&&!!p.stars?.includes(RESERVE_WATER_STAGE);
 export const BROKEN_AMBUSH_STAGE=13;
 export const ROAD_HOME_STAGE=15;
 export const roadHomeScouts=(p:FifthCheckpoint)=>p.stage===ROAD_HOME_STAGE&&!!p.stars?.includes(BROKEN_AMBUSH_STAGE);
@@ -525,7 +530,7 @@ export class FifthBattle {
         if(!alive||d(hero,this.site)>CAPTURE_RADIUS){this.hold=0;return null;}
         this.hold+=dt;
         if(this.hold<(m.kind==='capture'?CAPTURE_SECONDS:1))return null;
-        if(m.kind==='refuge')w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.25);
+        if(m.kind==='refuge')w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*(REFUGE_HEAL_SHARE+(oasisWaterAid(this.checkpoint)?RESERVE_WATER_HEAL_EXTRA:0)));
       }
       if(this.wave>=m.encounters.length)return this.endMainMission();
       this.wait=Math.max(0,this.wait-dt);
