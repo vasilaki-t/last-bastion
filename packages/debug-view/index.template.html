@@ -313,6 +313,28 @@ body.fifthActive #bossBar[data-ward="true"] s{background:linear-gradient(90deg,#
 #fifthObjective #fifthGoHealer{border-color:#f0c77e;background:#423323;color:#fff0ca}
 #fifthObjective #fifthIntercept{width:auto;font-size:12px;font-weight:800;box-shadow:none;border-radius:9px}
 @media(max-height:500px){#fifthObjective{left:auto;right:7px;transform:none;bottom:148px;width:min(37vw,245px);padding:5px;font-size:11px}}
+@media(pointer:coarse) and (max-height:400px) and (orientation:landscape){
+  /* Two columns in tight story boss fights: enemy/status at left, actionable cue at right. */
+  body.fifthActive:has(#bossBar:not([hidden])) #bossBar{
+    left:calc(56px + env(safe-area-inset-left))!important;right:auto!important;
+    top:calc(108px + env(safe-area-inset-top))!important;transform:none;
+    width:min(39vw,226px)!important;font-size:11px
+  }
+  body.fifthActive:has(#bossBar:not([hidden])) #buffB{
+    left:calc(56px + env(safe-area-inset-left));right:auto;top:calc(164px + env(safe-area-inset-top))
+  }
+  body.fifthActive:has(#bossBar:not([hidden])):not(.invForce) #mm{
+    top:calc(192px + env(safe-area-inset-top))!important;bottom:auto!important;
+    max-height:calc(100dvh - 202px - env(safe-area-inset-bottom))
+  }
+  #fifthObjective:has(#fifthBossCue:not([hidden])){
+    right:var(--edge,12px);bottom:calc(var(--row,80px) + 62px);
+    width:min(47vw,282px);gap:3px 5px
+  }
+  #fifthObjective:has(#fifthBossCue:not([hidden])) #fifthTask{display:none}
+  #fifthObjective:has(#fifthBossCue:not([hidden])) button{margin:0;padding-inline:5px}
+}
+
 </style>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><div id="endHero"></div><div id="endStory" hidden></div><div id="endS"></div><button id="nextMap" class="go" hidden>Следующая карта →</button><button id="again" class="go">Ещё раз</button></div></div>
 <div id="dead" hidden><div>Герой пал<b id="deadT"></b><small>Бастион держится без вас — враги продолжают наступать</small></div></div>
