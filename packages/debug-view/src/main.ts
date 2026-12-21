@@ -3,6 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
+import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
 import { storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
@@ -464,6 +465,13 @@ const endTouch = (e: PointerEvent) => {
 };
 addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
 cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+function goStoryObjective(p:{x:number;y:number}){
+  const g=game;if(!g||fifth?.g!==g||paused||shopOpen)return;
+  shopWant=null;
+  const w=g.w,h=g.heroId;
+  const path=storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
+  if(path)g.guideSoloPath(path);else sendCmd({t:'moveTo',x:p.x,y:p.y});
+}
 function tapAt(cx: number, cy: number) {
   if (!game) return;
   // Clamped story markers remain real navigation targets on narrow screens.
@@ -476,7 +484,7 @@ function tapAt(cx: number, cy: number) {
       shopWant=null;
       const siege=fifth.defenseSiege;
       if(marker.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
-      else sendCmd({t:'moveTo',x:marker.x,y:marker.y});
+      else goStoryObjective(marker);
       return;
     }
   }
@@ -1449,7 +1457,7 @@ mm.addEventListener('pointerdown', e => {
       const siege=fifth.defenseSiege,path=mark.label==='healer'?fifth.optionalHealer:null;
       if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
       else if(path)g.guideSoloPath(path);
-      else sendCmd({t:'moveTo',x:goal.x,y:goal.y});
+      else goStoryObjective(goal);
       r3d?.showMarker(goal.x,goal.y);
       return;
     }
@@ -2396,17 +2404,17 @@ $('fifthGoHealer').onclick=()=>{
 $('fifthGoWard').onclick=()=>{
   const ward=fifth?.wardStatus;
   if(!ward?.eligible||ward.guards||ward.nearby||paused||shopOpen||dodgeWarning(fifth!.g))return;
-  shopWant=null;sendCmd({t:'moveTo',x:ward.point.x,y:ward.point.y});
+  goStoryObjective(ward.point);
 };
 $('fifthGoCapture').onclick=()=>{
   const cap=fifth?.captureStatus;
   if(!cap?.eligible||cap.guards||cap.nearby||paused)return;
-  shopWant=null;sendCmd({t:'moveTo',x:cap.point.x,y:cap.point.y});
+  goStoryObjective(cap.point);
 };
 $('fifthCatchWagon').onclick=()=>{
   const escort=fifth?.escortStatus;
   if(!fifth||paused||!escort?.far||escort.state==='fallen')return;
-  shopWant=null;sendCmd({t:'moveTo',x:fifth.wagon.x,y:fifth.wagon.y});
+  goStoryObjective(fifth.wagon);
 };
 $('fifthCallAttack').onclick=()=>{
   if(paused||shopOpen||!fifth?.callIncomingAttack())return;
