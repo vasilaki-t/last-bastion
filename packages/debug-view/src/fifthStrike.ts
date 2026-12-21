@@ -69,6 +69,10 @@ export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
   if(p.stage!==19)return null;
   return p.smith&&(!p.healer||p.path!=='sheltered')?'smith':p.healer?'healer':null;
 }
+export const FOURTH_BEACON_STAGE=7;
+export const FERRYMAN_STAGE=8;
+export const FERRY_AMBUSH_PULL_RADIUS=12;
+export const hasFourthBeacon=(p:FifthCheckpoint)=>p.stage===FERRYMAN_STAGE&&!!p.stars?.includes(FOURTH_BEACON_STAGE);
 export const FORGE_ARMORY_STAGE=4;
 export const LAST_INGOT_STAGE=5;
 export const ARMORY_ARMOR_REDUCTION=6;
@@ -133,6 +137,20 @@ export class FifthBattle {
    wagonLeg=0; waveGuards:EnemyRef[]=[];
   boss:EnemyRef|null=null;
   private startedEscort=false;
+  private pulledFerryLeg=-1;
+  get ferryAmbush(){
+    if(!hasFourthBeacon(this.checkpoint)||this.result||this.bonusActive||this.wave!==1||
+        this.wagonLeg!==0||this.remaining()||this.pulledFerryLeg!==-1||!this.route[1])return null;
+    const point=this.route[1],g=this.g,w=g.w,h=g.heroId;
+    return {...point,ready:!!w.alive[h]&&Math.hypot(w.x[h]-point.x,w.y[h]-point.y)<=FERRY_AMBUSH_PULL_RADIUS};
+  }
+  pullFerryAmbush(){
+    const mark=this.ferryAmbush,encounter=this.mission?.encounters[1];
+    if(!mark?.ready||!encounter)return false;
+    this.pulledFerryLeg=this.wagonLeg+1;
+    this.startMissionEncounter({...encounter,at:[mark.x,mark.y]});
+    return true;
+  }
   get escortStatus(){
     if(this.bonusActive||(this.checkpoint.stage!==2&&this.mission?.kind!=='escort')||this.route.length<2)return null;
     const h=this.g.heroId,w=this.g.w;
@@ -531,7 +549,7 @@ export class FifthBattle {
       const length=d(this.wagon,next),step=(aid==='smith'?4.8:4)*dt;
       if(length<=step){
         Object.assign(this.wagon,next);this.wagonLeg++;
-        if(this.wave<m.encounters.length)this.startMissionEncounter();
+        if(this.wave<m.encounters.length&&this.pulledFerryLeg!==this.wagonLeg)this.startMissionEncounter();
       }else{
         this.wagon.x+=(next.x-this.wagon.x)*step/length;this.wagon.y+=(next.y-this.wagon.y)*step/length;
       }
@@ -552,7 +570,9 @@ export class FifthBattle {
   markers():Marker[]{
     const escortMarkers=():Marker[]=>{
       const ambush=this.escortAmbushPoint;
+      const warning=this.ferryAmbush;
       return [...(ambush?[{...ambush,label:'attack' as const,color:'#ff9e78',name:{ru:'Засада',en:'Ambush'}}]:[]),
+        ...(warning?[{x:warning.x,y:warning.y,label:'attack' as const,color:'#a4e0fb',name:{ru:'Будущая засада',en:'Upcoming ambush'}}]:[]),
         {...this.wagon,label:'wagon',color:'#f4da89'}];
     };
     if(this.practice)return this.boss&&this.alive(this.boss)?[{

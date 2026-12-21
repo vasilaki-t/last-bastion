@@ -9,7 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade } from './quickBuy';
@@ -1989,6 +1989,7 @@ function openFifth(){
   if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
     F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
     F('Спасённый лекарь снова с вами: в засадах его лечение рядом с обозом вдвое сильнее.','The rescued healer is back: healing near the caravan doubles during ambushes.'));
+  if(p&&hasFourthBeacon(p))$('fifthIntro').textContent+='\n\n'+F('Четвёртый огонь выдаёт засаду на настиле. Можно выманить отряд до подхода обоза.','The fourth beacon reveals the causeway ambush. You can draw the patrol out before the convoy arrives.');
   if(p&&forgeArmoryAid(p))$('fifthIntro').textContent+='\n\n'+F('Ты зачистил оружейную. Тяжёлый страж во второй засаде остался без части брони.','You cleared the armory. The heavy guard in the second ambush lost part of its armor.');
   if(p&&oasisWaterAid(p))$('fifthIntro').textContent+='\n\n'+F('Запас воды уцелел: в убежищах восстановится 35% здоровья вместо 25%.','The reserve water is safe: shelters restore 35% health instead of 25%.');
   if(p&&roadHomeScouts(p))$('fifthIntro').textContent+='\n\n'+F('Ты сорвал засаду на переправе. У караульного поста не осталось катапульты, но дорогу держат стрелки.','You broke the ambush at the crossing. The guard post lost its catapult, but marksmen still hold the road.');
@@ -1999,6 +2000,7 @@ function openFifth(){
   $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
   fifthBonus.checked=!!p?.bonusRequested;
   $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(stage===SUNKEN_STAGE?SUNKEN_NAME:m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  if(stage===FOURTH_BEACON_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Откроет ранний перехват засады у паромщика.','Unlocks an early intercept in the Ferryman escort.');
   if(stage===FORGE_ARMORY_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Ослабляет тяжёлого стража в следующей засаде.','Weakens the heavy guard in the next convoy ambush.');
   if(stage===RESERVE_WATER_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Следующие убежища восстановят 35% здоровья вместо 25%.','The next shelters restore 35% health instead of 25%.');
   if(stage===BROKEN_AMBUSH_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Убирает катапульту с дороги обоза в «Дороге домой».','Removes a catapult from the convoy’s path in The Road Home.');
@@ -2228,7 +2230,7 @@ function renderFifthHud(b:FifthBattle){
     `Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.defenseSiege?'Катапульта бьёт по Бастиону. Нажми красную метку, чтобы атаковать её.':b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
     `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.defenseSiege?'The catapult is targeting the Bastion. Tap the red marker to attack it.':b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
     (b.intercepts?F(` Получено: +${b.intercepts*INTERCEPT_GOLD} золота.`,` Earned: +${b.intercepts*INTERCEPT_GOLD} gold.`):''):null;
-  const escort=b.escortStatus;
+  const escort=b.escortStatus, ferry=b.ferryAmbush;
   const escortText=escort?F(`Путь ${escort.leg}/${escort.total} · `,`Route ${escort.leg}/${escort.total} · `)+(
     escort.state==='ambush'?F(`Караван ждёт: врагов ${escort.enemies}`,`Caravan stopped: ${escort.enemies} enemies`):
     escort.state==='waiting'?F(`Караван ждёт тебя · ${Math.round(escort.distance)} м`,`Caravan is waiting · ${Math.round(escort.distance)} m`):
@@ -2329,9 +2331,9 @@ function renderFifthHud(b:FifthBattle){
     b.supports()?F(`Спасено: ${b.supports()}/2 · ${b.smith?"К лекарю":"К кузнецу"} · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2 · ${b.smith?"Find the healer":"Find the blacksmith"} · ${Math.ceil(b.clock)}s`):
       F(`Зачисти золотые метки · ${Math.ceil(b.clock)} с`,`Clear the gold markers · ${Math.ceil(b.clock)}s`)):null;
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',compactIntro??(b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??escortText??captureText??status));
-  $('fifthCallAttack').hidden=!incoming;
-  T('fifthCallAttack',F('Начать атаку','Start the attack'));
+  T('fifthTask',compactIntro??(b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
+  $('fifthCallAttack').hidden=!incoming&&!ferry?.ready;
+  T('fifthCallAttack',ferry?.ready?F('Выманить засаду','Draw out ambush'):F('Начать атаку','Start the attack'));
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
@@ -2513,7 +2515,7 @@ $('fifthCatchWagon').onclick=()=>{
   else if(escort.far&&escort.state!=='ambush')goStoryObjective(fifth.wagon);
 };
 $('fifthCallAttack').onclick=()=>{
-  if(paused||shopOpen||!fifth?.callIncomingAttack())return;
+  if(paused||shopOpen||!fifth||!fifth.pullFerryAmbush()&&!fifth.callIncomingAttack())return;
   renderFifthHud(fifth);
 };
 $('fifthIntercept').onclick=()=>{
