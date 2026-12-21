@@ -1859,6 +1859,7 @@ function logReplayWin(p:FifthCheckpoint,score:ReplayScore){
 }
 
 const SIEGE_PRACTICE_KEY='lb_siege_practice_v1';
+const RIFT_PRACTICE_KEY='lb_rift_practice_v1';
 function practiceBest(hero:string,key=FROST_RECORD_KEY){try{return readFrostRecords(store().getItem(key))[hero];}catch{return undefined;}}
 function logPracticeWin(hero:string,ms:number,key=FROST_RECORD_KEY){
   try{
@@ -1921,6 +1922,11 @@ function openFifth(){
   $('fifthPractice').hidden=!!fifthBreak||!(p&&p.stage>=2&&p.carry&&!p.sunken);
   const best=p?practiceBest(p.hero):undefined;
   const siegeBest=p?practiceBest(p.hero,SIEGE_PRACTICE_KEY):undefined;
+  const riftBest=p?practiceBest(p.hero,RIFT_PRACTICE_KEY):undefined;
+  $('fifthRiftPractice').hidden=!!fifthBreak||!(p&&p.stage>=7&&p.carry&&!p.sunken);
+  $('fifthRiftPractice').textContent=F('Тренировка: Владыка разлома','Practice: Rift Lord')+
+    (riftBest?F(` · рекорд ${frostTime(riftBest)}`,` · best ${frostTime(riftBest)}`):'');
+  $('fifthRiftPractice').title=F('Отдельный бой. Сюжетное сохранение не изменится.','Separate fight. The story save is unchanged.');
   $('fifthSiegePractice').hidden=!!fifthBreak||!(p&&p.stage>=7&&p.carry&&!p.sunken);
   $('fifthSiegePractice').textContent=F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker')+
     (siegeBest?F(` · рекорд ${frostTime(siegeBest)}`,` · best ${frostTime(siegeBest)}`):'');
@@ -2040,7 +2046,7 @@ function openFifth(){
     T('fifthTitle',siege?F('Осадный сокрушитель','Siege Breaker'):F('Ледяной титан','Frost Titan'));
     T('fifthIntro',F('Результат тренировки','Practice result'));
     T('fifthClose',F('К главам','Back to chapters'));
-    for(const id of ['fifthPractice','fifthSiegePractice','fifthExplore','fifthMapBrief','fifthJournal','fifthPlay','fifthReset','fifthRouteLabel','fifthRewardLabel','fifthBonusLabel'])
+    for(const id of ['fifthPractice','fifthSiegePractice','fifthRiftPractice','fifthExplore','fifthMapBrief','fifthJournal','fifthPlay','fifthReset','fifthRouteLabel','fifthRewardLabel','fifthBonusLabel'])
       $(id).hidden=true;
   }
   $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
@@ -2093,10 +2099,10 @@ function finishFifth(){
     if(fifth.result==='won'){
       fifthPracticeRetry=fifth.checkpoint;
       const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
-      const siege=fifth.practiceBoss==='siege_breaker';
-      const best=logPracticeWin(fifth.checkpoint.hero,ms,siege?SIEGE_PRACTICE_KEY:FROST_RECORD_KEY);
+      const siege=fifth.practiceBoss==='siege_breaker',rift=fifth.practiceBoss==='rift_lord';
+      const best=logPracticeWin(fifth.checkpoint.hero,ms,rift?RIFT_PRACTICE_KEY:siege?SIEGE_PRACTICE_KEY:FROST_RECORD_KEY);
       fifthNotice=(siege?F(`Сокрушитель повержен за ${frostTime(ms)}.`,`Siege Breaker defeated in ${frostTime(ms)}.`):
-        F(`Титан повержен за ${frostTime(ms)}.`,`Titan defeated in ${frostTime(ms)}.`))+
+        rift?F(`Владыка разлома повержен за ${frostTime(ms)}.`,`Rift Lord defeated in ${frostTime(ms)}.`):F(`Титан повержен за ${frostTime(ms)}.`,`Titan defeated in ${frostTime(ms)}.`))+
         (best?F(' Новый личный рекорд!',' New personal best!'):'')+
         F(' Прогресс сюжета не изменился.',' Story progress is unchanged.');
     }else {
@@ -2135,7 +2141,7 @@ function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
   const m=b.mission;
-  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
   const status=b.checkpoint.sunken?F(`Остров ${b.wave}/3 · Иди по мостам.`,`Island ${b.wave}/3 · Stay on the bridges.`)+
     (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthPrimarySaved?F('Основной бой сохранён.','Main battle saved.'):'',fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].filter(Boolean).join(' · ')
    :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
@@ -2376,6 +2382,12 @@ $('fifthPractice').onclick=()=>{
   if(!p||p.stage<2||!p.carry||p.sunken)return;
   fifthReplayReturn=null;
   runFifth({...p,stage:3,bonusRequested:undefined,sunken:undefined},true);
+};
+$('fifthRiftPractice').onclick=()=>{
+  const p=fifthMemory;
+  if(!p||p.stage<7||!p.carry||p.sunken)return;
+  fifthReplayReturn=null;
+  runFifth({...p,stage:6,bonusRequested:undefined,sunken:undefined},true);
 };
 $('fifthSiegePractice').onclick=()=>{
   const p=fifthMemory;

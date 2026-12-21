@@ -208,9 +208,9 @@ export class FifthBattle {
       nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.ward.x,w.y[h]-this.ward.y)<=BOSS_WARD_RADIUS,
       progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
   }
-  get practiceBoss(){return !this.practice?null:this.checkpoint.stage===3?'frost_titan':'siege_breaker';}
+  get practiceBoss(){return !this.practice?null:this.checkpoint.stage===3?'frost_titan':this.checkpoint.stage===6?'rift_lord':'siege_breaker';}
   constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false){
-    if(practice&&checkpoint.stage!==3&&checkpoint.stage!==9)throw new Error('Unsupported story practice');
+    if(practice&&![3,6,9].includes(checkpoint.stage))throw new Error('Unsupported story practice');
     const {stage,hero,seed,carry}=checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
@@ -224,10 +224,16 @@ export class FifthBattle {
       this.wave=g.wave=3;
       if(stage===3)this.spawnPassBoss(false);
       else{
-        this.boss=this.spawn('siege_breaker',12,9,.2);
+        const rift=stage===6;
+        this.boss=this.spawn(rift?'rift_lord':'siege_breaker',12,9,.2);
         const w=g.w,e=this.boss.id;
-        g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
-        w.hp[e]=w.maxHp[e]=920;w.xp[e]=0;w.gold[e]=0;
+        if(rift){
+          g.storyRift={id:e,gen:w.gen[e],windup:1.35};
+          w.dmg[e]=w.maxHp[g.heroId]*.047;
+          w.armor[e]=Math.min(w.armor[e],16);
+        }
+        else g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
+        w.hp[e]=w.maxHp[e]=rift?720:920;w.xp[e]=0;w.gold[e]=0;
         this.waveGuards=[this.boss];
       }
     } else if(this.mission){
@@ -291,7 +297,9 @@ export class FifthBattle {
     const g=this.g,dt=g.dt,w=g.w,h=g.heroId,hero={x:w.x[h],y:w.y[h]},stage=this.checkpoint.stage;
     if(g.state==='lost'){this.result=this.bonusActive?'won':'lost';return this.result;}
     if(this.practice){
+      if(this.practiceBoss==='rift_lord')this.normalizeReinforcements();
       if(!this.remaining())this.result='won';
+      else if(this.practiceBoss==='rift_lord'&&!w.alive[h])this.result='lost';
       return this.result;
     }
     if(this.mission)return this.advanceMission(hero,!!w.alive[h],dt);
@@ -423,7 +431,7 @@ export class FifthBattle {
       const base=Math.max(35,Math.min(250,w.dmg[h]*1.5));
       w.hp[i]=Math.min(w.hp[i],base);w.maxHp[i]=base;
       w.dmg[i]=Math.min(w.dmg[i],w.maxHp[h]*.022);w.armor[i]=Math.min(w.armor[i],14);
-      w.gold[i]=8;w.xp[i]=15;
+      w.gold[i]=this.practice?0:8;w.xp[i]=this.practice?0:15;
     }
   }
   private bossPhase(hero:Point,alive:boolean,dt:number){
@@ -532,7 +540,8 @@ export class FifthBattle {
     };
     if(this.practice)return this.boss&&this.alive(this.boss)?[{
       x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',
-      name:this.practiceBoss==='siege_breaker'?{ru:'Осадный сокрушитель',en:'Siege Breaker'}:{ru:'Ледяной титан',en:'Frost Titan'}
+      name:this.practiceBoss==='siege_breaker'?{ru:'Осадный сокрушитель',en:'Siege Breaker'}:
+        this.practiceBoss==='rift_lord'?{ru:'Владыка разлома',en:'Rift Lord'}:{ru:'Ледяной титан',en:'Frost Titan'}
     }]:[];
     if(this.mission){
       if(this.ward)return [{...this.ward,label:'ward',color:'#89e5ff'}];
