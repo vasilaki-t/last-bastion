@@ -9,6 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
+import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
@@ -1930,6 +1931,32 @@ function renderReplayFollowups(){
     return button;
   }));
 }
+function renderFifthEnding(p:FifthCheckpoint|null){
+  const section=$('fifthEnding'),ending=p?fifthEnding(p):null;
+  section.hidden=!ending||!!fifthPracticeRetry||!!fifthLastReplay;
+  const list=$('fifthEndingList');
+  if(section.hidden||!ending){list.replaceChildren();return;}
+  T('fifthEndingLabel',F('Как твои решения изменили поход','How your choices changed the journey'));
+  const allies={
+    none:F('Последний обоз дошёл без помощи союзников из леса.','The Last Convoy made it without help from the forest allies.'),
+    smith:F('Спасён кузнец.','You rescued the blacksmith.'),
+    healer:F('Спасён лекарь.','You rescued the healer.'),
+    both:F('Спасены кузнец и лекарь.','You rescued the blacksmith and the healer.')
+  };
+  const help=ending.helped==='smith'?F('Кузнец укрепил колёса последнего обоза.','The blacksmith reinforced the Last Convoy’s wheels.'):
+    ending.helped==='healer'?F('Лекарь помогал у последнего обоза.','The healer supported the Last Convoy.'):'';
+  const effects={
+    armory:F('Оружейная: меньше брони у тяжёлого стража в засаде на обоз.','Armory: less armor on the heavy guard in the convoy ambush.'),
+    beacon:F('Четвёртый огонь: у паромщика открылась возможность выманить засаду.','Fourth beacon: you unlocked the option to draw out the Ferryman ambush.'),
+    water:F('Запас воды: укрытия восстанавливали больше здоровья.','Reserve water: shelters restored more health.'),
+    crossing:F('Сорванная засада: обоз на дороге домой не встретил катапульту у поста.','Ambush broken: no catapult at the guard post on the Road Home.'),
+    reserve:F('Рассечённая колонна: во второй атаке финала не было катапульты.','Split column: no catapult in the finale’s second attack.'),
+    anchor:F('Потайной якорь: у печати Капитана одним стражем меньше.','Hidden anchor: one fewer guard at the Captain’s ward.')
+  };
+  list.replaceChildren(...[[allies[ending.rescued],help].filter(Boolean).join(' '),...ending.effects.map(k=>effects[k])].map(line=>{
+    const item=document.createElement('li');item.textContent=line;return item;
+  }));
+}
 function openFifth(){
   renderFifthRecap();
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
@@ -1983,6 +2010,7 @@ function openFifth(){
   $('fifthMapBrief').hidden=stage<SUNKEN_STAGE||(!!fifthBreak&&stage!==SUNKEN_STAGE);
   $('fifthMapTitle').textContent=F('Карта: Затопленная крепость','Map: Sunken Keep');
   if(stage>=SUNKEN_STAGE)$('fifthMapArt').innerHTML=sunkenKeepBriefing(displayLocale()!=='ru-RU');
+  renderFifthEnding(p);
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
   $('fifthIntro').textContent=p?.sunken?fifthText(SUNKEN_NAME)+'\n'+F('Три острова занял осадный резерв. Иди по мостам и зачисти все метки.','The siege reserve holds three islands. Cross the bridges and clear every marked site.'):(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
   const finaleAid=p?lastConvoyAid(p):null;
@@ -2106,7 +2134,10 @@ function openFifth(){
   }
   $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
   const followup=$('fifthReplayFollowup').querySelector('button');
-  (followup??$(fifthPracticeRetry?'fifthRematch':stage<FIFTH_TOTAL?'fifthPlay':'fifthClose')).focus();
+  if(!$('fifthEnding').hidden){
+    $('fifthOv').querySelector<HTMLElement>('.realmCard')?.scrollTo(0,0);
+    $('fifthTitle').focus({preventScroll:true});
+  }else (followup??$(fifthPracticeRetry?'fifthRematch':stage<FIFTH_TOTAL?'fifthPlay':'fifthClose')).focus();
 }
 function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
