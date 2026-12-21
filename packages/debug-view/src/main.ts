@@ -1043,6 +1043,13 @@ const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интелл
 const TOWER_NAME: Record<TowerKind, [string, string]> = { arrow: ['Стрелковая башня', 'быстрые выстрелы'], fire: ['Огненная башня', 'поджигает врагов'], ice: ['Ледяная башня', 'замедляет врагов'], poison: ['Ядовитая башня', 'отравляет надолго'] };
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
 let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
+const storyShopPointers=new Set<number>();
+$('shop').addEventListener('pointerdown',e=>{
+  if(game&&fifth?.g===game&&shopOpen)storyShopPointers.add(e.pointerId);
+});
+for(const type of ['pointerup','pointercancel'] as const)
+  addEventListener(type,e=>storyShopPointers.delete(e.pointerId),true);
+addEventListener('blur',()=>storyShopPointers.clear());
 const ELEM_NAME: Record<string, string> = { fire: 'огонь: поджог', poison: 'яд: долгий урон', ice: 'лёд: замедление', freeze: 'мороз: шанс заморозить' };
 const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
 /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
@@ -1094,8 +1101,15 @@ function renderShop() {
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
   const key = [sh, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
-  if (key === shopKey) return; shopKey = key;
-  const el = $('shop');
+  if (key === shopKey) return;
+  const el = $('shop'), storyShop=!!sh&&fifth?.g===g;
+  if(storyShop&&storyShopPointers.size&&el.dataset.shopKind===sh&&!el.hidden)return;
+  shopKey = key;
+  const active=document.activeElement;
+  const savedFocus=storyShop&&el.dataset.shopKind===sh&&active instanceof HTMLButtonElement&&el.contains(active)?active.dataset.act:null;
+  const savedFocusY=savedFocus&&active?active.getBoundingClientRect().y-el.getBoundingClientRect().y:null;
+  el.dataset.shopKind=storyShop?sh:'';
+
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
   $('inv').innerHTML = `<div class="invh">Надето <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
@@ -1170,6 +1184,13 @@ function renderShop() {
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
   el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${canTrade ? '' : '<div class="thead">Для покупки вернитесь на площадь</div>'}${rows}</div>`;
+  if(savedFocus&&savedFocusY!==null){
+    const restored=Array.from(el.querySelectorAll<HTMLButtonElement>('button[data-act]')).find(b=>!b.disabled&&b.dataset.act===savedFocus);
+    if(restored){
+      el.scrollTop+=restored.getBoundingClientRect().y-el.getBoundingClientRect().y-savedFocusY;
+      restored.focus({preventScroll:true});
+    }
+  }
 }
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
