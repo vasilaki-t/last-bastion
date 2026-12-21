@@ -82,6 +82,18 @@ export class FifthBattle {
   openingMoved=false;
   private openingOrigin:Point={x:0,y:0};
   get openingGuardAlive(){return this.spots[0]?.guards.some(e=>this.alive(e))??false;}
+  get optionalHealer(){
+    const w=this.g.w,h=this.g.heroId,s=this.spots[1];
+    if(this.checkpoint.stage!==0||this.openingGuided||!this.smith||this.healer||!w.alive[h]||!s)return null;
+    const x=w.x[h],y=w.y[h];
+    if(Math.hypot(x-s.x,y-s.y)<=7)return null;
+    const b=this.g.bastionId,bx=w.x[b],by=w.y[b];
+    const dx=s.x-x,dy=s.y-y;
+    const t=Math.max(0,Math.min(1,((bx-x)*dx+(by-y)*dy)/(dx*dx+dy*dy)));
+    const crosses=Math.hypot(x+t*dx-bx,y+t*dy-by)<w.r[b]+4;
+    const side=y>=by?1:-1,sameSide=x>=bx?1:-1;
+    return crosses?[{x:bx+sameSide*8,y:by+side*8},{x:bx-sameSide*8,y:by+side*8},{x:s.x,y:s.y}]:[{x:s.x,y:s.y}];
+  }
   startOpeningCountdown(){
     if(!this.openingGuided)return;
     this.openingGuided=false;

@@ -497,6 +497,14 @@ export class Game {
   }
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
   private bridgeRoute:{x:number;y:number}[]=[];
+  /** Local story navigation; player movement, targeting and dodge can cancel the guided route. */
+  guideSoloPath(points:ReadonlyArray<{x:number;y:number}>){
+    if(this.playerCount!==1||this.state!=='playing'||!this.w.alive[this.heroId]||!points.length)return;
+    this.cancelReturn();
+    this.heroMove={dx:0,dy:0};this.focus=-1;this.anchor=null;
+    this.bridgeRoute=points.map(p=>({...p}));
+    this.heroMoveTo=this.bridgeRoute.shift()??null;
+  }
   private obs = new Map<number, Obstacle[]>();
   private buildObstacles() {
     for (const o of obstacles(this.c.map)) {
@@ -619,7 +627,7 @@ export class Game {
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
       else if (c.t === 'moveTo') {
         if(this.c.map.islands){this.bridgeRoute=islandRoute(this.c.map,this.w.x[this.heroId],this.w.y[this.heroId],c.x,c.y);this.heroMoveTo=this.bridgeRoute.shift()??null;}
-        else this.heroMoveTo={x:c.x,y:c.y};
+        else {this.bridgeRoute=[];this.heroMoveTo={x:c.x,y:c.y};}
         this.focus=-1;
       }
       else if (c.t === 'attack') { if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) { this.focus = c.target; this.focusGen = this.w.gen[c.target]; this.heroMoveTo = null; } }

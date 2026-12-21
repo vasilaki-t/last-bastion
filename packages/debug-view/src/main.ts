@@ -2039,11 +2039,13 @@ function renderFifthHud(b:FifthBattle){
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??escortText??captureText??status);
+  T('fifthTask',b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??escortText??captureText??status);
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
   T('fifthSkipGuide',F('Пропустить подсказки','Skip tips'));
+  $('fifthGoHealer').hidden=!b.optionalHealer;
+  T('fifthGoHealer',F('К лекарю','Move to healer'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
   T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?F('Увести спасённых','Evacuate survivors'):F('Отступить без спасённых','Retreat without rescues'));
 }
@@ -2171,6 +2173,11 @@ $('fifthLearn').onclick=()=>{
   const g=fifth.g,skill=storySuggestedSkill(fifth);
   if(!skill||(quickLearnGame===g&&quickLearnTick===g.tick))return;
   quickLearnGame=g;quickLearnTick=g.tick;sendCmd({t:'learn',key:skill});
+};
+$('fifthGoHealer').onclick=()=>{
+  const path=fifth?.optionalHealer;
+  if(!fifth||!path||paused||shopOpen)return;
+  shopWant=null;fifth.g.guideSoloPath(path);
 };
 $('fifthGoWard').onclick=()=>{
   const ward=fifth?.wardStatus;
