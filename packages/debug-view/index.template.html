@@ -207,7 +207,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <div class="ov" id="fifthOv" hidden><div class="card realmCard" role="dialog" aria-modal="true" aria-labelledby="fifthTitle">
 <h1 id="fifthTitle"></h1><p id="fifthIntro"></p><small id="fifthProgress"></small><details id="fifthJournal"><summary id="fifthJournalTitle"></summary><ol id="fifthJournalList"></ol></details><p id="fifthStatus" role="status"></p><section id="fifthPick" aria-labelledby="fifthHeroLabel"><h2 id="fifthHeroLabel"></h2><div id="fifthStarters" role="group" aria-labelledby="fifthHeroLabel"></div><details id="fifthFullRoster"><summary id="fifthRosterTitle"></summary><label><span id="fifthRosterLabel"></span> <select id="fifthHero"></select></label></details><small id="fifthChosenHero" aria-live="polite"></small></section>
 <section id="fifthRouteLabel" hidden aria-labelledby="fifthRoutePrompt"><h2 id="fifthRoutePrompt"></h2><div id="fifthRouteCards" role="group" aria-labelledby="fifthRoutePrompt"></div><select id="fifthRoute" hidden></select></section>
-<label id="fifthRewardLabel" hidden><span id="fifthRewardPrompt"></span> <select id="fifthReward"></select></label><label id="fifthBonusLabel" class="switch" hidden><input type="checkbox" id="fifthBonus"><i></i><span id="fifthBonusText"></span></label>
+<section id="fifthRewardLabel" hidden aria-labelledby="fifthRewardPrompt"><h2 id="fifthRewardPrompt"></h2><div id="fifthRewardCards" role="group" aria-labelledby="fifthRewardPrompt"></div><select id="fifthReward" hidden></select></section><label id="fifthBonusLabel" class="switch" hidden><input type="checkbox" id="fifthBonus"><i></i><span id="fifthBonusText"></span></label>
 <details id="fifthMapBrief" hidden><summary id="fifthMapTitle"></summary><div id="fifthMapArt"></div></details>
 <p id="fifthAuto" hidden></p><button id="fifthExplore" type="button" hidden></button> <button id="fifthPractice" type="button" hidden></button> <button id="fifthSiegePractice" type="button" hidden></button> <button id="fifthPlay" class="go" type="button"></button> <button id="fifthHold" type="button" hidden></button> <button id="fifthReset" type="button" hidden></button> <button id="fifthClose" type="button"></button>
 </div></div>
@@ -216,11 +216,11 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 #fifthIntro{white-space:pre-line}
 #fifthRouteLabel[hidden],#fifthRoute[hidden]{display:none}
 #fifthRouteLabel h2{font:700 14px/1.3 system-ui;margin:8px 0;color:#f2d29a}
-#fifthRouteCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:7px 0 9px}
-#fifthRouteCards button{display:grid;align-content:center;justify-items:start;min-width:0;min-height:62px;gap:4px;padding:8px;text-align:left;background:#28272c;color:#f7ecd1;border-color:#645741;border-radius:10px}
-#fifthRouteCards button[aria-pressed=true]{background:#3f331f;border-color:#ebc575;box-shadow:inset 0 0 0 1px #ebc575}
-#fifthRouteCards b{font:750 13px/1.2 system-ui;overflow-wrap:anywhere}
-#fifthRouteCards small{font:600 11px/1.2 system-ui;color:#e7d2ab;overflow-wrap:anywhere}
+:is(#fifthRouteCards,#fifthRewardCards){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:7px 0 9px}
+:is(#fifthRouteCards,#fifthRewardCards) button{display:grid;align-content:center;justify-items:start;min-width:0;min-height:62px;gap:4px;padding:8px;text-align:left;background:#28272c;color:#f7ecd1;border-color:#645741;border-radius:10px}
+:is(#fifthRouteCards,#fifthRewardCards) button[aria-pressed=true]{background:#3f331f;border-color:#ebc575;box-shadow:inset 0 0 0 1px #ebc575}
+:is(#fifthRouteCards,#fifthRewardCards) b{font:750 13px/1.2 system-ui;overflow-wrap:anywhere}
+:is(#fifthRouteCards,#fifthRewardCards) small{font:600 11px/1.2 system-ui;color:#e7d2ab;overflow-wrap:anywhere}
 #fifthPick[hidden]{display:none}
 #fifthPick h2{font:700 15px system-ui;margin:9px 0 6px}
 #fifthStarters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
@@ -240,7 +240,10 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 #fifthResumeTrack{display:block;background:#55351d45;border-radius:999px;height:4px;overflow:hidden;margin-top:6px}
 #fifthResumeFill{height:100%;display:block;background:#593b27;border-radius:inherit}
 #fifthResumeMeta[hidden],#fifthResumePortrait[hidden],#fifthResumeTrack[hidden]{display:none}
-#fifthRewardLabel:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+#fifthRewardLabel{margin:8px 0}
+#fifthRewardCards button{grid-template-columns:26px minmax(0,1fr);align-items:center;column-gap:7px}
+#fifthRewardCards button>span{grid-row:span 2;width:26px;height:26px}
+#fifthRewardCards button>span :is(img,svg){width:26px;height:26px;object-fit:contain}
 #fifthSkipGuide[hidden]{display:none}
 #fifthObjective[data-guide="1"]{border-color:#f1ce75;box-shadow:0 4px 18px #0009}
 #view:disabled{opacity:.72}

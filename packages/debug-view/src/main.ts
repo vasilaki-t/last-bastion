@@ -1739,10 +1739,27 @@ function openFifth(){
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   const reward=$('fifthReward') as HTMLSelectElement;
   $('fifthRewardLabel').hidden=!(p?.guided&&stage===1&&(p.smith||p.healer));
-  $('fifthRewardPrompt').textContent=F('Награда за спасение','Rescue reward');
-  reward.replaceChildren(new Option(F('Сапоги · двигайся быстрее','Boots · move faster'),'boots'),
-    new Option(F('Железный шлем · больше здоровья','Iron Helm · more health'),'iron_helm'));
+  $('fifthRewardPrompt').textContent=F('Выбери награду за спасение','Choose a rescue reward');
+  const rewards=[
+    ['boots',F('Сапоги','Boots'),F('Быстрее между дорогами','Move between roads faster')],
+    ['iron_helm',F('Железный шлем','Iron Helm'),F('Больше защиты в ближнем бою','More protection in close combat')],
+  ] as const;
+  reward.replaceChildren(...rewards.map(([id,name])=>new Option(name,id)));
   reward.value=p?.openingReward??'boots';
+  const cards=$('fifthRewardCards');
+  cards.replaceChildren(...(!$('fifthRewardLabel').hidden?rewards.map(([id,name,detail])=>{
+    const button=document.createElement('button');button.type='button';button.dataset.reward=id;
+    button.setAttribute('aria-pressed',String(reward.value===id));
+    const icon=document.createElement('span');icon.setAttribute('aria-hidden','true');icon.innerHTML=itemIcon(id);
+    const title=document.createElement('b');title.textContent=name;
+    const note=document.createElement('small');note.textContent=detail;
+    button.append(icon,title,note);
+    button.onclick=()=>{
+      reward.value=id;
+      cards.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    };
+    return button;
+  }):[]));
   const won=stage>=FIFTH_TOTAL;
   $('fifthOv').dataset.between=fifthBreak?'1':'0';
   $('fifthTitle').textContent=fifthBreak?
