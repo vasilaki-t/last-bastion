@@ -42,6 +42,17 @@ export function fifthReplayCheckpoint(current:FifthCheckpoint|null,stage:number)
   return {...current,stage,tactic:undefined,bonusRequested:undefined,sunken:undefined,
     stars:current.stars?.filter(value=>value<stage)};
 }
+export type FifthReplayChoice='same'|'short'|'sheltered'|'provisions'|'scouts';
+export function fifthReplayChoices(p:FifthCheckpoint):FifthReplayChoice[]{
+  if(p.stage===2&&p.smith&&p.healer)return ['short','sheltered'];
+  if(fifthMission(p.stage)?.choice)return ['provisions','scouts'];
+  return ['same'];
+}
+export function fifthReplayWithChoice(p:FifthCheckpoint,choice:FifthReplayChoice):FifthCheckpoint{
+  if(!fifthReplayChoices(p).includes(choice))return p;
+  return choice==='short'||choice==='sheltered'?{...p,path:choice}:
+    choice==='provisions'||choice==='scouts'?{...p,tactic:choice}:p;
+}
 type EnemyRef={id:number;gen:number};
 type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);

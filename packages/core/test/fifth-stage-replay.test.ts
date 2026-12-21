@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {FifthBattle,fifthReplayCheckpoint,readFifth,FIFTH_TOTAL,type FifthCheckpoint} from '../../debug-view/src/fifthStrike';
+import {FifthBattle,fifthReplayCheckpoint,fifthReplayChoices,fifthReplayWithChoice,readFifth,FIFTH_TOTAL,type FifthCheckpoint} from '../../debug-view/src/fifthStrike';
 const root:FifthCheckpoint={version:1,hero:'warrior',seed:19,stage:0,smith:true,healer:true};
 it('makes a loadable temporary checkpoint only for cleared stages; drops future stars and phase choices',()=>{
   const carry=new FifthBattle(root).g.carryOut();
@@ -14,4 +14,22 @@ it('makes a loadable temporary checkpoint only for cleared stages; drops future 
   expect(fifthReplayCheckpoint(p,FIFTH_TOTAL)).toBeNull();
   expect(fifthReplayCheckpoint({...p,stage:7},7)).toBeNull();
   expect(fifthReplayCheckpoint(p,0)).toBeNull();
+});
+it('offers actual replay variants only where the story had a choice and keeps the main route intact',()=>{
+  const p:FifthCheckpoint={...root,stage:20,path:'short',carry:new FifthBattle(root).g.carryOut()};
+  const short=fifthReplayCheckpoint(p,2)!;
+  expect(fifthReplayChoices(short)).toEqual(['short','sheltered']);
+  expect(new FifthBattle(fifthReplayWithChoice(short,'sheltered')).routeName).toBe('sheltered');
+  expect(new FifthBattle(fifthReplayWithChoice(short,'short')).routeName).toBe('short');
+  expect(short.path).toBe('short');
+  expect(p.path).toBe('short');
+  expect(fifthReplayChoices({...short,healer:false})).toEqual(['same']);
+  const siege=fifthReplayCheckpoint(p,17)!;
+  expect(fifthReplayChoices(siege)).toEqual(['provisions','scouts']);
+  const supplies=new FifthBattle(fifthReplayWithChoice(siege,'provisions'));
+  const scouts=new FifthBattle(fifthReplayWithChoice(siege,'scouts'));
+  expect(supplies.g.gold).toBeGreaterThan(scouts.g.gold);
+  expect(supplies.callIncomingAttack()).toBe(true);
+  expect(scouts.callIncomingAttack()).toBe(true);
+  expect(supplies.g.w.maxHp[supplies.waveGuards[0].id]).toBeGreaterThan(scouts.g.w.maxHp[scouts.waveGuards[0].id]);
 });

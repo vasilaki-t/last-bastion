@@ -5,7 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy } from './quickBuy';
@@ -1865,13 +1865,26 @@ function openFifth(){
       row.append(title,status);
       const replay=fifthReplayCheckpoint(p,i);
       if(replay){
-        const again=document.createElement('button');
-        again.type='button';again.className='fifthStageReplay';again.dataset.replay=String(i);
-        again.textContent=F('Повторить','Replay');
-        again.setAttribute('aria-label',F('Повторить: ','Replay: ')+fifthName(i));
-        again.title=F('С текущим снаряжением, без наград и изменения сюжета.','Current gear; no rewards or changes to story progress.');
-        again.onclick=()=>{fifthReplayReturn=null;runFifth(replay,false,i);};
-        row.append(again);
+        const names={
+          same:F('Повторить','Replay'),short:F('Повтор: короткая тропа','Replay: shortcut'),
+          sheltered:F('Повтор: укрытая тропа','Replay: sheltered route'),
+          provisions:F('Повтор: припасы','Replay: supplies'),scouts:F('Повтор: разведка','Replay: scouts')
+        };
+        const variants=fifthReplayChoices(replay);
+        const buttons=variants.map(choice=>{
+          const again=document.createElement('button');
+          again.type='button';again.className='fifthStageReplay';again.dataset.replay=String(i);again.dataset.replayChoice=choice;
+          again.textContent=names[choice];
+          again.setAttribute('aria-label',names[choice]+' · '+fifthName(i));
+          again.title=F('С текущим снаряжением, без наград и изменения сюжета.','Current gear; no rewards or changes to story progress.');
+          again.onclick=()=>{fifthReplayReturn=null;runFifth(fifthReplayWithChoice(replay,choice),false,i);};
+          return again;
+        });
+        if(variants.length>1){
+          const picks=document.createElement('div');picks.className='fifthReplayChoices';
+          picks.setAttribute('role','group');picks.setAttribute('aria-label',F('Вариант повтора: ','Replay option: ')+fifthName(i));
+          picks.append(...buttons);row.append(picks);
+        }else row.append(...buttons);
       }
       list.append(row);
     }
