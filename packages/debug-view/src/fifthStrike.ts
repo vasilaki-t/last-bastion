@@ -37,6 +37,11 @@ export function readFifth(raw:string|null):FifthCheckpoint|null {
     return p;
   }catch{return null;}
 }
+export function fifthReplayCheckpoint(current:FifthCheckpoint|null,stage:number):FifthCheckpoint|null{
+  if(!current?.carry?.length||current.sunken||!Number.isInteger(stage)||stage<2||stage>=current.stage||stage>=FIFTH_TOTAL)return null;
+  return {...current,stage,tactic:undefined,bonusRequested:undefined,sunken:undefined,
+    stars:current.stars?.filter(value=>value<stage)};
+}
 type EnemyRef={id:number;gen:number};
 type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);

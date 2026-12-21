@@ -5,7 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy } from './quickBuy';
@@ -1660,6 +1660,7 @@ const fifthText=(v:{ru:string;en:string})=>F(v.ru,v.en);
 const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.title):stages[stage]?fifthText(stages[stage]):'';};
 const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.chapterTitle):stage<2?F('Глава I · Зелёная долина','Chapter I · Green Valley'):F('Глава II · Ледяной перевал','Chapter II · Frost Pass');};
 let fifthReplayReturn:FifthCheckpoint|null=null;
+let detachedStoryStage:number|null=null;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
@@ -1861,10 +1862,27 @@ function openFifth(){
       status.textContent=i<stage?F('Пройдено','Completed'):i===stage?F('Далее','Next'):F('Впереди','Upcoming');
       if(i===stage)row.setAttribute('aria-current','step');
       if(p?.stars?.includes(i))status.textContent+=' ★';
-      row.append(title,status);list.append(row);
+      row.append(title,status);
+      const replay=fifthReplayCheckpoint(p,i);
+      if(replay){
+        const again=document.createElement('button');
+        again.type='button';again.className='fifthStageReplay';again.dataset.replay=String(i);
+        again.textContent=F('Повторить','Replay');
+        again.setAttribute('aria-label',F('Повторить: ','Replay: ')+fifthName(i));
+        again.title=F('С текущим снаряжением, без наград и изменения сюжета.','Current gear; no rewards or changes to story progress.');
+        again.onclick=()=>{fifthReplayReturn=null;runFifth(replay,false,i);};
+        row.append(again);
+      }
+      list.append(row);
     }
     section.append(summary,list);li.append(section);return li;
   }));
+  $('fifthJournal').querySelector('.fifthReplayHint')?.remove();
+  if(p?.stage&&p.stage>2&&!fifthBreak){
+    const replayHint=document.createElement('p');replayHint.className='fifthReplayHint';
+    replayHint.textContent=F('Пройденные этапы можно повторять с текущим снаряжением. Награды и прогресс остаются прежними.','Replay completed stages with current gear. It does not change rewards or story progress.');
+    $('fifthJournalList').before(replayHint);
+  }
   $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
@@ -1897,7 +1915,7 @@ function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
 }
 function clearFifthBattle(){
-  fifthBreak=null;
+  fifthBreak=null;detachedStoryStage=null;fifthReplayReturn=null;
   fifth=null;game=null;acc=0;joy=null;shopOpen=null;
   document.body.classList.remove('fifthActive');
   $('fifthObjective').hidden=true;$('pauseOv').hidden=true;
@@ -1925,6 +1943,12 @@ function showFifthBreak(outcome:'won'|'lost'|'replay'){
 }
 function finishFifth(){
   if(!fifth||fifthBreak)return;
+  if(detachedStoryStage!==null){
+    const label=fifthName(detachedStoryStage);
+    fifthNotice=(fifth.result==='won'?F(`Повтор пройден: ${label}.`,`Replay cleared: ${label}.`):
+      F(`Повтор завершён: ${label}.`,`Replay ended: ${label}.`))+' '+F('Сюжет и награды не изменились.','Story progress and rewards are unchanged.');
+    leaveFifth();return;
+  }
   if(fifth.practice){
     if(fifth.result==='won'){
       fifthPracticeRetry=fifth.checkpoint;
@@ -1971,7 +1995,7 @@ function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
   const m=b.mission;
-  T('fifthStage',b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
   const status=b.checkpoint.sunken?F(`Остров ${b.wave}/3 · Иди по мостам.`,`Island ${b.wave}/3 · Stay on the bridges.`)+
     (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].join(' · ')
    :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
@@ -2212,13 +2236,14 @@ $('fifthSiegePractice').onclick=()=>{
   fifthReplayReturn=null;
   runFifth({...p,stage:9,bonusRequested:undefined,sunken:undefined},true);
 };
-function runFifth(p:FifthCheckpoint,practice=false){
+function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null){
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';fifthBreak=null;
   try{fifth=new FifthBattle(p,practice);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();openFifth();return;
   }
+  detachedStoryStage=replayStage;
   closeFifth();unlockAudio();
   game=fifth.g;float=[];rings=[];bolts=[];joy=null;acc=0;speed=1;tut.step=-1;
   run.dmg=run.gold=run.deaths=0;run.start=performance.now();
@@ -2269,7 +2294,7 @@ $('fifthEvac').onclick=()=>{
   if(!fifth || (!fifth.supports()&&!confirm(F('Отступить? В горах караван пойдёт по опасной дороге без помощи.','Retreat? Without help, the caravan will take the dangerous ridge road.'))))return;
   fifth.evacuate();if(fifth.result)finishFifth();
 };
-$('fifthExit').onclick=()=>{if(fifth?.practice){finishFifth();return;}if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
+$('fifthExit').onclick=()=>{if(fifth?.practice||detachedStoryStage!==null){finishFifth();return;}if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
 $('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();exitFifthSheet();}});
 addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFifth(e.newValue);refreshStoryLaunch();if(!$('fifthOv').hidden)openFifth();}});
 addEventListener('lb-language-change',()=>{
