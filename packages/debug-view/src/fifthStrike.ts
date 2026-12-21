@@ -42,6 +42,10 @@ type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
+export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
+  if(p.stage!==19)return null;
+  return p.smith&&(!p.healer||p.path!=='sheltered')?'smith':p.healer?'healer':null;
+}
 export const BOSS_WARD_HOLD=1.6;
 export const BOSS_WARD_RADIUS=4;
 export const CAPTURE_RADIUS=4;
@@ -83,7 +87,9 @@ export class FifthBattle {
     const enemies=this.remaining();
     const limit=this.checkpoint.stage===2?(this.startedEscort?8:7):8;
     return {distance,enemies,far:distance>=limit,leg:this.wagonLeg,total:this.route.length-1,
-      fieldAid:this.checkpoint.stage===2&&this.routeName==='sheltered'&&distance<8&&!!enemies&&!!w.alive[h],
+      finaleAid:lastConvoyAid(this.checkpoint),
+      fieldAid:(this.checkpoint.stage===2&&this.routeName==='sheltered'||lastConvoyAid(this.checkpoint)==='healer')&&
+        distance<8&&!!enemies&&!!w.alive[h],
       state:!w.alive[h]?'fallen':enemies?'ambush':distance>=limit?'waiting':'moving'} as const;
   }
   openingGuided=false;
@@ -389,8 +395,11 @@ export class FifthBattle {
   private advanceMission(hero:Point,alive:boolean,dt:number){
     const m=this.mission!, g=this.g, w=g.w,h=g.heroId;
     this.normalizeReinforcements();this.bossPhase(hero,alive,dt);
-    if(this.healer&&alive&&(m.kind==='escort'?d(hero,this.wagon)<8:Math.hypot(hero.x,hero.y)<12))
-      w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*.013*dt);
+    const aid=lastConvoyAid(this.checkpoint);
+    if(this.healer&&alive&&(m.kind==='escort'?d(hero,this.wagon)<8:Math.hypot(hero.x,hero.y)<12)){
+      const heal=aid==='healer'&&this.remaining()>0?.026:.013;
+      w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*heal*dt);
+    }
     if(this.bonusActive){
       if(!this.remaining()&&alive&&this.site&&d(hero,this.site)<4){
         if(this.checkpoint.sunken&&this.wave<keepEncounters.length){this.startMissionEncounter(keepEncounters[this.wave]);return null;}
@@ -407,7 +416,7 @@ export class FifthBattle {
         if(this.wave<m.encounters.length){this.startMissionEncounter();return null;}
         return this.endMainMission();
       }
-      const length=d(this.wagon,next),step=4*dt;
+      const length=d(this.wagon,next),step=(aid==='smith'?4.8:4)*dt;
       if(length<=step){
         Object.assign(this.wagon,next);this.wagonLeg++;
         if(this.wave<m.encounters.length)this.startMissionEncounter();

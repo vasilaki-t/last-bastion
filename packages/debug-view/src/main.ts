@@ -5,7 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, lastConvoyAid, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy } from './quickBuy';
@@ -1824,6 +1824,10 @@ function openFifth(){
   if(stage>=SUNKEN_STAGE)$('fifthMapArt').innerHTML=sunkenKeepBriefing(displayLocale()!=='ru-RU');
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
   $('fifthIntro').textContent=p?.sunken?fifthText(SUNKEN_NAME)+'\n'+F('Три острова занял осадный резерв. Иди по мостам и зачисти все метки.','The siege reserve holds three islands. Cross the bridges and clear every marked site.'):(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
+  const finaleAid=p?lastConvoyAid(p):null;
+  if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
+    F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
+    F('Спасённый лекарь снова с вами: в засадах его лечение рядом с обозом вдвое сильнее.','The rescued healer is back: healing near the caravan doubles during ambushes.'));
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
   $('fifthProgress').textContent+=' · '+F(`звёзды: ${p?.stars?.length??0}/${FIFTH_BONUSES}`,`side objective stars: ${p?.stars?.length??0}/${FIFTH_BONUSES}`);
   $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
@@ -1994,7 +1998,8 @@ function renderFifthHud(b:FifthBattle){
     escort.state==='waiting'?F(`Караван ждёт тебя · ${Math.round(escort.distance)} м`,`Caravan is waiting · ${Math.round(escort.distance)} m`):
     escort.state==='fallen'?F('Караван ждёт возрождения','Caravan is waiting for you to respawn'):
     F('Караван идёт. Держись рядом.','Caravan moving. Stay close.'))+
-    (escort.fieldAid?F(' · Лекарь помогает в бою',' · Healer is helping in combat'):''):null;
+    (escort.fieldAid?F(' · Лекарь помогает в бою',' · Healer is helping in combat'):
+      escort.finaleAid==='smith'&&escort.state==='moving'?F(' · Колёса кузнеца: +20% к ходу обоза',' · Blacksmith wheels: +20% wagon speed'):''):null;
   const convoyProgress=$('fifthConvoyProgress') as HTMLProgressElement;
   convoyProgress.hidden=!escort;
   if(escort){
