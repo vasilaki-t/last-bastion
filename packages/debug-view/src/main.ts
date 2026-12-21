@@ -3,6 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
+import { storyClusterRadius } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
@@ -32,6 +33,7 @@ import { Game, KIND, FLAG, housePos, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
+let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;cancel:boolean}|null=null;
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
@@ -270,8 +272,9 @@ function buildSkills() {
       e.preventDefault();
       if ((e.target as HTMLElement).classList.contains('up')) { sendCmd({ t: 'learn', key: k }); return; }
       const placeDragon = game?.ability(k)?.id === 'lera_drake';
-      if (e.pointerType === 'mouse' && !placeDragon) { cast(k); return; }
-      if (placeDragon) btn.setPointerCapture(e.pointerId);
+      const storyCluster = !!game&&fifth?.g===game&&game.ability(k)?.target==='cluster';
+      if (e.pointerType === 'mouse' && !placeDragon&&!storyCluster) { cast(k); return; }
+      if (placeDragon||storyCluster) btn.setPointerCapture(e.pointerId);
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
       // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
       const h = { id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
@@ -285,20 +288,22 @@ function buildSkills() {
       if (!h.aiming) { h.aiming = true; clearTimeout(h.timer); }
       const rc = btn.getBoundingClientRect();
       h.cancel = e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom;
-      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a);
+      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a,fifth?.g===g);
       let dx = p.x - hx, dy = p.y - hy; const l = Math.hypot(dx, dy) || 1;
       if (l > aim.range) { dx *= aim.range / l; dy *= aim.range / l; }
       h.ax = hx + dx; h.ay = hy + dy;
+      if(fifth?.g===g&&a.target!=='direction')storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel};
       r3d?.showAim(hx, hy, h.ax, h.ay, aim.radius, a.target === 'direction', h.cancel);
     });
     const end = (e: PointerEvent, ok: boolean) => {
       if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer);
-      const h = hold; hold = null; r3d?.hideAim();
+      const h = hold; hold = null; if(storyAimRing?.btn===btn)storyAimRing=null; r3d?.hideAim();
       if (!ok || h.shown) return;
       if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) sendCmd({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip('Отменено', 1); return; }
       cast(k);
     };
     btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
+    btn.addEventListener('lostpointercapture',e=>end(e,false));
     btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown && !btn.hasPointerCapture(e.pointerId)) { clearTimeout(hold.timer); cast(k); hold = null; } });
     btn.addEventListener('contextmenu', e => e.preventDefault());
     btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1); });
@@ -306,14 +311,14 @@ function buildSkills() {
 }
 const names: Record<string, string> = { vera_pierce:'Прорыв', vera_crossguard:'Путевой щит', vera_stride:'Лёгкий шаг', vera_wake:'Сквозь строй', sokol_pin:'Меткий выстрел', sokol_roll:'Отскок', sokol_angle:'Угол рикошета', sokol_crossfire:'Перекрёстный обстрел', niva_thorn:'Терновый круг', niva_grove:'Целебная роща', niva_bark:'Живая крепь', niva_seal:'Печать корней', ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 /** How far and how wide an aimable ability reaches (for the aim marker). */
-function aimInfo(a: NonNullable<ReturnType<Game['ability']>>) {
+function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,storyAim=false) {
   if (a.id === 'lera_drake') return { range: DRAGON_DEPLOY_RANGE, radius: 2 };
   const fx = (a.effects ?? []) as unknown as Record<string, unknown>[];
   const num = (v: unknown) => (Array.isArray(v) ? v[v.length - 1] : v) as number;
   const proj = fx.find(f => f.type === 'projectiles'), area = fx.find(f => f.radius !== undefined && f.type !== 'projectiles');
   const range = a.target === 'cluster' ? (a.range ?? 12) : proj?.range !== undefined ? num(proj.range) : 10;
   const radius = area ? num(area.radius) : proj?.explodeRadius !== undefined ? num(proj.explodeRadius) : 1.2;
-  return { range: Math.min(range, 16), radius };
+  return { range: storyAim&&a.target==='cluster'?range:Math.min(range,16), radius:storyAim?storyClusterRadius(a)??radius:radius };
 }
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } sendCmd({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
@@ -944,6 +949,13 @@ function draw() {
   for (const mark of g.telegraphs()) {
     c.strokeStyle = '#ff564c'; c.lineWidth = .24; c.beginPath(); c.arc(mark.x, mark.y, mark.r, 0, 7); c.stroke();
     c.fillStyle = 'rgba(235,50,43,.24)'; c.beginPath(); c.arc(mark.x, mark.y, mark.r * Math.max(.075, mark.k), 0, 7); c.fill();
+  }
+  const aim=storyAimRing;
+  if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen){
+    c.save();c.lineWidth=.22;c.strokeStyle='#81edff';c.fillStyle='rgba(95,217,255,.14)';
+    c.beginPath();c.arc(aim.x,aim.y,aim.r,0,Math.PI*2);c.fill();c.stroke();
+    c.beginPath();c.arc(aim.x,aim.y,.22,0,Math.PI*2);c.stroke();
+    c.restore();
   }
   for (const z of sh.zones) { c.fillStyle = 'rgba(160,220,255,.18)'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); }
   for (const d of sh.delayed) { c.strokeStyle = '#ff7a3a'; c.lineWidth = 0.2; c.setLineDash([0.6, 0.5]); c.beginPath(); c.arc(d.x, d.y, 6, 0, 7); c.stroke(); c.setLineDash([]); }
@@ -1954,7 +1966,7 @@ function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
 }
 function clearFifthBattle(){
-  fifthBreak=null;detachedStoryStage=null;fifthReplayReturn=null;
+  fifthBreak=null;detachedStoryStage=null;fifthReplayReturn=null;storyAimRing=null;
   fifth=null;game=null;acc=0;joy=null;shopOpen=null;
   document.body.classList.remove('fifthActive');
   $('fifthObjective').hidden=true;$('pauseOv').hidden=true;
