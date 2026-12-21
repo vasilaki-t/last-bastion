@@ -43,6 +43,7 @@ const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
 export const BOSS_WARD_HOLD=1.6;
+export const BOSS_WARD_RADIUS=4;
 export const CAPTURE_RADIUS=4;
 export const CAPTURE_SECONDS=3;
 export const suppliesGold=(m:ChronicleMission)=>Math.round(m.reward*0.18);
@@ -105,8 +106,8 @@ export class FifthBattle {
   get wardStatus(){
     if(!this.ward)return null;
     const g=this.g,h=g.heroId,w=g.w;
-    return {guards:this.wardGuards.filter(e=>this.alive(e)).length,
-      nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.ward.x,w.y[h]-this.ward.y)<=4,
+    return {point:this.ward,eligible:!!w.alive[h],guards:this.wardGuards.filter(e=>this.alive(e)).length,
+      nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.ward.x,w.y[h]-this.ward.y)<=BOSS_WARD_RADIUS,
       progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
   }
   get practiceBoss(){return !this.practice?null:this.checkpoint.stage===3?'frost_titan':'siege_breaker';}
@@ -317,7 +318,7 @@ export class FifthBattle {
       }
     }
     if(!this.ward)return;
-    if(!alive||d(hero,this.ward)>4||this.wardGuards.some(e=>this.alive(e))){this.hold=0;return;}
+    if(!alive||d(hero,this.ward)>BOSS_WARD_RADIUS||this.wardGuards.some(e=>this.alive(e))){this.hold=0;return;}
     this.hold+=dt;
     if(this.hold>=BOSS_WARD_HOLD){
       this.ward=null;this.bossWardOff=true;g.storyWard=undefined;

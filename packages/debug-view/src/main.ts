@@ -5,7 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { pickQuickBuy } from './quickBuy';
@@ -1990,6 +1990,8 @@ function renderFifthHud(b:FifthBattle){
   const cueMode=danger?'danger':ward?'ward':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
+  $('fifthGoWard').hidden=danger||!ward?.eligible||ward.nearby||ward.guards>0;
+  T('fifthGoWard',F('К печати','Move to ward'));
   const wardBar=$('fifthWardProgress') as HTMLProgressElement;
   wardBar.hidden=!ward||!!ward.guards;
   if(ward){
@@ -2042,18 +2044,19 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
     }
     c.stroke();c.restore();
   }
-  const capture=fifth.captureStatus;
-  if(capture&&!fifthBreak){
+  const capture=fifth.captureStatus, ward=fifth.wardStatus, zone=ward??capture;
+  if(zone&&!fifthBreak){
+    const radius=ward?BOSS_WARD_RADIUS:CAPTURE_RADIUS;
     const ring=(fraction:number)=>{
       const steps=36,n=Math.ceil(steps*fraction);
       c.beginPath();for(let i=0;i<=n;i++){
         const a=-Math.PI/2+Math.PI*2*Math.min(i/steps,fraction);
-        const at=project(capture.point.x+CAPTURE_RADIUS*Math.cos(a),capture.point.y+CAPTURE_RADIUS*Math.sin(a));
+        const at=project(zone.point.x+radius*Math.cos(a),zone.point.y+radius*Math.sin(a));
         if(i)c.lineTo(at.x,at.y);else c.moveTo(at.x,at.y);
       }c.stroke();
     };
-    c.save();c.strokeStyle=capture.guards?'#f6b5639e':'#97e5a6bf';c.lineWidth=2;c.setLineDash(capture.guards?[5,5]:[]);
-    ring(1);if(capture.progress>0){c.setLineDash([]);c.strokeStyle='#d8ffb0';c.lineWidth=4;ring(capture.progress);}
+    c.save();c.strokeStyle=ward?'#88dfffe3':zone.guards?'#f6b5639e':'#97e5a6bf';c.lineWidth=2;c.setLineDash(zone.guards?[5,5]:[]);
+    ring(1);if(zone.progress>0){c.setLineDash([]);c.strokeStyle=ward?'#c4f4ff':'#d8ffb0';c.lineWidth=4;ring(zone.progress);}
     c.restore();
   }
   for(const m of fifth.markers()){
@@ -2143,6 +2146,11 @@ $('fifthLearn').onclick=()=>{
   const g=fifth.g,skill=storySuggestedSkill(fifth);
   if(!skill||(quickLearnGame===g&&quickLearnTick===g.tick))return;
   quickLearnGame=g;quickLearnTick=g.tick;sendCmd({t:'learn',key:skill});
+};
+$('fifthGoWard').onclick=()=>{
+  const ward=fifth?.wardStatus;
+  if(!ward?.eligible||ward.guards||ward.nearby||paused||shopOpen||dodgeWarning(fifth!.g))return;
+  shopWant=null;sendCmd({t:'moveTo',x:ward.point.x,y:ward.point.y});
 };
 $('fifthGoCapture').onclick=()=>{
   const cap=fifth?.captureStatus;
