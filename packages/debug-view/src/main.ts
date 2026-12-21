@@ -3,6 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
+import { storyMapPoint } from './storyMinimap';
 import { storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
@@ -28,7 +29,7 @@ import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankD
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, housePos, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, housePos, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -1369,7 +1370,7 @@ function minimap() {
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
-  const open = new Set(g.endless || g.wave<g.lastWave ? g.c.map.gateOrder.slice(0, dirs.count) : []);
+  const open = new Set(fifth?.g!==g&&(g.endless||g.wave<g.lastWave)?g.c.map.gateOrder.slice(0,dirs.count):[]);
   for (const gt of (game?.c.map ?? content.map).gates) {
     if(!g.c.map.islands){mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();}
     const [gx, gy] = gt.road[0];
@@ -1418,6 +1419,15 @@ function minimap() {
     const todo=[fifth.wagon,...fifth.route.slice(fifth.wagonLeg+1)];
     todo.forEach((q,i)=>i?mmc.lineTo(P(q.x),P(q.y)):mmc.moveTo(P(q.x),P(q.y)));mmc.stroke();mmc.restore();
   }
+  if(fifth?.g===g){
+    const path=g.displayedHeroRoute();
+    if(path.length&&w.alive[g.heroId]){
+      mmc.save();mmc.strokeStyle='#a4ebff';mmc.lineWidth=2;mmc.setLineDash([3,2]);mmc.beginPath();
+      mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
+      for(const point of path)mmc.lineTo(P(point.x),P(point.y));
+      mmc.stroke();mmc.restore();
+    }
+  }
   if(fifth?.g===g)for(const p of fifth.markers()){
     const x=P(p.x),y=P(p.y);
     mmc.fillStyle=p.color;mmc.strokeStyle='#18131f';mmc.lineWidth=2;
@@ -1427,7 +1437,26 @@ function minimap() {
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
 }
 mm.addEventListener('pointerdown', e => {
-  e.stopPropagation(); if (!game) return;
+  e.stopPropagation(); if(!game)return;
+  const g=game;
+  if(fifth?.g===g){
+    if(paused||shopOpen||!g.w.alive[g.heroId])return;
+    const map=g.c.map,goal=storyMapPoint(e.clientX,e.clientY,mm.getBoundingClientRect(),map.size,fifth.markers());
+    if(!goal)return;
+    const mark=goal.marker;
+    if(mark){
+      shopWant=null;
+      const siege=fifth.defenseSiege,path=mark.label==='healer'?fifth.optionalHealer:null;
+      if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
+      else if(path)g.guideSoloPath(path);
+      else sendCmd({t:'moveTo',x:goal.x,y:goal.y});
+      r3d?.showMarker(goal.x,goal.y);
+      return;
+    }
+    if(map.islands&&!landAt(map,goal.x,goal.y)){
+      tip(F('Нажми на сушу или на ромб задания.','Tap land or an objective diamond.'),2.5);return;
+    }
+  }
   const r = mm.getBoundingClientRect(), half = (game?.c.map ?? content.map).size / 2;
   const x = (e.clientX - r.left) / r.width * (game?.c.map ?? content.map).size - half, y = (e.clientY - r.top) / r.height * (game?.c.map ?? content.map).size - half;
   if (Math.hypot(x - game.farm.x, y - game.farm.y) <= 8) { visitFarm(game); return; }

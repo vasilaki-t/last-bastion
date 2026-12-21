@@ -497,6 +497,10 @@ export class Game {
   }
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
   private bridgeRoute:{x:number;y:number}[]=[];
+  /** A read-only copy for a route drawn on the story minimap. */
+  displayedHeroRoute():ReadonlyArray<{x:number;y:number}>{
+    return this.heroMoveTo?[this.heroMoveTo,...this.bridgeRoute].map(p=>({...p})):[];
+  }
   /** Local story navigation; player movement, targeting and dodge can cancel the guided route. */
   guideSoloPath(points:ReadonlyArray<{x:number;y:number}>){
     if(this.playerCount!==1||this.state!=='playing'||!this.w.alive[this.heroId]||!points.length)return;
