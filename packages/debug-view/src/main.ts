@@ -1331,6 +1331,11 @@ function minimap() {
     mmc.strokeStyle=g.waitingBosses.has(m.id)?'#f4ce7e':'#ffb29b';mmc.lineWidth=2;mmc.stroke();
     mmc.fillStyle='#fff6d8';mmc.font='bold 10px system-ui';mmc.textAlign='center';mmc.fillText(String(m.number),x,y+3.4);
   }
+  if(fifth?.g===g&&fifth.escortStatus){
+    mmc.save();mmc.strokeStyle='#f9d88ad9';mmc.lineWidth=2;mmc.setLineDash([2,2]);mmc.beginPath();
+    const todo=[fifth.wagon,...fifth.route.slice(fifth.wagonLeg+1)];
+    todo.forEach((q,i)=>i?mmc.lineTo(P(q.x),P(q.y)):mmc.moveTo(P(q.x),P(q.y)));mmc.stroke();mmc.restore();
+  }
   if(fifth?.g===g)for(const p of fifth.markers()){
     const x=P(p.x),y=P(p.y);
     mmc.fillStyle=p.color;mmc.strokeStyle='#18131f';mmc.lineWidth=2;
@@ -1780,13 +1785,29 @@ function renderFifthHud(b:FifthBattle){
     F(`Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
       `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
     (b.intercepts?F(` Получено: +${b.intercepts*INTERCEPT_GOLD} золота.`,` Earned: +${b.intercepts*INTERCEPT_GOLD} gold.`):''):null;
+  const escort=b.escortStatus;
+  const escortText=escort?F(`Путь ${escort.leg}/${escort.total} · `,`Route ${escort.leg}/${escort.total} · `)+(
+    escort.state==='ambush'?F(`Караван ждёт: врагов ${escort.enemies}`,`Caravan stopped: ${escort.enemies} enemies`):
+    escort.state==='waiting'?F(`Караван ждёт тебя · ${Math.round(escort.distance)} м`,`Caravan is waiting · ${Math.round(escort.distance)} m`):
+    escort.state==='fallen'?F('Караван ждёт возрождения','Caravan is waiting for you to respawn'):
+    F('Караван идёт. Держись рядом.','Caravan moving. Stay close.')):null;
+  const convoyProgress=$('fifthConvoyProgress') as HTMLProgressElement;
+  convoyProgress.hidden=!escort;
+  if(escort){
+    if(convoyProgress.max!==escort.total)convoyProgress.max=escort.total;
+    if(convoyProgress.value!==escort.leg)convoyProgress.value=escort.leg;
+    const label=F('Путь каравана','Caravan route progress');
+    if(convoyProgress.getAttribute('aria-label')!==label)convoyProgress.setAttribute('aria-label',label);
+  }
+  $('fifthCatchWagon').hidden=!escort||!escort.far||escort.state==='fallen';
+  T('fifthCatchWagon',F('Догнать караван','Catch up to caravan'));
   const guide=b.openingGuided;
   const mobile=matchMedia('(pointer: coarse)').matches;
   const guideText=!b.openingMoved?(mobile?F('Коснись земли или потяни слева, чтобы идти к золотой метке.','Tap the ground or drag on the left to move toward the gold marker.'):F('Кликни по земле у золотой метки. Можно идти и на WASD.','Click the ground near the gold marker. WASD also moves.')):
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??status);
+  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??escortText??status);
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
@@ -1825,8 +1846,17 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
       c.beginPath();c.moveTo(x+ux*15,y+uy*15);c.lineTo(x+ux*5-uy*6,y+uy*5+ux*6);
       c.lineTo(x+ux*5+uy*6,y+uy*5-ux*6);c.closePath();c.stroke();c.fill();
     }
-    c.fillStyle=m.color;c.strokeStyle='#18131f';c.beginPath();c.moveTo(x,y-7);c.lineTo(x+7,y);c.lineTo(x,y+7);c.lineTo(x-7,y);c.closePath();c.fill();c.stroke();
-    const label=m.name?fifthText(m.name):labels[m.label];c.strokeText(label,x,y-12,140);c.fillText(label,x,y-12,140);
+    c.fillStyle=m.color;c.strokeStyle='#18131f';
+    if(m.label==='wagon'){
+      c.save();c.translate(x,y);c.lineWidth=2;
+      const k=off ? .72 : view3d ? 1.06 : 1.15;c.scale(k,k);
+      c.fillStyle='#77462f';c.fillRect(-14,-5,28,10);c.strokeRect(-14,-5,28,10);
+      c.fillStyle='#f3c672';c.beginPath();c.moveTo(-11,-4);c.lineTo(-7,-12);c.lineTo(7,-12);c.lineTo(11,-4);c.closePath();c.fill();c.stroke();
+      for(const q of [-8,8]){c.fillStyle='#bc9263';c.beginPath();c.arc(q,5,4,0,Math.PI*2);c.fill();c.stroke();}
+      c.restore();c.fillStyle=m.color;
+    }else{c.beginPath();c.moveTo(x,y-7);c.lineTo(x+7,y);c.lineTo(x,y+7);c.lineTo(x-7,y);c.closePath();c.fill();c.stroke();}
+    const label=m.name?fifthText(m.name):labels[m.label];const rise=m.label==='wagon'?18:12;
+    c.strokeText(label,x,y-rise,140);c.fillText(label,x,y-rise,140);
   }
   c.restore();
 }
@@ -1870,6 +1900,11 @@ function runFifth(p:FifthCheckpoint){
   shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
 }
+$('fifthCatchWagon').onclick=()=>{
+  const escort=fifth?.escortStatus;
+  if(!fifth||paused||!escort?.far||escort.state==='fallen')return;
+  shopWant=null;sendCmd({t:'moveTo',x:fifth.wagon.x,y:fifth.wagon.y});
+};
 $('fifthIntercept').onclick=()=>{
   const point=fifth?.defenseWarning;
   if(!point||paused)return;

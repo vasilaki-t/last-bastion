@@ -64,6 +64,15 @@ export class FifthBattle {
    wagonLeg=0; waveGuards:EnemyRef[]=[];
   boss:EnemyRef|null=null;
   private startedEscort=false;
+  get escortStatus(){
+    if(this.bonusActive||(this.checkpoint.stage!==2&&this.mission?.kind!=='escort')||this.route.length<2)return null;
+    const h=this.g.heroId,w=this.g.w;
+    const distance=Math.hypot(w.x[h]-this.wagon.x,w.y[h]-this.wagon.y);
+    const enemies=this.remaining();
+    const limit=this.checkpoint.stage===2?(this.startedEscort?8:7):8;
+    return {distance,enemies,far:distance>=limit,leg:this.wagonLeg,total:this.route.length-1,
+      state:!w.alive[h]?'fallen':enemies?'ambush':distance>=limit?'waiting':'moving'} as const;
+  }
   openingGuided=false;
   openingMoved=false;
   private openingOrigin:Point={x:0,y:0};
