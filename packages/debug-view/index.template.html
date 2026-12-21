@@ -271,6 +271,14 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 #fifthObjective p{margin:3px 0 0;color:#fdf4d5}
 #fifthConvoyProgress{display:block;width:100%;height:6px;margin-top:5px;accent-color:#eab965}
 #fifthConvoyProgress[hidden],#fifthCatchWagon[hidden]{display:none}
+@media(max-width:360px) and (min-height:501px){
+  /* “Story” duplicates the stage label; keep gold and the Bastion warning on one line. */
+  body.fifthActive #cTimer{display:none}
+  body.fifthActive #top .chips{flex-wrap:nowrap;gap:4px}
+  body.fifthActive #top #cGold{min-width:0}
+  body.fifthActive #top #cGold b{overflow:hidden;text-overflow:ellipsis}
+  body.fifthActive #top #cBast{flex:none}
+}
 body.fifthActive #bossBar[data-ward="true"] i{border-color:#79d8f5}
 body.fifthActive #bossBar[data-ward="true"] s{background:linear-gradient(90deg,#288ba9,#9ee9fb)}
 @media(max-width:600px) and (min-height:501px){
