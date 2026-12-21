@@ -1433,7 +1433,7 @@ function hud() {
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
   if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
   const w = g.w, h = g.heroId;
-  if(storyBattle?.practice)T('cWave',F('Дуэль с титаном','Titan duel'));
+  if(storyBattle?.practice)T('cWave',F('Дуэль с боссом','Boss duel'));
   else if(storyBattle) T('cWave',F('Этап','Stage')+' '+(storyBattle.checkpoint.stage+1)+'/'+FIFTH_TOTAL);
   else Hh('cWave', `${g.chapter.id > 1 ? '<i class="chn" title="Карта ' + g.chapter.id + '">' + ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][g.chapter.id] + '</i>' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + (g.lastWave - g.chapter.waveOffset)}`);
   { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); T('buffB',t);el.hidden=!t; }
@@ -1717,12 +1717,13 @@ function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoi
   }):[]));
 }
 const frostTime=(ms:number)=>(ms/1000).toLocaleString(displayLocale(),{maximumFractionDigits:1})+F(' с','s');
-function frostBest(hero:string){try{return readFrostRecords(store().getItem(FROST_RECORD_KEY))[hero];}catch{return undefined;}}
-function logFrostWin(hero:string,ms:number){
+const SIEGE_PRACTICE_KEY='lb_siege_practice_v1';
+function practiceBest(hero:string,key=FROST_RECORD_KEY){try{return readFrostRecords(store().getItem(key))[hero];}catch{return undefined;}}
+function logPracticeWin(hero:string,ms:number,key=FROST_RECORD_KEY){
   try{
-    const next=improveFrostRecord(readFrostRecords(store().getItem(FROST_RECORD_KEY)),hero,ms);
+    const next=improveFrostRecord(readFrostRecords(store().getItem(key)),hero,ms);
     if(!next)return false;
-    store().setItem(FROST_RECORD_KEY,JSON.stringify({version:1,byHero:next}));return true;
+    store().setItem(key,JSON.stringify({version:1,byHero:next}));return true;
   }catch{return false;}
 }
 function openFifth(){
@@ -1741,7 +1742,12 @@ function openFifth(){
     won?F('Кампания пройдена','Campaign complete'):F('Этап пройден','Stage cleared'):
     F('Пятый удар','The Fifth Strike');
   $('fifthPractice').hidden=!!fifthBreak||!(p&&p.stage>=2&&p.carry&&!p.sunken);
-  const best=p?frostBest(p.hero):undefined;
+  const best=p?practiceBest(p.hero):undefined;
+  const siegeBest=p?practiceBest(p.hero,SIEGE_PRACTICE_KEY):undefined;
+  $('fifthSiegePractice').hidden=!!fifthBreak||!(p&&p.stage>=7&&p.carry&&!p.sunken);
+  $('fifthSiegePractice').textContent=F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker')+
+    (siegeBest?F(` · рекорд ${frostTime(siegeBest)}`,` · best ${frostTime(siegeBest)}`):'');
+  $('fifthSiegePractice').title=F('Отдельный бой. Сюжетное сохранение не изменится.','Separate fight. The story save is unchanged.');
   $('fifthPractice').textContent=F('Тренировка: Ледяной титан','Practice: Frost Titan')+
     (best?F(` · рекорд ${frostTime(best)}`,` · best ${frostTime(best)}`):'');
   $('fifthPractice').title=F('Отдельный бой. Не меняет сюжет, золото и снаряжение.','Separate fight. Story, gold, and equipment are unchanged.');
@@ -1839,8 +1845,10 @@ function finishFifth(){
   if(fifth.practice){
     if(fifth.result==='won'){
       const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
-      const best=logFrostWin(fifth.checkpoint.hero,ms);
-      fifthNotice=F(`Титан повержен за ${frostTime(ms)}.`,`Titan defeated in ${frostTime(ms)}.`)+
+      const siege=fifth.practiceBoss==='siege_breaker';
+      const best=logPracticeWin(fifth.checkpoint.hero,ms,siege?SIEGE_PRACTICE_KEY:FROST_RECORD_KEY);
+      fifthNotice=(siege?F(`Сокрушитель повержен за ${frostTime(ms)}.`,`Siege Breaker defeated in ${frostTime(ms)}.`):
+        F(`Титан повержен за ${frostTime(ms)}.`,`Titan defeated in ${frostTime(ms)}.`))+
         (best?F(' Новый личный рекорд!',' New personal best!'):'')+
         F(' Прогресс сюжета не изменился.',' Story progress is unchanged.');
     }else fifthNotice=F('Тренировка окончена. Прогресс сюжета не изменился.','Practice ended. Story progress is unchanged.');
@@ -1876,7 +1884,7 @@ function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
   const m=b.mission;
-  T('fifthStage',b.practice?F('Тренировка: Ледяной титан','Practice: Frost Titan'):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  T('fifthStage',b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
   const status=b.checkpoint.sunken?F(`Остров ${b.wave}/3 · Иди по мостам.`,`Island ${b.wave}/3 · Stay on the bridges.`)+
     (b.remaining()?F(` Врагов: ${b.remaining()}`,` Enemies: ${b.remaining()}`):F(' Подойди к зелёной метке.',' Approach the green marker.')):m&&b.bonusActive&&m.bonus?[fifthText(m.bonus.objective),b.ward?F('Освободи голубую печать','Break the blue ward'):b.remaining()?F(`Врагов: ${b.remaining()}`,`Enemies: ${b.remaining()}`):F('Подойди к зелёной метке','Approach the green marker')].join(' · ')
    :m? [fifthText(m.objective), m.kind==='escort'?F(b.remaining()?'Устрани засаду':'Держись рядом с караваном',b.remaining()?'Clear the ambush':'Stay near the caravan'):
@@ -1928,13 +1936,15 @@ function renderFifthHud(b:FifthBattle){
   const boss=b.boss&&b.alive(b.boss)?b.boss:null;
   const ward=b.wardStatus;
   const danger=!!boss&&dodgeWarning(b.g);
-  const titan=boss&&b.g.enemyTypes[b.g.w.type[boss.id]]==='frost_titan';
+  const bossId=boss?b.g.enemyTypes[b.g.w.type[boss.id]]:null;
+  const titan=bossId==='frost_titan';
   const cue=danger?(b.g.canDodge()?F('Удар близко! Уклоняйся за красный круг.','Impact soon! Dodge out of the red circle.'):
     F('Удар близко! Выходи из красного круга.','Impact soon! Move out of the red circle.')):ward?(
     ward.guards?F(`Босс защищён. Стражей у голубой печати: ${ward.guards}.`,`Boss protected. Blue ward guards: ${ward.guards}.`):
     ward.nearby?F('Держи печать, пока не заполнится шкала.','Hold the ward until the bar fills.'):
     F('Стражи побеждены. Встань на голубую метку.','Guards defeated. Stand on the blue marker.')):
-    titan?F('Смотри под ноги: титан оглушает в красном круге.','Watch your feet: the Titan stuns inside the red circle.'):'';
+    titan?F('Смотри под ноги: титан оглушает в красном круге.','Watch your feet: the Titan stuns inside the red circle.'):
+    b.practiceBoss==='siege_breaker'?F('Выходи из красного круга. Атакуй, когда спадёт броня.','Leave the red circle. Attack when its armor drops.'):'';
   const cueMode=danger?'danger':ward?'ward':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
@@ -1960,7 +1970,7 @@ function renderFifthHud(b:FifthBattle){
     b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',b.practice?F(`Победи титана · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the Titan · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??escortText??captureText??status);
+  T('fifthTask',b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):defense??escortText??captureText??status);
   $('fifthIntercept').hidden=!warning;
   T('fifthIntercept',F('К месту атаки','Move to intercept'));
   $('fifthSkipGuide').hidden=!guide;
@@ -2056,6 +2066,12 @@ $('fifthPractice').onclick=()=>{
   if(!p||p.stage<2||!p.carry||p.sunken)return;
   fifthReplayReturn=null;
   runFifth({...p,stage:3,bonusRequested:undefined,sunken:undefined},true);
+};
+$('fifthSiegePractice').onclick=()=>{
+  const p=fifthMemory;
+  if(!p||p.stage<7||!p.carry||p.sunken)return;
+  fifthReplayReturn=null;
+  runFifth({...p,stage:9,bonusRequested:undefined,sunken:undefined},true);
 };
 function runFifth(p:FifthCheckpoint,practice=false){
   if(transport)leaveRoom();

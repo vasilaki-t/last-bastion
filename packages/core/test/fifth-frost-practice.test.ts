@@ -19,6 +19,17 @@ describe('Optional Frost Titan practice',()=>{
     expect(b.nextCheckpoint()).toBeNull();
     expect(JSON.stringify(p)).toBe(bytes);
   });
+  it('keeps the siege sparring fight independent of chapter encounters and save progress',()=>{
+    const b=new FifthBattle({...initial,stage:9},true),g=b.g;
+    expect(b.practiceBoss).toBe('siege_breaker');
+    expect(b.waveGuards).toHaveLength(1);
+    expect(b.markers()[0]).toMatchObject({label:'boss',name:{en:'Siege Breaker'}});
+    const id=b.boss!.id;
+    expect(g.w.gold[id]).toBe(0);
+    g.damage(id,1e8,g.heroId);
+    expect(b.update()).toBe('won');
+    expect(b.nextCheckpoint()).toBeNull();
+  });
   it('keeps the real stage 3 initial waves',()=>{
     const normal=new FifthBattle({...initial,stage:3});
     expect(normal.wave).toBe(0);

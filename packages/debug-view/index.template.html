@@ -209,7 +209,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <section id="fifthRouteLabel" hidden aria-labelledby="fifthRoutePrompt"><h2 id="fifthRoutePrompt"></h2><div id="fifthRouteCards" role="group" aria-labelledby="fifthRoutePrompt"></div><select id="fifthRoute" hidden></select></section>
 <label id="fifthRewardLabel" hidden><span id="fifthRewardPrompt"></span> <select id="fifthReward"></select></label><label id="fifthBonusLabel" class="switch" hidden><input type="checkbox" id="fifthBonus"><i></i><span id="fifthBonusText"></span></label>
 <details id="fifthMapBrief" hidden><summary id="fifthMapTitle"></summary><div id="fifthMapArt"></div></details>
-<p id="fifthAuto" hidden></p><button id="fifthExplore" type="button" hidden></button> <button id="fifthPractice" type="button" hidden></button> <button id="fifthPlay" class="go" type="button"></button> <button id="fifthHold" type="button" hidden></button> <button id="fifthReset" type="button" hidden></button> <button id="fifthClose" type="button"></button>
+<p id="fifthAuto" hidden></p><button id="fifthExplore" type="button" hidden></button> <button id="fifthPractice" type="button" hidden></button> <button id="fifthSiegePractice" type="button" hidden></button> <button id="fifthPlay" class="go" type="button"></button> <button id="fifthHold" type="button" hidden></button> <button id="fifthReset" type="button" hidden></button> <button id="fifthClose" type="button"></button>
 </div></div>
 <style>
 .fifthActive #wave,.fifthActive #sgWave{display:none}
@@ -251,7 +251,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 #fifthOv[data-between="1"]{z-index:12;background:rgba(10,14,20,.50)}
 #fifthOv[data-between="1"] .card{border-color:#a38650;box-shadow:0 16px 48px #08090dc9}
 #fifthAuto{color:#e9c67e;font-size:13px;font-variant-numeric:tabular-nums}
-#fifthPractice{border-color:#78acb9;color:#d6f4fb}#fifthPractice[hidden],#fifthHold[hidden],#fifthAuto[hidden],#fifthJournal[hidden],#fifthMapBrief[hidden]{display:none}
+#fifthPractice,#fifthSiegePractice{border-color:#78acb9;color:#d6f4fb}#fifthSiegePractice[hidden],#fifthPractice[hidden],#fifthHold[hidden],#fifthAuto[hidden],#fifthJournal[hidden],#fifthMapBrief[hidden]{display:none}
 #fifthMapBrief{margin:8px 0;text-align:left}#fifthMapBrief summary{cursor:pointer}#fifthMapArt svg{display:block;width:100%;height:auto;margin-top:6px;border-radius:10px}
 #fifthBonusLabel[hidden]{display:none}
 #fifthJournal{margin:8px 0;text-align:left}#fifthJournal summary{cursor:pointer}#fifthJournal ol{padding-inline-start:24px}#fifthJournal li{margin:4px 0;color:#f2deab}#fifthJournal li[aria-current]{color:#fff;font-weight:bold}

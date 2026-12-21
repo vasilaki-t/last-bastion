@@ -109,8 +109,9 @@ export class FifthBattle {
       nearby:!!w.alive[h]&&Math.hypot(w.x[h]-this.ward.x,w.y[h]-this.ward.y)<=4,
       progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
   }
+  get practiceBoss(){return !this.practice?null:this.checkpoint.stage===3?'frost_titan':'siege_breaker';}
   constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false){
-    if(practice&&checkpoint.stage!==3)throw new Error('Unsupported story practice');
+    if(practice&&checkpoint.stage!==3&&checkpoint.stage!==9)throw new Error('Unsupported story practice');
     const {stage,hero,seed,carry}=checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
@@ -119,7 +120,16 @@ export class FifthBattle {
     this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
-    if(this.mission){
+    if(this.practice){
+      this.wave=g.wave=3;
+      if(stage===3)this.spawnPassBoss(false);
+      else{
+        this.boss=this.spawn('siege_breaker',12,9,.2);
+        const w=g.w,e=this.boss.id;
+        w.hp[e]=w.maxHp[e]=920;w.xp[e]=0;w.gold[e]=0;
+        this.waveGuards=[this.boss];
+      }
+    } else if(this.mission){
       g.storyEnemyAbilityScale=1+(this.mission.chapter-3)*.12;
       if(checkpoint.tactic==='provisions'&&this.mission.choice&&!checkpoint.sunken)g.gold+=suppliesGold(this.mission);
       if(checkpoint.sunken){
@@ -158,9 +168,6 @@ export class FifthBattle {
       const h=g.heroId;
       g.w.x[h]=this.wagon.x>0?this.wagon.x-3:this.wagon.x+3;g.w.y[h]=this.wagon.y;
       if(this.smith)g.gold+=250;
-    } else if(this.practice){
-      this.wave=g.wave=3;
-      this.spawnPassBoss(false);
     } else this.wait=7;
   }
   private spawn(type:string,x:number,y:number,scale:number):EnemyRef {
@@ -182,6 +189,10 @@ export class FifthBattle {
     if(this.result)return this.result;
     const g=this.g,dt=g.dt,w=g.w,h=g.heroId,hero={x:w.x[h],y:w.y[h]},stage=this.checkpoint.stage;
     if(g.state==='lost'){this.result=this.bonusActive?'won':'lost';return this.result;}
+    if(this.practice){
+      if(!this.remaining())this.result='won';
+      return this.result;
+    }
     if(this.mission)return this.advanceMission(hero,!!w.alive[h],dt);
     if(stage===0){
       if(!this.openingMoved&&d(hero,this.openingOrigin)>=1.25)this.openingMoved=true;
@@ -364,6 +375,10 @@ export class FifthBattle {
     return this.result;
   }
   markers():Marker[]{
+    if(this.practice)return this.boss&&this.alive(this.boss)?[{
+      x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6',
+      name:this.practiceBoss==='siege_breaker'?{ru:'Осадный сокрушитель',en:'Siege Breaker'}:{ru:'Ледяной титан',en:'Frost Titan'}
+    }]:[];
     if(this.mission){
       if(this.ward)return [{...this.ward,label:'ward',color:'#89e5ff'}];
       if(this.bonusActive&&this.site)return [{...this.site,label:'site',color:'#9be5a4',name:this.checkpoint.sunken?keepEncounters[this.wave-1]?.label:this.mission.bonus?.title}];
