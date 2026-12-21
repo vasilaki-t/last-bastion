@@ -75,6 +75,9 @@ export const oasisWaterAid=(p:FifthCheckpoint)=>p.stage===OASIS_REFUGE_STAGE&&!!
 export const BROKEN_AMBUSH_STAGE=13;
 export const ROAD_HOME_STAGE=15;
 export const roadHomeScouts=(p:FifthCheckpoint)=>p.stage===ROAD_HOME_STAGE&&!!p.stars?.includes(BROKEN_AMBUSH_STAGE);
+export const SIEGE_RESERVE_STAGE=17;
+export const FINALE_SIEGE_WAVE=2;
+export const brokeSiegeReserve=(p:FifthCheckpoint)=>p.stage===FIFTH_TOTAL-1&&!!p.stars?.includes(SIEGE_RESERVE_STAGE);
 export const HIDDEN_ANCHOR_STAGE=18;
 export const openedCaptainWard=(p:FifthCheckpoint)=>p.stage===FIFTH_TOTAL-1&&!!p.stars?.includes(HIDDEN_ANCHOR_STAGE);
 export const BOSS_WARD_HOLD=1.6;
@@ -110,7 +113,7 @@ export class FifthBattle {
       !this.g.w.alive[this.g.heroId]||this.wait<=0||this.remaining())return null;
     const spec=m.encounters[this.wave];if(!spec)return null;
     return {...xy(spec.at??lateAttackSites[this.wave%4]),label:spec.label??m.title,
-      siege:spec.enemies.filter(id=>id==='catapult').length,boss:spec.boss};
+      siege:brokeSiegeReserve(this.checkpoint)&&this.wave+1===FINALE_SIEGE_WAVE?0:spec.enemies.filter(id=>id==='catapult').length,boss:spec.boss};
   }
   callIncomingAttack(){
     if(!this.incomingAttack)return false;
@@ -401,8 +404,9 @@ export class FifthBattle {
     const dps=Math.max(1,Math.min(65+tier*28,w.dmg[hero]/Math.max(0.25,w.atkInt[hero])));
     const scouts=this.checkpoint.tactic==='scouts'&&!!this.mission?.choice&&this.wave===1;
     this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;g.storyRift=undefined;g.storyBog=undefined;g.storyCaptainEcho=undefined;this.lightningOpenedUntil=0;
-    const enemies=roadHomeScouts(this.checkpoint)&&!override&&this.wave===3?
-      spec.enemies.map(id=>id==='catapult'?'crossbow':id):spec.enemies;
+    const suppressSiege=!override&&(roadHomeScouts(this.checkpoint)&&this.wave===3||
+      brokeSiegeReserve(this.checkpoint)&&this.wave===FINALE_SIEGE_WAVE);
+    const enemies=suppressSiege?spec.enemies.map(id=>id==='catapult'?'crossbow':id):spec.enemies;
     this.waveGuards=enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
       const a=i*2.399, r=3+i*.5;
       const ref=this.spawn(id,x+Math.cos(a)*r,y+Math.sin(a)*r,0.38), e=ref.id;

@@ -9,7 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayWithChoice, lastConvoyAid, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade } from './quickBuy';
@@ -1958,6 +1958,7 @@ function openFifth(){
   if(p&&forgeArmoryAid(p))$('fifthIntro').textContent+='\n\n'+F('Ты зачистил оружейную. Тяжёлый страж во второй засаде остался без части брони.','You cleared the armory. The heavy guard in the second ambush lost part of its armor.');
   if(p&&oasisWaterAid(p))$('fifthIntro').textContent+='\n\n'+F('Запас воды уцелел: в убежищах восстановится 35% здоровья вместо 25%.','The reserve water is safe: shelters restore 35% health instead of 25%.');
   if(p&&roadHomeScouts(p))$('fifthIntro').textContent+='\n\n'+F('Ты сорвал засаду на переправе. У караульного поста не осталось катапульты, но дорогу держат стрелки.','You broke the ambush at the crossing. The guard post lost its catapult, but marksmen still hold the road.');
+  if(p&&brokeSiegeReserve(p))$('fifthIntro').textContent+='\n\n'+F('Ты разбил резерв у ворот. Во второй атаке финала катапульту заменят стрелки.','You broke the reserve at the gate. Marksmen replace the catapult in the finale’s second attack.');
   if(p&&openedCaptainWard(p))$('fifthIntro').textContent+='\n\n'+F('Ты разрушил потайной якорь: у печати Капитана остался один страж вместо двух.','You broke the hidden anchor: the Captain’s ward has one guard instead of two.');
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
   $('fifthProgress').textContent+=' · '+F(`звёзды: ${p?.stars?.length??0}/${FIFTH_BONUSES}`,`side objective stars: ${p?.stars?.length??0}/${FIFTH_BONUSES}`);
@@ -1967,6 +1968,7 @@ function openFifth(){
   if(stage===FORGE_ARMORY_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Ослабляет тяжёлого стража в следующей засаде.','Weakens the heavy guard in the next convoy ambush.');
   if(stage===RESERVE_WATER_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Следующие убежища восстановят 35% здоровья вместо 25%.','The next shelters restore 35% health instead of 25%.');
   if(stage===BROKEN_AMBUSH_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Убирает катапульту с дороги обоза в «Дороге домой».','Removes a catapult from the convoy’s path in The Road Home.');
+  if(stage===SIEGE_RESERVE_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('Убирает катапульту из второй атаки финала.','Removes the catapult from the finale’s second attack.');
   if(stage===HIDDEN_ANCHOR_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('В финале одним стражем у печати Капитана меньше.','Removes one guard from the Captain’s ward in the finale.');
   $('fifthJournal').hidden=!!fifthBreak;
   $('fifthJournalTitle').textContent=F('Главы кампании','Campaign chapters');
