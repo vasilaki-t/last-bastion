@@ -32,6 +32,7 @@ const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
+let fifthBreak:{outcome:'won'|'lost'|'replay'; remaining:number|null}|null=null;
 const run = { dmg: 0, gold: 0, start: 0, deaths: 0 };
 let historyMemory:RunEntry[] = [];
 function saveJournal(entry:RunEntry) {
@@ -470,7 +471,7 @@ addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.
 const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const j = joy; joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); if (!j.far && !pinch && e.type === 'pointerup' && performance.now() - (j.t0 ?? 0) < 350) tapAt(j.ox, j.oy); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
 addEventListener('keydown', e => {
-  if (!game) return;
+  if (!game || fifthBreak) return;
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
   if (e.code === 'Space') {
@@ -623,6 +624,7 @@ function handle(ev: GameEvent[]) {
 // ---------- pause, vibration, fullscreen (phone comforts) ----------
 let paused = false;
 function setPaused(p: boolean) {
+  if(fifthBreak)return;
   if (!game || game.state !== 'playing') p = false;
   paused = p; setAudioPaused(p); $('pauseOv').hidden = !p; $('pause').textContent = p ? '▶' : '❚❚';
   if (p && joy) joy = null;
@@ -636,7 +638,7 @@ function vib(p: number | number[], gap = 0) { const now = performance.now(); if 
 let desyncShown = false;
 let net: Lockstep | null = null, me = 0, transport: Transport | null = null, netPub = 0, waitT = 0;
 /** Every UI command goes through here: straight into the game alone, through lockstep in co-op. */
-function sendCmd(c: Command) { if (!game || (fifth?.g===game && c.t==='callWave')) return; if (net) net.send(c); else game.push(c); }
+function sendCmd(c: Command) { if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return; if (net) net.send(c); else game.push(c); }
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
@@ -826,6 +828,11 @@ function frame(now: number) {
     pushMove();
     acc += dt * speed;
     while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
+  }
+  if(fifthBreak?.remaining!=null&&!document.hidden){
+    fifthBreak.remaining=Math.max(0,fifthBreak.remaining-dt);
+    showFifthCountdown();
+    if(fifthBreak.remaining===0)continueFifth();
   }
   const tSim = performance.now();
   if (r3d && game) r3d.alpha = Math.min(1, Math.max(0, acc / game.dt)); // draw between the last two ticks
@@ -1645,10 +1652,16 @@ function openFifth(){
   reward.replaceChildren(new Option(F('Сапоги · двигайся быстрее','Boots · move faster'),'boots'),
     new Option(F('Железный шлем · больше здоровья','Iron Helm · more health'),'iron_helm'));
   reward.value=p?.openingReward??'boots';
-  $('fifthTitle').textContent=F('Пятый удар','The Fifth Strike');
-  $('fifthExplore').hidden=!(p&&p.stage>SUNKEN_STAGE);
+  const won=stage>=FIFTH_TOTAL;
+  $('fifthOv').dataset.between=fifthBreak?'1':'0';
+  $('fifthTitle').textContent=fifthBreak?
+    fifthBreak.outcome==='lost'?F('Можно повторить','Try again'):
+    fifthBreak.outcome==='replay'?fifthText(SUNKEN_NAME):
+    won?F('Кампания пройдена','Campaign complete'):F('Этап пройден','Stage cleared'):
+    F('Пятый удар','The Fifth Strike');
+  $('fifthExplore').hidden=!!fifthBreak||!(p&&p.stage>SUNKEN_STAGE);
   $('fifthExplore').textContent=fifthText(SUNKEN_NAME);
-  $('fifthMapBrief').hidden=stage<SUNKEN_STAGE;
+  $('fifthMapBrief').hidden=stage<SUNKEN_STAGE||(!!fifthBreak&&stage!==SUNKEN_STAGE);
   $('fifthMapTitle').textContent=F('Карта: Затопленная крепость','Map: Sunken Keep');
   if(stage>=SUNKEN_STAGE)$('fifthMapArt').innerHTML=sunkenKeepBriefing(displayLocale()!=='ru-RU');
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
@@ -1658,6 +1671,7 @@ function openFifth(){
   $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
   fifthBonus.checked=!!p?.bonusRequested;
   $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(stage===SUNKEN_STAGE?SUNKEN_NAME:m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  $('fifthJournal').hidden=!!fifthBreak;
   $('fifthJournalTitle').textContent=F('Главы кампании','Campaign chapters');
   const groups=new Map<string,{first:number;last:number}>();
   for(let i=0;i<FIFTH_TOTAL;i++){
@@ -1679,33 +1693,55 @@ function openFifth(){
      [new Option(F('Короткая тропа кузнеца','Blacksmith’s shortcut'),'short'),new Option(F('Укрытая тропа лекаря','Healer’s sheltered path'),'sheltered')]));
   fifthRoute.value=choice?p?.tactic??'provisions':p?.path??'short';
   $('fifthPlay').hidden=stage>=FIFTH_TOTAL;
-  $('fifthPlay').textContent=stage===0?F('Играть: спасение кузнеца','Play: rescue the blacksmith'):F('Начать этап','Start stage');
-  $('fifthReset').textContent=F('Начать заново','Restart story');$('fifthReset').hidden=!p;
+  $('fifthPlay').textContent=fifthBreak?(fifthBreak.outcome==='lost'?F('Повторить этап','Retry stage'):F('Продолжить','Continue')):
+    stage===0?F('Играть: спасение кузнеца','Play: rescue the blacksmith'):F('Начать этап','Start stage');
+  $('fifthReset').textContent=F('Начать заново','Restart story');$('fifthReset').hidden=!!fifthBreak||!p;
   $('fifthClose').textContent=F('В меню','Main menu');
   const current=fifthHero.value;
   fifthHero.replaceChildren(...Object.entries(content.heroes).map(([id,h])=>new Option(t(h.name),id)));
   if(current)fifthHero.value=current;
-  $('fifthOv').hidden=false;$('start').inert=true;
+  $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
   $(stage<FIFTH_TOTAL?'fifthPlay':'fifthClose').focus();
 }
 function closeFifth(){
   $('fifthOv').hidden=true;$('start').inert=false;$('fifthBtn').focus();
 }
-function leaveFifth(){
+function clearFifthBattle(){
+  fifthBreak=null;
   fifth=null;game=null;acc=0;joy=null;shopOpen=null;
   document.body.classList.remove('fifthActive');
   $('fifthObjective').hidden=true;$('pauseOv').hidden=true;
-  $('start').hidden=false;$('end').hidden=true;showResume();openFifth();
+  $('start').hidden=false;$('end').hidden=true;setPaused(false);showResume();
+}
+function leaveFifth(){clearFifthBattle();openFifth();}
+function showFifthCountdown(){
+  const seconds=fifthBreak?.remaining;
+  $('fifthAuto').hidden=seconds==null;
+  $('fifthHold').hidden=seconds==null;
+  if(seconds!=null){
+    T('fifthAuto',F(`Следующий этап через ${Math.ceil(seconds)} с`,`Next stage in ${Math.ceil(seconds)}s`));
+    T('fifthHold',F('Не спешить','Wait here'));
+  }
+}
+function showFifthBreak(outcome:'won'|'lost'|'replay'){
+  const p=fifthMemory,stage=p?.stage??0, incoming=fifthMission(stage);
+  const decision=(p?.guided&&stage===1&&(p.smith||p.healer))||(stage===2&&p?.smith&&p.healer)||!!incoming?.choice||!!incoming?.bonus;
+  // Hold for a choice or a chapter boundary. Within a chapter, keep the action moving.
+  const sameChapter=fifth&&p&&fifthChapter(fifth.checkpoint.stage)===fifthChapter(stage);
+  fifthBreak={outcome,remaining:outcome==='won'&&stage<FIFTH_TOTAL&&!decision&&sameChapter?5:null};
+  paused=true;setAudioPaused(true);acc=0;joy=null;shopOpen=shopWant=null;touches.clear();pendingTap=null;pinch=null;
+  $('shop').hidden=true;$('pauseOv').hidden=true;$('fifthObjective').hidden=true;
+  openFifth();
 }
 function finishFifth(){
-  if(!fifth)return;
+  if(!fifth||fifthBreak)return;
   if(fifthReplayReturn){
     const base=fifthReplayReturn;fifthReplayReturn=null;
     const earned=fifth.bonusDone&&!base.stars?.includes(SUNKEN_STAGE);
     const carry=earned?base.carry?.map(s=>({...s,gold:s.gold+(fifth!.mission?.bonus?.reward??0)})):base.carry;
     if(earned)rememberFifth({...base,carry,stars:[...(base.stars??[]),SUNKEN_STAGE]});
     fifthNotice=fifth.bonusDone?F('Крепость зачищена.','The keep is clear.'):F('Экспедиция завершена. Сюжетный прогресс сохранён.','Trip ended. Story progress is unchanged.');
-    leaveFifth();return;
+    showFifthBreak('replay');return;
   }
   const next=fifth.nextCheckpoint();
   const mission=fifth.mission;
@@ -1714,7 +1750,7 @@ function finishFifth(){
       mission?F(`Награда: +${(mission.reward+(fifth.bonusDone?mission.bonus?.reward??0:0)).toLocaleString(displayLocale())} золота.`,`Reward: +${(mission.reward+(fifth.bonusDone?mission.bonus?.reward??0:0)).toLocaleString(displayLocale())} gold.`):''].filter(Boolean).join(' ')):
     F('Этап не пройден. Можно начать с той же контрольной точки.','Stage failed. Retry from the same checkpoint.');
   if(next) rememberFifth(next);
-  leaveFifth();
+  showFifthBreak(next?'won':'lost');
 }
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
@@ -1773,12 +1809,15 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   c.restore();
 }
 $('fifthBtn').onclick=()=>{fifthNotice='';openFifth();};
-$('fifthClose').onclick=closeFifth;
+const exitFifthSheet=()=>{if(fifthBreak)clearFifthBattle();closeFifth();};
+$('fifthClose').onclick=exitFifthSheet;
+$('fifthHold').onclick=()=>{if(fifthBreak){fifthBreak.remaining=null;showFifthCountdown();$('fifthPlay').focus();}};
 $('fifthReset').onclick=()=>{
   if(!confirm(F('Сбросить только историю «Пятый удар»?','Reset only The Fifth Strike story?')))return;
   fifthNotice='';rememberFifth(null);openFifth();
 };
-$('fifthPlay').onclick=()=>{
+$('fifthPlay').onclick=continueFifth;
+function continueFifth(){
   const hero=fifthHero.value;
   let p=fifthMemory??{version:1,guided:true,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
   if(p.stage>=FIFTH_TOTAL||!Object.hasOwn(content.heroes,p.hero))return;
@@ -1787,7 +1826,7 @@ $('fifthPlay').onclick=()=>{
   if(!p.sunken&&fifthMission(p.stage)?.choice)p={...p,tactic:fifthRoute.value==='scouts'?'scouts':'provisions'};
   if(!p.sunken&&fifthMission(p.stage)?.bonus)p={...p,bonusRequested:fifthBonus.checked};
   fifthReplayReturn=null;rememberFifth(p);runFifth(p);
-};
+}
 $('fifthExplore').onclick=()=>{
   const p=fifthMemory;if(!p||p.stage<=SUNKEN_STAGE)return;
   fifthReplayReturn=p;
@@ -1795,10 +1834,10 @@ $('fifthExplore').onclick=()=>{
 };
 function runFifth(p:FifthCheckpoint){
   if(transport)leaveRoom();
-  stopTracking();fifthNotice='';
+  stopTracking();fifthNotice='';fifthBreak=null;
   try{fifth=new FifthBattle(p);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
-    openFifth();return;
+    clearFifthBattle();openFifth();return;
   }
   closeFifth();unlockAudio();
   game=fifth.g;float=[];rings=[];bolts=[];joy=null;acc=0;speed=1;tut.step=-1;
@@ -1816,7 +1855,7 @@ $('fifthEvac').onclick=()=>{
   fifth.evacuate();if(fifth.result)finishFifth();
 };
 $('fifthExit').onclick=()=>{if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
-$('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeFifth();}});
+$('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();exitFifthSheet();}});
 addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFifth(e.newValue);refreshStoryLaunch();if(!$('fifthOv').hidden)openFifth();}});
 addEventListener('lb-language-change',()=>{
   if(!$('fifthOv').hidden)openFifth();
