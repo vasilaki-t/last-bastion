@@ -1772,6 +1772,7 @@ let detachedStoryStage:number|null=null;
 let fifthLastReplay:FifthCheckpoint|null=null;
 let fifthPrimarySaved=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
+let fifthPracticeFell=false;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
   F('В полночь лесной колокол ударил пять раз. Первый Капитан запустил заклятие, связавшее пять крепостей. Пока Бастион держится, выведи кузнеца и лекаря: их помощь изменит путь через перевал.',
@@ -1871,6 +1872,20 @@ function logReplayWin(p:FifthCheckpoint,score:ReplayScore){
 
 const SIEGE_PRACTICE_KEY='lb_siege_practice_v1';
 const RIFT_PRACTICE_KEY='lb_rift_practice_v1';
+function practiceResultDetails(stage:number){
+  if(stage===6)return {
+    title:F('Владыка разлома','Rift Lord'),key:RIFT_PRACTICE_KEY,
+    tip:F('Когда появится красное кольцо, выйди из него и дождись вспышки, прежде чем атаковать.','When the red ring appears, step outside and wait for the flare before attacking.')
+  };
+  if(stage===9)return {
+    title:F('Осадный сокрушитель','Siege Breaker'),key:SIEGE_PRACTICE_KEY,
+    tip:F('Когда босс поднимает щит, обойди его и бей из зелёного сектора.','When the boss raises its shield, flank it and attack from the green sector.')
+  };
+  return {
+    title:F('Ледяной титан','Frost Titan'),key:FROST_RECORD_KEY,
+    tip:F('Вымани топот и выйди из красного круга. После промаха Титан получит больше урона.','Bait the stomp and leave the red circle. The Titan takes more damage after it misses.')
+  };
+}
 function practiceBest(hero:string,key=FROST_RECORD_KEY){try{return readFrostRecords(store().getItem(key))[hero];}catch{return undefined;}}
 function logPracticeWin(hero:string,ms:number,key=FROST_RECORD_KEY){
   try{
@@ -2077,9 +2092,12 @@ function openFifth(){
   T('fifthRematch',F('Повторить бой','Fight again'));
   $('fifthProgress').hidden=!!fifthPracticeRetry;
   if(fifthPracticeRetry){
-    const siege=fifthPracticeRetry.stage===9;
-    T('fifthTitle',siege?F('Осадный сокрушитель','Siege Breaker'):F('Ледяной титан','Frost Titan'));
-    T('fifthIntro',F('Результат тренировки','Practice result'));
+    const details=practiceResultDetails(fifthPracticeRetry.stage);
+    const best=practiceBest(fifthPracticeRetry.hero,details.key);
+    T('fifthTitle',details.title);
+    T('fifthIntro',fifthPracticeFell?F('На следующую попытку: ','For your next attempt: ')+details.tip:F('Результат тренировки','Practice result'));
+    $('fifthProgress').hidden=best===undefined;
+    if(best!==undefined)T('fifthProgress',F('Личный рекорд: ','Personal best: ')+frostTime(best));
     T('fifthClose',F('К главам','Back to chapters'));
     for(const id of ['fifthPractice','fifthSiegePractice','fifthRiftPractice','fifthExplore','fifthMapBrief','fifthJournal','fifthPlay','fifthReset','fifthRouteLabel','fifthRewardLabel','fifthBonusLabel'])
       $(id).hidden=true;
@@ -2133,11 +2151,12 @@ function finishFifth(){
     leaveFifth();return;
   }
   if(fifth.practice){
+    fifthPracticeFell=fifth.result==='lost';
     if(fifth.result==='won'){
       fifthPracticeRetry=fifth.checkpoint;
       const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
       const siege=fifth.practiceBoss==='siege_breaker',rift=fifth.practiceBoss==='rift_lord';
-      const best=logPracticeWin(fifth.checkpoint.hero,ms,rift?RIFT_PRACTICE_KEY:siege?SIEGE_PRACTICE_KEY:FROST_RECORD_KEY);
+      const best=logPracticeWin(fifth.checkpoint.hero,ms,practiceResultDetails(fifth.checkpoint.stage).key);
       fifthNotice=(siege?F(`Сокрушитель повержен за ${frostTime(ms)}.`,`Siege Breaker defeated in ${frostTime(ms)}.`):
         rift?F(`Владыка разлома повержен за ${frostTime(ms)}.`,`Rift Lord defeated in ${frostTime(ms)}.`):F(`Титан повержен за ${frostTime(ms)}.`,`Titan defeated in ${frostTime(ms)}.`))+
         (best?F(' Новый личный рекорд!',' New personal best!'):'')+
