@@ -46,6 +46,8 @@ export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
   if(p.stage!==19)return null;
   return p.smith&&(!p.healer||p.path!=='sheltered')?'smith':p.healer?'healer':null;
 }
+export const HIDDEN_ANCHOR_STAGE=18;
+export const openedCaptainWard=(p:FifthCheckpoint)=>p.stage===FIFTH_TOTAL-1&&!!p.stars?.includes(HIDDEN_ANCHOR_STAGE);
 export const BOSS_WARD_HOLD=1.6;
 export const BOSS_WARD_RADIUS=4;
 export const CAPTURE_RADIUS=4;
@@ -364,7 +366,7 @@ export class FifthBattle {
       this.ward=xy(road.at(-2)!);
       if(Math.hypot(ex-this.ward.x,ey-this.ward.y)<7)this.ward=xy(g.c.map.gates[0].road.at(-2)!);
       this.hold=0;
-      this.wardGuards=this.encounter(this.ward,['crossbow','plate'],.2);
+      this.wardGuards=this.encounter(this.ward,openedCaptainWard(this.checkpoint)&&g.enemyTypes[w.type[ward.id]]==='void_herald'?['plate']:['crossbow','plate'],.2);
       for(const e of this.wardGuards){
         w.hp[e.id]=w.maxHp[e.id]=Math.max(50,Math.min(420,w.dmg[h]*2.1));
         w.dmg[e.id]=Math.min(w.dmg[e.id],w.maxHp[h]*.026);w.armor[e.id]=Math.min(w.armor[e.id],14);

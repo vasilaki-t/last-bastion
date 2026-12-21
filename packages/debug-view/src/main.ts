@@ -5,7 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, lastConvoyAid, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, lastConvoyAid, openedCaptainWard, HIDDEN_ANCHOR_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy } from './quickBuy';
@@ -1828,11 +1828,13 @@ function openFifth(){
   if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
     F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
     F('Спасённый лекарь снова с вами: в засадах его лечение рядом с обозом вдвое сильнее.','The rescued healer is back: healing near the caravan doubles during ambushes.'));
+  if(p&&openedCaptainWard(p))$('fifthIntro').textContent+='\n\n'+F('Ты разрушил потайной якорь: у печати Капитана остался один страж вместо двух.','You broke the hidden anchor: the Captain’s ward has one guard instead of two.');
   $('fifthProgress').textContent=F(`Пройдено этапов: ${stage} из ${FIFTH_TOTAL} · 7 глав`,`Missions complete: ${stage} of ${FIFTH_TOTAL} · 7 chapters`);
   $('fifthProgress').textContent+=' · '+F(`звёзды: ${p?.stars?.length??0}/${FIFTH_BONUSES}`,`side objective stars: ${p?.stars?.length??0}/${FIFTH_BONUSES}`);
   $('fifthBonusLabel').hidden=!!p?.sunken||!m?.bonus;
   fifthBonus.checked=!!p?.bonusRequested;
   $('fifthBonusText').textContent=m?.bonus?F('Дополнительное поручение: ','Side objective: ')+fifthText(stage===SUNKEN_STAGE?SUNKEN_NAME:m.bonus.title)+' · +'+m.bonus.reward.toLocaleString(displayLocale())+F(' золота и звезда',' gold and a star'):'';
+  if(stage===HIDDEN_ANCHOR_STAGE&&m?.bonus)$('fifthBonusText').textContent+=' · '+F('В финале одним стражем у печати Капитана меньше.','Removes one guard from the Captain’s ward in the finale.');
   $('fifthJournal').hidden=!!fifthBreak;
   $('fifthJournalTitle').textContent=F('Главы кампании','Campaign chapters');
   const groups=new Map<string,{first:number;last:number}>();
