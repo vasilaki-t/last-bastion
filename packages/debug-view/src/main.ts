@@ -476,10 +476,13 @@ function goStoryObjective(p:{x:number;y:number},preferred?:readonly {x:number;y:
 function tapAt(cx: number, cy: number) {
   if (!game) return;
   // Clamped story markers remain real navigation targets on narrow screens.
-  if(fifth?.g===game&&fifth.checkpoint.stage<=1){
+  if(fifth?.g===game){
+    const opening=fifth.checkpoint.stage<=1,clearedSite=fifth.readySite;
     const marker=fifth.markers().find(m=>{
-      const at=fifthMarkerScreen(m);
-      return (m.label==='attack'||m.label==='siege'||Math.hypot(at.at.x-at.x,at.at.y-at.y)>8)&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
+      const at=fifthMarkerScreen(m),off=Math.hypot(at.at.x-at.x,at.at.y-at.y)>8;
+      const canTap=opening?(m.label==='attack'||m.label==='siege'||off):
+        (m.label==='site'&&!!clearedSite&&m.x===clearedSite.x&&m.y===clearedSite.y&&off);
+      return canTap&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
     });
     if(marker){
       shopWant=null;
