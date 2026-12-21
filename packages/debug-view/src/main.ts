@@ -1807,6 +1807,12 @@ function finishFifth(){
   if(next) rememberFifth(next);
   showFifthBreak(next?'won':'lost');
 }
+let quickLearnGame:Game|null=null,quickLearnTick=-1;
+function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
+  const g=b.g,h=g.hero;
+  if(b.openingGuided||h.points<=0||!g.w.alive[g.heroId]||fifthBreak||g.state!=='playing')return;
+  return h.def.skillOrder.find((key):key is SkillKey=>KEYS.includes(key as SkillKey)&&canLearn(h,key,g.c));
+}
 function renderFifthHud(b:FifthBattle){
   const stage=b.checkpoint.stage;
   const m=b.mission;
@@ -1881,6 +1887,13 @@ function renderFifthHud(b:FifthBattle){
   }
   $('fifthCatchWagon').hidden=!escort||!escort.far||escort.state==='fallen';
   T('fifthCatchWagon',F('Догнать караван','Catch up to caravan'));
+  const skill=danger?undefined:storySuggestedSkill(b);
+  $('fifthLearn').hidden=!skill;
+  if(skill){
+    const name=t(names[b.g.ability(skill)!.id]??b.g.ability(skill)!.id);
+    const next=(b.g.hero.skills[skill]??0)+1;
+    T('fifthLearn',F(`Умение: ${name} ${next}`,`Skill: ${name} ${next}`));
+  }
   const guide=b.openingGuided;
   const mobile=matchMedia('(pointer: coarse)').matches;
   const guideText=!b.openingMoved?(mobile?F('Коснись земли или потяни слева, чтобы идти к золотой метке.','Tap the ground or drag on the left to move toward the gold marker.'):F('Кликни по земле у золотой метки. Можно идти и на WASD.','Click the ground near the gold marker. WASD also moves.')):
@@ -1994,6 +2007,12 @@ function runFifth(p:FifthCheckpoint){
   shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
 }
+$('fifthLearn').onclick=()=>{
+  if(!fifth||paused||shopOpen||$('fifthLearn').hidden)return;
+  const g=fifth.g,skill=storySuggestedSkill(fifth);
+  if(!skill||(quickLearnGame===g&&quickLearnTick===g.tick))return;
+  quickLearnGame=g;quickLearnTick=g.tick;sendCmd({t:'learn',key:skill});
+};
 $('fifthGoCapture').onclick=()=>{
   const cap=fifth?.captureStatus;
   if(!cap?.eligible||cap.guards||cap.nearby||paused)return;
