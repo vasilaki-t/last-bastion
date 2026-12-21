@@ -1395,10 +1395,16 @@ function bossHud() {
   const el = $('bossBar');
   if (b < 0) { if (!el.hidden) el.hidden = true; bossKey = ''; return; }
   el.hidden = false;
-  const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), waiting = g!.waitingBosses.has(b), k = name + Math.ceil(hp) + waiting;
+  const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), max=w!.maxHp[b], waiting = g!.waitingBosses.has(b);
+  const ward=!!fifth?.ward&&fifth.g===g&&fifth.boss?.id===b;
+  const percent=Math.max(0,Math.min(100,hp/max*100));
+  const k=JSON.stringify([name,max,Math.ceil(hp),waiting,ward,displayLocale()]);
   if (k === bossKey) return; bossKey = k;
-  $('bossName').textContent = waiting ? `Боссы ждут · подойдите на ${g!.c.combat.enemyAggroRadius} м` : `${name} — ${Math.ceil(hp).toLocaleString(displayLocale())} / ${Math.round(w!.maxHp[b]).toLocaleString(displayLocale())}`;
-  $('bossHp').style.width = (hp / w!.maxHp[b] * 100).toFixed(1) + '%';
+  el.dataset.ward=String(ward);
+  $('bossName').textContent = waiting ? `Боссы ждут · подойдите на ${g!.c.combat.enemyAggroRadius} м` : `${name} — ${Math.ceil(hp).toLocaleString(displayLocale())} / ${Math.round(max).toLocaleString(displayLocale())}`;
+  $('bossMeter').setAttribute('aria-valuenow',String(Math.round(percent)));
+  $('bossMeter').setAttribute('aria-valuetext',`${Math.round(percent)}%${ward?F(' · защищён печатью',' · protected by a ward'):''}`);
+  $('bossHp').style.width = percent.toFixed(1) + '%';
 }
 // DOM writes only when a value changes (writing every frame costs layout/parse time on phones).
 const domLast = new Map<string, string>(); let mmTick = 0;
