@@ -1,5 +1,5 @@
 import { content, sunkenKeep } from '@lb/content';
-import { FLAG, Game, KIND, type Carry } from '@lb/core';
+import { FLAG, Game, KIND, learn, type Carry } from '@lb/core';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
 
 export const SUNKEN_STAGE=9;
@@ -11,6 +11,7 @@ const keepEncounters:Encounter[]=[
 ];
 export const FIFTH_KEY='lb_fifth_strike_v1';
 export type Rescue='smith'|'healer';
+export type OpeningReward='boots'|'iron_helm';
 type Point={x:number;y:number};
 export const stages=[
   {ru:'Колокол в лесу',en:'Bell in the Forest'},
@@ -21,7 +22,7 @@ export const stages=[
 export const FIFTH_TOTAL=stages.length+chronicle.length, FIFTH_BONUSES=chronicle.filter(m=>m.bonus).length;
 export function fifthMission(stage:number):ChronicleMission|undefined{return chronicle[stage-stages.length];}
 export type FifthCheckpoint={
-  version:1; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; carry?:Carry[];
+  version:1; guided?:true; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; carry?:Carry[];
 };
 export function readFifth(raw:string|null):FifthCheckpoint|null {
   try{
@@ -29,6 +30,7 @@ export function readFifth(raw:string|null):FifthCheckpoint|null {
     if(!p||p.version!==1||!Object.hasOwn(content.heroes,p.hero)||!Number.isInteger(p.seed)||
       !Number.isInteger(p.stage)||p.stage<0||p.stage>FIFTH_TOTAL||typeof p.smith!=='boolean'||typeof p.healer!=='boolean'||(p.path!==undefined&&p.path!=='short'&&p.path!=='sheltered')||(p.tactic!==undefined&&p.tactic!=='provisions'&&p.tactic!=='scouts'))return null;
     if((p.bonusRequested!==undefined&&typeof p.bonusRequested!=='boolean')||(p.stars!==undefined&&(!Array.isArray(p.stars)||p.stars.length>FIFTH_TOTAL||p.stars.some(i=>!Number.isInteger(i)||i<4||i>=p.stage))))return null;
+    if((p.guided!==undefined&&p.guided!==true)||(p.openingReward!==undefined&&(!p.guided||p.openingReward!=='boots'&&p.openingReward!=='iron_helm')))return null;
     if(p.sunken!==undefined&&(p.sunken!==true||p.stage!==SUNKEN_STAGE||!p.bonusRequested))return null;
     if(p.stage>0&&(!p.carry?.[0]||p.carry[0].heroClass!==p.hero||!Array.isArray(p.carry[0].hero?.items)||
       !Array.isArray(p.carry[0].hero?.backpack)))return null;
@@ -52,6 +54,16 @@ export class FifthBattle {
   wave=0; wait=0; clock=125; wagonLeg=0; waveGuards:EnemyRef[]=[];
   boss:EnemyRef|null=null;
   private startedEscort=false;
+  openingGuided=false;
+  openingMoved=false;
+  private openingOrigin:Point={x:0,y:0};
+  get openingGuardAlive(){return this.spots[0]?.guards.some(e=>this.alive(e))??false;}
+  startOpeningCountdown(){
+    if(!this.openingGuided)return;
+    this.openingGuided=false;
+    const healer=this.spots[1];
+    healer.guards=this.encounter(healer,['raider','hound'],0.76);
+  }
   readonly mission:ChronicleMission|undefined;
   site:Point|null=null;
   hold=0;
@@ -86,12 +98,20 @@ export class FifthBattle {
         if(this.wait===0)this.startMissionEncounter();
       }
     } else if (stage===0) {
+      this.openingGuided=!!checkpoint.guided;
+      this.openingOrigin={x:g.w.x[g.heroId],y:g.w.y[g.heroId]};
+      if(this.openingGuided)learn(g.hero,'Q',g.c);
       this.spots.push({key:'smith',...xy(g.c.map.gates[1].road[3]),guards:[],rescued:false},
         {key:'healer',...xy(g.c.map.gates[3].road[3]),guards:[],rescued:false});
-      for(const spot of this.spots) spot.guards=this.encounter(spot,['raider',spot.key==='smith'?'crossbow':'hound'],0.76);
+      if(this.openingGuided)this.spots[0].guards=this.encounter(this.spots[0],['raider'],0.52);
+      else for(const spot of this.spots) spot.guards=this.encounter(spot,['raider',spot.key==='smith'?'crossbow':'hound'],0.76);
     } else if(stage===1){
       this.wait=7;
       if(this.smith)g.gold+=350;
+      if(checkpoint.guided&&checkpoint.openingReward&&this.supports()>0){
+        g.gold+=300;
+        if(!g.hero.items.includes(checkpoint.openingReward)&&!g.hero.backpack.includes(checkpoint.openingReward))g.buy(checkpoint.openingReward,true);
+      }
     } else if(stage===2){
       const points=g.c.map.gates[this.routeName==='short'?1:this.routeName==='sheltered'?0:2].road;
       const first=this.routeName==='short'?3:2;
@@ -123,10 +143,12 @@ export class FifthBattle {
     if(g.state==='lost'){this.result=this.bonusActive?'won':'lost';return this.result;}
     if(this.mission)return this.advanceMission(hero,!!w.alive[h],dt);
     if(stage===0){
-      for(const s of this.spots)if(!s.rescued&&w.alive[h]&&d(s,hero)<=3&&!s.guards.some(e=>this.alive(e))){
+      if(!this.openingMoved&&d(hero,this.openingOrigin)>=1.25)this.openingMoved=true;
+      for(const s of this.spots)if((!this.openingGuided||s.key==='smith')&&!s.rescued&&w.alive[h]&&d(s,hero)<=3&&!s.guards.some(e=>this.alive(e))){
         s.rescued=true;this[s.key]=true;
+        if(s.key==='smith')this.startOpeningCountdown();
       }
-      this.clock=Math.max(0,this.clock-dt);
+      if(!this.openingGuided)this.clock=Math.max(0,this.clock-dt);
       if(this.supports()===2)this.result='won';
       else if(this.clock===0)this.result='won';
     }else if(stage===2){
@@ -298,7 +320,7 @@ export class FifthBattle {
       if(this.site)return [{...this.site,label:'site',color:'#ffcc69',name:this.mission.encounters[this.wave-1]?.label}];
       return [];
     }
-    if(this.checkpoint.stage===0)return this.spots.filter(s=>!s.rescued).map(({x,y,key})=>({x,y,label:key,color:'#ffcc69'}));
+    if(this.checkpoint.stage===0)return this.spots.filter(s=>!s.rescued&&(!this.openingGuided||s.key==='smith')).map(({x,y,key})=>({x,y,label:key,color:'#ffcc69'}));
     if(this.checkpoint.stage===2)return [{...this.wagon,label:'wagon',color:'#f4da89'}];
     if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6'}];
     return [];

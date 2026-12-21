@@ -1,7 +1,7 @@
 declare const __BUILD__: string;
-// Debug view (not the game client): the real core running in the browser, drawn top-down with circles.
-// Lets a person check the stage 1–2 mechanics on a phone or computer before the 3D client exists.
+// Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
+import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
@@ -29,7 +29,6 @@ import { Game, KIND, FLAG, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHA
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
-const TYPE_COL: Record<string, string> = { catapult: '#a07a4a', raider: '#d0503a', hound: '#e08a3a', crossbow: '#c06ad0', plate: '#8a8a9a', healer: '#5ac070', warlock: '#7a5ae0', bomber: '#e0c03a', guardian: '#9a7a5a', swarm_queen: '#b04aa0', rift_lord: '#6a1a8a' };
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
@@ -47,11 +46,25 @@ let dpr = 1, W = 0, H = 0;
 function resize() { dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; } // phones: a lighter overlay (it is redrawn every frame)
 addEventListener('resize', resize); resize();
 // 3D view by default; the top-down scheme stays available for checking mechanics.
-let r3d: Renderer3D | null = null, view3d = true;
-try { r3d = new Renderer3D(document.body); } catch { view3d = false; }
+let r3d: Renderer3D | null = null, view3d = true, rendererOffline = false;
+try { r3d = new Renderer3D(document.body); } catch (error) {
+  view3d = false;
+  console.warn('3D unavailable; using the illustrated 2D renderer.', error);
+}
 (window as unknown as { __r3d?: unknown; __g?: () => unknown }).__r3d = r3d; (window as unknown as { __g?: () => unknown }).__g = () => game; (window as unknown as { __net?: () => unknown }).__net = () => net; if (r3d) { r3d.zoom = zoom; r3d.resize(); }
 addEventListener('resize', () => r3d?.resize());
-function setView(v: boolean) { view3d = v && !!r3d; if (r3d) r3d.canvas.style.display = view3d ? 'block' : 'none'; cv.classList.toggle('overlay', view3d); $('view').textContent = view3d ? 'Схема' : '3D'; }
+function setView(v: boolean) {
+  const available=!!r3d&&!rendererOffline;
+  view3d=v&&available;
+  if(r3d)r3d.canvas.style.display=view3d?'block':'none';
+  cv.classList.toggle('overlay',view3d);
+  document.body.dataset.renderer=view3d?'3d':'2d';
+  const button=$('view') as HTMLButtonElement;
+  button.disabled=!available;
+  button.textContent=view3d?t('Схема'):available?'3D':'2D';
+}
+r3d?.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();rendererOffline=true;setView(false);});
+r3d?.canvas.addEventListener('webglcontextrestored',()=>{rendererOffline=false;setView(false);});
 
 // ---------- start ----------
 const ROLE: Record<string, [string, string]> = {
@@ -431,6 +444,14 @@ addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTo
 cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function tapAt(cx: number, cy: number) {
   if (!game) return;
+  // Clamped story markers remain real navigation targets on narrow screens.
+  if(fifth?.g===game&&fifth.checkpoint.stage===0){
+    const marker=fifth.markers().find(m=>{
+      const at=fifthMarkerScreen(m);
+      return Math.hypot(at.at.x-at.x,at.at.y-at.y)>8&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
+    });
+    if(marker){shopWant=null;sendCmd({t:'moveTo',x:marker.x,y:marker.y});return;}
+  }
   const p = toWorld(cx, cy), w = game.w;
   let best = -1, bd = 1.5;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
@@ -794,7 +815,7 @@ function frame(now: number) {
     // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
     pushMove(); net.receive(transport!.peers());
     acc += dt * game.speed; const lim = net.limit(); let steps = 0;
-    while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
+    while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); if(!rendererOffline)r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; if(!rendererOffline)r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
     if (game.tick >= lim) acc = Math.min(acc, game.dt);
     if (steps > 0) waitT = 0; else waitT += dt; // "waiting" only when the game has not moved at all (a slower partner just sets the pace)
     if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
@@ -804,7 +825,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; r3d?.beforeStep(game); game.step(); r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
+    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
   }
   const tSim = performance.now();
   if (r3d && game) r3d.alpha = Math.min(1, Math.max(0, acc / game.dt)); // draw between the last two ticks
@@ -897,8 +918,8 @@ function draw() {
   if(!m.islands){c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
   c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
-  for (const sh of m.shops) { c.fillStyle = '#3a3a52'; c.fillRect(sh.x - 2, sh.y - 2, 4, 4); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
-  for (const gt of m.gates) { const [x, y] = gt.road[0]; c.fillStyle = '#6a2a8a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
+  for (const sh of m.shops) { drawShop2d(c, sh.id, sh.x, sh.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
+  for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
   const sh = g.debugShapes();
   for (const mark of g.telegraphs()) {
     c.strokeStyle = '#ff564c'; c.lineWidth = .24; c.beginPath(); c.arc(mark.x, mark.y, mark.r, 0, 7); c.stroke();
@@ -909,19 +930,13 @@ function draw() {
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
-    let col = '#4a8ad0';
-    if (k === KIND.enemy) col = TYPE_COL[g.enemyTypes[w.type[i]]] ?? '#d04a3a';
-    if (k === KIND.hero) col = '#5ab0ff';
-    if (k === KIND.summon) col = w.type[i] === 1 ? 'rgba(90,176,255,.55)' : '#cfd6c4';
     if (k === KIND.hero && g.stealthT > 0) c.globalAlpha = 0.35;
-    if (k === KIND.bastion) col = '#c9a84a';
-    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.globalAlpha = 1;
+    drawUnit2d(c,g,i); c.globalAlpha=1;
     if (k === KIND.hero && g.shieldT > 0 && g.shield > 0) { c.strokeStyle = '#f2e08a'; c.lineWidth = 0.18; c.beginPath(); c.arc(x, y, r + 0.35, 0, 7); c.stroke(); }
     if ((k === KIND.hero || k === KIND.bastion) && g.invulnT > 0 && (k === KIND.hero || g.invulnBastion)) { c.strokeStyle = '#fff6c0'; c.lineWidth = 0.3; c.beginPath(); c.arc(x, y, r + 0.6, 0, 7); c.stroke(); }
-    if (w.flags[i] & FLAG.elite) { c.strokeStyle = '#f2c14e'; c.lineWidth = 0.15; c.stroke(); }
+    if (w.flags[i] & FLAG.elite) { c.strokeStyle = '#f2c14e'; c.lineWidth = 0.15; c.beginPath(); c.arc(x,y,r+.25,0,Math.PI*2); c.stroke(); }
     if (w.stun[i] > 0) { c.fillStyle = '#ffe96a'; c.fillText('★', x, y - r - 0.6); }
     if (w.slowT[i] > 0) { c.strokeStyle = '#9fd8ff'; c.lineWidth = 0.12; c.beginPath(); c.arc(x, y, r + 0.2, 0, 7); c.stroke(); }
-    if (k === KIND.hero) { c.strokeStyle = '#fff'; c.lineWidth = 0.12; c.beginPath(); c.moveTo(x, y); c.lineTo(x + g.facing.x * 1.2, y + g.facing.y * 1.2); c.stroke(); }
     if (w.hp[i] < w.maxHp[i] || k !== KIND.enemy) {
       const bw = Math.max(1.6, r * 2.2); c.fillStyle = '#000'; c.fillRect(x - bw / 2, y - r - 0.55, bw, 0.3);
       c.fillStyle = k === KIND.enemy ? '#e0553d' : '#5ccf6a'; c.fillRect(x - bw / 2, y - r - 0.55, bw * w.hp[i] / w.maxHp[i], 0.3);
@@ -1612,13 +1627,24 @@ const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMissio
   F('Отбей два нападения и победи ледяного хранителя. Кузнец или лекарь помогут, если ты вывел их из леса.',
     'Repel two attacks and defeat the Frost Keeper. The blacksmith or healer can help if you rescued them in the forest.'),
 ][stage]??F('Заклятие Первого Капитана разрушено. Пять крепостей пережили Пятый удар.','The First Captain’s spell is broken. The five fortresses survived the Fifth Strike.');
+function refreshStoryLaunch(){
+  $('fifthBtn').textContent=fifthMemory&&fifthMemory.stage>0&&fifthMemory.stage<FIFTH_TOTAL?F('Продолжить сюжет «Пятый удар»','Continue The Fifth Strike'):F('Играть: сюжет «Пятый удар»','Play The Fifth Strike');
+}
+refreshStoryLaunch();
 function rememberFifth(p:FifthCheckpoint|null){
   fifthMemory=p;
+  refreshStoryLaunch();
   try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);}
   catch{fifthNotice=F('Браузер не сохраняет контрольную точку после закрытия вкладки.','This browser cannot save your checkpoint after closing the tab.');}
 }
 function openFifth(){
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
+  const reward=$('fifthReward') as HTMLSelectElement;
+  $('fifthRewardLabel').hidden=!(p?.guided&&stage===1&&(p.smith||p.healer));
+  $('fifthRewardPrompt').textContent=F('Награда за спасение','Rescue reward');
+  reward.replaceChildren(new Option(F('Сапоги · двигайся быстрее','Boots · move faster'),'boots'),
+    new Option(F('Железный шлем · больше здоровья','Iron Helm · more health'),'iron_helm'));
+  reward.value=p?.openingReward??'boots';
   $('fifthTitle').textContent=F('Пятый удар','The Fifth Strike');
   $('fifthExplore').hidden=!(p&&p.stage>SUNKEN_STAGE);
   $('fifthExplore').textContent=fifthText(SUNKEN_NAME);
@@ -1653,7 +1679,7 @@ function openFifth(){
      [new Option(F('Короткая тропа кузнеца','Blacksmith’s shortcut'),'short'),new Option(F('Укрытая тропа лекаря','Healer’s sheltered path'),'sheltered')]));
   fifthRoute.value=choice?p?.tactic??'provisions':p?.path??'short';
   $('fifthPlay').hidden=stage>=FIFTH_TOTAL;
-  $('fifthPlay').textContent=p?F('Начать этап','Start stage'):F('Начать историю','Start story');
+  $('fifthPlay').textContent=stage===0?F('Играть: спасение кузнеца','Play: rescue the blacksmith'):F('Начать этап','Start stage');
   $('fifthReset').textContent=F('Начать заново','Restart story');$('fifthReset').hidden=!p;
   $('fifthClose').textContent=F('В меню','Main menu');
   const current=fifthHero.value;
@@ -1707,9 +1733,24 @@ function renderFifthHud(b:FifthBattle){
       (b.routeName==='short'?'Blacksmith’s shortcut':b.routeName==='sheltered'?'Healer’s sheltered path':'Ridge road')+
       (b.remaining()?' · Clear the ambush':' · Stay near the caravan'))
     :F(`Нападение ${b.wave}/${stage===1?2:3}`,`Attack ${b.wave}/${stage===1?2:3}`)+(b.remaining()?F(` · врагов ${b.remaining()}`,` · ${b.remaining()} enemies`):F(` · готовься ${Math.ceil(b.wait)} с`,` · starts in ${Math.ceil(b.wait)}s`));
-  T('fifthTask',status);
+  const guide=b.openingGuided;
+  const mobile=matchMedia('(pointer: coarse)').matches;
+  const guideText=!b.openingMoved?(mobile?F('Коснись земли или потяни слева, чтобы идти к золотой метке.','Tap the ground or drag on the left to move toward the gold marker.'):F('Кликни по земле у золотой метки. Можно идти и на WASD.','Click the ground near the gold marker. WASD also moves.')):
+    b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
+      F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
+  $('fifthObjective').dataset.guide=guide?'1':'0';
+  T('fifthTask',guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Спаси лекаря или уходи · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. Rescue healer or leave · ${Math.ceil(b.clock)}s`):status);
+  $('fifthSkipGuide').hidden=!guide;
+  T('fifthSkipGuide',F('Пропустить подсказки','Skip tips'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
   T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?F('Увести спасённых','Evacuate survivors'):F('Отступить без спасённых','Retreat without rescues'));
+}
+function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:number}){
+  const g=game!;
+  const at=project?project(m.x,m.y):view3d&&r3d?r3d.project(m.x,m.y,1):
+    {x:W/2+(m.x-g.w.x[g.heroId])*scale(),y:H/2+(m.y-g.w.y[g.heroId])*scale()};
+  const inset=W<600?58:88;
+  return {at,x:Math.max(inset,Math.min(W-inset,at.x)),y:Math.max(111,Math.min(H-(W<600?166:119),at.y))};
 }
 function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)=>{x:number;y:number}){
   if(!fifth)return;
@@ -1718,8 +1759,14 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   };
   c.save();c.setTransform(dpr,0,0,dpr,0,0);c.textAlign='center';c.font='bold 13px system-ui';c.lineWidth=3;
   for(const m of fifth.markers()){
-    const at=project(m.x,m.y);
-    const x=Math.max(49,Math.min(W-49,at.x)),y=Math.max(111,Math.min(H-119,at.y));
+    const {at,x,y}=fifthMarkerScreen(m,project);
+    const off=Math.hypot(x-at.x,y-at.y)>8;
+    if(off){
+      const a=Math.atan2(at.y-y,at.x-x),ux=Math.cos(a),uy=Math.sin(a);
+      c.fillStyle=m.color;c.strokeStyle='#18131f';
+      c.beginPath();c.moveTo(x+ux*15,y+uy*15);c.lineTo(x+ux*5-uy*6,y+uy*5+ux*6);
+      c.lineTo(x+ux*5+uy*6,y+uy*5-ux*6);c.closePath();c.stroke();c.fill();
+    }
     c.fillStyle=m.color;c.strokeStyle='#18131f';c.beginPath();c.moveTo(x,y-7);c.lineTo(x+7,y);c.lineTo(x,y+7);c.lineTo(x-7,y);c.closePath();c.fill();c.stroke();
     const label=m.name?fifthText(m.name):labels[m.label];c.strokeText(label,x,y-12,140);c.fillText(label,x,y-12,140);
   }
@@ -1733,8 +1780,9 @@ $('fifthReset').onclick=()=>{
 };
 $('fifthPlay').onclick=()=>{
   const hero=fifthHero.value;
-  let p=fifthMemory??{version:1,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
+  let p=fifthMemory??{version:1,guided:true,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
   if(p.stage>=FIFTH_TOTAL||!Object.hasOwn(content.heroes,p.hero))return;
+  if(p.stage===1&&p.guided&&(p.smith||p.healer))p={...p,openingReward:($('fifthReward') as HTMLSelectElement).value==='iron_helm'?'iron_helm':'boots'};
   if(p.stage===2&&p.smith&&p.healer)p={...p,path:fifthRoute.value==='sheltered'?'sheltered':'short'};
   if(!p.sunken&&fifthMission(p.stage)?.choice)p={...p,tactic:fifthRoute.value==='scouts'?'scouts':'provisions'};
   if(!p.sunken&&fifthMission(p.stage)?.bonus)p={...p,bonusRequested:fifthBonus.checked};
@@ -1761,6 +1809,7 @@ function runFifth(p:FifthCheckpoint){
   shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
 }
+$('fifthSkipGuide').onclick=()=>{fifth?.startOpeningCountdown();if(fifth)renderFifthHud(fifth);};
 $('fifthEvac').onclick=()=>{
   if(fifth?.bonusActive){fifth.skipBonus();if(fifth.result)finishFifth();return;}
   if(!fifth || (!fifth.supports()&&!confirm(F('Отступить? В горах караван пойдёт по опасной дороге без помощи.','Retreat? Without help, the caravan will take the dangerous ridge road.'))))return;
@@ -1768,8 +1817,9 @@ $('fifthEvac').onclick=()=>{
 };
 $('fifthExit').onclick=()=>{if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
 $('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeFifth();}});
-addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFifth(e.newValue);if(!$('fifthOv').hidden)openFifth();}});
+addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFifth(e.newValue);refreshStoryLaunch();if(!$('fifthOv').hidden)openFifth();}});
 addEventListener('lb-language-change',()=>{
   if(!$('fifthOv').hidden)openFifth();
+  refreshStoryLaunch();
   if(fifth){$('fifthExit').textContent=F('К этапам','Story menu');renderFifthHud(fifth);}
 });
