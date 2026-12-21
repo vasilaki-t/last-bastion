@@ -1,5 +1,5 @@
 import { content, sunkenKeep } from '@lb/content';
-import { FLAG, Game, KIND, learn, type Carry } from '@lb/core';
+import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
 
 export const SUNKEN_STAGE=9;
@@ -50,7 +50,7 @@ export const suppliesGold=(m:ChronicleMission)=>Math.round(m.reward*0.18);
 export const INTERCEPT_GOLD=75;
 export const INTERCEPT_RADIUS=9;
 const defenseNames=[{ru:'Западная дорога',en:'West road'},{ru:'Южная дорога',en:'South road'}];
-export type Marker=Point&{label:'smith'|'healer'|'wagon'|'boss'|'site'|'ward'|'attack';color:string;name?:{ru:string;en:string}};
+export type Marker=Point&{label:'smith'|'healer'|'wagon'|'boss'|'site'|'ward'|'attack'|'siege';color:string;name?:{ru:string;en:string}};
 export class FifthBattle {
   readonly g:Game;
   readonly chapter:number;
@@ -62,9 +62,16 @@ export class FifthBattle {
   wave=0; wait=0; clock=125;
   intercepts=0; interceptBreached=false;
   private interceptResolved=0;
+  private defenseCatapult:EnemyRef|null=null;
+  get defenseSiege(){
+    const e=this.defenseCatapult;
+    if(!e||!this.alive(e))return null;
+    const w=this.g.w;
+    return {id:e.id,x:w.x[e.id],y:w.y[e.id]};
+  }
   get defenseWarning(){
     return this.checkpoint.stage===1 && !this.remaining() && this.wave<2
-      ? {...safeDefense[this.wave],name:defenseNames[this.wave]}:null;
+      ? {...safeDefense[this.wave],name:defenseNames[this.wave],siege:this.wave===1}:null;
   }
    wagonLeg=0; waveGuards:EnemyRef[]=[];
   boss:EnemyRef|null=null;
@@ -256,6 +263,13 @@ export class FifthBattle {
         this.wait=5;
         if(stage===3&&this.wave===count){
           this.spawnPassBoss(true);
+        }else if(stage===1&&this.wave===2){
+          this.waveGuards=this.encounter(safeDefense[1],['raider','raider','hound'],0.85);
+          const siege=this.defenseCatapult=this.spawn('catapult',3,19,0.18), w=g.w;
+          // A vulnerable engine that attacks the fortress, not a wave-10 tank or a gold windfall.
+          w.dmg[siege.id]=Math.max(w.dmg[siege.id],w.maxHp[g.bastionId]*0.038);
+          w.gold[siege.id]=Math.round(killGold(g.wave,g.c.enemies.crossbow.rewardMult,false,g.c.economy)*g.diff.gold*(g.chapter.goldMult??1));
+          this.waveGuards.push(siege);
         }else this.waveGuards=this.encounter(safeDefense[this.wave-1],this.wave===1?['raider','hound','crossbow']:['raider','raider','hound','crossbow'],stage===1?0.85:0.37);
       }
     }
@@ -403,6 +417,8 @@ export class FifthBattle {
     if(this.checkpoint.stage===0)return this.spots.filter(s=>!s.rescued&&(!this.openingGuided||s.key==='smith')).map(({x,y,key})=>({x,y,label:key,color:'#ffcc69'}));
     const warning=this.defenseWarning;
     if(warning)return [{...warning,label:'attack',color:'#ff9e78'}];
+    const siege=this.defenseSiege;
+    if(siege)return [{x:siege.x,y:siege.y,label:'siege',color:'#ff876e'}];
     if(this.checkpoint.stage===2)return [{...this.wagon,label:'wagon',color:'#f4da89'}];
     if(this.boss&&this.alive(this.boss))return [{x:this.g.w.x[this.boss.id],y:this.g.w.y[this.boss.id],label:'boss',color:'#f398e6'}];
     return [];

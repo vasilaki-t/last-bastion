@@ -40,3 +40,25 @@ describe('First story defense: a road worth intercepting',()=>{
     expect(b.intercepts).toBe(0);
   });
 });
+
+it('puts a real, vulnerable siege engine behind the second attack without inflating rewards',()=>{
+  const b=new FifthBattle(initial()),{g}=b,w=g.w,fort=g.bastionId;
+  launch(b);
+  expect(b.waveGuards.map(e=>g.enemyTypes[w.type[e.id]])).toEqual(['raider','hound','crossbow']);
+  expect(b.defenseSiege).toBeNull();
+  defeat(b);b.update();
+  expect(b.defenseWarning).toMatchObject({siege:true});
+  launch(b);
+  const t=b.defenseSiege!.id;
+  expect(g.enemyTypes[w.type[t]]).toBe('catapult');
+  expect(b.markers()[0]).toMatchObject({label:'siege'});
+  expect(w.range[t]).toBeGreaterThan(w.range[fort]);
+  expect(w.hp[t]).toBeLessThan(w.maxHp[g.heroId]*0.6);
+  expect(w.gold[t]).toBeLessThan(40);
+  const hp=w.hp[fort];
+  for(let n=0;n<220&&w.hp[fort]===hp;n++){g.step();b.update();}
+  expect(w.hp[fort]).toBeLessThan(hp);
+  defeat(b);
+  expect(b.update()).toBe('won');
+  expect(b.nextCheckpoint()?.stage).toBe(2);
+});

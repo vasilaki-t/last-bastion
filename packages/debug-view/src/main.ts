@@ -451,9 +451,15 @@ function tapAt(cx: number, cy: number) {
   if(fifth?.g===game&&fifth.checkpoint.stage<=1){
     const marker=fifth.markers().find(m=>{
       const at=fifthMarkerScreen(m);
-      return (m.label==='attack'||Math.hypot(at.at.x-at.x,at.at.y-at.y)>8)&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
+      return (m.label==='attack'||m.label==='siege'||Math.hypot(at.at.x-at.x,at.at.y-at.y)>8)&&Math.abs(at.x-cx)<34&&cy>=at.y-30&&cy<=at.y+15;
     });
-    if(marker){shopWant=null;sendCmd({t:'moveTo',x:marker.x,y:marker.y});return;}
+    if(marker){
+      shopWant=null;
+      const siege=fifth.defenseSiege;
+      if(marker.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
+      else sendCmd({t:'moveTo',x:marker.x,y:marker.y});
+      return;
+    }
   }
   const p = toWorld(cx, cy), w = game.w;
   let best = -1, bd = 1.5;
@@ -1966,11 +1972,13 @@ function renderFifthHud(b:FifthBattle){
       (b.remaining()?' · Clear the ambush':' · Stay near the caravan'))
     :F(`Нападение ${b.wave}/${stage===1?2:3}`,`Attack ${b.wave}/${stage===1?2:3}`)+(b.remaining()?F(` · врагов ${b.remaining()}`,` · ${b.remaining()} enemies`):F(` · готовься ${Math.ceil(b.wait)} с`,` · starts in ${Math.ceil(b.wait)}s`));
   const warning=b.defenseWarning;
-  const defense=stage===1?(warning?F(
-    `${fifthText(warning.name)} · атака через ${Math.ceil(b.wait)} с. Перехват до линии у ворот: +${INTERCEPT_GOLD} золота.`,
-    `${fifthText(warning.name)} · attack in ${Math.ceil(b.wait)}s. Intercept before the gate line: +${INTERCEPT_GOLD} gold.`):
-    F(`Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
-      `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
+  const defense=stage===1?(warning?[
+    F(`${fifthText(warning.name)} · атака через ${Math.ceil(b.wait)} с.`,`${fifthText(warning.name)} · attack in ${Math.ceil(b.wait)}s.`),
+    warning.siege?F('Катапульта бьёт издали. Перехвати её, пока прикрытие не дошло до ворот.','The catapult hits from afar. Intercept it before its escort reaches the gate.'):
+      F('Гончая бежит первой. Перехват до линии у ворот: +75 золота.','The hound leads the rush. Intercept before the gate line: +75 gold.')
+  ].join(' '):F(
+    `Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.defenseSiege?'Катапульта бьёт по Бастиону. Нажми красную метку, чтобы атаковать её.':b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
+    `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.defenseSiege?'The catapult is targeting the Bastion. Tap the red marker to attack it.':b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
     (b.intercepts?F(` Получено: +${b.intercepts*INTERCEPT_GOLD} золота.`,` Earned: +${b.intercepts*INTERCEPT_GOLD} gold.`):''):null;
   const escort=b.escortStatus;
   const escortText=escort?F(`Путь ${escort.leg}/${escort.total} · `,`Route ${escort.leg}/${escort.total} · `)+(
@@ -2059,7 +2067,7 @@ function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:nu
 function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)=>{x:number;y:number}){
   if(!fifth)return;
   const labels:Record<Marker['label'],string>={
-    smith:F('Кузнец','Blacksmith'),healer:F('Лекарь','Healer'),wagon:F('Караван','Caravan'),boss:F('Противник','Boss'),site:F('Цель','Objective'),ward:F('Печать','Ward'),attack:F('Нападение','Attack')
+    smith:F('Кузнец','Blacksmith'),healer:F('Лекарь','Healer'),wagon:F('Караван','Caravan'),boss:F('Противник','Boss'),site:F('Цель','Objective'),ward:F('Печать','Ward'),attack:F('Нападение','Attack'),siege:F('Катапульта','Catapult')
   };
   c.save();c.setTransform(dpr,0,0,dpr,0,0);c.textAlign='center';c.font='bold 13px system-ui';c.lineWidth=3;
   if(fifth.checkpoint.stage===1&&!fifthBreak){
