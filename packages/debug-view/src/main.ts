@@ -2204,7 +2204,9 @@ function renderFifthHud(b:FifthBattle){
   const charged=!!ward&&!ward.guards&&b.stormTargetsWard;
   const echo=b.g.storyCaptainEcho?.mark;
   const captainOpen=boss?b.g.storyCaptainOpening(boss.id):0;
-  const cue=echo?(danger?F('Отголосок Капитана! Уйди из отмеченного места.','Captain’s echo! Leave the marked spot.'):
+  const fireRing=b.g.storyRiftMark();
+  const cue=fireRing?(danger?F('Владыка разжигает огненное кольцо. Выйди из круга!','The Rift Lord is stoking a fire ring. Leave the circle!'):
+    F('Не заходи в огненное кольцо до вспышки.','Stay outside the fire ring until it flares.')):echo?(danger?F('Отголосок Капитана! Уйди из отмеченного места.','Captain’s echo! Leave the marked spot.'):
     F('Не возвращайся в красный круг до удара.','Stay outside the red circle until the echo strikes.')):
     captainOpen>0?F(`Капитан открыт! +25% урона героем · ${Math.ceil(captainOpen)} с`,`Captain exposed! +25% hero damage · ${Math.ceil(captainOpen)}s`):
     danger?(charged?F('Молния метит в печать! Выйди из красного круга.','Lightning is targeting the ward! Leave the red circle.'):

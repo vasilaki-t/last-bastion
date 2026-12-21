@@ -377,7 +377,7 @@ export class FifthBattle {
     const tier=(this.mission?.chapter??3)-3;
     const dps=Math.max(1,Math.min(65+tier*28,w.dmg[hero]/Math.max(0.25,w.atkInt[hero])));
     const scouts=this.checkpoint.tactic==='scouts'&&!!this.mission?.choice&&this.wave===1;
-    this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;g.storyCaptainEcho=undefined;this.lightningOpenedUntil=0;
+    this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;g.storyRift=undefined;g.storyCaptainEcho=undefined;this.lightningOpenedUntil=0;
     const enemies=roadHomeScouts(this.checkpoint)&&!override&&this.wave===3?
       spec.enemies.map(id=>id==='catapult'?'crossbow':id):spec.enemies;
     this.waveGuards=enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
@@ -396,6 +396,7 @@ export class FifthBattle {
       const e=this.boss.id;
       if(spec.boss==='siege_breaker')g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
       if(spec.boss==='storm_regent')g.storyStorm={id:e,gen:w.gen[e]};
+      if(spec.boss==='rift_lord')g.storyRift={id:e,gen:w.gen[e],windup:1.35};
       w.hp[e]=w.maxHp[e]=Math.round(Math.max(430,dps*(13+tier*3)*(scouts ? 0.82 : 1)));
       w.dmg[e]=w.maxHp[hero]*(.047+tier*.006);
       w.armor[e]=Math.min(w.armor[e],16+tier*3);

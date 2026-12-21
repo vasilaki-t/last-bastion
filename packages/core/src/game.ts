@@ -852,6 +852,9 @@ export class Game {
         if(a.type==='stomp'&&titan?.id===i&&titan.gen===w.gen[i]){
           const mark=e.marks?.[k];
           if(mark)out.push({x:mark.x,y:mark.y,r:a.radius,k:Math.max(0,Math.min(1,1-mark.t/titan.windup))});
+        }else if(a.type==='fire_ring'&&this.storyRift?.id===i&&this.storyRift.gen===w.gen[i]){
+          const mark=e.marks?.[k];
+          if(mark)out.push({x:mark.x,y:mark.y,r:a.radius,k:Math.max(0,Math.min(1,1-mark.t/this.storyRift.windup))});
         }else if ((a.type === 'stomp' || a.type === 'fire_ring') && e.t[k] < lead) out.push({ x: w.x[i], y: w.y[i], r: a.radius, k: Math.min(1, 1 - e.t[k] / lead) });
         if (a.type === 'marked_strike') {
           const mark = e.marks?.[k];
@@ -935,6 +938,14 @@ export class Game {
   storyTitan?: { id:number; gen:number; until:number; windup:number };
   storySiege?: {id:number;gen:number;dx:number;dy:number};
   storyStorm?: {id:number;gen:number;strike?:{x:number;y:number;r:number;tick:number}};
+  storyRift?: {id:number;gen:number;windup:number};
+  storyRiftMark(){
+    const r=this.storyRift,w=this.w;
+    if(!r||!w.alive[r.id]||w.gen[r.id]!==r.gen)return null;
+    const abilities=this.enemyDef(r.id).abilities??[],k=abilities.findIndex(a=>a.type==='fire_ring');
+    const a=abilities[k],mark=this.ext[r.id]?.marks?.[k];
+    return mark&&a?.type==='fire_ring'?{x:mark.x,y:mark.y,r:a.radius}:null;
+  }
   storyCaptainEcho?: {id:number;gen:number;mark?:{x:number;y:number;r:number;until:number;duration:number};openingUntil:number};
   storyCaptainOpening(id:number){
     const echo=this.storyCaptainEcho;
@@ -1128,9 +1139,11 @@ export class Game {
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
     // Don't auto-chase back into the mark immediately after a dodge. Explicit targets still work.
     const holdAfterDodge = t < 0 && this.dodgeCooldown > DODGE_COOLDOWN - DODGE_HOLD;
+    const riftWarning=t<0?this.storyRiftMark():null;
+    const holdOutsideRift=!!riftWarning&&Math.hypot(w.x[h]-riftWarning.x,w.y[h]-riftWarning.y)>riftWarning.r+w.r[h];
     if (t < 0) {
       this.focus = -1;
-      const look = (moving || holdAfterDodge) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
+      const look = (moving || holdAfterDodge || holdOutsideRift) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
       if (t >= 0 && (w.gap(h, t) > look || !nearAnchor(t))) t = -1;
       if (t < 0) {
@@ -1156,6 +1169,7 @@ export class Game {
     if (def.abilities) { this.enemyAbilities(id, def.abilities); if (!w.alive[id]) return; }
     if(this.storyTitan?.id===id&&this.storyTitan.gen===w.gen[id]&&
       (Object.keys(this.ext[id]?.marks??{}).length||this.storyTitanOpening(id)>0))return;
+    if(this.storyRift?.id===id&&this.storyRift.gen===w.gen[id]&&this.storyRiftMark())return;
     let slow = w.slowT[id] > 0 ? w.slow[id] : 0;
     if (slow < (def.slowResist ?? 0)) slow = 0;
     slow *= def.slowMult ?? 1;
@@ -1547,6 +1561,21 @@ export class Game {
     const heroIn = (r: number) => w.alive[h] && !this.heroHidden(h) && w.gap(id, h) <= r;
     if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0; } // shield wall ends
     list.forEach((a, k) => {
+      const rift=this.storyRift;
+      if(a.type==='fire_ring'&&rift?.id===id&&rift.gen===w.gen[id]){
+        const mark=e.marks?.[k];
+        if(!mark){
+          e.t[k]-=this.dt;
+          if(e.t[k]<=0&&(heroIn(a.radius)||w.gap(id,this.bastionId)<=a.radius))(e.marks??={})[k]={x,y,t:rift.windup};
+          return;
+        }
+        mark.t-=this.dt;
+        if(mark.t>0)return;
+        delete e.marks![k];e.t[k]=a.every;
+        this.events.push({t:'enemyAbility',id,ability:'fire_ring',x:mark.x,y:mark.y,r:a.radius});
+        this.defendersIn(mark.x,mark.y,a.radius,j=>this.damage(j,w.dmg[id]*a.damageMult,id));
+        return;
+      }
       const titan=this.storyTitan;
       if(a.type==='stomp'&&titan?.id===id&&titan.gen===w.gen[id]){
         const mark=e.marks?.[k];
