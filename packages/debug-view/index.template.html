@@ -146,7 +146,30 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
   <div id="farmHealth"></div><div class="farm-meter" aria-hidden="true"><i id="farmHealthBar"></i></div>
   <div id="farmNext" hidden></div><div id="farmDamage" hidden></div><div id="farmRepair"></div>
   <div id="farmReturnActions"><button id="farmReturn" type="button">К бастиону</button><button id="farmTP" type="button" hidden></button></div>
-</section><div id="bigMapShade" hidden><header><div><strong id="bigMapTitle">Тактическая карта</strong><small id="bigMapHint">Бой продолжается. Нажми на точку или цель.</small></div><button id="bigMapClose" type="button" aria-label="Закрыть карту">✕</button></header></div><canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
+</section><div id="bigMapShade" hidden><header><div><strong id="bigMapTitle">Тактическая карта</strong><small id="bigMapHint">Бой продолжается. Нажми на точку или цель.</small></div><button id="bigMapClose" type="button" aria-label="Закрыть карту">✕</button></header>
+<aside id="bigMapLegend" aria-label="Обозначения карты">
+ <div class="mapLegendGroup" id="mapLandmarks">
+  <span><i class="dot gold"></i><em data-label="bastion"></em></span>
+  <span><i class="square forge"></i><em data-label="forge"></em></span>
+  <span><i class="square arcane"></i><em data-label="arcane"></em></span>
+  <span><i class="square training"></i><em data-label="training"></em></span>
+  <span><i class="square xp"></i><em data-label="xp"></em></span>
+  <span><i class="dot fountain"></i><em data-label="fountain"></em></span>
+  <span id="legendFarm"><i class="dot farm"></i><em data-label="farm"></em></span>
+  <span id="legendCamp"><i class="campMark"></i><em data-label="camp"></em></span>
+ </div>
+ <div class="mapLegendGroup" id="mapActors">
+  <span><i class="dot hero"></i><em data-label="hero"></em></span>
+  <span><i class="square enemy"></i><em data-label="enemy"></em></span>
+  <span><i class="healer">+</i><em data-label="healer"></em></span>
+  <span><i class="siege">◆</i><em data-label="siege"></em></span>
+  <span><i class="boss">●</i><em data-label="boss"></em></span>
+  <span id="legendObjective"><i class="objective">◆</i><em data-label="objective"></em></span>
+  <span id="legendWater"><i class="square water"></i><em data-label="water"></em></span>
+  <span><i class="cameraMark"></i><em data-label="camera"></em></span>
+  <span><i class="routeMark"></i><em data-label="route"></em></span>
+ </div>
+</aside></div><canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
 <div class="ov" id="journal" hidden><section class="card" aria-labelledby="journalTitle"><div class="journalHead"><h1 id="journalTitle">Журнал Бастиона</h1><button id="journalClose" type="button">В меню</button></div><p class="legend">История до 250 боёв и рейтинг героев на этом устройстве. Это не таблица других игроков.</p>
 <div class="journalTabs"><button id="journalRecent" aria-pressed="true" type="button">История</button><button id="journalBest" aria-pressed="false" type="button">Личный рейтинг</button></div>
 <div id="journalFilters" hidden><label>Режим <select id="journalMode"><option value="solo">Кампания</option><option value="endless">Бесконечный</option><option value="coop">Кооператив</option><option value="coop-endless">Кооп: бесконечный</option><option value="arena">Арена</option><option value="expedition">Поход</option><option value="expedition-coop">Поход с друзьями</option></select></label><label id="journalDiffLabel">Сложность <select id="journalDiff"></select></label><label id="journalMapLabel">Карта <select id="journalMap"></select></label></div><div id="journalRows" aria-live="polite"></div></section></div>
@@ -698,3 +721,25 @@ body.mapExpanded #mm#mm{display:block!important;inset:calc(50% + 25px) auto auto
 @media(max-height:340px){#bigMapShade header{padding-block:3px}body.mapExpanded #mm#mm{inset:calc(50% + 26px) auto auto 50%!important;width:min(calc(100vw - 20px),calc(100dvh - 84px),540px)!important;height:min(calc(100vw - 20px),calc(100dvh - 84px),540px)!important}}
 </style>
 <style>#bigMapHint.critical{color:#ffae91;font-weight:700}</style>
+
+<style>
+body.mapExpanded{--big-map-size:min(calc(100vw - 24px),calc(100dvh - 100px),540px)}
+@media(max-height:340px){body.mapExpanded{--big-map-size:min(calc(100vw - 20px),calc(100dvh - 84px),540px)}}
+body.mapExpanded #mm#mm{width:var(--big-map-size)!important;height:var(--big-map-size)!important}
+#bigMapLegend{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 57px);left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;color:#e6dec8;font:600 11px/1.15 system-ui}
+.mapLegendGroup{width:min(150px,calc((100vw - var(--big-map-size))/2 - 18px));display:grid;gap:6px;align-content:start}
+.mapLegendGroup span{display:flex;align-items:center;gap:5px;min-width:0;min-height:15px}
+.mapLegendGroup span[hidden]{display:none}
+.mapLegendGroup i{flex:none;width:12px;height:12px;display:grid;place-items:center;font:900 12px/12px system-ui;font-style:normal}
+.mapLegendGroup em{font-style:normal;overflow-wrap:anywhere}
+.mapLegendGroup .dot{border-radius:50%}.mapLegendGroup .square{border-radius:2px}
+.mapLegendGroup .gold{background:#f2c14e}.mapLegendGroup .forge{background:#ffb16e}.mapLegendGroup .arcane{background:#c69dff}.mapLegendGroup .training{background:#8ddd98}.mapLegendGroup .xp{background:#ffe087}.mapLegendGroup .fountain{background:#69bffd}.mapLegendGroup .farm{background:#ffda54}.mapLegendGroup .hero{background:#fff}.mapLegendGroup .enemy{background:#ff5a3a}.mapLegendGroup .healer{color:#aaffb6;background:#173a29;border-radius:50%;border:1px solid #aaffb6}.mapLegendGroup .siege{color:#ffd291}.mapLegendGroup .boss{color:#ff3aff}.mapLegendGroup .objective{color:#ffcc69}.mapLegendGroup .water{background:#244b60;border:1px solid #69bffd}
+@media(max-aspect-ratio:4/3){
+ body.mapExpanded{--big-map-size:min(calc(100vw - 24px),calc(100dvh - 200px),540px)}
+ body.mapExpanded #mm#mm{inset:calc(50% + 50px) auto auto 50%!important}
+ #bigMapLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .mapLegendGroup{display:contents}
+}
+@media(max-height:340px) and (min-aspect-ratio:4/3){#bigMapLegend{top:58px;font-size:10px}.mapLegendGroup{gap:5px}}
+</style>
+<style>.mapLegendGroup .campMark{border:2px solid #ffb04a;border-radius:50%;box-sizing:border-box}.mapLegendGroup .cameraMark{border:1px solid #d6efff;box-sizing:border-box}.mapLegendGroup .routeMark{border-top:2px dashed #a4ebff;height:0}</style>

@@ -1580,7 +1580,16 @@ function setBigMap(on:boolean){
  $('bigMapBtn').setAttribute('aria-expanded',String(on));
  // Same canvas and actual game geometry; increase raster resolution when enlarged.
  mm.width=mm.height=on?320:160;lastMinimapAt=-Infinity;
- if(on){$('bigMapTitle').textContent=F('Тактическая карта','Tactical map');$('bigMapHint').textContent=F('Бой продолжается. Нажми на землю или цель.','Battle continues. Tap ground or a target.');minimap();$('bigMapClose').focus({preventScroll:true});}
+ if(on){
+  $('bigMapTitle').textContent=F('Карта: ','Map: ')+(g!.c.map.islands?fifthText(SUNKEN_NAME):t(g!.chapter.name));
+  $('bigMapHint').textContent=F('Бой продолжается. Нажми на землю или цель.','Battle continues. Tap ground or a target.');
+  const labels:Record<string,string>={bastion:F('Бастион','Bastion'),forge:F('Кузница','Forge'),arcane:F('Таверна','Arcane'),training:F('Статы','Stats'),xp:F('Опыт','XP'),fountain:F('Фонтан','Fountain'),farm:g!.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm'),hero:F('Герой','Hero'),enemy:F('Враг','Enemy'),healer:F('Знахарь','Healer'),siege:F('Катапульта','Siege'),boss:F('Босс','Boss'),objective:F('Цель','Objective'),water:F('Вода','Water'),camp:F('Лагерь','Camp'),camera:F('Камера','Camera'),route:F('Маршрут','Route')};
+  for(const node of Array.from($('bigMapLegend').querySelectorAll<HTMLElement>('[data-label]')))node.textContent=labels[node.dataset.label!]??'';
+  $('legendFarm').hidden=!!g!.c.map.islands;$('legendWater').hidden=!g!.c.map.islands;$('legendCamp').hidden=!g!.camp;
+  $('legendObjective').hidden=fifth?.g!==g;
+  $('bigMapLegend').setAttribute('aria-label',F('Обозначения карты','Map legend'));
+  minimap();$('bigMapClose').focus({preventScroll:true});
+ }
  else if(g?.state==='playing'&&!shopOpen)$('bigMapBtn').focus({preventScroll:true});
 }
 $('bigMapBtn').onclick=()=>setBigMap(!mapExpanded);
@@ -1972,7 +1981,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  if(mapExpanded){T('bigMapHint',F(`Бой идёт · Бастион ${Math.ceil(bastionHealth*100)}% · Нажми цель`,`Battle live · Bastion ${Math.ceil(bastionHealth*100)}% · Tap a target`));$('bigMapHint').classList.toggle('critical',alarm||critical);}
+  if(mapExpanded){if(!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}T('bigMapHint',F(`Бой идёт · Бастион ${Math.ceil(bastionHealth*100)}% · Нажми цель`,`Battle live · Bastion ${Math.ceil(bastionHealth*100)}% · Tap a target`));$('bigMapHint').classList.toggle('critical',alarm||critical);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
