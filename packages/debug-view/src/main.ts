@@ -575,7 +575,14 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'speed') { $('spd').textContent = '×' + e.v; if (net) tip(`Скорость игры ×${e.v} (игрок ${(e.p ?? 0) + 1})`, 2); }
     if (e.t === 'heroDied') { run.deaths++; vib([90, 50, 90]); }
     if (e.t === 'levelUp') vib(35);
-    if (e.t === 'cast') tut.casts++;
+    if (e.t === 'cast') {
+      tut.casts++;
+      // Stationary abilities and rejected casts must not discard the remaining detour.
+      // A successful dash/blink clears the core move target; do not revive the old route.
+      if(!net&&!g.displayedHeroRoute().length&&g.ability(e.key)?.effects?.some(f=>f.type==='dash'||f.type==='blink')){
+        groundGuide=null;shopWant=null;
+      }
+    }
     if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) {
       vib(20, 1500);
       const w = g.w, b = g.bastionId, a = e.source;
@@ -606,7 +613,7 @@ function handle(ev: GameEvent[]) {
       else tip(`Уровень ${e.level}! Изучите умение (+)`);
     }
     else if (e.t === 'castFailed') {
-      const missing = Math.max(1,Math.ceil(g.manaCost(e.key)-g.mana)), seconds = Math.max(1,Math.ceil(g.cds[e.key]));
+      const missing = Math.max(1,Math.ceil(g.manaCost(e.key)-g.mana)), seconds = Math.max(1,Math.ceil(e.item?(g.itemCds[e.item]??0):g.cds[e.key]));
       tip({notLearned:F('Умение не изучено — нажмите +','Learn the ability with + first'),
         passive:F('Пассивное умение — работает само','Passive ability — always active'),
         cooldown:F(`Перезарядка: ещё ${seconds} с`,`Cooldown: ${seconds}s left`),
@@ -686,7 +693,7 @@ type GroundGuide={game:Game;points:{x:number;y:number}[];tick:number;lastDistanc
 let groundGuide:GroundGuide|null=null;
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return;
-  if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='cast'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
+  if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) net.send(c); else game.push(c);
 }
 function issueGuideWaypoint(guide:GroundGuide){

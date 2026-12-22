@@ -73,7 +73,7 @@ type GameEventBody =
   | { t: 'heroRespawned' }
   | { t: 'dodged'; x: number; y: number }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
-  | { t: 'castFailed'; key: SkillKey; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
+  | { t: 'castFailed'; key: SkillKey; item?: string; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
   | { t: 'learned'; key: SkillKey; level: number }
   | { t: 'talentPicked'; tier: number; choice: number }
   | { t: 'bought'; what: string; cost: number }
@@ -1941,7 +1941,7 @@ export class Game {
   private activate(id: string): boolean {
     const it = this.item(id)!, act = it.active!, w = this.w, h = this.heroId;
     if (!w.alive[h] || w.stun[h] > 0 || this.dash) return false;
-    if ((this.itemCds[id] ?? 0) > 0) { this.events.push({ t: 'castFailed', key: 'Q', reason: 'cooldown' }); return false; }
+    if ((this.itemCds[id] ?? 0) > 0) { this.events.push({ t: 'castFailed', key: 'Q', item: id, reason: 'cooldown' }); return false; }
     this.itemCds[id] = act.cooldown;
     const a = { key: 'Q' as const, id, kind: 'active' as const, maxLevel: 1, cooldown: [act.cooldown], damage: act.damage, target: act.target, effects: act.effects };
     const t = act.target === 'cluster' ? (this.bestCluster(12) ?? { x: w.x[h], y: w.y[h] }) : { x: w.x[h], y: w.y[h] };

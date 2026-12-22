@@ -33,6 +33,7 @@ describe('07-C items', () => {
       expect(g.use(g.hero.items.indexOf(it.id)), it.id).toBe(true);
       expect(g.itemCds[it.id], it.id).toBeGreaterThan(0);
       expect(g.use(g.hero.items.indexOf(it.id)), it.id).toBe(false);
+      expect(g.events).toContainEqual({t:'castFailed',key:'Q',item:it.id,reason:'cooldown'});
     }
   });
   it('chapter-2 items are not sold on the first map', () => {
