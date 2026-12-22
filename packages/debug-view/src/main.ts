@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id)}">${rankDifficultyName(expeditionBalanceRankId(id))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}">${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
@@ -245,7 +246,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp[23]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[23]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp[234]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[234]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -769,7 +770,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -822,7 +823,7 @@ function targetHeldWave(){
   const w=g.w,h=g.heroId,b=g.bastionId;let target=-1,best=Infinity;
   for(let i=0;i<w.n;i++){
     if(!w.alive[i]||w.kind[i]!==KIND.enemy||(w.flags[i]&FLAG.neutral))continue;
-    const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);
+    const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]],g.enemyRegenAura(i));
     const score=w.dist(h,i)+w.dist(b,i)*.35-(role==='healer'?15:role==='siege'?9:0);
     if(score<best){best=score;target=i;}
   }
@@ -864,7 +865,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 23;
+const COOP_RULES = 24;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1058,7 +1059,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -1195,7 +1196,7 @@ function drawOverlay() {
   }
   for(let i=0;i<w.n;i++){
     if(!w.alive[i]||w.kind[i]!==KIND.enemy||w.flags[i]&(FLAG.neutral|FLAG.boss))continue;
-    const role=enemyPriority(game.c.enemies[game.enemyTypes[w.type[i]]]);if(!role)continue;
+    const role=enemyPriority(game.c.enemies[game.enemyTypes[w.type[i]]],game.enemyRegenAura(i));if(!role)continue;
     const p=r3d.project(w.x[i],w.y[i],w.r[i]+3);
     if(p.x>8&&p.x<W-8&&p.y>8&&p.y<H-8)drawEnemyPriority(c,role,p.x,p.y,7.5);
   }
@@ -1344,7 +1345,7 @@ function draw() {
       c.fillStyle = k === KIND.enemy ? '#e0553d' : '#5ccf6a'; c.fillRect(x - bw / 2, by, bw * w.hp[i] / w.maxHp[i], 0.3);
     }
     if(k===KIND.enemy&&!(w.flags[i]&(FLAG.neutral|FLAG.boss))){
-      const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);if(role)drawEnemyPriority(c,role,x,y-r-1.38,.64);
+      const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]],g.enemyRegenAura(i));if(role)drawEnemyPriority(c,role,x,y-r-1.38,.64);
     }
   }
   c.fillStyle = '#fff'; for (const p of sh.projectiles) { c.beginPath(); c.arc(p.x, p.y, 0.18, 0, 7); c.fill(); }
@@ -1989,7 +1990,7 @@ function minimap() {
     if (kd === KIND.enemy) {
       if(w.flags[i]&FLAG.neutral)continue;
       const x=P(w.x[i]),y=P(w.y[i]),s=w.flags[i]&FLAG.boss?6:3;
-      const role=w.flags[i]&FLAG.boss?null:enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);
+      const role=w.flags[i]&FLAG.boss?null:enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]],g.enemyRegenAura(i));
       minimapEnemies.push({id:i,gen:w.gen[i],x,y,role,half:role?5.8:s/2});
       if(!role){mmc.fillStyle=w.flags[i]&FLAG.boss?'#ff3aff':'#ff5a3a';mmc.fillRect(x-s/2,y-s/2,s,s);}
     }
@@ -2102,7 +2103,7 @@ mm.addEventListener('pointerdown', e => {
     .sort((a,b)=>a.d-b.d)[0];
   const chooseEnemy=(target:typeof minimapEnemies[number])=>{
     const name=g.c.enemies[g.enemyTypes[g.w.type[target.id]]]?.name??F('враг','enemy');
-    const reason=target.role==='healer'?F(' · лечит врагов',' · heals enemies'):target.role==='siege'?F(' · бьёт Бастион издалека',' · attacks the Bastion from afar'):'';
+    const reason=target.role==='healer'?(g.enemyRegenAura(target.id)?F(' · аура лечения',' · healing aura'):F(' · лечит врагов',' · heals enemies')):target.role==='siege'?F(' · бьёт Бастион издалека',' · attacks the Bastion from afar'):'';
     sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`)+reason,2.5);
   };
   if(exact){chooseEnemy(exact);accepted=true;return;}
@@ -2195,6 +2196,7 @@ function tutorial() {
 }
 let bossKey = '';
 let bossAction:{id:number;gen:number;game:Game}|null=null;
+let bossSupportAction:{id:number;gen:number;game:Game}|null=null;
 let finaleActions:({id:number;gen:number;game:Game}|null)[]=[];
 const finaleButtons=Array.from({length:4},(_,i)=>$('finaleBoss'+(i+1)) as HTMLButtonElement);
 function attackBoss(a:{id:number;gen:number;game:Game}|null){
@@ -2203,6 +2205,7 @@ function attackBoss(a:{id:number;gen:number;game:Game}|null){
 }
 finaleButtons.forEach((button,i)=>button.onclick=()=>attackBoss(finaleActions[i]??null));
 $('bossGo').onclick=()=>attackBoss(bossAction);
+$('bossSupportGo').onclick=()=>attackBoss(bossSupportAction);
 function finalePreparationGame(){
  const g=game;if(!g||g.state!=='playing'||g.expedition?.curve!==1||paused||shopOpen||!g.w.alive[g.heroId]||!g.finalBossTotal||!finaleTargets(g).ready)return null;
  return g;
@@ -2238,8 +2241,18 @@ function bossHud() {
     const danger=finale.rows.find(r=>r.alive&&g.raidBossStatus(r.id)?.warnings.some(m=>Math.hypot(w.x[h]-m.x,w.y[h]-m.y)<=m.r+w.r[h]));
     if(danger)b=danger.id;
   }
+  // While attacking a support source, retain its supported boss in the
+  // HUD rather than hiding the reason for that tactical target.
+  if(g&&w&&g.raidSupport&&(b<0||!(w.flags[b]&FLAG.boss))){
+    let closest=-1,distance=Infinity;
+    for(let id=0;id<w.n;id++)if(w.alive[id]&&(w.flags[id]&FLAG.boss)&&!g.waitingBosses.has(id)){
+      const heal=g.raidHealingStatus(id);
+      if(heal?.sources.length&&heal.remaining>0){const q=w.gap(g.heroId,id);if(q<distance){closest=id;distance=q;}}
+    }
+    if(closest>=0)b=closest;
+  }
   const el = $('bossBar');
-  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;finaleActions=[];$('finalePrep').hidden=true;el.dataset.brood='false'; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;bossSupportAction=null;finaleActions=[];$('finalePrep').hidden=true;$('bossSupport').hidden=true;el.dataset.brood='false'; return; }
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
   const waiting=g.waitingBosses.has(b);
@@ -2247,7 +2260,7 @@ function bossHud() {
   const nextScale=waiting&&nextRank?EXPEDITION_FINAL_STAGES[nextRank-1].hp:1;
   const hp=Math.max(0,w.hp[b])*nextScale,max=w.maxHp[b]*nextScale;
   const ward=!!fifth?.ward&&fifth.g===g&&fifth.boss?.id===b;
-  const isBoss=!!(w.flags[b]&FLAG.boss),role=isBoss?null:enemyPriority(def);
+  const isBoss=!!(w.flags[b]&FLAG.boss),role=isBoss?null:enemyPriority(def,g.enemyRegenAura(b));
   const number=isBoss?g.finalBossMarkers().find(m=>m.id===b&&m.alive)?.number:undefined;
   const percent=Math.max(0,Math.min(100,hp/max*100));
   const brood=isBoss&&!waiting?g.bossBroodStatus(b):null,raid=isBoss&&!waiting?g.raidBossStatus(b):null;
@@ -2259,16 +2272,29 @@ function bossHud() {
   const canTarget=!warning&&!shopOpen&&!paused&&g.state==='playing'&&!!w.alive[g.heroId];
   finaleActions=finale?.rows.map(r=>r.alive&&canTarget?{id:r.id,gen:r.gen,game:g}:null)??[];
   const prep=!!(g.expedition?.curve===1&&finale?.ready);
+  const heal=isBoss?g.raidHealingStatus(b):null,showSupport=!!heal?.sources.length;
+  const healingSource=heal?.sources[0];
+  bossSupportAction=showSupport&&heal!.remaining>0&&healingSource&&canTarget?{id:healingSource.id,gen:healingSource.gen,game:g}:null;
   const heroHealth=Math.floor(100*w.hp[g.heroId]/w.maxHp[g.heroId]),manaHealth=Math.floor(100*g.mana/Math.max(1,g.maxMana()));
   const baseHealth=Math.floor(100*w.hp[g.bastionId]/Math.max(1,w.maxHp[g.bastionId]));
   const repairPrice=g.bastionPrice('repair')??0,repairClose=g.atShop('bastion',true),canPrep=prep&&canTarget;
-  const k=JSON.stringify([prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,g.gold,nextRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const k=JSON.stringify([showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,g.gold,nextRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
-  el.dataset.brood=String(tactic);
+  el.dataset.brood=String(tactic||showSupport);
   $('bossTactic').hidden=!tactic;
   $('finaleBosses').hidden=!finale?.remaining;
   $('finalePrep').hidden=!prep;
+  $('bossSupport').hidden=!showSupport;
+  if(showSupport&&heal){
+    const exhausted=heal.remaining<=.01,percent=Math.ceil(100*heal.remaining/Math.max(1,w.maxHp[b]));
+    const sourceText=F(`Поддержка: ${heal.sources.length} · резерв ${percent}% ОЗ`,`Support: ${heal.sources.length} · reserve ${percent}% HP`);
+    $('bossSupportText').textContent=exhausted?F('Резерв лечения босса исчерпан','Boss healing reserve spent'):sourceText+(heal.regenPerSecond?F(` · до +${Math.ceil(heal.regenPerSecond)} ОЗ/с`,` · up to +${Math.ceil(heal.regenPerSecond)} HP/s`):'');
+    const button=$('bossSupportGo') as HTMLButtonElement;
+    button.hidden=exhausted;button.disabled=!bossSupportAction;
+    button.textContent=F('К лекарю','To healer');
+    button.title=F('Убей источник лечения — откроется окно для атаки босса.','Defeat the healing source to expose the boss.');
+  }
   if(prep){
     $('finalePrepStatus').textContent=F(`Подготовка без таймера · ОЗ ${heroHealth}% · мана ${manaHealth}% · Бастион ${baseHealth}%`,`No timer · HP ${heroHealth}% · mana ${manaHealth}% · Bastion ${baseHealth}%`);
     const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement;
@@ -2310,7 +2336,7 @@ function bossHud() {
   el.dataset.enemyRole=isBoss?'boss':role??'enemy';
   const prefix=focus===b?'◎ ':'',label=(number!=null?'#'+number+' ':'')+name;
   const health=Math.ceil(hp).toLocaleString(displayLocale())+' / '+Math.ceil(max).toLocaleString(displayLocale());
-  const state=waiting?F('до '+g.c.combat.enemyAggroRadius+' м','within '+g.c.combat.enemyAggroRadius+' m'):ward?F('печать','ward'):role==='healer'?F('лечение','healer'):role==='siege'?F('осада','siege'):'';
+  const state=waiting?F('до '+g.c.combat.enemyAggroRadius+' м','within '+g.c.combat.enemyAggroRadius+' m'):ward?F('печать','ward'):role==='healer'?(g.enemyRegenAura(b)?F('аура лечения','healing aura'):F('лечение','healer')):role==='siege'?F('осада','siege'):'';
   $('bossTarget').textContent=finale?prefix+label+' · '+Math.ceil(Math.max(0,w.gap(g.heroId,b)))+F(' м',' m')+(waiting?F(' · ждёт',' · waiting'):''):focus!==b&&waiting?F('Подойди к боссам на '+g.c.combat.enemyAggroRadius+' м','Approach bosses within '+g.c.combat.enemyAggroRadius+' m'):prefix+label+(state?' · '+state:'');
   $('bossHealthText').textContent=!finale&&focus!==b&&waiting?'':health;
   el.title=prefix+label+' · '+health+(waiting?F(' · подойдите на '+g.c.combat.enemyAggroRadius+' м',' · approach within '+g.c.combat.enemyAggroRadius+' m'):state?' · '+state:'');
@@ -2613,8 +2639,8 @@ function showRealmTarget() {
   const id=DIFFICULTY_IDS.find(k=>k===realmDiff.value)??'normal';
   const xp=id==='hard'||id==='hell'?115:100;
   const saved=savedRun(true);
-  if(saved&&saved.expedition?.curve!==1){$('realmDiffTarget').textContent=F(`До ${xp} опыта · исходные правила сохранения.`,`Up to ${xp} XP · original saved rules.`);return;}
-  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute);
+  if(saved&&saved.expedition?.support!==1){$('realmDiffTarget').textContent=F(`До ${xp} опыта · исходные правила сохранения.`,`Up to ${xp} XP · original saved rules.`);return;}
+  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute,true);
   $('realmDiffTarget').textContent=F(`До ${xp} опыта · волны 4–10 усиливаются · ОЗ врагов ×${peak.enemyHp.toFixed(2)} к финалу.`,`Up to ${xp} XP · waves 4–10 grow stronger · enemy HP ×${peak.enemyHp.toFixed(2)} by the finale.`);
 }
 realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
@@ -2677,7 +2703,7 @@ function renderRealm(){
   const continuing=save?.compatible&&save.hero===realmHero.value;
   const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV2)[realmHero.value];
   const roleNote= realmHero.value==='sokol'?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'';
-  const balanceNote=continuing&&save.expedition?.curve!==1?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
+  const balanceNote=continuing&&save.expedition?.support!==1?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
   $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div>${balanceNote?'<small class="realmNext">'+escapeHtml(balanceNote)+'</small>':''}<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
@@ -2720,7 +2746,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;

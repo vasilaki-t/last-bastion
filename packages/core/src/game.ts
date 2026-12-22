@@ -124,6 +124,8 @@ export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'tr
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
 // The brood boss is a visible, interruptible encounter rather than an endless spawn faucet.
 export const RAID_OPENING_SECONDS=2.75, RAID_OPENING_DAMAGE=1.25;
+/** One shared healing reserve per boss; elite auras cannot stack into immortality. */
+export const RAID_HEAL_RESERVE=.18,RAID_HEAL_AURA_RATE=.0035,RAID_HEAL_PULSE=.04;
 export const BROOD_WINDUP=1.8,BROOD_ENGAGE=18,BROOD_BREAK_SHARE=.03,BROOD_REWARDED_GROUPS=2;
 type BroodState={children:{id:number;gen:number}[];rewarded:number;until:number;damage:number};
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
@@ -195,7 +197,7 @@ export class Game {
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
-  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number; threatened?:boolean }>; raidOpeningUntil?:number;raidShield?:{dx:number;dy:number};brood?:Record<number,BroodState> } | undefined)[] = [];
+  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number; threatened?:boolean }>; raidOpeningUntil?:number;raidHealUsed?:number;raidAuraTick?:number;raidAuraUsed?:number;raidShield?:{dx:number;dy:number};brood?:Record<number,BroodState> } | undefined)[] = [];
   private auraSpd = new Float32Array(CAPACITY);
   private auraArm = new Float32Array(CAPACITY);
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
@@ -276,7 +278,7 @@ export class Game {
       const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
-      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route);
+      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -696,6 +698,7 @@ export class Game {
       if(e.raidShield){put(e.raidShield.dx);put(e.raidShield.dy);}
       for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
     }}
+    if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
     mix(this.wave); mix(this.tick); put(this.adapt);
@@ -992,6 +995,7 @@ export class Game {
   }
   /** Revision only for newly created permanent expeditions; old saved replays keep legacy rules. */
   get raidTactics(){return this.expedition?.tactics===1;}
+  get raidSupport(){return this.expedition?.support===1;}
   private raidBoss(id:number){return this.raidTactics&&!!(this.w.flags[id]&FLAG.boss)&&!!this.w.alive[id];}
   raidBossStatus(id:number){
     if(!this.raidBoss(id))return null;
@@ -1198,6 +1202,12 @@ export class Game {
     w.hp[id] = 0;
     this.events.push({ t: 'death', id, kind: w.kind[id], type: w.kind[id] === KIND.enemy ? this.enemyTypes[w.type[id]] : '', x: w.x[id], y: w.y[id] });
     if (w.kind[id] === KIND.enemy) {
+      // Eliminating a source in live healing range opens the supported boss
+      // briefly; removing unrelated elites elsewhere grants no opening.
+      if(this.raidSupport){
+        const radius=this.supportSourceRadius(id);
+        if(radius>0)for(let boss=0;boss<w.n;boss++)if(boss!==id&&this.raidBoss(boss)&&!this.waitingBosses.has(boss)&&w.dist(id,boss)<=radius&&(this.ext[boss]?.raidHealUsed??0)<w.maxHp[boss]*RAID_HEAL_RESERVE)this.raidOpen(boss);
+      }
       const boom = this.enemyDef(id).abilities?.find(a => a.type === 'explode');
       if (boom && boom.type === 'explode') this.explode(id, boom, true);
       if(!(w.flags[id]&FLAG.broodNoReward))this.kills++;
@@ -1750,9 +1760,42 @@ export class Game {
   get campaignHealingBalanced(){
     return !this.expedition&&this.lastWave-this.chapter.waveOffset>=10&&this.chapter.id>=2&&this.storyEnemyAbilityScale===undefined&&this.tick>this.campaignHealingThroughTick;
   }
+  /** Regen aura is a real behavior, not an inferred enemy class. */
+  enemyRegenAura(id:number){const e=this.ext[id];return this.raidSupport&&!!this.w.alive[id]&&this.w.kind[id]===KIND.enemy&&!!e&&e.aura>=0&&!!(this.c.combat.eliteAuras[e.aura] as {regen?:number}).regen;}
+  private supportSourceRadius(id:number){
+    const w=this.w;if(!w.alive[id]||w.kind[id]!==KIND.enemy||(w.flags[id]&FLAG.neutral)||this.waitingBosses.has(id))return 0;
+    const aura=this.enemyRegenAura(id)?this.c.combat.eliteAuraRadius:0;
+    const heals=(this.enemyDef(id).abilities??[]).filter(a=>a.type==='heal_allies').map(a=>a.radius);
+    return Math.max(aura,...heals,0);
+  }
+  /** Actual support enemies in range, sorted by travel cost, with the shared
+   * reserve visible. Dead or recycled IDs can never be selected by the UI. */
+  raidHealingStatus(boss:number){
+    if(!this.raidSupport||!this.raidBoss(boss)||this.waitingBosses.has(boss))return null;
+    const w=this.w,e=this.ext[boss];if(!e)return null;
+    const cap=w.maxHp[boss]*RAID_HEAL_RESERVE,remaining=Math.max(0,cap-(e.raidHealUsed??0));
+    const sources:{id:number;gen:number;aura:boolean;distance:number}[]=[];
+    for(let id=0;id<w.n;id++)if(id!==boss){const r=this.supportSourceRadius(id);if(r>0&&w.dist(boss,id)<=r)sources.push({id,gen:w.gen[id],aura:this.enemyRegenAura(id),distance:Math.max(0,w.gap(this.heroId,id))});}
+    sources.sort((a,b)=>a.distance-b.distance||a.id-b.id);
+    return {sources,remaining,cap,regenPerSecond:sources.some(s=>s.aura)&&remaining>0?w.maxHp[boss]*RAID_HEAL_AURA_RATE:0};
+  }
+  private healRaidBoss(id:number,amount:number,aura:boolean){
+    const w=this.w,e=this.ext[id];if(!e||!this.raidBoss(id)||this.waitingBosses.has(id))return false;
+    const max=w.maxHp[id],missing=max-w.hp[id],reserve=Math.max(0,max*RAID_HEAL_RESERVE-(e.raidHealUsed??0));
+    if(missing<=0||reserve<=0)return false;
+    if(e.raidAuraTick!==this.tick){e.raidAuraTick=this.tick;e.raidAuraUsed=0;}
+    const cap=aura?Math.max(0,max*RAID_HEAL_AURA_RATE*this.dt-(e.raidAuraUsed??0)):max*RAID_HEAL_PULSE;
+    const applied=Math.min(missing,reserve,cap,Math.max(0,amount));
+    if(applied<=1e-6)return false;
+    const before=w.hp[id];w.hp[id]=Math.min(max,before+applied);
+    const actual=w.hp[id]-before;
+    e.raidHealUsed=(e.raidHealUsed??0)+actual;if(aura)e.raidAuraUsed=(e.raidAuraUsed??0)+actual;
+    return actual>0;
+  }
   private healEnemy(id:number,share:number,legacyScale:number):boolean{
     const w=this.w,missing=w.maxHp[id]-w.hp[id];
     if(missing<=0)return false;
+    if(this.raidSupport&&this.raidBoss(id))return this.healRaidBoss(id,w.maxHp[id]*share*legacyScale,false);
     if(!this.campaignHealingBalanced){w.hp[id]=Math.min(w.maxHp[id],w.hp[id]+w.maxHp[id]*share*legacyScale);return true;}
     // Separate healers remain useful, but their total percentage cannot grow without limit.
     const cap=this.difficultyId==='easy'?.20:this.difficultyId==='hard'?.28:this.difficultyId==='hell'||this.difficultyId==='nightmare'?.32:.24;
@@ -1774,7 +1817,9 @@ export class Game {
         if (!w.alive[j] || w.kind[j] !== KIND.enemy || w.dist(i, j) > c.eliteAuraRadius) return;
         if (a.speed) this.auraSpd[j] = Math.max(this.auraSpd[j], a.speed);
         if (a.armor) this.auraArm[j] = Math.max(this.auraArm[j], a.armor);
-        if (a.regen) w.hp[j] = Math.min(w.maxHp[j], w.hp[j] + w.maxHp[j] * a.regen * this.dt);
+        if(a.regen){if(this.raidSupport&&this.raidBoss(j))this.healRaidBoss(j,w.maxHp[j]*a.regen*this.dt,true);
+          else w.hp[j]=Math.min(w.maxHp[j],w.hp[j]+w.maxHp[j]*a.regen*this.dt);}
+
       });
     }
   }
