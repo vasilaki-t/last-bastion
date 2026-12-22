@@ -1,10 +1,11 @@
 // A small device-only journal. This is intentionally not a public leaderboard:
 // the browser simulation does not provide authoritative server-side scores.
 import { chapters, content, legacyDifficulty } from '@lb/content';
+import {readContractId,type ContractId,type ContractTier} from '@lb/core';
 export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
-export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number };
+export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; contract?:{id:ContractId;tier:ContractTier;completed:boolean} };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter'>;
 export const balanceRankId = (id:string, legacy:boolean) => legacy ? id : 'v2-'+id;
 export function rankDifficultyName(key:string):string {
@@ -19,7 +20,8 @@ function valid(r:RunEntry): boolean {
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=4
       : chapters.some(c=>c.id===r.chapter)&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
     && validInt(r.wave,1e6) && validInt(r.kills,1e8) && validInt(r.level,1e6) && validInt(r.seconds,9e6)
-    && typeof r.won==='boolean' && validInt(r.at, 253402300799999);
+    && typeof r.won==='boolean' && validInt(r.at, 253402300799999)
+    && (r.contract===undefined||(r.mode==='expedition'&&!!r.contract&&!!readContractId(r.contract.id)&&[1,2,3,4].includes(r.contract.tier)&&typeof r.contract.completed==='boolean'&&(!r.contract.completed||r.won)));
 }
 export function readHistory(raw:string|null):RunEntry[] {
   try {

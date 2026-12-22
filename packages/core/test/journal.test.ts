@@ -22,3 +22,10 @@ describe('battle journal and local rating',()=>{
    expect(readHistory(JSON.stringify({version:1,runs:[{},run(2,{hero:'__proto__'}),run(3)]}))).toEqual([run(3)]);
  });
 });
+
+it('keeps a completed contract in an expedition journal without changing legacy history',()=>{
+ const row=run(16,{mode:'expedition',chapter:1,wave:10,won:true,contract:{id:'warden',tier:2,completed:true}});
+ expect(readHistory(JSON.stringify({version:1,runs:[row]}))).toEqual([row]);
+ const invalid=run(17,{mode:'expedition',chapter:1,wave:10,won:false,contract:{id:'warden',tier:1,completed:true}});
+ expect(readHistory(JSON.stringify({version:1,runs:[invalid,row]}))).toEqual([row]);
+});

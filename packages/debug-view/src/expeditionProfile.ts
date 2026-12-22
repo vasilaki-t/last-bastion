@@ -1,5 +1,5 @@
 import {content,type StatKey} from '@lb/content';
-import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, type ExpeditionBonus } from '@lb/core';
+import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, CONTRACT_IDS, contractUnlocked, contractSeals, evaluateContract, readContractMedals, type ContractMedals, type ContractProgress, type ExpeditionBonus } from '@lb/core';
 
 export const EXPEDITION_KEY='lb_expedition_v1';
 export const ASCENT=[20,50,90,140,200,280,370,470,580,700,830,980] as const;
@@ -8,7 +8,7 @@ const names=Object.keys(content.heroes);
 
 // Compact once-per-run flags. The cap means very old flags can only expire
 // after earning more than the playable profile needs.
-export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>};
+export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals};
 export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>};
 export const emptyExpedition=():ExpeditionProfile=>({version:1,heroes:{}});
 export const heroBuild=(p:ExpeditionProfile,id:string):ExpeditionHero=>Object.prototype.hasOwnProperty.call(p.heroes,id)?p.heroes[id]!:{xp:0,bonus:emptyBonus(),claims:{}};
@@ -26,7 +26,8 @@ export function parseExpedition(text:string|null):ExpeditionProfile|null {
       if(h.claims&&typeof h.claims==='object')for(const [key,v] of Object.entries(h.claims).slice(-MAX_RUNS)) {
         if(/^[a-z0-9]{8,36}$/.test(key)&&typeof v==='number'&&Number.isInteger(v)&&v>0&&v<8)claims[key]=v;
       }
-      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims};
+      const medals=readContractMedals(h.medals);
+      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{})};
     }
     return p;
   }catch{return null;}
@@ -61,8 +62,21 @@ export function mergeExpedition(a:ExpeditionProfile,b:ExpeditionProfile):Expedit
     const src=b.heroes[id];if(!src)continue;
     const own=heroBuild(a,id), claims={...src.claims};
     for(const [k,v] of Object.entries(own.claims))claims[k]=(claims[k]??0)|v;
-    // Never add exported XP to local XP. A backup may only restore the greater total.
-    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS))});
+    // Never add exported XP or seals. Restore best recorded tier independently of XP.
+    const medals:ContractMedals={};
+    for(const key of CONTRACT_IDS){const best=Math.max(src.medals?.[key]??0,own.medals?.[key]??0);if(best)medals[key]=best as 1|2|3|4;}
+    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{})});
   }
   return out;
+}
+
+// A contract earns permanent seals only when beating a hero's existing best tier.
+// The monotonic record makes reopening/import/replay idempotent without touching XP.
+export function awardContract(p:ExpeditionProfile,hero:string,result:ContractProgress|undefined){
+ if(!result||!names.includes(hero)||!CONTRACT_IDS.includes(result.id)||![1,2,3,4].includes(result.tier))return {profile:p,gain:0};
+ const h=heroBuild(p,hero),medals=h.medals??{};
+ if(!contractUnlocked(result.id,medals)||!evaluateContract(result.id,result.tier,result).completed)return {profile:p,gain:0};
+ const gain=result.tier-(medals[result.id]??0);
+ if(gain<=0)return {profile:p,gain:0};
+ return {profile:withHero(p,hero,{...h,medals:{...medals,[result.id]:result.tier}}),gain};
 }

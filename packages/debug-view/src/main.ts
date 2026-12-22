@@ -20,7 +20,7 @@ import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, 
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, type QuickBuyChoice } from './quickBuy';
-import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
+import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, awardContract, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
 import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
@@ -37,7 +37,7 @@ import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankD
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -145,7 +145,7 @@ function startRun(meta: SaveMeta) {
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
-  if (game.expedition) { beginTutorial(game); tip('Поход: 10 волн. Постоянные очки останутся у героя.',5); }
+  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 5 ? 'солнечные' : game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
@@ -176,7 +176,8 @@ function renderJournal(){
   $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
     const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
     const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
-    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small></div>';
+    const contract=r.contract?' <small class="journalContract">'+escapeHtml(contractName(r.contract.id)+' · '+(r.contract.completed?F('выполнен','completed'):F('не выполнен','not completed')))+ '</small>':'';
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+'</div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
@@ -669,7 +670,7 @@ function handle(ev: GameEvent[]) {
     }
     else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip('Боссы пронумерованы на мини-карте. Подходите к ним по одному; из красной зоны выходите уворотом.', 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
-    else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
+    else if (e.t === 'campCleared') { const c=g.expeditionContract(),goal=c&&(c.id==='scout'||c.id==='champion')&&c.camps===1&&!c.failed;tip(goal?F(`Цель контракта выполнена: лагерь зачищен. +${e.gold} з. Теперь победи в походе.`,`Contract objective complete: camp cleared. +${e.gold} gold. Win the expedition next.`):`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
     else if (e.t === 'heroDied') tip(`Герой пал. Возрождение через ${Math.ceil(e.respawnIn)} с`);
     else if (e.t === 'adapt') tip(e.why === 'hard' ? `Тяжело — враги ослаблены (${pct(e.mult)})` : `Легко справляетесь — враги усилены (${pct(e.mult)}), золота за них больше`, 2.5);
@@ -677,11 +678,13 @@ function handle(ev: GameEvent[]) {
       if(fifth?.g===g) continue;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
+      const receipt=earnContract(g);renderContractResult(g,receipt);
       persist(true); // drop the save of a finished run right away
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
-      saveJournal({id:historyMode+'-'+cls+'-'+g.seed+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt)});
+      const completedContract=g.expeditionContract();
+      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
       const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
@@ -1704,7 +1707,14 @@ function minimap() {
   if(!g.c.map.islands){mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2*k;
   mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7*k, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
   mmc.fillStyle = '#362108'; mmc.font = `bold ${11*k}px system-ui`; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4*k);}
-  { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
+  { const cp=g.camp,contract=g.expeditionContract();
+    if(cp){
+      const on=g.campAlive()>0,goal=!!contract&&!contract.failed&&contract.camps===0&&(contract.id==='scout'||contract.id==='champion');
+      mmc.strokeStyle=goal&&on?'#fff1a4':on?'#ffb04a':'rgba(255,176,74,.35)';mmc.lineWidth=goal&&on?3:2;
+      mmc.beginPath();mmc.arc(P(cp.x),P(cp.y),Math.max(5,cp.radius*k),0,Math.PI*2);mmc.stroke();
+      if(on){mmc.fillStyle=goal?'#fff1a4':'#ffb04a';mmc.beginPath();mmc.arc(P(cp.x),P(cp.y),2.5,0,Math.PI*2);mmc.fill();}
+    }
+  } // neutral camp and actual Scout/Champion objective
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
     mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), (g.c.combat.enemyAggroRadius + w.r[id] + w.r[g.heroId]) * k, 0, Math.PI * 2); mmc.stroke();
@@ -2082,6 +2092,8 @@ function hud() {
   T('pts', g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '');
   const goalEl=$('realmGoal');goalEl.hidden=!g.expedition;
   if(g.expedition)T('realmGoal',expeditionGoal(g));
+  const contract=g.expeditionContract(),contractGoal=$('realmContractGoal');contractGoal.hidden=!contract;
+  if(contract){const text=contractLiveText(contract);T('realmContractGoal',text);contractGoal.classList.toggle('failed',contract.failed);const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text;if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}}
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
     T('lv' + k, `${lv}/${a.maxLevel}`);
@@ -2173,6 +2185,30 @@ function expeditionGoal(g:Game){
   const text=predicted? (won?F('Победа','Win'):F(`Волна ${target}`,`Wave ${target}`))+` +${predicted} XP`:heroBuild(profile,hero).xp>=ASCENT[ASCENT.length-1]?F('Макс. XP','Max XP'):F('Получено','Claimed');
   realmGoalCache={game:g,wave,final,second,locale,text};return text;
 }
+let selectedContract:ContractId|undefined;
+function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial')}[id];}
+function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared')}[id];}
+function contractLiveText(c:ContractProgress){
+ if(c.failed)return F('Контракт не выполнен','Contract failed');
+ const hp=Math.floor(c.bastionHealth*100);
+ return c.id==='warden'?F(`Контракт: ОЗ ${hp}/65%`,`Contract: HP ${hp}/65%`):
+ c.id==='undying'?F(`Контракт: смертей ${c.deaths}`,`Contract: deaths ${c.deaths}`):
+ c.id==='scout'?F(`Контракт: лагерь ${Math.min(1,c.camps)}/1`,`Contract: camp ${Math.min(1,c.camps)}/1`):
+ F(`К: ${hp}% · ${c.deaths} пад. · ${Math.min(1,c.camps)}/1`,`C: ${hp}% · ${c.deaths} falls · ${Math.min(1,c.camps)}/1`);
+}
+function earnContract(g:Game){
+ const result=g.expeditionContract();if(!result||!result.completed)return {gain:0,saved:true};
+ const next=awardContract(loadExpedition(),g.heroClassOf(0),result);
+ return next.gain?{gain:next.gain,saved:writeExpedition(next.profile)}:{gain:0,saved:true};
+}
+function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
+ const p=g.expeditionContract(),el=$('endContract');el.hidden=!p;if(!p)return;
+ el.dataset.outcome=p.completed&&receipt.saved?'completed':'failed';
+ const head=document.createElement('b'),detail=document.createElement('small');
+ head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
+ detail.textContent=contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
+ el.replaceChildren(head,detail);
+}
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;
 realmDiff.innerHTML=diffOptions;
 function showRealmTarget() {
@@ -2181,6 +2217,30 @@ function showRealmTarget() {
 }
 realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
 realmHero.innerHTML=Object.entries(content.heroes).map(([id,h])=>'<option value="'+id+'">'+escapeHtml(h.name)+'</option>').join('');
+function renderRealmContracts(){
+ const h=heroBuild(loadExpedition(),realmHero.value),medals=h.medals??{},seals=contractSeals(medals);
+ const saved=savedRun(true),tier=contractTier(realmDiff.value)??1;
+ if(selectedContract&&!contractUnlocked(selectedContract,medals))selectedContract=undefined;
+ T('realmContractTitle',F('Путь героя · контракты','Hero journey · contracts'));
+ const rank=seals>=10?F('Чемпион','Champion'):seals>=6?F('Ветеран','Veteran'):seals>=3?F('Страж','Warden'):F('Новобранец','Recruit');
+ T('realmMedals',rank+' · '+F(`Печати ${seals}/16`,`Seals ${seals}/16`));
+ const current=saved?saved.expedition?.contract:selectedContract;
+ const choices=$('realmContractChoices');
+ choices.innerHTML=[undefined,...CONTRACT_IDS].map(id=>{
+  const locked=!!id&&!contractUnlocked(id,medals),best=id?medals[id]??0:0;
+  const name=id?contractName(id):F('Обычный поход','Regular expedition');
+  const rule=id?contractRule(id):F('Без дополнительного условия','No extra objective');
+  const medal=id?locked?F('Откроется за три контракта','Unlock: complete all three'):F(`Рекорд ${best}/4 · +${Math.max(0,tier-best)} печатей`,`Best ${best}/4 · +${Math.max(0,tier-best)} seals`):'';
+  return `<button type="button" data-contract="${id??''}" aria-pressed="${id===current}" ${locked||saved?'disabled':''}><b>${escapeHtml(name)}</b><small>${escapeHtml(rule)}</small>${medal?'<small>'+escapeHtml(medal)+'</small>':''}</button>`;
+ }).join('');
+ T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. Контракты только соло.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Solo contracts only.'));
+ $('realmSolo').textContent=selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');
+}
+$('realmContractChoices').addEventListener('click',e=>{
+ const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-contract]');if(!b||b.disabled)return;
+ selectedContract=CONTRACT_IDS.find(id=>id===b.dataset.contract);renderRealmContracts();
+});
+realmDiff.addEventListener('change',renderRealmContracts);
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
   const save=savedRun(true);
@@ -2196,6 +2256,7 @@ function renderRealm(){
   <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${k===hero.primary?'data-primary="true"':''} ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small>${k===hero.primary?'<small class="realmPrimary">+ урон атаки</small>':''}</button>`).join('')}</div>
   <button type="button" data-realm-stat="reset" ${STAT_KEYS.every(k=>!h.bonus[k])?'disabled':''}>Перераспределить очки</button>
   <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на сложном и в Аду +70). Одна награда за этап в каждом походе.</small>`;
+  renderRealmContracts();
 }
 function openRealm(){
   $('realmMsg').textContent='';renderRealm();$('realmOv').hidden=false;$('start').inert=true;$('realmClose').focus();
@@ -2219,7 +2280,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),bonus:[h.bonus]}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),bonus:[h.bonus],...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;
@@ -2227,7 +2288,7 @@ $('realmResume').onclick=async()=>{
   try{
     const g=await resume(k=>button.textContent='Загрузка… '+Math.round(k*100)+'%',true);
     if(!g){$('realmMsg').textContent='Сейв похода не удалось открыть.';return;}
-    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;showRealmTarget();earnExpedition(g,g.clearedWave,g.state==='won');float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
+    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;selectedContract=g.expedition?.contract;showRealmTarget();earnExpedition(g,g.clearedWave,g.state==='won');if(g.state==='won')earnContract(g);float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
     closeRealm(false);$('start').hidden=true;$('end').hidden=true;tut.step=-1;buildSkills();setPaused(true);
   }finally{button.disabled=false;renderRealm();}
 };
@@ -2252,9 +2313,11 @@ importFile.onchange=async()=>{
     if(!imported){$('realmMsg').textContent='Это не резервная копия героев.';return;}
     const before=loadExpedition();
     const upgrades=Object.keys(imported.heroes).filter(id=>heroBuild(imported,id).xp>heroBuild(before,id).xp);
+    const medalUpgrades=Object.keys(imported.heroes).filter(id=>CONTRACT_IDS.some(k=>(heroBuild(imported,id).medals?.[k]??0)>(heroBuild(before,id).medals?.[k]??0)));
     const details=upgrades.map(id=>`${t(content.heroes[id].name)}: ${heroBuild(before,id).xp} → ${heroBuild(imported,id).xp}`).join('\n');
     const question=F('Импорт копии героев','Import hero backup')+'\n\n'+
       (details?F('Будут заменены опыт и характеристики:','XP and attributes will be replaced:')+'\n'+details:F('Нет героев с большим опытом в копии.','No heroes have higher XP in the backup.'))+'\n\n'+
+      (medalUpgrades.length?F(`Дополнительно улучшены рекорды контрактов у героев: ${medalUpgrades.length}.\n\n`,`Contract best tiers improved for ${medalUpgrades.length} heroes.\n\n`):'')+
       F('При равном или меньшем опыте остаётся местная сборка. Опыт не складывается. Незавершённый поход не переносится. Продолжить?','Equal or lower XP keeps the local build. XP is not combined. Unfinished expeditions are not transferred. Continue?');
     if(!confirm(question)){$('realmMsg').textContent=F('Импорт отменён. Профиль не изменён.','Import cancelled. Profile unchanged.');return;}
     const current=loadExpedition();
@@ -2262,7 +2325,7 @@ importFile.onchange=async()=>{
     const keep=mergeExpedition(current,imported);
     if(!writeExpedition(keep))throw new Error();
     if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
-    renderRealm();$('realmMsg').textContent=F(`Копия загружена. Улучшено героев: ${upgrades.length}.`,`Backup imported. Heroes upgraded: ${upgrades.length}.`);
+    renderRealm();$('realmMsg').textContent=F(`Копия загружена. Опыт улучшен у ${upgrades.length}, контракты у ${medalUpgrades.length}.`,`Backup imported. XP upgraded: ${upgrades.length}; contracts: ${medalUpgrades.length}.`);
   }catch{$('realmMsg').textContent='Не удалось прочитать или сохранить копию.';}
 };
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('realmOv').hidden){e.preventDefault();e.stopImmediatePropagation();closeRealm();}},{capture:true});

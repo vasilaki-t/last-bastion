@@ -5,3 +5,5 @@ export { armorReduction, killGold } from '@lb/economy';
 export * from './props';
 export * from './boons';
 export * from './expedition';
+
+export * from './expeditionContracts';

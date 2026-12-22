@@ -11,6 +11,7 @@ import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
+import {evaluateContract,contractTier,type ContractProgress} from './expeditionContracts';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean }
@@ -130,6 +131,15 @@ export class Game {
   nextWaveIn: number;
   gold: number;
   kills = 0;
+  private contractDeaths=0;
+  private contractCamps=0;
+  /** Computed from deterministic engine events, so replay restores challenge progress. */
+  expeditionContract():ContractProgress|undefined {
+    const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
+    if(!id||!tier)return;
+    const b=this.bastionId;
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b]))});
+  }
 
   readonly enemyTypes: string[];
   hero!: HeroState;
@@ -1025,6 +1035,7 @@ export class Game {
     return dealt;
   }
   private campCleared() {
+    if(this.expedition?.contract)this.contractCamps++;
     this.campHome.clear();
     this.campT = Game.CAMP_RESPAWN;
     const gold = Math.round(E.waveBonus(Math.max(1, this.wave), this.c.economy) * 3 * (this.chapter.goldMult ?? 1));
@@ -1063,6 +1074,7 @@ export class Game {
       if (this.towerKind.delete(id)) this.towerIds[this.towerIds.indexOf(id)] = -1;
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
+      if(this.expedition?.contract)this.contractDeaths++;
       w.alive[id] = 0; // the hero id is never reused
       if (this.dash?.avoid) this.dash=null;
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');

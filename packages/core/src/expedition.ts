@@ -1,10 +1,11 @@
 import type { StatKey } from '@lb/content';
+import {readContractId,type ContractId} from './expeditionContracts';
 
 export const EXPEDITION_WAVES = 10;
 export const EXPEDITION_CAP = 12, EXPEDITION_STAT_CAP = 6;
 export const STAT_KEYS = ['str','agi','int'] as const;
 export type ExpeditionBonus = Record<StatKey,number>;
-export type ExpeditionRun = { id:string; bonus:ExpeditionBonus[] };
+export type ExpeditionRun = { id:string; bonus:ExpeditionBonus[]; contract?:ContractId };
 export const emptyBonus = ():ExpeditionBonus => ({str:0,agi:0,int:0});
 
 export function readBonus(raw:unknown,budget=EXPEDITION_CAP):ExpeditionBonus {
@@ -21,7 +22,8 @@ export function readBonus(raw:unknown,budget=EXPEDITION_CAP):ExpeditionBonus {
 }
 export function readExpedition(raw:unknown,players:number):ExpeditionRun | undefined {
   if(!raw||typeof raw!=='object')return;
-  const {id,bonus}=raw as Partial<ExpeditionRun>;
+  const {id,bonus,contract}=raw as Partial<ExpeditionRun>;
   if(typeof id!=='string'||!/^[a-z0-9]{8,36}$/.test(id)||!Array.isArray(bonus)||bonus.length!==players)return;
-  return {id,bonus:Array.from(bonus,p=>readBonus(p))};
+  const selected=players===1?readContractId(contract):undefined;
+  return {id,bonus:Array.from(bonus,p=>readBonus(p)),...(selected?{contract:selected}:{})};
 }
