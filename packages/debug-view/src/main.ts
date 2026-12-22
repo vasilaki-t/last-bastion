@@ -1186,22 +1186,23 @@ const shopButtons = ['bastion', 'forge', 'arcane', 'training', 'xp_altar'].map(i
 // Reuse the same user-initiated shop action from the battlefield and tutorial.
 function approachShop(s:{id:string;x:number;y:number;r:number}){
   const g=game;
-  if(!g||!g.w.alive[g.heroId]||g.state!=='playing')return;
+  if(!g||!g.w.alive[g.heroId]||g.state!=='playing')return false;
   if(g.atShop(s.id,true)){
     if(groundGuide?.game===g||g.displayedHeroRoute().length){const h=g.heroId,w=g.w;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});}
-    openShop(s.id);return;
+    openShop(s.id);return true;
   }
   const w=g.w,h=g.heroId,l=Math.hypot(w.x[h]-s.x,w.y[h]-s.y)||1,k=Math.max(0,s.r-1.2)/l;
   const target={x:s.x+(w.x[h]-s.x)*k,y:s.y+(w.y[h]-s.y)*k};
   const accept=(p:{x:number;y:number})=>Math.hypot(p.x-s.x,p.y-s.y)<=s.r-.05;
-  if(moveToGround(g,target,accept))shopWant=s.id;
+  if(!moveToGround(g,target,accept))return false;
+  shopWant=s.id;return true;
 }
 function approachBastionShop(){
-  const g=game;if(!g||paused||g.state!=='playing'||!g.w.alive[g.heroId]||!$('settings').hidden||!$('storyOv').hidden)return;
+  const g=game;if(!g||paused||g.state!=='playing'||!g.w.alive[g.heroId]||!$('settings').hidden||!$('storyOv').hidden)return false;
   const w=g.w,b=g.bastionId;
-  if(!w.alive[b])return;
+  if(!w.alive[b])return false;
   if(shopOpen&&shopOpen!=='bastion'){shopOpen=null;shopKey='';}
-  approachShop({id:'bastion',x:w.x[b],y:w.y[b],r:w.r[b]+g.c.map.bastion.shopRadius});
+  return approachShop({id:'bastion',x:w.x[b],y:w.y[b],r:w.r[b]+g.c.map.bastion.shopRadius});
 }
 $('cBast').onclick=approachBastionShop;
 $('cBast').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();approachBastionShop();}});
@@ -1551,10 +1552,10 @@ function atFarm(g: Game) {
   return g.onFarm();
 }
 function visitFarm(g: Game) {
-  if (g.farmLocked) { tip(farmLabel(g),4); return; }
-  shopWant = null;
-  if(moveToGround(g,g.farm))
-    tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Следующая группа вступает в бой сразу и будет сильнее. Волны продолжаются.`, 4);
+  if (g.farmLocked) { rejectMapOrder(F('Ферма закрыта: финальная битва','Farm closed: final battle'),4); return false; }
+  if(!moveToGround(g,g.farm))return false;
+  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Следующая группа вступает в бой сразу и будет сильнее. Волны продолжаются.`, 4);
+  return true;
 }
 $('farmBtn').onclick = () => { if (game?.state === 'playing' && game.w.alive[game.heroId]) visitFarm(game); };
 $('farmReturn').onclick = () => {
@@ -1569,12 +1570,15 @@ $('farmReturn').onclick = () => {
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
-let mapExpanded=false,mapExpandedGame:Game|null=null;
+let mapExpanded=false,mapExpandedGame:Game|null=null,mapRejectText='',mapRejectUntil=0;
+function rejectMapOrder(message:string,seconds=2.5){
+  tip(message,seconds);if(mapExpanded){mapRejectText=message;mapRejectUntil=performance.now()+seconds*1000;}
+}
 function setBigMap(on:boolean){
  const g=game;
  if(on&&(!g||g.state!=='playing'||paused||shopOpen||!$('settings').hidden||!$('storyOv').hidden||!$('end').hidden||!$('start').hidden))return;
  if(on===mapExpanded)return;
- mapExpanded=on;mapExpandedGame=on?g:null;
+ mapExpanded=on;mapExpandedGame=on?g:null;mapRejectText='';mapRejectUntil=0;
  document.body.classList.toggle('mapExpanded',on);
  $('bigMapShade').hidden=!on;
  $('bigMapBtn').setAttribute('aria-expanded',String(on));
@@ -1764,7 +1768,7 @@ function minimap() {
 }
 function checkWalkableTap(map:MapDef,point:{x:number;y:number}):boolean{
   if(landAt(map,point.x,point.y))return true;
-  tip(F('Здесь вода. Нажми на сушу или мост.','This is water. Tap land or a bridge.'),2.5);
+  rejectMapOrder(F('Здесь вода. Нажми на сушу или мост.','This is water. Tap land or a bridge.'));
   return false;
 }
 // Free ground clicks are unchanged. Obstacle targets snap to nearby open ground, preserving normal recorded commands.
@@ -1772,7 +1776,7 @@ function moveToGround(g:Game,p:{x:number;y:number},accept?:(p:{x:number;y:number
   if(!checkWalkableTap(g.c.map,p))return false;
   const h=g.heroId,w=g.w;
   const goal=groundTapGoal(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h],accept);
-  if(!goal){tip(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'),2.5);return false;}
+  if(!goal){rejectMapOrder(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'));return false;}
   shopWant=null;
   if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2);
   const path=!net&&!g.c.map.islands?storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h]):null;
@@ -1785,10 +1789,10 @@ function moveToGround(g:Game,p:{x:number;y:number},accept?:(p:{x:number;y:number
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation();
-  const wasExpanded=mapExpanded;
+  const wasExpanded=mapExpanded;let accepted=false;
   try{
   const g=game;
-  if(!g||paused||shopOpen||!g.w.alive[g.heroId])return;
+  if(!g||paused||shopOpen||!g.w.alive[g.heroId]||g.state!=='playing'||fifthBreak){rejectMapOrder(F('Сейчас нельзя отдавать команды','Cannot give orders right now'));return;}
   const map=g.c.map,r=mm.getBoundingClientRect(),story=fifth?.g===g?fifth:null;
   // Canvas pixels are inside its CSS border; hit testing must use that same area.
   const goal=storyMapPoint(e.clientX,e.clientY,{left:r.left+mm.clientLeft,top:r.top+mm.clientTop,width:mm.clientWidth,height:mm.clientHeight},map.size,story?.markers()??[],{canvasSize:mm.width,displaySize:lastMinimapGame===g?lastMarkerDisplaySize:Math.min(mm.clientWidth,mm.clientHeight),numberedSite:!!story?.checkpoint.sunken});
@@ -1799,7 +1803,7 @@ mm.addEventListener('pointerdown', e => {
     const siege=story.defenseSiege,path=mark.label==='healer'?story.optionalHealer:null;
     if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
     else goStoryObjective(goal,path??undefined);
-    r3d?.showMarker(goal.x,goal.y);
+    r3d?.showMarker(goal.x,goal.y);accepted=true;
     return;
   }
   // Final bosses have their own numbered symbols, including near the map's clipped edges.
@@ -1810,7 +1814,7 @@ mm.addEventListener('pointerdown', e => {
   }).filter(q=>q.dist<=hitRadius).sort((a,b)=>a.dist-b.dist)[0]?.m;
   if(boss){
     shopWant=null;sendCmd({t:'attack',target:boss.id});
-    tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);return;
+    tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);accepted=true;return;
   }
   // Match the actual drawn stack first; a red enemy covers the shop/farm beneath it.
   const radiusEnemy=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
@@ -1826,24 +1830,24 @@ mm.addEventListener('pointerdown', e => {
     const reason=target.role==='healer'?F(' · лечит врагов',' · heals enemies'):target.role==='siege'?F(' · бьёт Бастион издалека',' · attacks the Bastion from afar'):'';
     sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`)+reason,2.5);
   };
-  if(exact){chooseEnemy(exact);return;}
+  if(exact){chooseEnemy(exact);accepted=true;return;}
   // Hit only the visible shop square, including its outline, at any HUD size.
   const halfMarker=lastMinimapGame===g?lastShopHalf:minimapShopHalf(mm.width,map.size,Math.min(mm.clientWidth,mm.clientHeight));
   const selected=minimapShopPick(bx,by,map.shops.map(sh=>{
     const house=housePos(sh);
     return {sh,x:mm.width*(house.x/map.size+.5),y:mm.width*(house.y/map.size+.5)};
   }),halfMarker)?.sh;
-  if(selected){approachShop({id:selected.id,x:selected.x,y:selected.y,r:selected.radius});return;}
+  if(selected){accepted=approachShop({id:selected.id,x:selected.x,y:selected.y,r:selected.radius});return;}
   const b=g.bastionId;
-  if(g.w.alive[b]&&Math.hypot(bx-mm.width*(g.w.x[b]/map.size+.5),by-mm.width*(g.w.y[b]/map.size+.5))<=lastBastionMarkRadius){approachBastionShop();return;}
+  if(g.w.alive[b]&&Math.hypot(bx-mm.width*(g.w.x[b]/map.size+.5),by-mm.width*(g.w.y[b]/map.size+.5))<=lastBastionMarkRadius){accepted=approachBastionShop();return;}
   if(!checkWalkableTap(map,goal))return;
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
-  if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){visitFarm(g);return;}
+  if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){accepted=visitFarm(g);return;}
   // Other live markers retain the priority of shop squares and the farm.
-  if(enemyPick){chooseEnemy(enemyPick.m);return;}
-  moveToGround(g,{x,y});
-  }finally{if(wasExpanded)setBigMap(false);}
+  if(enemyPick){chooseEnemy(enemyPick.m);accepted=true;return;}
+  accepted=moveToGround(g,{x,y});
+  }finally{if(wasExpanded&&accepted)setBigMap(false);}
 });
 
 // ---------- first-run tutorial: a few steps, each cleared by doing it ----------
@@ -1981,7 +1985,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  if(mapExpanded){if(!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}T('bigMapHint',F(`Бой идёт · Бастион ${Math.ceil(bastionHealth*100)}% · Нажми цель`,`Battle live · Bastion ${Math.ceil(bastionHealth*100)}% · Tap a target`));$('bigMapHint').classList.toggle('critical',alarm||critical);}
+  if(mapExpanded){if(!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `)+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target')));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
