@@ -7,11 +7,12 @@ import {HISTORY_KEY,HISTORY_LIMIT,appendRun,readHistory} from './history';
 import {RECORDS_KEY,readPersonalRecords,mergePersonalRecords} from './recordData';
 import {FIFTH_KEY,readFifth,type FifthCheckpoint} from './fifthStrike';
 import {FROST_RECORD_KEY,readFrostRecords} from './frostRecord';
+import {FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,parseDuelHistory,mergeDuelHistory} from './duelHistory';
 import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './storyReplayRecords';
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
 export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,
-  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY] as const;
+  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
 export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
@@ -60,7 +61,9 @@ function trustedCheckpoint(raw:string|null):FifthCheckpoint|null{
 }
 function canonical(key:BackupKey,raw:string):unknown|null{
   let v:unknown;try{v=JSON.parse(raw);}catch{return null;}
-  if(!safeTree(v)||!object(v))return null;
+  if(!safeTree(v))return null;
+  if(key===FRIENDLY_HISTORY_KEY||key===PRACTICE_HISTORY_KEY)return parseDuelHistory(raw,key===PRACTICE_HISTORY_KEY);
+  if(!object(v))return null;
   // Parsers already discard unknown IDs and impossible scores. A broken envelope is rejected, not imported as empty.
   switch(key){
     case PROFILE_KEY:return v.version===1&&object(v.campaign)?readProfile(raw):null;
@@ -142,6 +145,7 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case RECORDS_KEY:result=mergePersonalRecords(readPersonalRecords(before),readPersonalRecords(incoming));break;
       case STORY_REPLAY_RECORD_KEY:{let scores=readReplayRecords(before);for(const [id,v] of Object.entries(readReplayRecords(incoming)))if(v)scores=improveReplayRecord(scores,id,v)??scores;result={version:1,scores};break;}
       case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':result={version:1,byHero:minMerge(readFrostRecords(before),readFrostRecords(incoming))};break;
+      case FRIENDLY_HISTORY_KEY:case PRACTICE_HISTORY_KEY:{const practice=key===PRACTICE_HISTORY_KEY,a=parseDuelHistory(before,practice)!,b=parseDuelHistory(incoming,practice)!,merged=mergeDuelHistory(a,b);historyCount+=merged.filter(r=>!a.some(x=>x.gid===r.gid)).length;result=merged;break;}
       case FIFTH_KEY:if(before!==null){story='kept';continue;}else story='restored';break;
     }
     const after=json(result);if(local!==null&&json(local)===after)continue;

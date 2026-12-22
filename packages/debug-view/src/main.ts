@@ -128,7 +128,7 @@ const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
 function renderMastery() {
   $('profileBackupTitle').textContent=F('Резервная копия профиля','Profile backup');
-  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
+  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
   $('profileExport').textContent=F('Скачать профиль','Download profile');
   $('profileImportBtn').textContent=F('Восстановить профиль','Restore profile');
   const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
@@ -3042,7 +3042,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+

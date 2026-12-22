@@ -123,3 +123,46 @@ describe('portable progress',()=>{
   const before=[...b.m],retry=planBackup(b,backup);b.fail=EXPEDITION_KEY;expect(applyBackup(b,retry)).toBe('failed');expect([...b.m]).toEqual(before);
  });
 });
+
+import {FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,parseDuelHistory,mergeDuelHistory,type DuelHistoryEntry} from '../../debug-view/src/duelHistory';
+import {FRIENDLY_RULES,beginFriendly,resolveFriendly} from '../../debug-view/src/friendlyDuel';
+import {choosePracticeAction} from '../../debug-view/src/friendlyPractice';
+import {outcome} from '../../debug-view/src/friendlyReplay';
+function duelRecord(gid:string,side:0|1=0,practice=false):DuelHistoryEntry{
+ const replay={rules:FRIENDLY_RULES,kits:[{hero:'warrior' as const,alt:true},{hero:'mage' as const,alt:false}] as const,moves:[] as [import('../../debug-view/src/arena').ArenaAction,import('../../debug-view/src/arena').ArenaAction][],side};
+ let s=beginFriendly([{...replay.kits[0]},{...replay.kits[1]}]);
+ while(s.winner===null){const a=choosePracticeAction(s,'tactician',0)!,b=choosePracticeAction(s,'novice',1)!;replay.moves.push([a,b]);s=resolveFriendly(s,[a,b]);}
+ return {gid,hero:s.players[side].hero,opponent:s.players[1-side].hero,result:outcome(s,side)!,rounds:s.round,at:1234,replay:{...replay,kits:[{...replay.kits[0]},{...replay.kits[1]}]},...(practice?{level:'novice' as const}:{})};
+}
+describe('portable friendly and practice history',()=>{
+ it('exports both complete replay tapes, restores on another device, and never grants ranked rewards',()=>{
+  const a=new Mem(),friend=duelRecord('friend-123'),practice=duelRecord('practice-123',0,true);
+  a.put(FRIENDLY_HISTORY_KEY,[friend]);a.put(PRACTICE_HISTORY_KEY,[practice]);
+  const ex=exportBackup(a,9);expect(ex.skipped).toEqual([]);expect(Object.keys(ex.backup.sections)).toEqual([FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY]);
+  const b=new Mem(),backup=readBackup(JSON.stringify(ex.backup))!,plan=planBackup(b,backup);
+  expect(plan.historyCount).toBe(2);expect(applyBackup(b,plan)).toBe('ok');expect(parseDuelHistory(b.getItem(FRIENDLY_HISTORY_KEY))).toEqual([friend]);expect(parseDuelHistory(b.getItem(PRACTICE_HISTORY_KEY),true)).toEqual([practice]);
+  expect(b.getItem(ARENA_KEY)).toBeNull();expect(b.getItem(PROFILE_KEY)).toBeNull();expect(planBackup(b,backup).changes).toEqual([]);
+ });
+ it('preserves local perspective on duplicate gid and enriches matching legacy summaries',()=>{
+  const friend=duelRecord('friend-123'),other=duelRecord('friend-123',1),{replay,...old}=friend;
+  expect(mergeDuelHistory([other],[friend])).toEqual([other]);
+  expect(mergeDuelHistory([old],[friend])).toEqual([friend]);
+  const a=new Mem(),b=new Mem();a.put(FRIENDLY_HISTORY_KEY,[friend]);b.put(FRIENDLY_HISTORY_KEY,[other]);
+  expect(planBackup(b,exportBackup(a,1).backup).changes).toEqual([]);
+  b.put(FRIENDLY_HISTORY_KEY,[old]);const plan=planBackup(b,exportBackup(a,1).backup);expect(plan.historyCount).toBe(0);expect(applyBackup(b,plan)).toBe('ok');expect(parseDuelHistory(b.getItem(FRIENDLY_HISTORY_KEY))).toEqual([friend]);
+ });
+ it('rejects forged results, incomplete records, and duplicate IDs; preserves unrecognized local history',()=>{
+  const friend=duelRecord('friend-123'),a=new Mem();a.put(FRIENDLY_HISTORY_KEY,[friend]);const backup=exportBackup(a,1).backup;
+  const bad=structuredClone(backup),r=(bad.sections[FRIENDLY_HISTORY_KEY] as DuelHistoryEntry[])[0];r.result=r.result==='win'?'loss':'win';
+  expect(readBackup(JSON.stringify(bad))).toBeNull();
+  expect(parseDuelHistory(JSON.stringify([{...friend,replay:{...friend.replay,moves:friend.replay!.moves.slice(0,-1)}}]))).toBeNull();
+  expect(parseDuelHistory(JSON.stringify([friend,friend]))).toBeNull();
+  const b=new Mem();b.put(FRIENDLY_HISTORY_KEY,[{...friend,rounds:99}]);const old=b.getItem(FRIENDLY_HISTORY_KEY);const plan=planBackup(b,backup);expect(plan.skipped).toBe(1);expect(applyBackup(b,plan)).toBe('ok');expect(b.getItem(FRIENDLY_HISTORY_KEY)).toBe(old);
+ });
+ it('limits merged records to 50 and rolls back if the second history cannot be written',()=>{
+  const friend=duelRecord('friend-123'),practice=duelRecord('practice-123',0,true),records=Array.from({length:50},(_,i)=>({...friend,gid:'match-'+i,at:i}));
+  const newest={...friend,gid:'newest',at:100};const merged=mergeDuelHistory(records,[newest]);expect(merged).toHaveLength(50);expect(merged[0]).toEqual(newest);expect(merged.some(x=>x.gid==='match-0')).toBe(false);
+  const source=new Mem(),target=new Mem();source.put(FRIENDLY_HISTORY_KEY,[friend]);source.put(PRACTICE_HISTORY_KEY,[practice]);target.fail=PRACTICE_HISTORY_KEY;
+  const plan=planBackup(target,exportBackup(source,1).backup);expect(applyBackup(target,plan)).toBe('failed');expect(target.getItem(FRIENDLY_HISTORY_KEY)).toBeNull();expect(target.getItem(PRACTICE_HISTORY_KEY)).toBeNull();
+ });
+});
