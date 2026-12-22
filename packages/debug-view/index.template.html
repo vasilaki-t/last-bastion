@@ -615,5 +615,40 @@ body:not(.fifthActive) #heroPanel:has(#returnScroll:not([hidden])){width:min(304
 @media(max-height:680px){
  body:not(.fifthActive) #plaza:not([hidden]){--post-size:clamp(26px,calc((100dvh - 180px - env(safe-area-inset-bottom) - var(--hud-extra,0px)) / 5),44px)}
 }
+/* Short landscape: leave the hero and targeting area uncovered with the inventory open. */
+@media(max-height:500px) and (min-aspect-ratio:4/3){
+  body:not(.fifthActive){--compact-edge:calc(8px + env(safe-area-inset-right));--compact-left:calc(6px + env(safe-area-inset-left));--compact-base:calc(8px + env(safe-area-inset-bottom));--compact-slot:clamp(36px,6vw,40px);--compact-skill:clamp(44px,8vw,56px)}
+  body:not(.fifthActive) #skills{grid-template-columns:repeat(4,var(--compact-skill))!important;gap:8px!important;right:var(--compact-edge)!important;bottom:var(--compact-base)!important}
+  body:not(.fifthActive) #skills .sk{width:var(--compact-skill)!important;height:var(--compact-skill)!important}
+  body:not(.fifthActive) #skills .nm{display:none}
+  body:not(.fifthActive) #dodge{right:var(--compact-edge)!important;bottom:calc(var(--compact-base) + var(--compact-skill) + 12px)!important}
+  body:not(.fifthActive) #plaza:not([hidden]){grid-template-columns:repeat(5,34px);gap:3px;top:calc(114px + var(--hud-extra,0px));left:var(--compact-left);translate:none}
+  body:not(.fifthActive) #plaza button:not([hidden]){height:34px;width:34px;min-height:34px}
+  body:not(.fifthActive) #plaza svg.ui{width:20px;height:20px}
+  body:not(.fifthActive) #lt{left:var(--compact-left);bottom:var(--compact-base);flex-direction:row;gap:4px}
+  body:not(.fifthActive) #lt button{width:40px;height:40px}
+  body:not(.fifthActive):not(.invForce) #mm,
+  body:not(.fifthActive).noInv:not(.invForce) #mm,
+  body:not(.fifthActive).invForce #mm,
+  body:not(.fifthActive):has(#bossBar:not([hidden])) #mm{inset:calc(154px + var(--hud-extra,0px)) auto auto var(--compact-left)!important;translate:none!important;width:80px!important;height:80px!important}
+  body:not(.fifthActive):not(.noInv):not(.invForce) #inv,
+  body:not(.fifthActive).invForce #inv{left:calc(var(--compact-left) + 90px);right:auto;bottom:var(--compact-base);grid-template-columns:repeat(3,var(--compact-slot));gap:3px;padding:4px}
+  body:not(.fifthActive) #inv .slot{height:31px}
+  body:not(.fifthActive) #inv .pack u{height:18px}
+  body:not(.fifthActive) #inv .pack span{font-size:9px;line-height:10px}
+  body:not(.fifthActive) #inv .invh{font-size:10px;line-height:12px}
+  body:not(.fifthActive) #farmBtn{left:auto!important;right:var(--compact-edge);top:calc(92px + var(--hud-extra,0px));translate:none}
+  body:not(.fifthActive).invForce #shop{left:calc(var(--compact-left) + 112px + 3 * var(--compact-slot))!important;right:var(--compact-edge)!important;bottom:calc(var(--compact-base) + var(--compact-skill) + 9px)!important;max-height:min(58vh,calc(100dvh - 140px))}
+  body:not(.fifthActive) :is(#grow,#tut){right:var(--compact-edge)!important;bottom:calc(var(--compact-base) + var(--compact-skill) + 58px)!important;max-height:38vh;overflow:auto}
+}
+@media(max-height:500px) and (min-aspect-ratio:4/3) and (max-width:549px){
+  body:not(.fifthActive) #heroPanel{width:min(200px,48vw)}
+  body:not(.fifthActive) #heroPanel:has(#returnScroll:not([hidden])){width:min(224px,51vw)}
+  body:not(.fifthActive) #ctl :is(#zout,#zin){display:none}
+}
+@media(max-height:340px) and (min-aspect-ratio:4/3){
+  body:not(.fifthActive) #inv .slot{height:clamp(25px,calc(28px - var(--hud-extra,0px) / 6),28px)}
+  body:not(.fifthActive) #inv .pack span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 </style>
 </body></html>
