@@ -1867,22 +1867,32 @@ function tutorial() {
 let bossKey = '';
 function bossHud() {
   const g = game, w = g?.w;
-  let b = -1;
-  if (g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) {
+  const focus=g?.state==='playing'?g.focusedEnemy():-1;
+  let b = focus;
+  if (b < 0 && g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.kind[i] !== KIND.enemy || !(w.flags[i] & FLAG.boss)) continue;
     const waiting = g.waitingBosses.has(i);
     if (b < 0 || (waiting === g.waitingBosses.has(b) ? w.maxHp[i] > w.maxHp[b] : !waiting)) b = i;
   }
   const el = $('bossBar');
-  if (b < 0) { if (!el.hidden) el.hidden = true; bossKey = ''; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = ''; return; }
   el.hidden = false;
-  const name = content.enemies[g!.enemyTypes[w!.type[b]]]?.name ?? 'Босс', hp = Math.max(0, w!.hp[b]), max=w!.maxHp[b], waiting = g!.waitingBosses.has(b);
+  const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
+  const hp=Math.max(0,w.hp[b]),max=w.maxHp[b],waiting=g.waitingBosses.has(b);
   const ward=!!fifth?.ward&&fifth.g===g&&fifth.boss?.id===b;
+  const isBoss=!!(w.flags[b]&FLAG.boss),role=isBoss?null:enemyPriority(def);
+  const number=isBoss?g.finalBossMarkers().find(m=>m.id===b&&m.alive)?.number:undefined;
   const percent=Math.max(0,Math.min(100,hp/max*100));
-  const k=JSON.stringify([name,max,Math.ceil(hp),waiting,ward,displayLocale()]);
+  const k=JSON.stringify([b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale()]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
-  $('bossName').textContent = waiting ? `Боссы ждут · подойдите на ${g!.c.combat.enemyAggroRadius} м` : `${name} — ${Math.ceil(hp).toLocaleString(displayLocale())} / ${Math.round(max).toLocaleString(displayLocale())}`;
+  el.dataset.enemyRole=isBoss?'boss':role??'enemy';
+  const prefix=focus===b?'◎ ':'',label=(number!=null?'#'+number+' ':'')+name;
+  const health=Math.ceil(hp).toLocaleString(displayLocale())+' / '+Math.round(max).toLocaleString(displayLocale());
+  const state=waiting?F('до '+g.c.combat.enemyAggroRadius+' м','within '+g.c.combat.enemyAggroRadius+' m'):ward?F('печать','ward'):role==='healer'?F('лечение','healer'):role==='siege'?F('осада','siege'):'';
+  $('bossTarget').textContent=focus!==b&&waiting?F('Подойди к боссам на '+g.c.combat.enemyAggroRadius+' м','Approach bosses within '+g.c.combat.enemyAggroRadius+' m'):prefix+label+(state?' · '+state:'');
+  $('bossHealthText').textContent=focus!==b&&waiting?'':health;
+  el.title=prefix+label+' · '+health+(waiting?F(' · подойдите на '+g.c.combat.enemyAggroRadius+' м',' · approach within '+g.c.combat.enemyAggroRadius+' m'):state?' · '+state:'');
   $('bossMeter').setAttribute('aria-valuenow',String(Math.round(percent)));
   $('bossMeter').setAttribute('aria-valuetext',`${Math.round(percent)}%${ward?F(' · защищён печатью',' · protected by a ward'):''}`);
   $('bossHp').style.width = percent.toFixed(1) + '%';
