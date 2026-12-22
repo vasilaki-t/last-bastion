@@ -1666,7 +1666,11 @@ function hud() {
   { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); T('buffB',t);el.hidden=!t; }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
+  const preparing=!storyBattle&&!g.finalBossTotal&&g.state==='playing'&&g.clearedWave>0&&
+    g.clearedWave>=g.wave-g.chapter.waveOffset&&(g.endless||g.wave<g.lastWave)&&g.nextWaveIn>0;
+  $('cTimer').classList.toggle('preparing',preparing);
   T('cTimer',storyBattle?(storyBattle.practice?F('Тренировка','Practice'):F('Сюжет','Story')):g.finalBossTotal?`Боссы: ${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
+    preparing?F('Передышка','Prep time')+` · ${Math.ceil(g.nextWaveIn)} ${F('с','s')}`+(threat?` · ${threat}`:''):
     (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}` + (threat ? ` · ${threat}` : ''));
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   const bastionHealth = Math.max(0, Math.min(1, w.hp[g.bastionId] / w.maxHp[g.bastionId]));
