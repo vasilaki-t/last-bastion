@@ -5,6 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { enemyPriority, type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
+import { waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
@@ -335,7 +336,11 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,level:number) {
   return { range, radius:storyClusterRadius(a,level)??radius };
 }
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip(F('Пассивное умение — работает само','Passive ability — always active')); return; } sendCmd({ t: 'cast', key: k }); }
-let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
+let bannerT = 0; function banner(s: string, sub = '', reward='',cleared=false) {
+  const el=$('banner');el.classList.toggle('cleared',cleared);
+  el.innerHTML=s+(sub?`<small>${sub}</small>`:'')+(reward?`<small class="waveIncome">${escapeHtml(reward)}</small>`:'');
+  el.style.opacity='1';bannerT=reward?3.2:2.2;
+}
 let curAffix = '';
 function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
@@ -573,6 +578,7 @@ const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.gam
 function handle(ev: GameEvent[]) {
   const g = game!;
   let raised = 0;
+  const income=waveCash(ev),started=ev.some(e=>e.t==='waveStarted');
   for (const e of ev) {
     if (e.t === 'bought' || e.t === 'buyFailed' || e.t === 'upgraded') shopKey='';
     if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
@@ -602,13 +608,17 @@ function handle(ev: GameEvent[]) {
       else if (float.length < 10 || e.crit || e.target === g.heroId) float.push({ x: g.w.x[e.target] + (Math.random() - 0.5) * 0.8, y: g.w.y[e.target] - 1, s: Math.round(e.amount) + (e.crit ? '!' : ''), c: col, t: e.crit ? 1.1 : 0.8, big: e.crit, tid: e.target, n: e.amount });
     }
     // (No floating gold numbers: the gold counter in the HUD is enough.)
-    else if (e.t === 'gold' && e.reason !== 'kill') tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
+    else if (e.t === 'gold' && e.reason !== 'kill') {
+      if(!started||e.reason==='boss')tip(`+${Math.round(e.amount)} золота (${{ wave: 'за волну', interest: 'проценты', earlyCall: 'ранний вызов', kill: '', boss: 'босс' }[e.reason]})`);
+    }
     else if (e.t === 'waveStarted') {
       const af = e.affix ? (content.combat as unknown as { waveAffixes: { id: string; name: string; desc: string }[] }).waveAffixes.find(x => x.id === e.affix) : undefined;
       if (e.objective === 'siege') catapultSeen = g;
       const task = e.objective === 'rush' ? 'Перехватите быстрых гончих!'
         : e.objective === 'siege' ? (g.guards.size ? 'Голем держит строй. Разбейте катапульту!' : 'Прорвитесь к катапульте!') : '';
-      banner(`Волна ${e.wave}`, task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''));
+      const details=[income.wave?F(`бонус ${Math.round(income.wave)}`,`bonus ${Math.round(income.wave)}`):'',income.interest?F(`проценты ${Math.round(income.interest)}`,`interest ${Math.round(income.interest)}`):'',income.early?F(`ранний вызов ${Math.round(income.early)}`,`early call ${Math.round(income.early)}`):''].filter(Boolean).join(' · ');
+      const reward=income.total?F(`+${Math.round(income.total)} з. · ${details}`,`+${Math.round(income.total)} gold · ${details}`):'';
+      banner(F(`Волна ${e.wave}`,`Wave ${e.wave}`), task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''),reward);
       if (af) tip(`${af.name}: ${af.desc}`, 4);
       if (e.boss && BOSS_HINT[e.boss]) tip(BOSS_HINT[e.boss], 5);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
@@ -642,7 +652,15 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Босс призывает гончих', summon_at_hp: 'Босс зовёт подкрепление', enrage: 'Босс в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
     else if (e.t === 'bossAwake') { const id=g.enemyTypes[g.w.type[e.id]]; banner('Босс вступил в бой', content.enemies[id]?.name ?? ''); if (BOSS_HINT[id]) tip(BOSS_HINT[id], 5); }
-    else if (e.t === 'waveCleared') { const xp=g.expedition?earnExpedition(g,e.wave):earnMastery(g,e.wave); if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3); }
+    else if (e.t === 'waveCleared') {
+      const xp=g.expedition?earnExpedition(g,e.wave):earnMastery(g,e.wave);
+      if(fifth?.g!==g&&!started&&!g.finalBossTotal){
+        const w=e.wave+g.chapter.waveOffset,prep=(g.endless||g.wave<g.lastWave)&&g.nextWaveIn>0;
+        banner(F(`Волна ${w} отбита!`,`Wave ${w} cleared!`),
+          prep?F('Передышка: улучши героя','Prep time: upgrade your hero'):'',
+          xp?(g.expedition?F(`+${xp} опыта походов`,`+${xp} expedition XP`):F(`+${xp} мастерства героя`,`+${xp} hero mastery`)):'',true);
+      }else if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3);
+    }
     else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip('Боссы пронумерованы на мини-карте. Подходите к ним по одному; из красной зоны выходите уворотом.', 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { tip(`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }

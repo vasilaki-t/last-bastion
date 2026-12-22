@@ -651,5 +651,10 @@ body:not(.fifthActive) #heroPanel:has(#returnScroll:not([hidden])){width:min(304
   body:not(.fifthActive) #inv .pack span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 #tut .tutActions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tut .tutActions button{margin:4px 0 0;max-width:100%;white-space:normal;min-height:32px}#tutLearn,#tutGoEnemy{border-color:#dfb66e;color:#ffe6ac}
+#banner{width:max-content;max-width:min(90vw,560px)}#banner.cleared{color:#bcffba}#banner.cleared small{color:#e1ffde}#banner .waveIncome{color:#c8ffa4;font:750 clamp(12px,3vw,17px)/1.25 system-ui;background:#17261ce8;border:1px solid #8bba76;border-radius:9px;padding:4px 8px;margin:5px auto 0;width:fit-content;max-width:100%;box-sizing:border-box}
+/* Income and clear receipts leave the hero, status chips and minimap unobscured. */
+body:not(.fifthActive) #banner:is(.cleared,:has(.waveIncome)){top:63%;z-index:4}
+@media(max-width:600px) and (min-height:501px){body:not(.fifthActive) #banner:is(.cleared,:has(.waveIncome)){left:calc(50% + 14px);max-width:calc(100vw - 100px);font-size:clamp(21px,6vw,30px)}}
+@media(max-height:500px) and (min-aspect-ratio:4/3){body:not(.fifthActive) #banner:is(.cleared,:has(.waveIncome)){top:50%;left:auto;right:calc(8px + env(safe-area-inset-right));transform:translateY(-50%);max-width:min(240px,calc(100vw - 230px));font-size:24px}}
 </style>
 </body></html>
