@@ -1,14 +1,20 @@
 type Point={x:number;y:number};
 type Box={left:number;top:number;width:number;height:number};
-export function storyMapPoint<T extends Point>(cx:number,cy:number,box:Box,size:number,markers:readonly T[]){
+type MarkerGeometry={canvasSize:number;displaySize:number;numberedSite?:boolean};
+export function storyMarkerRadius(geometry:MarkerGeometry,numbered:boolean){
+ return Math.max(numbered?7.5:5,(numbered?4.2:3.4)*geometry.canvasSize/Math.max(1,geometry.displaySize));
+}
+export function storyMapPoint<T extends Point&{label?:string}>(cx:number,cy:number,box:Box,size:number,markers:readonly T[],geometry:MarkerGeometry={canvasSize:160,displaySize:Math.min(box.width,box.height)}){
  if(!(size>0&&box.width>0&&box.height>0&&Number.isFinite(cx)&&Number.isFinite(cy)))return null;
  const sx=Math.max(0,Math.min(box.width,cx-box.left)),sy=Math.max(0,Math.min(box.height,cy-box.top));
  const half=size/2,x=sx/box.width*size-half,y=sy/box.height*size-half;
- const radius=Math.min(12,Math.max(8,Math.min(box.width,box.height)*.11));
- let snapped:T|null=null,best=radius+1e-8;
+ let snapped:T|null=null,best=Infinity;
  for(const marker of markers){
-   const gap=Math.hypot((marker.x+half)/size*box.width-sx,(marker.y+half)/size*box.height-sy);
-   if(gap<best){snapped=marker;best=gap;}
+   const dx=Math.abs((marker.x-x)*geometry.canvasSize/size),dy=Math.abs((marker.y-y)*geometry.canvasSize/size);
+   const numbered=!!geometry.numberedSite&&marker.label==='site',radius=storyMarkerRadius(geometry,numbered);
+   const gap=Math.hypot(dx,dy);
+   // Diamond's 2px mitered outline reaches sqrt(2) beyond its axis.
+   if((numbered?gap<=radius+1:dx+dy<=radius+Math.SQRT2)&&gap<best){snapped=marker;best=gap;}
  }
  return {x:snapped?.x??x,y:snapped?.y??y,marker:snapped};
 }

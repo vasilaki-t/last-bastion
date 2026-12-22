@@ -7,7 +7,7 @@ import { enemyPriority, type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
-import { storyMapPoint,minimapShopHalf,minimapShopPick } from './storyMinimap';
+import { storyMapPoint,storyMarkerRadius,minimapShopHalf,minimapShopPick } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
 import { aimOutline, aimTarget, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
@@ -1554,7 +1554,7 @@ $('farmReturn').onclick = () => {
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
-let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3;
+let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
 let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null}[]=[];
 
@@ -1588,7 +1588,7 @@ function minimap() {
   if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
   const legend=F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult. Tap a target.');
   if(!same('map-legend',legend)){mm.title=legend;mm.setAttribute('aria-label',legend);}
-  lastMinimapAt=now;lastMinimapGame=g;minimapEnemies=[];
+  lastMinimapAt=now;lastMinimapGame=g;minimapEnemies=[];lastMarkerDisplaySize=Math.min(mm.clientWidth,mm.clientHeight);
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
   const winter = g.chapter.theme === 'winter';
   const ash = g.chapter.theme === 'ash';
@@ -1704,11 +1704,12 @@ function minimap() {
   if(fifth?.g===g)for(const p of fifth.markers()){
     const x=P(p.x),y=P(p.y);
     mmc.fillStyle=p.color;mmc.strokeStyle='#18131f';mmc.lineWidth=2;
-    if(fifth.checkpoint.sunken&&p.label==='site'){
-      mmc.beginPath();mmc.arc(x,y,7.5,0,Math.PI*2);mmc.fill();mmc.stroke();
+    const numbered=fifth.checkpoint.sunken&&p.label==='site',radius=storyMarkerRadius({canvasSize:S,displaySize:lastMarkerDisplaySize},!!numbered);
+    if(numbered){
+      mmc.beginPath();mmc.arc(x,y,radius,0,Math.PI*2);mmc.fill();mmc.stroke();
       mmc.fillStyle='#15291c';mmc.font='bold 10px system-ui';mmc.textAlign='center';mmc.fillText(String(fifth.wave),x,y+3.3);
     }else{
-      mmc.beginPath();mmc.moveTo(x,y-5);mmc.lineTo(x+5,y);mmc.lineTo(x,y+5);mmc.lineTo(x-5,y);mmc.closePath();mmc.fill();mmc.stroke();
+      mmc.beginPath();mmc.moveTo(x,y-radius);mmc.lineTo(x+radius,y);mmc.lineTo(x,y+radius);mmc.lineTo(x-radius,y);mmc.closePath();mmc.fill();mmc.stroke();
     }
   }
   const focus=g.focusedEnemy();
@@ -1746,7 +1747,7 @@ mm.addEventListener('pointerdown', e => {
   if(!g||paused||shopOpen||!g.w.alive[g.heroId])return;
   const map=g.c.map,r=mm.getBoundingClientRect(),story=fifth?.g===g?fifth:null;
   // Canvas pixels are inside its CSS border; hit testing must use that same area.
-  const goal=storyMapPoint(e.clientX,e.clientY,{left:r.left+mm.clientLeft,top:r.top+mm.clientTop,width:mm.clientWidth,height:mm.clientHeight},map.size,story?.markers()??[]);
+  const goal=storyMapPoint(e.clientX,e.clientY,{left:r.left+mm.clientLeft,top:r.top+mm.clientTop,width:mm.clientWidth,height:mm.clientHeight},map.size,story?.markers()??[],{canvasSize:mm.width,displaySize:lastMinimapGame===g?lastMarkerDisplaySize:Math.min(mm.clientWidth,mm.clientHeight),numberedSite:!!story?.checkpoint.sunken});
   if(!goal)return;
   const mark=goal.marker;
   if(story&&mark){
