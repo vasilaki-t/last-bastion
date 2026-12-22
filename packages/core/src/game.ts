@@ -102,6 +102,7 @@ type GameEventBody =
   | { t: 'splash'; x: number; y: number; r: number }
   | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
   | {t:'broodStart'|'broodInterrupted';id:number;x:number;y:number}
+  | {t:'raidOpening';id:number;x:number;y:number}
   | { t: 'gameOver'; won: boolean; wave: number };
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
@@ -122,6 +123,7 @@ export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'tr
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
 // The brood boss is a visible, interruptible encounter rather than an endless spawn faucet.
+export const RAID_OPENING_SECONDS=2.75, RAID_OPENING_DAMAGE=1.25;
 export const BROOD_WINDUP=1.8,BROOD_ENGAGE=18,BROOD_BREAK_SHARE=.03,BROOD_REWARDED_GROUPS=2;
 type BroodState={children:{id:number;gen:number}[];rewarded:number;until:number;damage:number};
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
@@ -193,7 +195,7 @@ export class Game {
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
-  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number }>; brood?:Record<number,BroodState> } | undefined)[] = [];
+  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number; threatened?:boolean }>; raidOpeningUntil?:number;raidShield?:{dx:number;dy:number};brood?:Record<number,BroodState> } | undefined)[] = [];
   private auraSpd = new Float32Array(CAPACITY);
   private auraArm = new Float32Array(CAPACITY);
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
@@ -685,6 +687,11 @@ export class Game {
     for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.ext[i]?.brood){
       mix(42109);mix(i);for(const st of Object.values(this.ext[i]!.brood!)){mix(st.until);put(st.damage);mix(st.rewarded);for(const child of this.liveBrood(st)){mix(child.id);mix(child.gen);}}
     }
+    if(this.raidTactics){mix(190722);for(let i=0;i<this.w.n;i++)if(this.raidBoss(i)){
+      const e=this.ext[i];if(!e)continue;mix(i);mix(this.w.gen[i]);for(const t of e.t)put(t);mix(e.raidOpeningUntil??0);
+      if(e.raidShield){put(e.raidShield.dx);put(e.raidShield.dy);}
+      for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
+    }}
     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
@@ -960,7 +967,10 @@ export class Game {
       const list = this.c.enemies[this.enemyTypes[w.type[i]]]?.abilities ?? [];
       list.forEach((a, k) => {
         const titan=this.storyTitan;
-        if(a.type==='stomp'&&titan?.id===i&&titan.gen===w.gen[i]){
+        if(this.raidBoss(i)&&(a.type==='stomp'||a.type==='fire_ring')){
+          const mark=e.marks?.[k],windup=a.type==='stomp'?1.45:1.65;
+          if(mark)out.push({x:mark.x,y:mark.y,r:a.radius,k:Math.max(0,Math.min(1,1-mark.t/windup))});
+        }else if(a.type==='stomp'&&titan?.id===i&&titan.gen===w.gen[i]){
           const mark=e.marks?.[k];
           if(mark)out.push({x:mark.x,y:mark.y,r:a.radius,k:Math.max(0,Math.min(1,1-mark.t/titan.windup))});
         }else if(a.type==='fire_ring'&&this.storyRift?.id===i&&this.storyRift.gen===w.gen[i]){
@@ -974,6 +984,39 @@ export class Game {
       });
     }
     return out;
+  }
+  /** Revision only for newly created permanent expeditions; old saved replays keep legacy rules. */
+  get raidTactics(){return this.expedition?.tactics===1;}
+  private raidBoss(id:number){return this.raidTactics&&!!(this.w.flags[id]&FLAG.boss)&&!!this.w.alive[id];}
+  raidBossStatus(id:number){
+    if(!this.raidBoss(id))return null;
+    const w=this.w,e=this.ext[id];if(!e)return null;
+    const abilities=this.enemyDef(id).abilities??[];
+    const warnings=Object.entries(e.marks??{}).flatMap(([k,mark])=>{
+      const a=abilities[Number(k)];return a&&(a.type==='stomp'||a.type==='fire_ring'||a.type==='marked_strike')?[{x:mark.x,y:mark.y,r:a.radius,seconds:Math.max(0,mark.t),type:a.type}]:[];
+    });
+    const shield=e.hard>0&&e.raidShield?{x:w.x[id],y:w.y[id],dx:e.raidShield.dx,dy:e.raidShield.dy,seconds:e.hard,rear:!!w.alive[this.heroId]&&this.siegeFromRear(id,this.heroId,e.raidShield)}:null;
+    return {warnings,opening:Math.max(0,((e.raidOpeningUntil??0)-this.tick)*this.dt),shield};
+  }
+  raidPanels(){
+    const out:{x:number;y:number;dx:number;dy:number;seconds:number;rear:boolean}[]=[];
+    if(!this.raidTactics)return out;
+    for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const shield=this.raidBossStatus(id)?.shield;if(shield)out.push(shield);}
+    return out;
+  }
+  private raidOpen(id:number){
+    const e=this.ext[id];if(!e||!this.raidBoss(id))return;
+    e.raidOpeningUntil=this.tick+Math.ceil(RAID_OPENING_SECONDS/this.dt);
+    this.events.push({t:'raidOpening',id,x:this.w.x[id],y:this.w.y[id]});
+  }
+  private raidWarningForHero(h:number){
+    if(!this.raidTactics)return false;
+    const w=this.w;
+    for(let id=0;id<w.n;id++)if(this.raidBoss(id)){
+      const warnings=this.raidBossStatus(id)?.warnings??[];
+      for(const m of warnings){const d=Math.hypot(w.x[h]-m.x,w.y[h]-m.y);if(d>m.r+w.r[h]&&d<m.r+12)return true;}
+    }
+    return false;
   }
   /** Rebuilds the neighbour grid now (tools and tests that act outside step()). */
   refreshGrid() { this.grid.rebuild(this.w); }
@@ -1100,6 +1143,9 @@ export class Game {
     const storySiege=this.storySiege;
     if(source===this.heroId&&storySiege?.id===t&&storySiege.gen===w.gen[t]&&this.siegeFromRear(t,source,storySiege))
       armor-=this.ext[t]?.hardArmor??0;
+    const raidShield=this.raidBoss(t)?this.ext[t]?.raidShield:undefined;
+    if(source>=0&&w.kind[source]===KIND.hero&&raidShield&&(this.ext[t]?.hard??0)>0&&this.siegeFromRear(t,source,raidShield))armor-=this.ext[t]?.hardArmor??0;
+    if(source>=0&&w.kind[source]===KIND.hero&&this.raidBoss(t)&&(this.ext[t]?.raidOpeningUntil??0)>this.tick)raw*=RAID_OPENING_DAMAGE;
     if (w.kind[t] === KIND.enemy && this.vulnT[t] > 0) raw *= 1 + this.vuln[t];
     if(source===this.heroId&&this.storyTitanOpening(t)>0)raw*=1.3;
     if(source===this.heroId&&this.storyCaptainOpening(t)>0)raw*=1.25;
@@ -1279,7 +1325,7 @@ export class Game {
     if (t < 0) {
       if(this.focus>=0&&(c.map.islands||this.terrainRouted)){this.heroMoveTo=null;this.bridgeRoute=[];}
       this.focus = -1;
-      const look = (moving || holdAfterDodge || holdOutsideRift) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
+      const look = (moving || holdAfterDodge || holdOutsideRift || this.raidWarningForHero(h)) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
       if (t >= 0 && (w.gap(h, t) > look || !nearAnchor(t))) t = -1;
       if (t < 0) {
@@ -1325,6 +1371,7 @@ export class Game {
     const def = this.enemyDef(id);
     if (def.abilities) { this.enemyAbilities(id, def.abilities); if (!w.alive[id]) return; }
     if(this.ext[id]?.brood&&Object.values(this.ext[id]!.brood!).some(x=>x.until))return;
+    if(this.raidBoss(id)&&Object.keys(this.ext[id]?.marks??{}).length)return;
     if(this.storyTitan?.id===id&&this.storyTitan.gen===w.gen[id]&&
       (Object.keys(this.ext[id]?.marks??{}).length||this.storyTitanOpening(id)>0))return;
     if(this.storyRift?.id===id&&this.storyRift.gen===w.gen[id]&&this.storyRiftMark())return;
@@ -1747,7 +1794,7 @@ export class Game {
   /** Inspect a summoning boss without modifying the simulation. */
   bossBroodStatus(id:number){
     const w=this.w;
-    if(!this.campaignBroodBalanced||!w.alive[id]||w.kind[id]!==KIND.enemy||!(w.flags[id]&FLAG.boss))return null;
+    if(!(this.campaignBroodBalanced||this.raidTactics)||!w.alive[id]||w.kind[id]!==KIND.enemy||!(w.flags[id]&FLAG.boss))return null;
     const list=this.enemyDef(id).abilities??[],key=list.findIndex(a=>a.type==='summon');
     if(key<0)return null;const a=list[key];if(a.type!=='summon')return null;
     const st=this.ext[id]?.brood?.[key];
@@ -1770,6 +1817,7 @@ export class Game {
     const a=this.enemyDef(id).abilities?.[key],e=this.ext[id];
     if(e&&a?.type==='summon')e.t[key]=a.every;
     this.events.push({t:'broodInterrupted',id,x:this.w.x[id],y:this.w.y[id]});
+    if(this.raidBoss(id))this.raidOpen(id);
   }
   private stepBrood(id:number,key:number,a:Extract<EnemyAbility,{type:'summon'}>){
     const w=this.w,e=this.ext[id]!,brood=e.brood??={},st=brood[key]??=( {children:[],rewarded:0,until:0,damage:0} );
@@ -1796,9 +1844,35 @@ export class Game {
   private enemyAbilities(id: number, list: EnemyAbility[]) {
     const w = this.w, h = this.heroId, e = this.ext[id]!, scale = this.abilityScale(), x = w.x[id], y = w.y[id];
     const heroIn = (r: number) => w.alive[h] && !this.heroHidden(h) && w.gap(id, h) <= r;
-    if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0; } // shield wall ends
+    if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0;e.raidShield=undefined; } // shield wall ends
+    const raid=this.raidBoss(id);
+    let channel=raid?(Object.entries(e.brood??{}).find(([,s])=>s.until>0)?.[0]??Object.keys(e.marks??{})[0]):undefined;
+    let channelKey=channel===undefined?undefined:Number(channel);
     list.forEach((a, k) => {
-      if(a.type==='summon'&&this.campaignBroodBalanced&&(w.flags[id]&FLAG.boss)){this.stepBrood(id,k,a);return;}
+      if(raid&&channelKey!==undefined&&channelKey!==k)return;
+      if(a.type==='summon'&&(this.campaignBroodBalanced||raid)&&(w.flags[id]&FLAG.boss)){this.stepBrood(id,k,a);if(raid&&e.brood?.[k]?.until)channelKey=k;return;}
+      if(raid&&(a.type==='stomp'||a.type==='fire_ring')){
+        const marks=e.marks??={},mark=marks[k];
+        if(!mark){
+          e.t[k]-=this.dt;if(e.t[k]>0)return;
+          const inside=(j:number)=>Math.hypot(w.x[j]-x,w.y[j]-y)-w.r[j]<=a.radius;
+          const threatened=this.heroIds().some(j=>w.alive[j]&&!this.heroHidden(j)&&inside(j));
+          if(!threatened&&(a.type!=='fire_ring'||!inside(this.bastionId)))return;
+          marks[k]={x,y,t:a.type==='stomp'?1.45:1.65,threatened};channelKey=k;return;
+        }
+        mark.t-=this.dt;if(mark.t>0)return;
+        delete marks[k];e.t[k]=a.every;
+        this.events.push({t:'enemyAbility',id,ability:a.type,x:mark.x,y:mark.y,r:a.radius});
+        let hitHero=false;
+        this.defendersIn(mark.x,mark.y,a.radius,j=>{
+          if(a.type==='stomp'&&w.kind[j]!==KIND.hero)return;
+          if(w.kind[j]===KIND.hero)hitHero=true;
+          this.damage(j,w.dmg[id]*a.damageMult,id);
+          if(a.type==='stomp'&&w.alive[j])w.stun[j]=Math.max(w.stun[j],a.stun);
+        });
+        if(mark.threatened&&!hitHero)this.raidOpen(id);
+        return;
+      }
       const rift=this.storyRift;
       if(a.type==='fire_ring'&&rift?.id===id&&rift.gen===w.gen[id]){
         const mark=e.marks?.[k];
@@ -1894,7 +1968,7 @@ export class Game {
               const gap = w.gap(id, hero);
               if (gap <= best) { target = hero; best = gap; }
             }
-            if (target >= 0) marks[k] = { x: w.x[target], y: w.y[target], t: a.windup };
+            if (target >= 0) {marks[k] = { x: w.x[target], y: w.y[target], t: a.windup };if(raid)channelKey=k;}
             break;
           }
           mark.t -= this.dt;
@@ -1911,14 +1985,16 @@ export class Game {
               bog.snareUntil=this.tick+Math.ceil(3/this.dt);
             });
           }
+          let hitHero=false;
           this.defendersIn(mark.x, mark.y, a.radius, j => {
             if (w.kind[j] !== KIND.hero) return;
-            this.damage(j, w.dmg[id] * a.damageMult, id);
+            hitHero=true;this.damage(j, w.dmg[id] * a.damageMult, id);
             if (a.slow && w.alive[j]) {
               w.slow[j] = Math.max(w.slowT[j] > 0 ? w.slow[j] : 0, a.slow);
               w.slowT[j] = Math.max(w.slowT[j], 2);
             }
           });
+          if(raid&&!hitHero)this.raidOpen(id);
           break;
         }
         case 'harden': // shield wall: brief armor boost while fighting
@@ -1929,6 +2005,7 @@ export class Game {
               const target=w.validTarget(id),dx=w.x[target]-x,dy=w.y[target]-y,length=Math.hypot(dx,dy);
               siege.dx=length>0.01?dx/length:1;siege.dy=length>0.01?dy/length:0;
             }
+            if(raid){const target=w.validTarget(id),dx=w.x[target]-x,dy=w.y[target]-y,length=Math.hypot(dx,dy);e.raidShield={dx:length>.01?dx/length:1,dy:length>.01?dy/length:0};}
             e.hard=story?4:a.duration;e.hardArmor=story?20:a.armor;
             w.armor[id]+=e.hardArmor;fire(1.5);
           }

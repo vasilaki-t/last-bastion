@@ -728,6 +728,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'returnArrived') { r3d?.showMarker(e.x, e.y); tip('Вы вернулись к бастиону', 2); }
     else if(e.t==='broodStart')tip(F('Босс готовит призыв! Атакуйте сейчас, чтобы прервать.','The boss is channeling! Attack now to interrupt.'),2.5);
     else if(e.t==='broodInterrupted')tip(F('Призыв сорван!','Summoning interrupted!'),2);
+    else if(e.t==='raidOpening')tip(F('Босс открыт! +25% урона героев','Boss exposed! +25% hero damage'),2.2);
     else if (e.t === 'autoRepaired') tip(`Авторемонт: бастион ${e.hp}% · −${e.cost} з.`, 2);
     else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
@@ -860,7 +861,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 20;
+const COOP_RULES = 21;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1054,7 +1055,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -1201,6 +1202,7 @@ function drawOverlay() {
       c.closePath();c.stroke();c.restore();}
   }
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>r3d!.project(x,y,1));
+  if(game.raidTactics)drawRaidPanels(c,game,(x,y)=>r3d!.project(x,y,0));
   const aim=storyAimRing,g=game,h=g.heroId;
   if(aim?.game===g&&!paused&&!shopOpen&&g.state==='playing'&&g.w.alive[h]){
     const hero={x:g.w.x[h],y:g.w.y[h]};
@@ -1349,6 +1351,7 @@ function draw() {
   for (const f of float) { c.globalAlpha = Math.min(1, f.t * 2); c.fillStyle = f.c; c.fillText(f.s, f.x, f.y); } c.globalAlpha = 1;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>({x:W/2+(x-hx)*s,y:H/2+(y-hy)*s}));
+  if(g.raidTactics)drawRaidPanels(c,g,(x,y)=>({x:W/2+(x-hx)*s,y:H/2+(y-hy)*s}));
   drawJoy(c);
 }
 // ---------- shop panel and inventory ----------
@@ -2200,7 +2203,7 @@ function bossHud() {
     if (b < 0 || (waiting === g.waitingBosses.has(b) ? w.maxHp[i] > w.maxHp[b] : !waiting)) b = i;
   }
   if(g&&w&&g.state==='playing'&&(focus<0||!(w.flags[focus]&FLAG.boss))){
-    for(let i=0;i<w.n;i++)if(w.alive[i]&&(w.flags[i]&FLAG.boss)&&(g.bossBroodStatus(i)?.seconds??0)>0){b=i;break;}
+    for(let i=0;i<w.n;i++)if(w.alive[i]&&(w.flags[i]&FLAG.boss)&&((g.bossBroodStatus(i)?.seconds??0)>0||(g.raidBossStatus(i)?.warnings.length??0)>0)){b=i;break;}
   }
   const el = $('bossBar');
   if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;el.dataset.brood='false'; return; }
@@ -2211,20 +2214,28 @@ function bossHud() {
   const isBoss=!!(w.flags[b]&FLAG.boss),role=isBoss?null:enemyPriority(def);
   const number=isBoss?g.finalBossMarkers().find(m=>m.id===b&&m.alive)?.number:undefined;
   const percent=Math.max(0,Math.min(100,hp/max*100));
-  const brood=isBoss?g.bossBroodStatus(b):null;
-  const broodSeconds=brood?Math.ceil(brood.seconds*10)/10:0;
-  bossAction=brood?{id:b,gen:w.gen[b],game:g}:null;
-  const k=JSON.stringify([b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,paused,!!shopOpen]);
+  const brood=isBoss?g.bossBroodStatus(b):null,raid=isBoss?g.raidBossStatus(b):null;
+  const broodSeconds=brood?Math.ceil(brood.seconds*10)/10:0,warning=raid?.warnings[0],warningSeconds=warning?Math.ceil(warning.seconds*10)/10:0;
+  const exposed=raid?Math.ceil(raid.opening*10)/10:0,shield=raid?.shield,shieldSeconds=shield?Math.ceil(shield.seconds*10)/10:0;
+  const tactic=!!(brood||warning||exposed||shield);
+  bossAction=tactic&&!warning?{id:b,gen:w.gen[b],game:g}:null;
+  const k=JSON.stringify([b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
-  el.dataset.brood=String(!!brood);
-  $('bossTactic').hidden=!brood;
-  if(brood){
-    $('bossTactic').dataset.casting=String(broodSeconds>0);
-    $('bossTacticText').textContent=broodSeconds>0?F(`ПРИЗЫВ ${broodSeconds.toFixed(1)} с · нанеси ${brood.needed} урона`,`SUMMON ${broodSeconds.toFixed(1)}s · deal ${brood.needed} damage`)
-      :F(`Свита ${brood.alive}/${brood.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood.alive}/${brood.cap} · interrupt with attacks or stun`);
+  el.dataset.brood=String(tactic);
+  $('bossTactic').hidden=!tactic;
+  if(tactic){
+    $('bossTactic').dataset.casting=String(broodSeconds>0||!!warning);
+    $('bossTactic').dataset.raid=warning?'danger':exposed?'open':shield?'shield':'';
+    const text=warning?F(`УДАР ${warningSeconds.toFixed(1)} с · выйдите из красной зоны`,`STRIKE ${warningSeconds.toFixed(1)}s · leave the red area`):
+      broodSeconds>0?F(`ПРИЗЫВ ${broodSeconds.toFixed(1)} с · нанеси ${brood!.needed} урона`,`SUMMON ${broodSeconds.toFixed(1)}s · deal ${brood!.needed} damage`):
+      exposed?F(`БОСС ОТКРЫТ ${exposed.toFixed(1)} с · +25% урона героев`,`BOSS EXPOSED ${exposed.toFixed(1)}s · +25% hero damage`):
+      shield?shield.rear?F('За щитом: атакуй, броня не защищает с тыла.','Behind the shield: attack from the rear.'):F(`Щит ${shieldSeconds.toFixed(1)} с · обойди в зелёный сектор`,`Shield ${shieldSeconds.toFixed(1)}s · flank into the green sector`):
+      F(`Свита ${brood!.alive}/${brood!.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood!.alive}/${brood!.cap} · interrupt with attacks or stun`);
+    $('bossTacticText').textContent=text;
+    $('bossGo').hidden=!!warning;
     $('bossGo').textContent=F('К боссу','To boss');
-    ($('bossGo') as HTMLButtonElement).disabled=!!shopOpen||paused||g.state!=='playing';
+    ($('bossGo') as HTMLButtonElement).disabled=!!shopOpen||paused||g.state!=='playing'||!!warning;
   }
   el.dataset.enemyRole=isBoss?'boss':role??'enemy';
   const prefix=focus===b?'◎ ':'',label=(number!=null?'#'+number+' ':'')+name;
@@ -2631,7 +2642,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;
@@ -3437,6 +3448,20 @@ function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:nu
     {x:W/2+(m.x-g.w.x[g.heroId])*scale(),y:H/2+(m.y-g.w.y[g.heroId])*scale()};
   const inset=W<600?58:88;
   return {at,x:Math.max(inset,Math.min(W-inset,at.x)),y:Math.max(111,Math.min(H-(W<600?166:119),at.y))};
+}
+function drawRaidPanels(c:CanvasRenderingContext2D,g:Game,project:(x:number,y:number)=>{x:number;y:number}){
+  const panels=g.raidPanels();if(!panels.length)return;
+  c.save();c.setTransform(dpr,0,0,dpr,0,0);
+  for(const p of panels){
+    const angle=Math.atan2(-p.dy,-p.dx),side=Math.acos(.32);
+    c.strokeStyle='#b9f0a4';c.fillStyle=p.rear?'#9ce78168':'#9ce78138';c.lineWidth=2;
+    for(const r of [5.4,2.5])for(let i=0;i<=24;i++){
+      const t=angle+side*(r<3?1-2*i/24:2*i/24-1),at=project(p.x+r*Math.cos(t),p.y+r*Math.sin(t));
+      if(r>3&&i===0){c.beginPath();c.moveTo(at.x,at.y);}else c.lineTo(at.x,at.y);
+    }
+    c.closePath();c.fill();c.stroke();
+  }
+  c.restore();
 }
 function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)=>{x:number;y:number}){
   if(!fifth)return;
