@@ -451,6 +451,7 @@ export const enFragments=pairs(`
 рикошет наносит|ricochet deals
 шанс крита|critical chance
 скорость атаки|attack speed
+походы v3|expedition v3
 походы v2|expedition v2
 регенерация здоровья|health regen
 броня Бастиона|Bastion armor

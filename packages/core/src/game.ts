@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionCurvePressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -274,6 +274,9 @@ export class Game {
     const base=(ds as Content['difficulty'])[this.difficultyId];
     if(this.campaignDifficultyRevision){
       const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
+      this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
+    }else if(this.expedition?.curve===1&&!this.legacyBalance){
+      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -622,6 +625,7 @@ export class Game {
       for (const id of this.waitingBosses) {
         if (!this.w.alive[id]) { this.waitingBosses.delete(id); continue; }
         if (heroes.some(h => this.w.alive[h] && this.w.gap(h, id) <= this.c.combat.enemyAggroRadius)) {
+          this.awakenFinalBoss(id);
           this.waitingBosses.delete(id);
           this.events.push({ t: 'bossAwake', id });
         }
@@ -692,6 +696,7 @@ export class Game {
       if(e.raidShield){put(e.raidShield.dx);put(e.raidShield.dy);}
       for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
     }}
+    if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
@@ -1135,6 +1140,7 @@ export class Game {
   damage(t: number, raw: number, source: number, crit = false, skill: boolean | 'proc' = false): number {
     const w = this.w;
     if (!w.alive[t] || this.waitingBosses.has(t)) return 0;
+    if(this.expedition?.curve===1&&t===this.bastionId&&this.finalStage&&this.finalBossRoster.some(m=>m.id===source&&this.finalBossAlive(m.id,m.gen)))raw*=EXPEDITION_FINAL_BASTION_DAMAGE;
     if (this.farmHome.has(t) && this.tick > this.previousThroughTick && !this.onFarm()) return 0;
     if (w.kind[t] === KIND.hero && t !== this.heroId) { const back = this.cur; this.view(this.owner[t]); const d = this.damage(t, raw, source, crit, skill); this.view(back); return d; }
     if (this.invulnT > 0 && (t === this.heroId || (t === this.bastionId && this.invulnBastion))) return 0;
@@ -2524,10 +2530,21 @@ export class Game {
   // ---------- final battle ----------
   // After the last wave a boss steps out of every portal, each tougher than the hero; the game is won only when all fall.
   readonly waitingBosses = new Set<number>();
-  private finalBossRoster: {id:number;gen:number}[]=[];
+  private finalBossRoster: {id:number;gen:number;awakened?:number}[]=[];
   get finalBossTotal() { return this.finalBossRoster.length; }
   finalBossAlive(id:number,gen:number) { return !!this.w.alive[id] && this.w.gen[id]===gen; }
-  finalBossMarkers() { return this.finalBossRoster.map(({id,gen},i)=>({id,number:i+1,alive:this.finalBossAlive(id,gen)})); }
+  finalBossMarkers() { return this.finalBossRoster.map(({id,gen,awakened},i)=>({id,number:i+1,alive:this.finalBossAlive(id,gen),...(awakened?{awakened}:{})})); }
+  get finalAwakened(){return this.finalBossRoster.filter(m=>!!m.awakened).length;}
+  /** Rank by activation (not portal index), so the player chooses their order. */
+  private awakenFinalBoss(id:number){
+    if(this.expedition?.curve!==1)return;
+    const row=this.finalBossRoster.find(m=>m.id===id&&this.finalBossAlive(m.id,m.gen));
+    if(!row||row.awakened)return;
+    const rank=Math.min(EXPEDITION_FINAL_STAGES.length,this.finalAwakened+1);
+    row.awakened=rank;
+    const s=EXPEDITION_FINAL_STAGES[rank-1],w=this.w;
+    w.maxHp[id]*=s.hp;w.hp[id]=w.maxHp[id];w.dmg[id]*=s.damage;
+  }
   finalStage = 0; // 0 not yet, 1 bosses on the field
   private startFinal() {
     const c = this.c, w = this.w, h = this.heroId;
@@ -2542,7 +2559,7 @@ export class Game {
       this.finalBossRoster.push({id,gen:w.gen[id]});
       if (this.tick > this.soloGuardThroughTick) this.waitingBosses.add(id);
       // Tougher than the hero: at least a minute of the hero's own damage to bring down, hits that hurt.
-      const hp = Math.max(w.maxHp[id] * 2.5, heroDps * 60), dmg = Math.max(w.dmg[id] * 1.5, w.maxHp[h] * 0.08);
+      const hp = this.expedition?.curve===1?w.maxHp[id]*2.5:Math.max(w.maxHp[id] * 2.5, heroDps * 60), dmg = this.expedition?.curve===1?w.dmg[id]*1.5:Math.max(w.dmg[id] * 1.5, w.maxHp[h] * 0.08);
       w.maxHp[id] = w.hp[id] = hp; w.dmg[id] = dmg; w.gold[id] *= 3; names.push(type);
     });
     this.finalStage = 1;

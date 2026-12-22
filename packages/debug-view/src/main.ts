@@ -28,7 +28,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, expeditionHeroes, expeditionHeroesV2, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, expeditionHeroes, expeditionHeroesV2, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+  +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id)}">${rankDifficultyName(expeditionBalanceRankId(id))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}">${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}">${rankDifficultyName(balanceRankId(id,false))}</option>`).join('')
@@ -244,7 +245,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp2-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp2-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp[23]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[23]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -750,7 +751,7 @@ function handle(ev: GameEvent[]) {
           xp?(g.expedition?F(`+${xp} опыта походов`,`+${xp} expedition XP`):F(`+${xp} мастерства героя`,`+${xp} hero mastery`)):'',true);
       }else if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3);
     }
-    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', F('Выбери номер босса','Select a boss number')); tip(F('Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.','Tap a boss number below its health bar. Your hero approaches and attacks. Dodge out of red zones.'), 6); r3d?.shake(0.8); }
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', F('Выбери номер босса','Select a boss number')); tip(g.expedition?.curve===1?F('Первый пробуждённый босс слабее. Каждый следующий сильнее. Бастион получает на 28% меньше урона от этих боссов. Выбирай порядок.','The first awakened boss is weaker. Each next one is stronger. Final bosses deal 28% less damage to the Bastion. Choose the order.'):F('Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.','Tap a boss number below its health bar. Your hero approaches and attacks. Dodge out of red zones.'), 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { const c=g.expeditionContract(),goal=c&&(c.id==='scout'||c.id==='champion')&&c.camps===1&&!c.failed;tip(goal?F(`Цель контракта выполнена: лагерь зачищен. +${e.gold} з. Теперь победи в походе.`,`Contract objective complete: camp cleared. +${e.gold} gold. Win the expedition next.`):`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
@@ -768,7 +769,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -863,7 +864,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 22;
+const COOP_RULES = 23;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1057,7 +1058,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -2202,11 +2203,26 @@ function attackBoss(a:{id:number;gen:number;game:Game}|null){
 }
 finaleButtons.forEach((button,i)=>button.onclick=()=>attackBoss(finaleActions[i]??null));
 $('bossGo').onclick=()=>attackBoss(bossAction);
+function finalePreparationGame(){
+ const g=game;if(!g||g.state!=='playing'||g.expedition?.curve!==1||paused||shopOpen||!g.w.alive[g.heroId]||!g.finalBossTotal||!finaleTargets(g).ready)return null;
+ return g;
+}
+$('finaleFountain').onclick=()=>{
+ const g=finalePreparationGame();if(!g)return;const f=g.c.map.fountain;
+ shopWant=null;moveToGround(g,{x:f.x,y:f.y},p=>Math.hypot(p.x-f.x,p.y-f.y)<=f.radius+2);
+};
+$('finaleRepair').onclick=()=>{
+ const g=finalePreparationGame();if(!g)return;const b=g.bastionId,w=g.w,price=g.bastionPrice('repair');
+ if(price==null||g.gold<price||w.hp[b]>=w.maxHp[b]*.99)return;
+ if(g.atShop('bastion',true)){sendCmd({t:'bastion',upgrade:'repair',plaza:true});}
+ else approachBastionShop();
+};
+
 function bossHud() {
   const g = game, w = g?.w;
   const focus=g?.state==='playing'?g.focusedEnemy():-1;
   const finale=g&&g.state==='playing'&&g.finalBossTotal?finaleTargets(g):null;
-  let b = finale?.preferred?.id ?? finale?.cleanup ?? focus;
+  let b = finale?.betweenCleanup&&(focus<0||!finale.rows.some(r=>r.alive&&r.id===focus))?finale.cleanup!:finale?.preferred?.id ?? finale?.cleanup ?? focus;
   if (b < 0 && g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.kind[i] !== KIND.enemy || !(w.flags[i] & FLAG.boss)) continue;
     const waiting = g.waitingBosses.has(i);
@@ -2223,27 +2239,43 @@ function bossHud() {
     if(danger)b=danger.id;
   }
   const el = $('bossBar');
-  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;finaleActions=[];el.dataset.brood='false'; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;finaleActions=[];$('finalePrep').hidden=true;el.dataset.brood='false'; return; }
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
-  const hp=Math.max(0,w.hp[b]),max=w.maxHp[b],waiting=g.waitingBosses.has(b);
+  const waiting=g.waitingBosses.has(b);
+  const nextRank=g.expedition?.curve===1?Math.min(4,g.finalAwakened+1):0;
+  const nextScale=waiting&&nextRank?EXPEDITION_FINAL_STAGES[nextRank-1].hp:1;
+  const hp=Math.max(0,w.hp[b])*nextScale,max=w.maxHp[b]*nextScale;
   const ward=!!fifth?.ward&&fifth.g===g&&fifth.boss?.id===b;
   const isBoss=!!(w.flags[b]&FLAG.boss),role=isBoss?null:enemyPriority(def);
   const number=isBoss?g.finalBossMarkers().find(m=>m.id===b&&m.alive)?.number:undefined;
   const percent=Math.max(0,Math.min(100,hp/max*100));
-  const brood=isBoss?g.bossBroodStatus(b):null,raid=isBoss?g.raidBossStatus(b):null;
+  const brood=isBoss&&!waiting?g.bossBroodStatus(b):null,raid=isBoss&&!waiting?g.raidBossStatus(b):null;
   const broodSeconds=brood?Math.ceil(brood.seconds*10)/10:0,warning=raid?.warnings[0],warningSeconds=warning?Math.ceil(warning.seconds*10)/10:0;
   const exposed=raid?Math.ceil(raid.opening*10)/10:0,shield=raid?.shield,shieldSeconds=shield?Math.ceil(shield.seconds*10)/10:0;
   const tactic=!!(brood||warning||exposed||shield||finale?.remaining||finale?.cleanupCount);
-  bossAction=tactic&&!warning?{id:b,gen:w.gen[b],game:g}:null;
+  const shortcutTarget=finale?.betweenCleanup&&finale.cleanup!=null?finale.cleanup:b;
+  bossAction=tactic&&!warning?{id:shortcutTarget,gen:w.gen[shortcutTarget],game:g}:null;
   const canTarget=!warning&&!shopOpen&&!paused&&g.state==='playing'&&!!w.alive[g.heroId];
   finaleActions=finale?.rows.map(r=>r.alive&&canTarget?{id:r.id,gen:r.gen,game:g}:null)??[];
-  const k=JSON.stringify([finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const prep=!!(g.expedition?.curve===1&&finale?.ready);
+  const heroHealth=Math.floor(100*w.hp[g.heroId]/w.maxHp[g.heroId]),manaHealth=Math.floor(100*g.mana/Math.max(1,g.maxMana()));
+  const baseHealth=Math.floor(100*w.hp[g.bastionId]/Math.max(1,w.maxHp[g.bastionId]));
+  const repairPrice=g.bastionPrice('repair')??0,repairClose=g.atShop('bastion',true),canPrep=prep&&canTarget;
+  const k=JSON.stringify([prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,g.gold,nextRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
   el.dataset.brood=String(tactic);
   $('bossTactic').hidden=!tactic;
   $('finaleBosses').hidden=!finale?.remaining;
+  $('finalePrep').hidden=!prep;
+  if(prep){
+    $('finalePrepStatus').textContent=F(`Подготовка без таймера · ОЗ ${heroHealth}% · мана ${manaHealth}% · Бастион ${baseHealth}%`,`No timer · HP ${heroHealth}% · mana ${manaHealth}% · Bastion ${baseHealth}%`);
+    const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement;
+    fountain.textContent=F('К фонтану','To fountain');fountain.disabled=!canPrep;
+    repair.textContent=repairClose?F(`Ремонт ${repairPrice} з.`,`Repair ${repairPrice}g`):F('К ремонту','To repair');
+    repair.disabled=!canPrep||baseHealth>=99||g.gold<repairPrice;
+  }
   $('finaleBosses').setAttribute('aria-label',F('Боссы финальной битвы','Final bosses'));
   finaleButtons.forEach((button,i)=>{
     const row=finale?.rows[i];
@@ -2252,11 +2284,13 @@ function bossHud() {
     button.disabled=!row.alive||!canTarget;
     button.dataset.targetState=row.alive?(row.waiting?'waiting':'active'):'cleared';
     button.setAttribute('aria-pressed',String(row.alive&&focus===row.id));
-    button.dataset.recommended=String(row.alive&&focus<0&&finale?.preferred?.id===row.id);
+    button.dataset.recommended=String(row.alive&&focus<0&&!finale?.betweenCleanup&&finale?.preferred?.id===row.id);
     button.textContent=row.alive?String(row.number):'✓';
     const label= row.alive?t(g.c.enemies[g.enemyTypes[w.type[row.id]]].name)+(row.waiting?F(' · ждёт',' · waiting'):F(' · в бою',' · engaged')):F('Побеждён','Defeated');
-    button.setAttribute('aria-label', '#'+row.number+' '+label+(row.alive?' · '+Math.ceil(row.distance)+F(' м',' m'):''));
-    button.title=button.getAttribute('aria-label')!;
+    const stage=row.awakened??(row.waiting?nextRank:0);
+    button.setAttribute('aria-label', '#'+row.number+' '+label+(row.alive?' · '+Math.ceil(row.distance)+F(' м',' m'):'')+(stage?F(' · сила ',' · threat ')+stage+'/4':'')+(row.waiting&&!finale?.betweenCleanup&&finale?.preferred?.id===row.id&&focus<0?F(' · рекомендуется',' · recommended'):''));
+    if(nextRank&&row.alive&&row.waiting)button.title=button.getAttribute('aria-label')!+F(` · ОЗ ${Math.ceil(w.maxHp[row.id]*EXPEDITION_FINAL_STAGES[nextRank-1].hp)}`,` · HP ${Math.ceil(w.maxHp[row.id]*EXPEDITION_FINAL_STAGES[nextRank-1].hp)}`);
+    if(!(nextRank&&row.alive&&row.waiting))button.title=button.getAttribute('aria-label')!;
   });
   if(tactic){
     $('bossTactic').dataset.casting=String(broodSeconds>0||!!warning);
@@ -2266,16 +2300,16 @@ function bossHud() {
       exposed?F(`БОСС ОТКРЫТ ${exposed.toFixed(1)} с · +25% урона героев`,`BOSS EXPOSED ${exposed.toFixed(1)}s · +25% hero damage`):
       shield?shield.rear?F('За щитом: атакуй, броня не защищает с тыла.','Behind the shield: attack from the rear.'):F(`Щит ${shieldSeconds.toFixed(1)} с · обойди в зелёный сектор`,`Shield ${shieldSeconds.toFixed(1)}s · flank into the green sector`):
       brood?F(`Свита ${brood.alive}/${brood.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood.alive}/${brood.cap} · interrupt with attacks or stun`):
-      finale?.cleanupCount?F(`Боссы побеждены · осталось врагов: ${finale.cleanupCount}`,`Bosses defeated · remaining enemies: ${finale.cleanupCount}`):
-      F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · выбери босса`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · select a boss`);
+      finale?.cleanupCount?(finale.betweenCleanup?F(`Сначала свита: ${finale.cleanupCount}`,`Clear adds first: ${finale.cleanupCount}`):F(`Боссы побеждены · осталось врагов: ${finale.cleanupCount}`,`Bosses defeated · remaining enemies: ${finale.cleanupCount}`)):
+      nextRank?F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'совет #'+finale.preferred.number+' · ':''}сила ${nextRank}/4`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'suggest #'+finale.preferred.number+' · ':''}threat ${nextRank}/4`):F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · выбери босса`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · select a boss`);
     $('bossTacticText').textContent=text;
-    $('bossGo').hidden=!!warning||!!finale?.remaining;
+    $('bossGo').hidden=!!warning||!!finale?.remaining&&!finale?.betweenCleanup;
     $('bossGo').textContent=finale?.cleanupCount?F('К врагу','To enemy'):F('К боссу','To boss');
     ($('bossGo') as HTMLButtonElement).disabled=!!shopOpen||paused||g.state!=='playing'||!!warning;
   }
   el.dataset.enemyRole=isBoss?'boss':role??'enemy';
   const prefix=focus===b?'◎ ':'',label=(number!=null?'#'+number+' ':'')+name;
-  const health=Math.ceil(hp).toLocaleString(displayLocale())+' / '+Math.round(max).toLocaleString(displayLocale());
+  const health=Math.ceil(hp).toLocaleString(displayLocale())+' / '+Math.ceil(max).toLocaleString(displayLocale());
   const state=waiting?F('до '+g.c.combat.enemyAggroRadius+' м','within '+g.c.combat.enemyAggroRadius+' m'):ward?F('печать','ward'):role==='healer'?F('лечение','healer'):role==='siege'?F('осада','siege'):'';
   $('bossTarget').textContent=finale?prefix+label+' · '+Math.ceil(Math.max(0,w.gap(g.heroId,b)))+F(' м',' m')+(waiting?F(' · ждёт',' · waiting'):''):focus!==b&&waiting?F('Подойди к боссам на '+g.c.combat.enemyAggroRadius+' м','Approach bosses within '+g.c.combat.enemyAggroRadius+' m'):prefix+label+(state?' · '+state:'');
   $('bossHealthText').textContent=!finale&&focus!==b&&waiting?'':health;
@@ -2577,7 +2611,11 @@ const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficult
 realmDiff.innerHTML=diffOptions;
 function showRealmTarget() {
   const id=DIFFICULTY_IDS.find(k=>k===realmDiff.value)??'normal';
-  $('realmDiffTarget').textContent=id==='hard'||id==='hell'?'До 115 опыта за успешный поход.':'До 100 опыта за успешный поход.';
+  const xp=id==='hard'||id==='hell'?115:100;
+  const saved=savedRun(true);
+  if(saved&&saved.expedition?.curve!==1){$('realmDiffTarget').textContent=F(`До ${xp} опыта · исходные правила сохранения.`,`Up to ${xp} XP · original saved rules.`);return;}
+  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute);
+  $('realmDiffTarget').textContent=F(`До ${xp} опыта · волны 4–10 усиливаются · ОЗ врагов ×${peak.enemyHp.toFixed(2)} к финалу.`,`Up to ${xp} XP · waves 4–10 grow stronger · enemy HP ×${peak.enemyHp.toFixed(2)} by the finale.`);
 }
 realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
 realmHero.innerHTML=Object.entries(content.heroes).map(([id,h])=>'<option value="'+id+'">'+escapeHtml(h.name)+'</option>').join('');
@@ -2585,6 +2623,7 @@ function renderRealmWorld(){
  const p=loadExpedition(),world=realmWorldProgress(p),h=heroBuild(p,realmHero.value),saved=savedRun(true);
  if(!routeUnlocked(selectedRoute,world))selectedRoute='meadow';
  const current=saved?(saved.expedition?.route??'meadow'):selectedRoute,open=EXPEDITION_ROUTES.filter(r=>routeUnlocked(r.id,world)).length;
+ showRealmTarget();
  T('realmWorldTitle',F(`Карта мира · ${open}/5 · `,`World map · ${open}/5 · `)+routeName(current));
  const cleared=EXPEDITION_ROUTES.filter(r=>h.routes?.[r.id]).length;
  T('realmRouteProgress',F(`Лучший герой: ${world.seals} печатей · ${world.xp} опыта. Этим героем пройдено ${cleared}/5. Регионы открываются для всех.`,`Best hero: ${world.seals} seals · ${world.xp} XP. This hero cleared ${cleared}/5. Unlocks apply to all heroes.`));
@@ -2637,8 +2676,8 @@ function renderRealm(){
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
   const continuing=save?.compatible&&save.hero===realmHero.value;
   const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV2)[realmHero.value];
-  const roleNote= realmHero.value==='sokol'?F('Новый поход: кувырок лечит и защищает, рикошет даёт восстановление здоровья.','New expedition: roll heals and shields; ricochet grants health recovery.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща и восстановление от урона заклинаний.','New expedition: stronger healing grove and health recovery from spell damage.'):'';
-  const balanceNote=continuing&&save.expedition?.balance!==2?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
+  const roleNote= realmHero.value==='sokol'?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'';
+  const balanceNote=continuing&&save.expedition?.curve!==1?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
   $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div>${balanceNote?'<small class="realmNext">'+escapeHtml(balanceNote)+'</small>':''}<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
@@ -2681,7 +2720,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;
