@@ -1967,21 +1967,27 @@ function setBigMap(on:boolean){
 $('bigMapBtn').onclick=()=>setBigMap(!mapExpanded);
 $('bigMapClose').onclick=()=>setBigMap(false);
 $('bigMapShade').addEventListener('pointerdown',e=>e.stopPropagation());
-let laneLast=-Infinity,laneMarkup='';
+let laneLast=-Infinity,lanePress:{index:string;action:string}|null=null;
 function laneAvailable(g:Game|null){return !!g&&g.state==='playing'&&!g.c.map.trainingArena&&fifth?.g!==g&&!g.finalBossTotal&&!paused&&!shopOpen&&!!g.w.alive[g.heroId];}
 function laneName(id:string){return ({north:F('Север','North'),east:F('Восток','East'),south:F('Юг','South'),west:F('Запад','West')} as Record<string,string>)[id]??id;}
-function closeLanePanel(focus=true){$('lanePanel').hidden=true;laneLast=-Infinity;laneMarkup='';if(focus&&mapExpanded)$('bigMapLanes').focus({preventScroll:true});}
+function closeLanePanel(focus=true){$('lanePanel').hidden=true;laneLast=-Infinity;lanePress=null;if(focus&&mapExpanded)$('bigMapLanes').focus({preventScroll:true});}
 function renderLanePanel(force=false){
  const g=game,panel=$('lanePanel');if(panel.hidden)return;
  if(!g||!laneAvailable(g)||!mapExpanded){closeLanePanel(false);return;}
  const now=performance.now();if(!force&&now-laneLast<120)return;laneLast=now;
  const rows=laneSnapshot(g);
- const html=rows.map(row=>{
+ const list=$('laneRows');
+ // Keep the same touch target across live updates (especially at ×4).
+ // A count/priority change must never detach a button between down and up.
+ if(list.children.length!==rows.length)list.innerHTML=rows.map(row=>'<div class="laneRow"><div><b></b><small></small></div><small></small><button data-lane="'+row.index+'"></button></div>').join('');
+ const set=(el:Element,value:string)=>{if(el.textContent!==value)el.textContent=value;};
+ for(const row of rows){
   const live=!!row.target,go=live?'attack':(row.next||row.queued>0)&&row.intercept?'intercept':'';
   const info=[F('Врагов ','Foes ')+row.alive,F('ожидают выхода ','queued ')+row.queued,...(row.siege?[F('Катапульты ','Siege ')+row.siege]:[]),...(row.healers?[F('Лекари ','Healers ')+row.healers]:[]),...(row.bosses?[F('Боссы ','Bosses ')+row.bosses]:[])].join(' · ');
-  return '<div class="laneRow" data-live="'+live+'"><div><b>'+escapeHtml(laneName(row.id))+'</b><small>'+F('Следующая: ','Next: ')+(row.next?F('открыта','open'):F('закрыта','closed'))+'</small></div><small>'+escapeHtml(info)+'</small><button data-lane="'+row.index+'" data-lane-action="'+go+'" '+(!go?'disabled':'')+'>'+escapeHtml(live?F('К цели: ','Target: ')+t(row.target!.name):go?F('К рубежу обороны','Go to defense point'):F('Нет угрозы','No threat'))+'</button></div>';
- }).join('');
- if(html!==laneMarkup){const old=(document.activeElement as HTMLElement|null)?.dataset.lane;laneMarkup=html;$('laneRows').innerHTML=html;if(old!==undefined)$('laneRows').querySelector<HTMLElement>('[data-lane="'+old+'"]:not(:disabled)')?.focus({preventScroll:true});}
+  const el=list.children[row.index] as HTMLElement,head=el.firstElementChild!,button=el.lastElementChild as HTMLButtonElement;
+  el.dataset.live=String(live);set(head.children[0],laneName(row.id));set(head.children[1],F('Следующая: ','Next: ')+(row.next?F('открыта','open'):F('закрыта','closed')));set(el.children[1],info);
+  button.dataset.laneAction=go;button.disabled=!go;set(button,live?F('К цели: ','Target: ')+t(row.target!.name):go?F('К рубежу обороны','Go to defense point'):F('Нет угрозы','No threat'));
+ }
 }
 function openLanePanel(){const g=game;if(!laneAvailable(g))return;if(!mapExpanded)setBigMap(true);if(!mapExpanded)return;
  $('laneTitle').textContent=F('Линии обороны','Defense lanes');$('laneHint').textContent=F('Бой продолжается. Враги сгруппированы по реальным воротам. Следующая волна показывает возможные направления, а не прогноз состава.','Battle continues. Foes are grouped by their actual gates. The next wave shows eligible directions, not predicted unit counts.');
@@ -1989,7 +1995,10 @@ function openLanePanel(){const g=game;if(!laneAvailable(g))return;if(!mapExpande
 }
 $('bigMapLanes').onclick=openLanePanel;$('laneClose').onclick=()=>closeLanePanel();
 $('lanePanel').addEventListener('pointerdown',e=>e.stopPropagation());
-$('laneRows').addEventListener('click',e=>{const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-lane]'),g=game;if(!button||button.disabled||!g||!laneAvailable(g)||!mapExpanded)return;
+$('laneRows').addEventListener('pointerdown',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-lane]');lanePress=b?{index:b.dataset.lane!,action:b.dataset.laneAction!}:null;});
+$('laneRows').addEventListener('pointercancel',()=>{lanePress=null;});
+$('laneRows').addEventListener('click',e=>{const pressed=lanePress;lanePress=null;const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-lane]'),g=game;if(!button||button.disabled||!g||!laneAvailable(g)||!mapExpanded)return;
+ if(e.detail>0&&pressed&&(pressed.index!==button.dataset.lane||pressed.action!==button.dataset.laneAction)){renderLanePanel(true);tip(F('Линия изменилась, выбери цель ещё раз.','Lane changed; choose the target again.'),2);return;}
  const row=laneSnapshot(g).find(x=>x.index===Number(button.dataset.lane));if(!row)return;
  if(button.dataset.laneAction==='attack'&&row.target&&g.w.alive[row.target.id]&&g.w.gen[row.target.id]===row.target.gen){shopWant=null;groundGuide=null;sendCmd({t:'attack',target:row.target.id});tip(F('Линия: ','Lane: ')+laneName(row.id)+' · '+t(row.target.name),3);setBigMap(false);}
  else if(button.dataset.laneAction==='intercept'&&!row.target&&(row.next||row.queued>0)&&row.intercept&&moveToGround(g,row.intercept)){tip(F('Рубеж: ','Defense point: ')+laneName(row.id),3);setBigMap(false);}
