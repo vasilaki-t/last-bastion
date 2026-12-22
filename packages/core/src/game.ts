@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, campaignHeroes, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -180,6 +180,7 @@ export class Game {
   private autoGearAt=0;
   returnAt = 0;
   private autoRepairAt = 0;
+  private repairWave=-1;private repairUses=0;
   mobilityThroughTick = -1;
   furyT = 0; // Scroll of fury buff
   itemCds: Record<string, number> = {};
@@ -244,16 +245,18 @@ export class Game {
   readonly expedition: ExpeditionRun | undefined;
   readonly expeditionHeroTuning: boolean;
   readonly campaignHeroTuning: boolean;
+  readonly campaignDifficultyRevision:boolean;
   readonly academy: boolean;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; academy?:boolean; storyMap?: Content['map'] } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; academy?:boolean; storyMap?: Content['map'] } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
     this.academy=opts.academy===true&&!this.expedition&&!opts.coop?.length;
     this.legacyBalance = opts.legacyBalance === true;
     this.expeditionHeroTuning = !!this.expedition && !this.legacyBalance && opts.expeditionHeroTuning!==false && c.heroes===defaultContent.heroes;
     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
       &&(opts.waves??c.economy.waveCount)>=10&&opts.campaignHeroTuning!==false&&c.heroes===defaultContent.heroes;
+    this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
     if(this.expeditionHeroTuning) c={...c,heroes:expeditionHeroes};
-    else if(this.campaignHeroTuning)c={...c,heroes:campaignHeroes};
+    else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = this.expedition?expeditionRouteChapter(this.expedition.route):(chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0]);
@@ -266,7 +269,11 @@ export class Game {
     const ds = this.expedition && !this.legacyBalance && c.difficulty === defaultContent.difficulty ? expeditionDifficulty : c.difficulty;
     const requested = this.legacyBalance ? (opts.difficulty ?? 'normal') : newDifficultyId(opts.difficulty);
     this.difficultyId = Object.hasOwn(ds, requested) ? requested : 'normal';
-    this.diff = (ds as Content['difficulty'])[this.difficultyId];
+    const base=(ds as Content['difficulty'])[this.difficultyId];
+    if(this.campaignDifficultyRevision){
+      const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
+      this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
+    }else this.diff=base;
     this.rng = makeRng(seed);
     this.grid = new Grid(c.map.size, c.combat.gridCell);
     this.enemyTypes = Object.keys(c.enemies);
@@ -678,6 +685,7 @@ export class Game {
     for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.ext[i]?.brood){
       mix(42109);mix(i);for(const st of Object.values(this.ext[i]!.brood!)){mix(st.until);put(st.damage);mix(st.rewarded);for(const child of this.liveBrood(st)){mix(child.id);mix(child.gen);}}
     }
+    if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
@@ -2269,7 +2277,12 @@ export class Game {
     return true;
   }
   bastionPrice(u: BastionUpgrade): number | null {
-    return u === 'repair' ? E.repairPrice(Math.max(1, this.wave), this.c.economy) : E.bastionUpgradePrice(this.bastionLevels[u], this.c.economy);
+    if(u!=='repair')return E.bastionUpgradePrice(this.bastionLevels[u],this.c.economy);
+    const base=E.repairPrice(Math.max(1,this.wave),this.c.economy);
+    if(!this.campaignDifficultyRevision)return base;
+    // Later chapter gold inflates substantially. Scale gently, and charge a visible
+    // escalating price for repeated emergency repairs in one wave (manual or automatic).
+    return Math.round(base*Math.pow(this.chapter.goldMult??1,.30)*Math.min(10,1+.30*this.repairsThisWave));
   }
   upgradeBastion(u: BastionUpgrade, plaza = false): boolean {
     const what = 'bastion_' + u, w = this.w, b = this.bastionId, cb = this.c.bastion;
@@ -2286,7 +2299,12 @@ export class Game {
     return true;
   }
 
+  get repairsThisWave(){return this.repairWave===this.wave?this.repairUses:0;}
   private repairBastion() {
+    if(this.campaignDifficultyRevision){
+      if(this.repairWave!==this.wave){this.repairWave=this.wave;this.repairUses=0;}
+      this.repairUses++;
+    }
     const b = this.bastionId, { w } = this;
     w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare);
   }

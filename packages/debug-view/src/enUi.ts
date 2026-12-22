@@ -11,6 +11,10 @@ export const enUi=pairs(`
 Средний|Normal
 Сложный|Hard
 Ад|Hell
+Лёгкий (v4)|Easy (v4)
+Средний (v4)|Normal (v4)
+Сложный (v4)|Hard (v4)
+Ад (v4)|Hell (v4)
 Лёгкий (v3)|Easy (v3)
 Средний (v3)|Normal (v3)
 Сложный (v3)|Hard (v3)

@@ -6,11 +6,11 @@ import { Game, KIND, TEAM, ITEM_SLOTS, PACK_SLOTS, type Command, type ShopId, ty
 
 type Cat = 'xp' | 'stats' | 'items' | 'bastion';
 interface Plan { cat: Cat; shop: ShopId; cmd: Command; price: number }
-export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number }
+export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number; plazaShopping?:boolean }
 
-export function newBot(strat: StrategyDef, seed = 1): Bot {
+export function newBot(strat: StrategyDef, seed = 1, plazaShopping=false): Bot {
   let s = seed >>> 0 || 1;
-  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
+  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, plazaShopping, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
 }
 
 function shopPos(g: Game, id: ShopId) {
@@ -129,11 +129,16 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
     // Shop when the Bastion is not under attack, or anyway when gold piles up (a player would run to the shop).
     const rich = (p: Plan | null) => !!p && g.gold > 1500 + 3 * p.price;
     const safe = bd > 18;
-    if (!bot.plan) { const p = choosePlan(g, bot); if (p && (safe || rich(p))) bot.plan = p; }
+    // The current UI trades across the central plaza. A reference player
+    // using this feature should not march through the Bastion to a shop
+    // unnecessarily, or stay stuck shopping while the wall is attacked.
+    const reachable=(p:Plan)=>bot.plazaShopping?g.atShop(p.shop,true):g.nearShop()===p.shop;
+    if (!bot.plan) { const p = choosePlan(g, bot); if (p && (safe || rich(p)&&(!bot.plazaShopping||reachable(p)))) bot.plan = p; }
+    if(bot.plazaShopping&&bot.plan&&!safe&&!reachable(bot.plan))bot.plan=null;
     if (bot.plan && ((!safe && !rich(bot.plan) && g.gold < 1500 + bot.plan.price) || g.gold < bot.plan.price)) bot.plan = null;
     if (bot.plan) {
-      if (g.nearShop() === bot.plan.shop) {
-        out.push(bot.plan.cmd); bot.spent[bot.plan.cat] += bot.plan.price; bot.plan = null;
+      if (reachable(bot.plan)) {
+        out.push(bot.plazaShopping?{...bot.plan.cmd,plaza:true} as Command:bot.plan.cmd); bot.spent[bot.plan.cat] += bot.plan.price; bot.plan = null;
       } else { const p = shopPos(g, bot.plan.shop); out.push({ t: 'moveTo', x: p.x, y: p.y }); return out; }
     }
   }

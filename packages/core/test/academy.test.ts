@@ -1,14 +1,14 @@
 import {expect,it,describe} from 'vitest';
-import {campaignHeroes,content} from '@lb/content';
+import {campaignHeroesV4,content} from '@lb/content';
 import {FifthBattle} from '../../debug-view/src/fifthStrike';
-import {ACADEMY_BOSSES,ACADEMY_HEROES,ACADEMY_LIMIT,academyCheckpoint,academyId,academyWin,readAcademy} from '../../debug-view/src/academy';
+import {ACADEMY_BOSSES,ACADEMY_HEROES,ACADEMY_LIMIT,academyCheckpoint,academyId,academyWin,readAcademy,academyMerge} from '../../debug-view/src/academy';
 
 describe('Academy independent hero trials',()=>{
  it('plays all 22 heroes against all three real bosses with fixed legal loadouts and no campaign checkpoint',()=>{
   expect(ACADEMY_HEROES).toHaveLength(22);
   for(const h of ACADEMY_HEROES) for(const stage of ACADEMY_BOSSES){
    const p=academyCheckpoint(h,stage),before=JSON.stringify(p),b=new FifthBattle(p,true,true),g=b.g,id=b.boss!.id;
-   expect(g.academy).toBe(true);expect(g.hero.def).toEqual(campaignHeroes[h]);
+   expect(g.academy).toBe(true);expect(g.hero.def).toEqual(campaignHeroesV4[h]);
    expect(g.hero.level).toBe(12);expect(g.hero.items).toHaveLength(5);
    expect(g.hero.items.every(id=>content.items.some(i=>i.id===id))).toBe(true);
    expect(g.hero.skills.R).toBeGreaterThan(0);
@@ -45,4 +45,11 @@ describe('Academy independent hero trials',()=>{
   expect(academyWin(p,'mage',9,180001)).toBeNull();
   expect(readAcademy(JSON.stringify({version:1,best:{...p,'invalid:9':1,'warrior:6':-1,'mage:3':'1'}}))).toEqual(p);
  });
+});
+
+it('keeps previous academy records separate for heroes that actually changed',()=>{
+ const old={'warrior:3':14000,'roma:3':9000,'vera:6':8000},current={'roma:3':12000};
+ expect(academyMerge(old,current)).toEqual({'warrior:3':14000,'roma:3':12000});
+ expect(old['roma:3']).toBe(9000);expect(old['vera:6']).toBe(8000);
+ expect(readAcademy(JSON.stringify({version:2,best:current}))).toEqual(current);
 });

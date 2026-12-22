@@ -1,4 +1,4 @@
-import {ACADEMY_KEY,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
+import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_VERSION_CHANGED,academyMerge,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -148,7 +148,7 @@ $('heroes').addEventListener('click', e => {
   if(game)beginTutorial(game);
 });
 function startRun(meta: SaveMeta) {
-  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
+  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning,campaignDifficultyRevision:meta.campaignDifficultyRevision??true, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
   track(game, meta);
   const cp=chapterEntry(game,meta);if(cp){rememberChapter(cp);if(!$('chapterStorageWarning').hidden)tip(F('Сохранение недоступно: не закрывайте вкладку.','Saving is unavailable: keep this tab open.'),7);}
   persist(true); // make a new chapter resumable before the first tick
@@ -163,13 +163,14 @@ $('nextMap').onclick = () => {
   if (net) { doCoopNext(); return; }
   const g = game, diff = g.difficultyId;
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
 };
 const modeNames:Record<Mode,string>={solo:'Кампания',endless:'Бесконечный',coop:'Кооператив','coop-endless':'Кооп: бесконечный',arena:'Арена',expedition:'Поход','expedition-coop':'Поход с друзьями'};
 function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
-$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
+$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+  +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}">${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}">${rankDifficultyName(balanceRankId(id,false))}</option>`).join('')
   +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
 $('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('');
@@ -197,7 +198,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^v[23]-/.test(diff.value))diff.value=balanceRankId(diff.value.slice(3),false,mode==='solo'||mode==='coop');
+    if(/^v[234]-/.test(diff.value))diff.value=balanceRankId(diff.value.slice(3),false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -213,8 +214,8 @@ function renderRecords() {
   const diff = ($('diff') as HTMLSelectElement).value, endless = ($('endless') as HTMLInputElement).checked;
   document.querySelectorAll<HTMLElement>('#heroes .rec').forEach(el => {
     const revision=!endless&&wavesOn()>=10;
-    const r=getRecord(el.dataset.rec!,balanceRankId(diff,false,revision),endless);
-    const old=!r&&(getRecord(el.dataset.rec!,balanceRankId(diff,false),endless)??getRecord(el.dataset.rec!,diff,endless));
+    const r=getRecord(el.dataset.rec!,balanceRankId(diff,false,revision,revision),endless);
+    const old=!r&&(getRecord(el.dataset.rec!,balanceRankId(diff,false,revision),endless)??getRecord(el.dataset.rec!,balanceRankId(diff,false),endless)??getRecord(el.dataset.rec!,diff,endless));
     el.textContent = r ? (r.won ? `★ Победа · ур. ${r.level}` : `Рекорд: волна ${r.wave}`) : old?F('Старый рекорд: волна ','Previous record: wave ')+old.wave:'';
     el.classList.toggle('won', !!r?.won);
   });
@@ -720,7 +721,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning);
+      const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -815,7 +816,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 19;
+const COOP_RULES = 20;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -901,7 +902,7 @@ function beginCoop(st: Start) {
   startedGid = st.gid; desyncShown=false; waitT=0;$('netWait').hidden=true;$('netLeave').textContent=F('Выйти из матча','Leave match');lastMove=''; netPub=0; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
-  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true, expedition:realm }); game.view(me); float = [];
+  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true,campaignDifficultyRevision:st.campaignDifficultyRevision===true, expedition:realm }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
@@ -1006,7 +1007,7 @@ function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan);
   if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
-  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,
+  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
     if(!plan)return;st.expedition={id:expeditionId(),bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
@@ -1392,7 +1393,7 @@ function renderShop() {
   const sh = shopOpen as ShopId | null;
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
-  const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.reforges??{}), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair,JSON.stringify(g.autoGear), g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
+  const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.reforges??{}), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair,g.repairsThisWave,JSON.stringify(g.autoGear), g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
   if (key === shopKey) return;
   const el = $('shop'), storyShop=!!sh&&fifth?.g===g;
   if(storyShop&&storyShopPointers.size&&el.dataset.shopKind===sh&&!el.hidden)return;
@@ -1518,7 +1519,7 @@ function renderShop() {
   if (sh === 'xp_altar') rows = btn('tome', `Том опыта<em>+${Math.round(0.25 * 100)}% уровня · осталось ${content.economy.shops.tome.maxPerWave - g.tomesThisWave} на эту волну</em>`, g.tomePrice(), g.tomesThisWave < content.economy.shops.tome.maxPerWave) + bookRows(true);
   if (sh === 'training') rows = (['str', 'agi', 'int'] as const).map(st => `<div class="thead">${STAT_NAME[st]} · куплено +${Math.round(g.hero.statBuys[st] * content.economy.shops.stat.amount)}</div>` +
     content.economy.shops.stat.tomes.map(t => btn(`stat:${st}:${t.amount}`, `Том +${t.amount}${t.discount ? `<em>скидка ${Math.round(t.discount * 100)}%</em>` : ''}`, g.statPrice(st, t.amount))).join('')).join('') + bookRows(false);
-  if (sh === 'bastion') rows = `<button class="repairToggle" data-act="repairToggle" aria-pressed="${g.autoRepair}" ${!canTrade && !g.autoRepair ? 'disabled' : ''}>Авторемонт: ${g.autoRepair ? 'вкл' : 'выкл'}<em>При ≤${Math.round(AUTO_REPAIR_THRESHOLD * 100)}% ОЗ купит +25% ОЗ за ${g.bastionPrice('repair')} з. Работает издалека, не чаще раза в ${AUTO_REPAIR_COOLDOWN} с.</em></button>` + btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
+  if (sh === 'bastion') rows = `<button class="repairToggle" data-act="repairToggle" aria-pressed="${g.autoRepair}" ${!canTrade && !g.autoRepair ? 'disabled' : ''}>Авторемонт: ${g.autoRepair ? 'вкл' : 'выкл'}<em>При ≤${Math.round(AUTO_REPAIR_THRESHOLD * 100)}% ОЗ купит +25% ОЗ за ${g.bastionPrice('repair')} з. Работает издалека, не чаще раза в ${AUTO_REPAIR_COOLDOWN} с.${g.campaignDifficultyRevision?' '+F(`Ремонтов в волне: ${g.repairsThisWave}. Каждый следующий дороже на 30% базовой цены (до ×10); новая волна сбрасывает надбавку.`,`Repairs this wave: ${g.repairsThisWave}. Each adds 30% of base cost (up to ×10); a new wave resets the surcharge.`):''}</em></button>` + btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
     + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId]) : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
@@ -3093,7 +3094,7 @@ function finishFifth(){
     const stage=academyStage(fifth.checkpoint.stage)!,hero=fifth.checkpoint.hero;
     if(fifth.result==='won'){
       const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCombined(),hero,stage,ms);
-      if(next){academyMemory=next;try{store().setItem(ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}
+      if(next){academyMemory=next;try{store().setItem(ACADEMY_KEY,JSON.stringify({version:2,best:next}));}catch{academyStorageFailed=true;}}
       academyNotice=F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');
     }else academyNotice=fifth.result==='lost'?F('Испытание не пройдено. Попробуй другую тактику.','Trial failed. Try a different tactic.'):F('Испытание прервано. Рекорд не изменился.','Trial left. Your record is unchanged.');
     clearFifthBattle();openAcademy();return;
@@ -3391,8 +3392,9 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
 }
 let academyMemory:AcademyRecords={},academyNotice='',academyStorageFailed=false;
 const academyPicker=$('academyHero') as HTMLSelectElement;
+function readAcademyOld(){try{return readAcademy(store().getItem(ACADEMY_OLD_KEY));}catch{academyStorageFailed=true;return {};}}
 function readAcademyCombined(){
-  let saved:AcademyRecords={};try{saved=readAcademy(store().getItem(ACADEMY_KEY));}catch{academyStorageFailed=true;}
+  let saved:AcademyRecords={};try{saved=academyMerge(readAcademyOld(),readAcademy(store().getItem(ACADEMY_KEY)));}catch{academyStorageFailed=true;}
   for(const [id,ms] of Object.entries(academyMemory))saved[id]=Math.min(saved[id]??Infinity,ms);
   return saved;
 }
@@ -3400,8 +3402,8 @@ function renderAcademy(){
   const previous=academyPicker.value;
   academyPicker.replaceChildren(...ACADEMY_HEROES.map(id=>new Option(t(content.heroes[id].name),id)));
   academyPicker.value=ACADEMY_HEROES.includes(previous)?previous:ACADEMY_HEROES[0];
-  const h=academyPicker.value,records=readAcademyCombined(),count=ACADEMY_BOSSES.filter(s=>records[academyId(h,s)]).length;
-  const total=Object.keys(records).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length;
+  const h=academyPicker.value,records=readAcademyCombined(),old=readAcademyOld(),count=ACADEMY_BOSSES.filter(s=>records[academyId(h,s)]).length;
+  const total=Object.keys(records).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length,oldCount=ACADEMY_BOSSES.filter(s=>old[academyId(h,s)]).length;
   T('academyTitle',F('Академия героев','Hero Academy'));
   T('academyIntro',F('Три босса для каждого героя. Фиксированные уровень и экипировка, одна жизнь и три минуты. Рекорды отдельные от сюжета и походов.','Three bosses for every hero. Fixed level and gear, one life and three minutes. Records are separate from story and expeditions.'));
   T('academyHeroLabel',F('Герой','Hero'));
@@ -3410,7 +3412,7 @@ function renderAcademy(){
   const build=academyCheckpoint(h,3).carry![0].hero;
   T('academyHeroBuild',build.items.map(id=>t(content.items.find(it=>it.id===id)?.name??id)).join(' · '));
   T('academySkills',F('Ранги умений: ','Skill ranks: ')+Object.entries(build.skills).map(([k,v])=>k+' '+v).join(' · '));
-  T('academyProgress',F(`Герой: ${count}/3 · Академия: ${total}/${max}`,`Hero: ${count}/3 · Academy: ${total}/${max}`)+(count===3?F(' · Знак мастера',' · Master seal'):''));
+  T('academyProgress',F(`Герой: ${count}/3 · Академия: ${total}/${max}`,`Hero: ${count}/3 · Academy: ${total}/${max}`)+(count===3?F(' · Знак мастера',' · Master seal'):'')+(ACADEMY_VERSION_CHANGED.has(h)&&oldCount?F(` · Прежний баланс: ${oldCount}/3`,` · Previous balance: ${oldCount}/3`):''));
   const track=$('academyTrack') as HTMLProgressElement;track.max=max;track.value=total;
   const icons={3:'❄',6:'◈',9:'◉'};
   $('academyTrials').replaceChildren(...ACADEMY_BOSSES.map(stage=>{
@@ -3419,7 +3421,10 @@ function renderAcademy(){
     const icon=document.createElement('span');icon.className='trialIcon';icon.textContent=icons[stage];icon.setAttribute('aria-hidden','true');
     const text=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
     title.textContent=details.title;tip.textContent=details.tip;record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Начать испытание','Start trial');
-    text.append(title,tip,record);button.append(icon,text);button.onclick=()=>{
+    text.append(title,tip,record);
+    const oldBest=ACADEMY_VERSION_CHANGED.has(h)?old[academyId(h,stage)]:undefined;
+    if(oldBest){const previousBest=document.createElement('small');previousBest.textContent=F('Прежний рекорд: ','Previous best: ')+frostTime(oldBest);text.append(previousBest);}
+    button.append(icon,text);button.onclick=()=>{
       academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(academyCheckpoint(h,stage),true,null,true);
     };return button;
   }));

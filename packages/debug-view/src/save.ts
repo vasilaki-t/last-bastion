@@ -6,7 +6,7 @@ import { Game, readExpedition, type Carry, type Command, type ExpeditionRun } fr
 
 const KEY = 'lb_run_v1', EXP_KEY = 'lb_expedition_run_v1';
 const saveKey=(expedition:boolean)=>expedition?EXP_KEY:KEY;
-export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; campaignHeroTuning?:boolean }
+export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean }
 interface SaveData extends SaveMeta { campaignTerrainThroughTick?: number; campaignHealingThroughTick?: number; campaignPacingThroughTick?: number; campaignBroodThroughTick?:number; expeditionHeroTuning?: boolean; farmThroughTick?: number; mobilityThroughTick?: number; itemTradeThroughTick?: number; soloGuardThroughTick?: number; classicThroughTick?: number; previousThroughTick?: number; legacyThroughTick?: number; v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
 // Old campaigns keep their own rules (including item selection and RNG), so a replay
@@ -84,7 +84,7 @@ export function persist(force = false) {
   const s = store(); if (!game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
   const realm=!!meta.expedition, key=saveKey(realm);
   if (game.state !== 'playing') { s.removeItem(key); if(!realm)pushCloud(null, true); return; }
-  const d: SaveData = { v: 1, build: BUILD, ...meta, expeditionHeroTuning:game.expeditionHeroTuning,campaignHeroTuning:game.campaignHeroTuning, campaignTerrainThroughTick: game.campaignTerrainThroughTick, campaignHealingThroughTick:game.campaignHealingThroughTick, campaignPacingThroughTick:game.campaignPacingThroughTick, campaignBroodThroughTick:game.campaignBroodThroughTick, farmThroughTick:game.farmThroughTick, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
+  const d: SaveData = { v: 1, build: BUILD, ...meta, expeditionHeroTuning:game.expeditionHeroTuning,campaignHeroTuning:game.campaignHeroTuning,campaignDifficultyRevision:game.campaignDifficultyRevision, campaignTerrainThroughTick: game.campaignTerrainThroughTick, campaignHealingThroughTick:game.campaignHealingThroughTick, campaignPacingThroughTick:game.campaignPacingThroughTick, campaignBroodThroughTick:game.campaignBroodThroughTick, farmThroughTick:game.farmThroughTick, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
   const json = JSON.stringify(d);
   try { s.setItem(key, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
   if (!realm && game.tick !== cloudTick) pushCloud(json, force);
@@ -100,7 +100,7 @@ export async function resume(onProgress: (k: number) => void,realm=false): Promi
   const d = savedRun(realm); if (!d || !d.compatible) return null;
   const legacyBalance=d.legacyBalance===true;
   const currentTerrain=d.build===BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING;
-  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true, expeditionHeroTuning:(d.build===BUILD || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
+  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true,campaignDifficultyRevision:d.campaignDifficultyRevision===true, expeditionHeroTuning:(d.build===BUILD || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
   // Saves written before campaign terrain routing must reproduce their historical direct orders.
   g.campaignTerrainThroughTick=d.campaignTerrainThroughTick??d.tick;
   g.campaignHealingThroughTick=d.campaignHealingThroughTick??d.tick;
@@ -124,6 +124,6 @@ export async function resume(onProgress: (k: number) => void,realm=false): Promi
     await new Promise(r => setTimeout(r, 0));
   }
   while (i < d.cmds.length) g.push(d.cmds[i++][1]); // commands issued after the last step
-  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, legacyBalance,campaignHeroTuning:g.campaignHeroTuning }, d.cmds.slice());
+  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision }, d.cmds.slice());
   return g;
 }

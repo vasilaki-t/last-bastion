@@ -1,4 +1,4 @@
-import { content, campaignHeroes, sunkenKeep, type MapDef } from '@lb/content';
+import { content, campaignHeroesV4, sunkenKeep, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
 import { ACADEMY_LIMIT, academyCheckpoint, academyStage } from './academy';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
@@ -297,7 +297,7 @@ export class FifthBattle {
     this.mission=fifthMission(stage);
     this.chapter=fifthMapChapterId(stage);
     this.routeName=fifthRouteName(checkpoint);
-    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:campaignHeroes}:undefined,{academy,chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
+    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:campaignHeroesV4}:undefined,{academy,chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.storyShopChapter=Math.min(5,this.mission?.chapter??this.chapter);
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.

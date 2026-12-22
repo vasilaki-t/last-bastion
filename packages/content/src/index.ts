@@ -20,6 +20,8 @@ import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
 import { tunedExpeditionHeroes } from './expeditionTuning';
+import {campaignV4Heroes} from './campaignV4';
+export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure} from './campaignV4';
 import {tunedCampaignHeroes} from './campaignHeroTuning';
 export {CAMPAIGN_TUNED_IDS} from './campaignHeroTuning';
 export { DIFFICULTY_IDS, WIN_TARGET, newDifficultyId, expeditionDifficulty } from './balance';
@@ -144,6 +146,7 @@ export interface Content {
 export const content: Content = { economy, heroes, stats, items, bastion, waves, sim, strategies, map, enemies, combat, difficulty };
 export const expeditionHeroes = tunedExpeditionHeroes(heroes);
 export const campaignHeroes = tunedCampaignHeroes(heroes);
+export const campaignHeroesV4=campaignV4Heroes(campaignHeroes);
 
 /** Content checks that run in tests and CI (spec 04 §7, «Схемы»). */
 export function validateContent(c: Content = content): string[] {

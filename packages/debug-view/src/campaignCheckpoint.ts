@@ -5,7 +5,7 @@ import type { Game, Carry } from '@lb/core';
 import { legacyContent, type SaveMeta } from './save';
 
 export const CAMPAIGN_CHECKPOINT_KEY='lb_next_v1'; // preserve the existing next-chapter card
-export type ChapterCheckpoint={hero:string;difficulty:string;chapter:number;level:number;carry?:Carry[];adaptive?:boolean;waves?:number;legacyBalance:boolean;campaignHeroTuning?:boolean;phase:'ready'|'retry';at:number};
+export type ChapterCheckpoint={hero:string;difficulty:string;chapter:number;level:number;carry?:Carry[];adaptive?:boolean;waves?:number;legacyBalance:boolean;campaignHeroTuning?:boolean;campaignDifficultyRevision?:boolean;phase:'ready'|'retry';at:number};
 type StorageLike=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const validInt=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isInteger(v)&&v>=min&&v<=max;
@@ -36,6 +36,8 @@ export function parseChapterCheckpoint(raw:string|null):ChapterCheckpoint|null{
     if(v.carry!==undefined&&(v.carry as Carry[])[0].hero.level!==v.level)return null;
     if((v.waves!==undefined&&!validInt(v.waves,5,1000))||(v.adaptive!==undefined&&typeof v.adaptive!=='boolean'))return null;
     if(v.campaignHeroTuning!==undefined&&typeof v.campaignHeroTuning!=='boolean')return null;
+    if(v.campaignDifficultyRevision!==undefined&&typeof v.campaignDifficultyRevision!=='boolean')return null;
+    if(v.campaignDifficultyRevision===true&&(v.campaignHeroTuning!==true||legacy))return null;
     if(v.phase!==undefined&&v.phase!=='ready'&&v.phase!=='retry')return null;
     return {...v,legacyBalance:legacy,phase:v.phase??'ready',at:finite(v.at)?v.at:0} as ChapterCheckpoint;
   }catch{return null;}
@@ -48,12 +50,12 @@ export function clearChapterCheckpoint(s:StorageLike){try{s.removeItem(CAMPAIGN_
 export function chapterEntry(g:Game,meta:SaveMeta):ChapterCheckpoint|null{
   if(g.expedition||g.endless||g.playerCount!==1)return null;
   const value={hero:g.heroClassOf(0),difficulty:g.difficultyId,chapter:g.chapter.id,level:meta.carry?.[0]?.hero.level??1,
-    carry:meta.carry,legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'retry',at:Date.now()};
+    carry:meta.carry,legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'retry',at:Date.now()};
   return parseChapterCheckpoint(JSON.stringify(value));
 }
 export function chapterMatches(cp:ChapterCheckpoint,g:Game):boolean{
   return !g.expedition&&!g.endless&&g.playerCount===1&&cp.hero===g.heroClassOf(0)&&cp.chapter===g.chapter.id
-    &&cp.difficulty===g.difficultyId&&cp.legacyBalance===g.legacyBalance&&(cp.campaignHeroTuning===true)===g.campaignHeroTuning
+    &&cp.difficulty===g.difficultyId&&cp.legacyBalance===g.legacyBalance&&(cp.campaignHeroTuning===true)===g.campaignHeroTuning&&(cp.campaignDifficultyRevision===true)===g.campaignDifficultyRevision
     &&(cp.waves===undefined||cp.waves===g.lastWave-g.chapter.waveOffset)
     &&(cp.adaptive===undefined||cp.adaptive===g.adaptive);
 }
@@ -61,9 +63,9 @@ export function nextChapterCheckpoint(g:Game):ChapterCheckpoint|null{
   if(g.state!=='won'||g.endless||g.expedition||g.playerCount!==1||!chapters.some(ch=>ch.id===g.chapter.id+1))return null;
   const carry=g.carryOut();
   return {hero:g.heroClassOf(0),difficulty:g.difficultyId,chapter:g.chapter.id+1,level:carry[0].hero.level,carry,
-    legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'ready',at:Date.now()};
+    legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'ready',at:Date.now()};
 }
 export function checkpointMeta(cp:ChapterCheckpoint,seed:number,defaultAdaptive=false,defaultWaves=50):SaveMeta{
-  return {seed,hero:cp.hero,difficulty:cp.difficulty,chapter:cp.chapter,endless:false,legacyBalance:cp.legacyBalance,campaignHeroTuning:cp.campaignHeroTuning===true,
+  return {seed,hero:cp.hero,difficulty:cp.difficulty,chapter:cp.chapter,endless:false,legacyBalance:cp.legacyBalance,campaignHeroTuning:cp.campaignHeroTuning===true,campaignDifficultyRevision:cp.campaignDifficultyRevision===true,
     carry:cp.carry?JSON.parse(JSON.stringify(cp.carry)) as Carry[]:undefined,adaptive:cp.adaptive??defaultAdaptive,waves:cp.waves??defaultWaves};
 }

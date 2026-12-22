@@ -1,13 +1,15 @@
-import { campaignHeroes, content } from '@lb/content';
+import { campaignHeroesV4, CAMPAIGN_V4_HERO_IDS, content } from '@lb/content';
 import { newHero, spendSkillPoints } from '@lb/core';
 import type { FifthCheckpoint } from './fifthStrike';
 
-export const ACADEMY_KEY='lb_academy_v1';
+export const ACADEMY_KEY='lb_academy_v2';
+export const ACADEMY_OLD_KEY='lb_academy_v1';
+export const ACADEMY_VERSION_CHANGED=new Set(CAMPAIGN_V4_HERO_IDS);
 export const ACADEMY_LIMIT=180;
 export const ACADEMY_BOSSES=[3,6,9] as const;
 export type AcademyBoss=typeof ACADEMY_BOSSES[number];
 export type AcademyRecords=Record<string,number>;
-export const ACADEMY_HEROES=Object.keys(campaignHeroes);
+export const ACADEMY_HEROES=Object.keys(campaignHeroesV4);
 export function academyStage(v:unknown):AcademyBoss|undefined{
   return ACADEMY_BOSSES.find(s=>s===v);
 }
@@ -16,7 +18,7 @@ const valid=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0&&Numbe
 export function readAcademy(raw:string|null):AcademyRecords{
   try{
     const p=JSON.parse(raw??'null');
-    if(p?.version!==1||!p.best||typeof p.best!=='object')return {};
+    if((p?.version!==1&&p?.version!==2)||!p.best||typeof p.best!=='object')return {};
     const result:AcademyRecords={};
     for(const h of ACADEMY_HEROES)for(const stage of ACADEMY_BOSSES){
       const id=academyId(h,stage);if(valid(p.best[id]))result[id]=p.best[id];
@@ -24,13 +26,22 @@ export function readAcademy(raw:string|null):AcademyRecords{
     return result;
   }catch{return {};}
 }
+/** Only unchanged trial fixtures can share best times with the old balance.
+ * The eight adjusted roles keep a visible historical record, never overwrite it. */
+export function academyMerge(old:AcademyRecords,current:AcademyRecords):AcademyRecords {
+  const result={...current};
+  for(const h of ACADEMY_HEROES)if(!ACADEMY_VERSION_CHANGED.has(h))for(const stage of ACADEMY_BOSSES){
+    const id=academyId(h,stage);if(old[id]!==undefined)result[id]=Math.min(old[id],result[id]??Infinity);
+  }
+  return result;
+}
 export function academyWin(records:AcademyRecords,hero:string,stage:AcademyBoss,ms:number):AcademyRecords|null{
-  if(!Object.hasOwn(campaignHeroes,hero)||!academyStage(stage)||!valid(ms))return null;
+  if(!Object.hasOwn(campaignHeroesV4,hero)||!academyStage(stage)||!valid(ms))return null;
   const id=academyId(hero,stage);if(records[id]!==undefined&&records[id]<=ms)return null;
   return {...records,[id]:ms};
 }
 export function academyCheckpoint(hero:string,stage:AcademyBoss):FifthCheckpoint{
-  const def=campaignHeroes[hero];if(!def||!Object.hasOwn(campaignHeroes,hero)||!academyStage(stage))throw new Error('Invalid academy trial');
+  const def=campaignHeroesV4[hero];if(!def||!Object.hasOwn(campaignHeroesV4,hero)||!academyStage(stage))throw new Error('Invalid academy trial');
   const h=newHero(def,content,false);h.level=12;h.points=12;spendSkillPoints(h,content);
   // Same level, five real entry-tier items; each hero gets equipment for the primary attribute.
   h.items=['boots','amulet_vigor','chainmail',...({
