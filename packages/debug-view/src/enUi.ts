@@ -2,6 +2,8 @@
 const pairs=(source:string):Record<string,string>=>Object.fromEntries(source.trim().split('\n').filter(Boolean).map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)];}));
 export const enUi=pairs(`
 Язык|Language
+Путь героя|Hero journey
+Общий прогресс героя во всех пяти режимах. Сохраняется в этом браузере и не меняет боевые характеристики.|Hero progress across all five modes. Stored in this browser and does not change combat stats.
 Академия героев|Hero Academy
 Испытай каждого героя · 3 босса|Try every hero · 3 bosses
 Как на устройстве|Device language

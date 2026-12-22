@@ -234,7 +234,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       }
     </style><div class="ar-shell ${active?'ar-fight':''}"><header class="ar-head"><div><small>${active?(f?.replay!==undefined?'Тренировка · без наград':divisionName(slot)+' · '+(getLocale()==='en'?'Duel ':'Бой ')+(slot+1)+'/'+ARENA_ENEMIES.length):'Последний бастион · отдельный режим'}</small><h1 id="arTitle">Арена чемпионов</h1></div><button type="button" data-ar="close">В меню</button></header>
       ${!active?`${selected}<details class="ar-roster-detail"><summary>${en?'Choose hero':'Выбрать героя'} · ${HEROES.length}</summary>${pick}</details>
-      <div class="ar-profile"><span>Мастерство <b>${total}</b> ${total<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}<small>Кампания ${extra} · Арена ${p.xp}</small></span><span>${p.coins} жет.</span>
+      <div class="ar-profile"><span>Мастерство <b>${total}</b> ${total<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}<small>${en?'Other modes':'Другие режимы'} ${extra} · ${en?'Arena':'Арена'} ${p.xp}</small></span><span>${p.coins} жет.</span>
         ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${skillTip}">${getLocale()==='en'?'Style':'Стиль'}: ${t(skill)}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>` : ''}
       ${!active && total>=MASTERY_UNLOCK ? '<p class="ar-notice">Доступны два стиля. Нажми «Стиль», чтобы сменить приём до дуэли.</p>' : ''}
       ${unavailable?'<p class="ar-notice" role="status">Браузер не даёт сохранить прогресс. Не закрывай вкладку.</p>':''}

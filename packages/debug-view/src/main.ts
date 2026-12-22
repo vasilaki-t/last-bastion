@@ -25,7 +25,7 @@ import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
-import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
+import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
 import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
@@ -99,8 +99,22 @@ const ROLE: Record<string, [string, string]> = {
   engineer: ['Инженер', 'Турели, мины, ремонт Бастиона, механический голем.'], druid: ['Друид', 'Корни, рой ос, облик медведя, древесные стражи.'],
   huntress: ['Охотница', 'Ручной зверь, ловчая сеть, метка добычи, стая.'], chronist: ['Хронист', 'Замедление и остановка времени, откат, ускорение.'] };
 const previews: Record<string, string> = { ...heroPreviews(), ...HERO_ART };
-const readMastery = () => readProfile(store().getItem(PROFILE_KEY));
-installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, id=>campaignXp(readMastery(),id), renderMastery,
+const storyMastery=(p:FifthCheckpoint|null,showReward=false)=>{
+  const profile=readProfile(store().getItem(PROFILE_KEY));if(!p)return profile;
+  const award=awardStory(profile,p.hero,p.stage);
+  if(award.earned)try{
+    store().setItem(PROFILE_KEY,JSON.stringify(award.profile));
+    if(showReward){const reward=F(`Путь героя: +${award.earned} ОМ`,`Hero journey: +${award.earned} MP`);fifthNotice+=' '+reward;tip(reward,3);}
+  }catch{/* storage denied; do not promise durable progress */}
+  return award.profile;
+};
+const readMastery = () => storyMastery(readFifth(store().getItem(FIFTH_KEY)));
+const readJourneySources=():JourneySources=>({
+  academy:readAcademy(store().getItem(ACADEMY_KEY)),previousAcademy:readAcademy(store().getItem(ACADEMY_OLD_KEY)),
+  expedition:parseExpedition(store().getItem(EXPEDITION_KEY))??emptyExpedition()
+});
+const sharedHeroXp=(id:string)=>journeyProgress(readMastery(),id,readJourneySources()).shared;
+installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, sharedHeroXp, renderMastery,
   (hero, opponent, won, id)=>saveJournal({id,hero,difficulty:'arena',mode:'arena',chapter:0,wave:opponent,level:0,kills:0,won,at:Date.now(),seconds:0}));
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content, abil: () => ({ ICON, ABIL_ICON, names, describeAbility }) }; // debug: item reference sheets
@@ -109,10 +123,10 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
 const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
 function renderMastery() {
-  const profile=readMastery(), arena=readArena(store().getItem(ARENA_KEY)), id=masterySelect.value, m=mastery(profile,arena,id);
+  const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
   let trained=0;
   for(const badge of Array.from(document.querySelectorAll<HTMLElement>('#heroes [data-mastery]'))) {
-    const x=mastery(profile,arena,badge.dataset.mastery!);
+    const x=mastery(profile,arena,badge.dataset.mastery!,sources);
     if(x.xp) trained++;
     badge.textContent=x.xp?`${x.rank} · ${x.xp} ОМ`:'';
   }
@@ -122,8 +136,21 @@ function renderMastery() {
   const nextWave=map&&MILESTONES.find(([wave])=>(marks[map.id]?.wave??0)<wave);
   const goal=!map?'Все цели кампании выполнены.':nextWave?`${map.name}: очистить ${nextWave[0]}-ю волну (+${nextWave[1]} ОМ)`:`${map.name}: победить боссов главы (+${CHAPTER_XP} ОМ)`;
   const b=m.next?`До «${m.next[1]}»: ${m.next[0]-m.xp} ОМ`:'Высший ранг';
-  const style=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id)?`<small>${m.xp>=MASTERY_UNLOCK?'Второй стиль на арене открыт.':`Второй стиль на арене через ${MASTERY_UNLOCK-m.xp} ОМ.`}</small>`:'';
-  $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ОМ</b><progress aria-label="До следующего ранга" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b} · Кампания ${m.campaign} · Арена ${m.duel}</small><p>${goal}</p>${style}`;
+  const arenaHero=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id);
+  const style=arenaHero?`<small>${m.xp>=MASTERY_UNLOCK?'Второй стиль на арене открыт.':`Второй стиль на арене через ${MASTERY_UNLOCK-m.xp} ОМ.`}</small>`:'';
+  const row=(key:string,title:string,score:number,detail:string,label:string,disabled=false)=>
+    `<button type="button" class="journeySource" data-journey="${key}" ${disabled?'disabled':''}><span><b>${title}</b><small>${detail}</small></span><span><strong>${score} ${F('ОМ','MP')}</strong><small>${label}</small></span></button>`;
+  const storyGoal=m.storyChapters>=STORY_CHAPTER_ENDS.length?F('Все главы пройдены','All chapters complete'):F(`Следующая глава +${STORY_CHAPTER_XP} ОМ`,`Next chapter +${STORY_CHAPTER_XP} MP`);
+  const academyGoal=m.academyCleared>=3?F('Знак мастера получен','Master seal earned'):F(`Победи нового босса +${ACADEMY_BOSS_XP} ОМ`,`Beat a new boss +${ACADEMY_BOSS_XP} MP`);
+  const routeGoal=m.routeCount>=5?F('Все маршруты открыты','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier');
+  const ar=arenaHero?arena.heroes[id as keyof typeof arena.heroes]:null;
+  $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ${F('ОМ','MP')}</b><progress aria-label="${F('До следующего ранга','Until next rank')}" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b}</small>
+    <div class="journeySources">${row('campaign',F('Оборона Бастиона','Bastion defense'),m.campaign,goal,F('К герою','Hero'))}
+    ${row('story',F('Сюжет · ','Story · ')+m.storyChapters+'/7',m.story,storyGoal,F('К главам','Chapters'))}
+    ${row('academy',F('Академия · ','Academy · ')+m.academyCleared+'/3',m.academy,academyGoal,F('К боссам','Bosses'))}
+    ${row('expedition',F('Походы · ','Expeditions · ')+m.routeCount+'/5',m.expedition,routeGoal,F('К походам','Routes'))}
+    ${row('arena',F('Арена','Arena'),m.duel,ar?F(`Победы: ${ar.wins}`,`Wins: ${ar.wins}`):F('Этот герой пока не участвует','This hero does not duel yet'),F('К дуэлям','Duels'),!arenaHero)}</div>
+    <small>${F('Новые результаты открывают ранги и стили на арене. Повтор одной главы, босса или уже полученного ранга контракта не удваивает награду.','New feats unlock ranks and arena styles. Repeating a chapter, boss or already earned contract tier does not double the reward.')}</small>${style}`;
 }
 function earnMastery(g:Game,cleared:number,won=false) {
   if(fifth?.g===g || g.expedition || g.endless) return 0;
@@ -135,7 +162,19 @@ function earnMastery(g:Game,cleared:number,won=false) {
   return earned;
 }
 masterySelect.addEventListener('change',renderMastery);
-addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY)renderMastery();});
+$('masteryDetail').addEventListener('click',e=>{
+  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-journey]');if(!b||b.disabled)return;
+  const id=masterySelect.value;
+  switch(b.dataset.journey){
+    case 'academy':openAcademy();academyPicker.value=id;renderAcademy();break;
+    case 'expedition':realmHero.value=id;openRealm();break;
+    case 'story':openFifth();if(!fifthMemory){fifthHero.value=id;syncStarterChoice();}break;
+    case 'arena':$('arenaBtn').click();$('arena').querySelector<HTMLButtonElement>(`[data-ar="hero:${id}"]`)?.click();break;
+    case 'campaign':{const tag=$('heroes').querySelector<HTMLElement>(`button[data-h="${id}"]`);tag?.scrollIntoView({block:'center',behavior:'smooth'});tag?.focus({preventScroll:true});break;}
+  }
+});
+addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY)renderMastery();});
+addEventListener('lb-menu-refresh',renderMastery);
 renderMastery();
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
@@ -2393,7 +2432,7 @@ menuAction('cfg2','gear','Настройки','Графика, звук и иг�
 // ---------- persistent heroes, separate from ordinary campaigns ----------
 function loadExpedition(){return parseExpedition(store().getItem(EXPEDITION_KEY))??emptyExpedition();}
 function writeExpedition(p:ReturnType<typeof loadExpedition>){
-  try{store().setItem(EXPEDITION_KEY,JSON.stringify(p));return true;}catch{return false;}
+  try{store().setItem(EXPEDITION_KEY,JSON.stringify(p));if(!$('start').hidden)renderMastery();return true;}catch{return false;}
 }
 function expeditionId(){return Array.from(crypto.getRandomValues(new Uint32Array(3)),x=>x.toString(36).padStart(7,'0')).join('');}
 function earnExpedition(g:Game,wave:number,won=false){
@@ -2701,7 +2740,7 @@ function rememberFifth(p:FifthCheckpoint|null){
   fifthMemory=p;
   refreshStoryLaunch();
   fifthStorageLimited=!canPersistRun();
-  try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);}
+  try{if(p){store().setItem(FIFTH_KEY,JSON.stringify(p));storyMastery(p,true);}else store().removeItem(FIFTH_KEY);}
   catch{fifthStorageLimited=true;}
   if(fifthStorageLimited)return false;
   return true;
@@ -3093,9 +3132,10 @@ function finishFifth(){
   if(fifth.academy){
     const stage=academyStage(fifth.checkpoint.stage)!,hero=fifth.checkpoint.hero;
     if(fifth.result==='won'){
-      const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCombined(),hero,stage,ms);
+      const before=journeyProgress(readMastery(),hero,readJourneySources()).academy,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCombined(),hero,stage,ms);
       if(next){academyMemory=next;try{store().setItem(ACADEMY_KEY,JSON.stringify({version:2,best:next}));}catch{academyStorageFailed=true;}}
       academyNotice=F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');
+      const gained=journeyProgress(readMastery(),hero,readJourneySources()).academy-before;if(gained>0)academyNotice+=F(` · Путь героя +${gained} ОМ`,` · Hero journey +${gained} MP`);
     }else academyNotice=fifth.result==='lost'?F('Испытание не пройдено. Попробуй другую тактику.','Trial failed. Try a different tactic.'):F('Испытание прервано. Рекорд не изменился.','Trial left. Your record is unchanged.');
     clearFifthBattle();openAcademy();return;
   }
