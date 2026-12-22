@@ -264,7 +264,7 @@ function buildSkills() {
   shopOpen = shopWant = null; shopKey = '';
   domLast.clear(); // fresh elements: forget cached values
   const g = game!;
-  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
+  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="sk-mana" id="mana${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
   const cls = g.heroClassOf(g.cur) || 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   const pv = previews[cls];
@@ -329,7 +329,7 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,storyAim=false) {
   const radius = area ? num(area.radius) : proj?.explodeRadius !== undefined ? num(proj.explodeRadius) : 1.2;
   return { range: storyAim&&a.target==='cluster'?range:Math.min(range,16), radius:storyAim?storyClusterRadius(a)??radius:radius };
 }
-function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip('Пассивное умение — работает само'); return; } sendCmd({ t: 'cast', key: k }); }
+function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip(F('Пассивное умение — работает само','Passive ability — always active')); return; } sendCmd({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
 let curAffix = '';
 function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
@@ -605,7 +605,14 @@ function handle(ev: GameEvent[]) {
       if (e.attributesRaised) raised++;
       else tip(`Уровень ${e.level}! Изучите умение (+)`);
     }
-    else if (e.t === 'castFailed') tip({ notLearned: 'Умение не изучено — нажмите +', passive: 'Пассивное умение — работает само', cooldown: 'Перезарядка', mana: 'Не хватает маны', disabled: 'Сейчас нельзя' }[e.reason]);
+    else if (e.t === 'castFailed') {
+      const missing = Math.max(1,Math.ceil(g.manaCost(e.key)-g.mana)), seconds = Math.max(1,Math.ceil(g.cds[e.key]));
+      tip({notLearned:F('Умение не изучено — нажмите +','Learn the ability with + first'),
+        passive:F('Пассивное умение — работает само','Passive ability — always active'),
+        cooldown:F(`Перезарядка: ещё ${seconds} с`,`Cooldown: ${seconds}s left`),
+        mana:F(`Не хватает ${missing} маны`,`Need ${missing} more mana`),
+        disabled:F('Герой пока не может применять умения','Hero cannot cast right now')}[e.reason]);
+    }
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
     else if (e.t === 'boonPicked') { const d = boonDef(e.id); if (d) tip(`Дар: ${d.name} — ${d.desc}`, 3); renderBoons(); }
@@ -1832,9 +1839,19 @@ function hud() {
     T('lv' + k, `${lv}/${a.maxLevel}`);
     const cdTotal = a.cooldown?.[Math.max(0, lv - 1)] ?? 1;
     T('cd' + k, g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : ''); P('cd' + k, g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100).toFixed(0) : '0');
-    $('sk' + k).classList.toggle('nomp', lv > 0 && !!a.effects && g.mana < g.manaCost(k));
-    D('up' + k, g.hero.points > 0 && canLearn(g.hero, k) ? 'block' : 'none');
-    $('sk' + k).classList.toggle('off', !lv || (!!a.effects && (g.cds[k] > 0 || g.mana < g.manaCost(k))));
+    const active=lv>0&&!!a.effects,cost=active?g.manaCost(k):0,ready=active&&g.canCast(k);
+    const noMana=active&&g.mana<cost,learnable=g.hero.points>0&&canLearn(g.hero,k);
+    const button=$('sk'+k);
+    T('mana'+k,cost>0?String(cost):'');
+    button.classList.toggle('nomp',noMana);
+    button.classList.toggle('ready',ready);
+    D('up'+k,learnable?'block':'none');
+    button.classList.toggle('off',!lv||(active&&!ready));
+    const status=!lv?F('Не изучено','Not learned'):!a.effects?F('Пассивное','Passive'):
+      g.cds[k]>0?F(`Перезарядка ${Math.ceil(g.cds[k])} с`,`Cooldown ${Math.ceil(g.cds[k])}s`):
+      noMana?F('Не хватает маны','Not enough mana'):ready?F('Готово','Ready'):F('Недоступно','Unavailable');
+    const label=`${t(names[a.id]??a.id)}, ${lv}/${a.maxLevel}, ${status}${cost>0?F(`, ${cost} маны`,`, ${cost} mana`):''}`;
+    if(!same('skill-label'+k,label))button.setAttribute('aria-label',label);
   }
 }
 
