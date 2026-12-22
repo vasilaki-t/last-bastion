@@ -57,3 +57,39 @@ describe('Fifth Strike playable opening',()=>{
     expect(new FifthBattle(old).g.hero.items).toHaveLength(0);
   });
 });
+
+describe('Opening rescue checkpoint',()=>{
+ it('saves the blacksmith and exact earned gear, levels and gold before the optional second rescue',()=>{
+  const b=new FifthBattle(fresh('archer')),g=b.g;
+  expect(b.openingGuard).not.toBeNull();
+  expect(b.takePrimaryCheckpoint()).toBeNull();
+  rescueSmith(b);
+  const saved=b.takePrimaryCheckpoint()!;
+  expect(saved).toMatchObject({stage:0,openingSaved:true,openingRecap:{kills:1,falls:0},smith:true,healer:false});
+  expect(b.takePrimaryCheckpoint()).toBeNull();
+  const read=readFifth(JSON.stringify(saved))!;
+  const retry=new FifthBattle(read),r=retry.g;
+  expect(retry.openingGuard).toBeNull();expect(retry.openingGuided).toBe(false);
+  expect(retry.spots[0].rescued).toBe(true);expect(retry.spots[0].guards).toHaveLength(0);
+  expect(retry.spots[1].guards).toHaveLength(2);expect(retry.markers().map(x=>x.label)).toEqual(['healer']);
+  expect(retry.clock).toBe(125);expect(r.gold).toBe(saved.carry![0].gold);
+  expect(r.hero.level).toBe(saved.carry![0].hero.level);expect(r.hero.items).toEqual(saved.carry![0].hero.items);
+  expect(r.hero.skills).toEqual(saved.carry![0].hero.skills);expect(retry.takePrimaryCheckpoint()).toBeNull();
+  retry.evacuate();const next=retry.nextCheckpoint()!;
+  expect(next.stage).toBe(1);expect(next.openingSaved).toBeUndefined();expect(next.openingRecap).toBeUndefined();expect(next.smith).toBe(true);
+  const chosen=new FifthBattle({...next,openingReward:'boots'});
+  expect(chosen.g.hero.items).toContain('boots');
+  expect(new FifthBattle({...next,openingReward:'boots'}).g.gold).toBe(chosen.g.gold);
+  expect(readFifth(JSON.stringify({...saved,carry:undefined}))).toBeNull();
+  expect(readFifth(JSON.stringify({...saved,stage:1}))).toBeNull();
+ });
+});
+
+it.each(['warrior','archer','mage'])('the first %s guard and player wait for actual input',hero=>{
+ const b=new FifthBattle(fresh(hero)),g=b.g,h=g.heroId,id=b.openingGuard!.id,w=g.w;
+ const before=[w.x[id],w.y[id],w.hp[id],w.x[h],w.y[h],w.hp[h]];
+ for(let n=0;n<300;n++){g.step();b.update();}
+ expect([w.x[id],w.y[id],w.hp[id],w.x[h],w.y[h],w.hp[h]]).toEqual(before);
+ expect(b.clock).toBe(125);expect(g.storyIntroWait?.id).toBe(id);
+ g.push({t:'attack',target:id});g.step();b.update();expect(g.storyIntroWait).toBeUndefined();
+});

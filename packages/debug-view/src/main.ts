@@ -248,7 +248,7 @@ function showNextRun() {
 }
 $('retryChapter').onclick=()=>{const cp=nextRun();if(game&&game.state==='lost'&&cp&&chapterMatches(cp,game))startChapter(cp);};
 function showResume() {
-  showNextRun();
+  showNextRun();dispatchEvent(new Event('lb-menu-refresh'));
   const d = savedRun(), el = $('resume');
   if (!d) { el.hidden = true; return; }
   const name = content.heroes[d.hero]?.name ?? d.hero, diff = d.legacyBalance ? legacyDifficulty[d.difficulty]?.name ?? d.difficulty : content.difficulty[d.difficulty]?.name ?? legacyDifficulty[d.difficulty]?.name ?? d.difficulty;
@@ -1064,7 +1064,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn)fifthPrimarySaved=rememberFifth(primary); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
+    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
   }
   pumpGroundGuide();
   if(fifthBreak?.remaining!=null&&!document.hidden){
@@ -2635,7 +2635,7 @@ let fifthLastReplay:FifthCheckpoint|null=null;
 let fifthPrimarySaved=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthPracticeFell=false;
-let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='';
+let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='',fifthStorageLimited=!canPersistRun();
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
   F('В полночь лесной колокол ударил пять раз. Первый Капитан запустил заклятие, связавшее пять крепостей. Пока Бастион держится, выведи кузнеца и лекаря: их помощь изменит путь через перевал.',
     'At midnight the forest bell rang five times. The First Captain cast a spell binding five fortresses. Rescue the blacksmith and healer while the Bastion holds. Their help will determine your route through the pass.'),
@@ -2645,7 +2645,37 @@ const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMissio
   F('Отбей два нападения и победи ледяного хранителя. Кузнец или лекарь помогут, если ты вывел их из леса.',
     'Repel two attacks and defeat the Frost Keeper. The blacksmith or healer can help if you rescued them in the forest.'),
 ][stage]??F('Заклятие Первого Капитана разрушено. Пять крепостей пережили Пятый удар.','The First Captain’s spell is broken. The five fortresses survived the Fifth Strike.');
+const storyStarters=[
+  ['warrior','Меч и щит','Sword & shield'],
+  ['archer','Стрелы издалека','Ranged arrows'],
+  ['mage','Огонь и лёд','Fire & ice'],
+] as const;
+function renderQuickStart(){
+  const section=$('quickStart');
+  const show=!fifthMemory&&!savedRun()&&!nextRun()&&!tutDone()&&!readHistory(store().getItem(HISTORY_KEY)).length;
+  section.hidden=!show;
+  if(!show)return;
+  T('quickStartKicker',F('Начало приключения · 7 глав','Start your adventure · 7 chapters'));
+  T('quickStartTitle',F('Выбери героя и начни бой','Choose a hero and get into battle'));
+  T('quickStartIntro',F('Спаси кузнеца, получи первый предмет и отправляйся в поход. Управление покажем прямо в бою.','Rescue the blacksmith, earn your first item and set out. Learn the controls as you play.'));
+  T('quickStartModes',F('Другие режимы и все герои ↓','Other modes and all heroes ↓'));
+  $('quickStartHeroes').replaceChildren(...storyStarters.map(([hero,ru,en])=>{
+    const b=document.createElement('button');b.type='button';b.dataset.hero=hero;b.setAttribute('aria-label',F('Начать сюжет: ','Start story: ')+t(content.heroes[hero].name));
+    const img=document.createElement('img');img.src=previews[hero];img.alt='';img.draggable=false;
+    const name=document.createElement('b');name.textContent=t(content.heroes[hero].name);const role=document.createElement('small');role.textContent=F(ru,en);
+    b.append(img,name,role);b.onclick=()=>{
+      const previous=fifthMemory??readFifth(store().getItem(FIFTH_KEY));
+      if(previous){fifthMemory=previous;refreshStoryLaunch();openFifth();return;}
+      const p:FifthCheckpoint={version:1,guided:true,hero,stage:0,seed:Math.floor(Math.random()*1e9),smith:false,healer:false};
+      fifthReplayReturn=null;rememberFifth(p);runFifth(p);
+    };
+    return b;
+  }));
+}
+$('quickStartModes').onclick=()=>{$('fifthBtn').scrollIntoView({block:'start',behavior:'smooth'});$('fifthBtn').focus({preventScroll:true});};
+addEventListener('lb-menu-refresh',renderQuickStart);
 function refreshStoryLaunch(){
+  renderQuickStart();
   const cp=fifthMemory,done=!!cp&&cp.stage>=FIFTH_TOTAL;
   const title=done?F('Пятый удар: итоги кампании','The Fifth Strike: campaign results'):
     cp?F('Продолжить сюжет «Пятый удар»','Continue The Fifth Strike'):F('Играть: сюжет «Пятый удар»','Play The Fifth Strike');
@@ -2658,7 +2688,7 @@ function refreshStoryLaunch(){
   meta.hidden=!cp;track.hidden=!cp;
   if(cp){
     const hero=t(content.heroes[cp.hero].name);
-    const next=done?F('Финал пройден','Final chapter complete'):cp.sunken?fifthText(SUNKEN_NAME):fifthName(cp.stage);
+    const next=done?F('Финал пройден','Final chapter complete'):cp.sunken?fifthText(SUNKEN_NAME):cp.openingSaved?F('Кузнец спасён · лекарь ждёт','Blacksmith rescued · healer awaits'):fifthName(cp.stage);
     meta.textContent=[hero,next,F(`${cp.stage}/${FIFTH_TOTAL} этапов`,`${cp.stage}/${FIFTH_TOTAL} stages`)].filter(Boolean).join(' · ');
     $('fifthResumeFill').style.width=100*cp.stage/FIFTH_TOTAL+'%';
   }else{
@@ -2669,14 +2699,12 @@ refreshStoryLaunch();
 function rememberFifth(p:FifthCheckpoint|null){
   fifthMemory=p;
   refreshStoryLaunch();
-  try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);return true;}
-  catch{fifthNotice=F('Браузер не сохраняет контрольную точку после закрытия вкладки.','This browser cannot save your checkpoint after closing the tab.');return false;}
+  fifthStorageLimited=!canPersistRun();
+  try{if(p)store().setItem(FIFTH_KEY,JSON.stringify(p));else store().removeItem(FIFTH_KEY);}
+  catch{fifthStorageLimited=true;}
+  if(fifthStorageLimited)return false;
+  return true;
 }
-const storyStarters=[
-  ['warrior','Меч и щит','Sword & shield'],
-  ['archer','Стрелы издалека','Ranged arrows'],
-  ['mage','Огонь и лёд','Fire & ice'],
-] as const;
 function syncStarterChoice(){
   const value=fifthHero.value;
   Array.from($('fifthStarters').querySelectorAll<HTMLButtonElement>('button')).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hero===value)));
@@ -2778,14 +2806,14 @@ function renderFifthRecap(){
   const battle=fifthBreak&&fifth?.g===game?fifth:null;
   $('fifthRecap').hidden=!battle;
   if(!battle)return;
-  const g=battle.g,seconds=Math.max(0,Math.floor(g.tick*g.dt));
+  const g=battle.g,previous=battle.checkpoint.openingRecap,seconds=Math.max(0,Math.floor(g.tick*g.dt+(previous?.ms??0)/1000));
   const title=battle.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(battle.checkpoint.stage);
   T('fifthRecapTitle',F('Итог: ','Result: ')+title);
   const time=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
   const pairs=[
     [F('Время боя','Battle time'),time],
-    [F('Побеждено врагов','Enemies defeated'),g.kills.toLocaleString(displayLocale())],
-    [F('Падений героя','Hero falls'),run.deaths.toLocaleString(displayLocale())],
+    [F('Побеждено врагов','Enemies defeated'),(g.kills+(previous?.kills??0)).toLocaleString(displayLocale())],
+    [F('Падений героя','Hero falls'),(run.deaths+(previous?.falls??0)).toLocaleString(displayLocale())],
   ];
   $('fifthRecapStats').replaceChildren(...pairs.map(([name,value])=>{
     const row=document.createElement('div'),label=document.createElement('dt'),number=document.createElement('dd');
@@ -2899,6 +2927,7 @@ function openFifth(){
   renderFifthEnding(p);
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
   $('fifthIntro').textContent=p?.sunken?fifthText(SUNKEN_NAME)+'\n'+F('Три острова занял осадный резерв. Иди по мостам и зачисти все метки.','The siege reserve holds three islands. Cross the bridges and clear every marked site.'):(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
+  if(p?.openingSaved)$('fifthIntro').textContent=(fifthStorageLimited?F('Кузнец спасён. В этой вкладке можно продолжить с лекаря или забрать награду.','The blacksmith is rescued. In this tab, rescue the healer or claim the reward.'):F('Кузнец спасён: контрольная точка сохранена. Можно спасти лекаря или забрать награду и отправиться к Бастиону.','The blacksmith is rescued: checkpoint saved. Rescue the healer or claim the reward and head to the Bastion.'));
   const routeAid=p?marchAid(stage,p.marches):null;if(routeAid)$('fifthIntro').textContent+='\n\n'+fifthText(routeAid.description);
   const finaleAid=p?lastConvoyAid(p):null;
   if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
@@ -2993,14 +3022,14 @@ function openFifth(){
     $('fifthJournalList').before(replayHint);
   }
   renderReplayFollowups();
-  $('fifthStatus').textContent=fifthNotice || F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.');
+  $('fifthStatus').textContent=(fifthNotice||(!fifthStorageLimited?F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.'):'') )+(fifthStorageLimited?F(' Прогресс только в этой вкладке. Не закрывайте её.',' Progress lasts only in this tab. Do not close it.'):'');
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
   $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
   renderFifthRouteCards(m,p,pickRoute);renderFifthMarch(p);
   $('fifthPlay').hidden=stage>=FIFTH_TOTAL;
   $('fifthPlay').textContent=fifthBreak?(fifthBreak.outcome==='lost'?F('Повторить этап','Retry stage'):F('Продолжить','Continue')):
-    stage===0?F('Играть: спасение кузнеца','Play: rescue the blacksmith'):F('Начать этап','Start stage');
+    stage===0?(p?.openingSaved?F('Продолжить спасение','Continue rescue'):F('Играть: спасение кузнеца','Play: rescue the blacksmith')):F('Начать этап','Start stage');
   $('fifthReset').textContent=F('Начать заново','Restart story');$('fifthReset').hidden=!!fifthBreak||!p;
   $('fifthClose').textContent=F('В меню','Main menu');
   const current=fifthHero.value;
@@ -3127,6 +3156,8 @@ function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
   return h.def.skillOrder.find((key):key is SkillKey=>KEYS.includes(key as SkillKey)&&canLearn(h,key,g.c));
 }
 function renderFifthHud(b:FifthBattle){
+  $('fifthStorageWarning').hidden=!fifthStorageLimited||b.practice||detachedStoryStage!==null;
+  T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
   const stage=b.checkpoint.stage;
   const m=b.mission;
   T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
@@ -3250,10 +3281,16 @@ function renderFifthHud(b:FifthBattle){
     const next=(b.g.hero.skills[skill]??0)+1;
     T('fifthLearn',F(`Умение: ${name} ${next}`,`Skill: ${name} ${next}`));
   }
-  const guide=b.openingGuided;
+  const guide=b.openingGuided,firstGuard=b.openingGuard;
+  const firstAbility=b.g.ability('Q'),firstGap=firstGuard?b.g.w.gap(b.g.heroId,firstGuard.id):Infinity;
+  const canFirstCast=!!firstGuard&&!!firstAbility?.effects&&firstGap<=Math.max(3,b.g.w.range[b.g.heroId]+1)&&b.g.cds.Q<=0;
+  $('fifthGoGuard').hidden=!firstGuard;
+  T('fifthGoGuard',firstGap<=b.g.w.range[b.g.heroId]+.5?F('Атаковать стража','Attack guard'):F('К стражу','Approach guard'));
+  $('fifthFirstCast').hidden=!canFirstCast;
+  T('fifthFirstCast',F('Умение: ','Ability: ')+t(names[firstAbility?.id??'']??firstAbility?.id??''));
   const mobile=matchMedia('(pointer: coarse)').matches;
-  const guideText=!b.openingMoved?(mobile?F('Коснись земли или потяни слева, чтобы идти к золотой метке.','Tap the ground or drag on the left to move toward the gold marker.'):F('Кликни по земле у золотой метки. Можно идти и на WASD.','Click the ground near the gold marker. WASD also moves.')):
-    b.openingGuardAlive?(mobile?F('Коснись врага, чтобы атаковать. Первое умение уже открыто.','Tap the enemy to attack. Your first skill is ready.'):F('Кликни по врагу, чтобы атаковать. Умение: клавиша 1.','Click the enemy to attack. Press 1 for your first skill.')):
+  const guideText=!b.openingMoved?(mobile?F('Первый бой: коснись земли или нажми «К стражу». Таймера пока нет.','First fight: tap the ground or choose Approach guard. No timer yet.'):F('Первый бой: кликни по земле или нажми «К стражу». Таймера пока нет.','First fight: click the ground or choose Approach guard. No timer yet.')):
+    b.openingGuardAlive?(mobile?F('Победи стража: коснись врага или используй первое умение.','Defeat the guard: tap the enemy or use your first ability.'):F('Победи стража: кликни по врагу. Умение — клавиша 1.','Defeat the guard: click the enemy. Use ability 1.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
   const compactJourney=shortStoryScreen.matches&&!b.practice&&(stage===0||!!escort);
   $('fifthObjective').dataset.journey=compactJourney?'1':'0';
@@ -3276,7 +3313,7 @@ function renderFifthHud(b:FifthBattle){
   $('fifthGoHealer').hidden=!b.optionalHealer;
   T('fifthGoHealer',F('К лекарю','Move to healer'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
-  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(compactJourney?F('Эвакуация','Evacuate'):F('Увести спасённых','Evacuate survivors')):F('Отступить без спасённых','Retreat without rescues'));
+  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(compactJourney?F('Эвакуация','Evacuate'):(b.checkpoint.guided?F('Забрать награду','Claim reward'):F('Увести спасённых','Evacuate survivors'))):F('Отступить без спасённых','Retreat without rescues'));
 }
 function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:number}){
   const g=game!;
@@ -3448,6 +3485,7 @@ $('fifthSiegePractice').onclick=()=>{
 function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false){
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';fifthBreak=null;fifthLastReplay=null;
+  if(!practice)fifthStorageLimited=!canPersistRun()||fifthStorageLimited;
   try{fifth=new FifthBattle(p,practice,academy);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();if(academy){academyNotice=F('Не удалось открыть испытание.','Could not open the trial.');openAcademy();}else openFifth();return;
@@ -3468,6 +3506,11 @@ $('fifthLearn').onclick=()=>{
   if(!skill||(quickLearnGame===g&&quickLearnTick===g.tick))return;
   quickLearnGame=g;quickLearnTick=g.tick;sendCmd({t:'learn',key:skill});
 };
+$('fifthGoGuard').onclick=()=>{
+  if(!fifth||paused||shopOpen)return;
+  const target=fifth.openingGuard;if(target){shopWant=null;sendCmd({t:'attack',target:target.id});}
+};
+$('fifthFirstCast').onclick=()=>{if(fifth?.openingGuard&&!paused&&!shopOpen&&!$('fifthFirstCast').hidden)cast('Q');};
 $('fifthGoSmith').onclick=()=>{const smith=fifth?.openingSmith;if(smith)goStoryObjective(smith);};
 $('fifthGoHealer').onclick=()=>{
   const path=fifth?.optionalHealer;
@@ -3510,7 +3553,7 @@ $('fifthEvac').onclick=()=>{
   if(!fifth || (!fifth.supports()&&!confirm(F('Отступить? В горах караван пойдёт по опасной дороге без помощи.','Retreat? Without help, the caravan will take the dangerous ridge road.'))))return;
   fifth.evacuate();if(fifth.result)finishFifth();
 };
-$('fifthExit').onclick=()=>{if(fifth?.practice||detachedStoryStage!==null){finishFifth();return;}if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
+$('fifthExit').onclick=()=>{if(fifth?.practice||detachedStoryStage!==null){finishFifth();return;}if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=fifthMemory?.openingSaved?F('Кузнец спасён. Продолжить можно с этой точки.','Blacksmith rescued. You can continue from here.'):F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
 $('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();exitFifthSheet();}});
 addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFifth(e.newValue);refreshStoryLaunch();if(!$('fifthOv').hidden)openFifth();}});
 addEventListener('lb-language-change',()=>{

@@ -25,7 +25,7 @@ export const FIFTH_TOTAL=stages.length+chronicle.length, FIFTH_BONUSES=chronicle
 export function fifthMission(stage:number):ChronicleMission|undefined{return chronicle[stage-stages.length];}
 export const fifthMapChapterId=(stage:number)=>fifthMission(stage)?.map??(stage<2?1:2);
 export type FifthCheckpoint={
-  version:1; guided?:true; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; marches?:MarchChoices; carry?:Carry[];
+  version:1; guided?:true; openingSaved?:true; openingRecap?:{ms:number;kills:number;falls:number}; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; marches?:MarchChoices; carry?:Carry[];
 };
 export function readFifth(raw:string|null):FifthCheckpoint|null {
   try{
@@ -36,7 +36,9 @@ export function readFifth(raw:string|null):FifthCheckpoint|null {
     if((p.guided!==undefined&&p.guided!==true)||(p.openingReward!==undefined&&(!p.guided||p.openingReward!=='boots'&&p.openingReward!=='iron_helm')))return null;
     if(p.marches!==undefined&&!validMarches(p.marches,p.stage))return null;
     if(p.sunken!==undefined&&(p.sunken!==true||p.stage!==SUNKEN_STAGE||!p.bonusRequested))return null;
-    if(p.stage>0&&(!p.carry?.[0]||p.carry[0].heroClass!==p.hero||!Array.isArray(p.carry[0].hero?.items)||
+    if(p.openingSaved!==undefined&&(p.openingSaved!==true||p.stage!==0||!p.guided||!p.smith||p.healer))return null;
+    if(p.openingRecap!==undefined&&(!p.openingSaved||!p.openingRecap||![p.openingRecap.ms,p.openingRecap.kills,p.openingRecap.falls].every(n=>Number.isSafeInteger(n)&&n>=0)))return null;
+    if((p.stage>0||p.openingSaved)&&(!p.carry?.[0]||p.carry[0].heroClass!==p.hero||!Array.isArray(p.carry[0].hero?.items)||
       !Array.isArray(p.carry[0].hero?.backpack)))return null;
     return p;
   }catch{return null;}
@@ -218,6 +220,10 @@ export class FifthBattle {
   openingGuided=false;
   openingMoved=false;
   private openingOrigin:Point={x:0,y:0};
+  get openingGuard(){
+    if(!this.openingGuided||!this.g.w.alive[this.g.heroId])return null;
+    return this.spots[0]?.guards.find(e=>this.alive(e))??null;
+  }
   get openingGuardAlive(){return this.spots[0]?.guards.some(e=>this.alive(e))??false;}
   get openingSmith(){
     const s=this.spots[0];
@@ -238,7 +244,7 @@ export class FifthBattle {
   }
   startOpeningCountdown(){
     if(!this.openingGuided)return;
-    this.openingGuided=false;
+    this.openingGuided=false;this.g.storyIntroWait=undefined;
     const healer=this.spots[1];
     healer.guards=this.encounter(healer,['raider','hound'],0.76);
   }
@@ -337,12 +343,16 @@ export class FifthBattle {
         if(this.wait===0)this.startMissionEncounter();
       }
     } else if (stage===0) {
-      this.openingGuided=!!checkpoint.guided;
+      this.openingGuided=!!checkpoint.guided&&!checkpoint.openingSaved;
       this.openingOrigin={x:g.w.x[g.heroId],y:g.w.y[g.heroId]};
       if(this.openingGuided)learn(g.hero,'Q',g.c);
       this.spots.push({key:'smith',...xy(g.c.map.gates[1].road[3]),guards:[],rescued:false},
         {key:'healer',...xy(g.c.map.gates[3].road[3]),guards:[],rescued:false});
-      if(this.openingGuided)this.spots[0].guards=this.encounter(this.spots[0],['raider'],0.52);
+      if(checkpoint.openingSaved){
+        this.spots[0].rescued=true;this.openingMoved=true;
+        const s=this.spots[0],h=g.heroId;g.w.x[h]=s.x;g.w.y[h]=s.y;
+        this.spots[1].guards=this.encounter(this.spots[1],['raider','hound'],0.76);
+      }else if(this.openingGuided){this.spots[0].guards=this.encounter(this.spots[0],['raider'],0.52);g.storyIntroWait={...this.spots[0].guards[0]};}
       else for(const spot of this.spots) spot.guards=this.encounter(spot,['raider',spot.key==='smith'?'crossbow':'hound'],0.76);
     } else if(stage===1){
       this.wait=7;
@@ -387,10 +397,19 @@ export class FifthBattle {
     }
     if(this.mission)return this.advanceMission(hero,!!w.alive[h],dt);
     if(stage===0){
-      if(!this.openingMoved&&d(hero,this.openingOrigin)>=1.25)this.openingMoved=true;
+      if(!this.openingMoved&&d(hero,this.openingOrigin)>=1.25){this.openingMoved=true;g.storyIntroWait=undefined;}
       for(const s of this.spots)if((!this.openingGuided||s.key==='smith')&&!s.rescued&&w.alive[h]&&d(s,hero)<=3&&!s.guards.some(e=>this.alive(e))){
         s.rescued=true;this[s.key]=true;
-        if(s.key==='smith')this.startOpeningCountdown();
+        if(s.key==='smith'){
+          const guided=this.openingGuided;
+          this.startOpeningCountdown();
+          if(guided){
+            const carry=g.carryOut();
+            // The rescued smith and earned gear/XP survive an early exit or reload.
+            // Optional healer combat starts afresh, so replaying it cannot accumulate loot.
+            this.primaryCheckpoint={...this.checkpoint,openingSaved:true,openingRecap:{ms:Math.round(g.tick*g.dt*1000),kills:g.kills,falls:0},smith:true,healer:false,carry};
+          }
+        }
       }
       if(!this.openingGuided)this.clock=Math.max(0,this.clock-dt);
       if(this.supports()===2)this.result='won';
@@ -667,6 +686,6 @@ export class FifthBattle {
     const stars=bonusDone?[...new Set([...(this.checkpoint.stars??[]),this.checkpoint.stage])]:this.checkpoint.stars;
     // Gear and attributes carry; a fallen fortress does not poison the next checkpoint.
     for(const s of carry) s.bastionDamage=0;
-    return {...this.checkpoint,stage:this.checkpoint.stage+1,smith:this.smith,healer:this.healer,tactic:undefined,bonusRequested:undefined,sunken:undefined,stars,carry};
+    return {...this.checkpoint,openingSaved:undefined,openingRecap:undefined,stage:this.checkpoint.stage+1,smith:this.smith,healer:this.healer,tactic:undefined,bonusRequested:undefined,sunken:undefined,stars,carry};
   }
 }

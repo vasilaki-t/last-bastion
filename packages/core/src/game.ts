@@ -686,6 +686,7 @@ export class Game {
   private applyCommands() {
     for (const c of this.cmds) {
       if(this.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t))continue;
+      if(this.storyIntroWait&&(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||(c.t==='move'&&!!(c.dx||c.dy))))this.storyIntroWait=undefined;
       this.view(c.p ?? 0);
       if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
@@ -1036,6 +1037,9 @@ export class Game {
   }
   /** Scripted story sandbox overrides. Unset for all normal/campaign/co-op saves. */
   storyEnemyAbilityScale?: number;
+  /** The guided opening's single guard waits until the player makes an intentional input. */
+  storyIntroWait?:{id:number;gen:number};
+  private introGuardWaiting(id:number){return this.storyIntroWait?.id===id&&this.storyIntroWait.gen===this.w.gen[id];}
   storyWard?: { id:number; gen:number; hpFloor:number };
   storyTitan?: { id:number; gen:number; until:number; windup:number };
   storySiege?: {id:number;gen:number;dx:number;dy:number};
@@ -1256,6 +1260,7 @@ export class Game {
     // range + heroLeash from that spot, and walks back once nothing is left there. A tapped target is chased anyway.
     const a = this.anchor, leash = w.range[h] + (c.combat.heroLeash ?? 6);
     const nearAnchor = (e: number) =>
+      !this.introGuardWaiting(e) &&
       (!this.farmHome.has(e) || this.tick <= this.previousThroughTick || this.onFarm(h)) &&
       (moving || !a || Math.hypot(w.x[e] - a.x, w.y[e] - a.y) - w.r[e] <= leash);
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
@@ -1300,7 +1305,7 @@ export class Game {
   }
 
   private enemyUpdate(id: number) {
-    if (this.waitingBosses.has(id)) return;
+    if (this.waitingBosses.has(id)||this.introGuardWaiting(id)) return;
     const w = this.w, c = this.c, b = this.bastionId;
     w.atkCd[id] -= this.dt;
     if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
