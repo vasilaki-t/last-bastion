@@ -3,6 +3,8 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
+import { enemyPriority, type EnemyPriority } from './enemyPriority';
+import { drawEnemyPriority } from './enemyPriorityArt';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
@@ -973,6 +975,12 @@ function drawOverlay() {
     c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.7); c.lineTo(-s * 0.7, -s * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
     arrows++;
   }
+  for(let i=0;i<w.n;i++){
+    if(!w.alive[i]||w.kind[i]!==KIND.enemy||w.flags[i]&(FLAG.neutral|FLAG.boss))continue;
+    const role=enemyPriority(game.c.enemies[game.enemyTypes[w.type[i]]]);if(!role)continue;
+    const p=r3d.project(w.x[i],w.y[i],w.r[i]+3);
+    if(p.x>8&&p.x<W-8&&p.y>8&&p.y<H-8)drawEnemyPriority(c,role,p.x,p.y,7.5);
+  }
   {const id=game.focusedEnemy();
     if(id>=0){c.save();c.strokeStyle='#ffed9b';c.lineWidth=2.5;c.beginPath();
       const r=w.r[id]+.45;for(let i=0;i<=32;i++){const a=i*Math.PI/16,p=r3d.project(w.x[id]+Math.cos(a)*r,w.y[id]+Math.sin(a)*r);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}
@@ -1093,6 +1101,9 @@ function draw() {
     if (w.hp[i] < w.maxHp[i] || k !== KIND.enemy) {
       const bw = Math.max(1.6, r * 2.2); c.fillStyle = '#000'; c.fillRect(x - bw / 2, y - r - 0.55, bw, 0.3);
       c.fillStyle = k === KIND.enemy ? '#e0553d' : '#5ccf6a'; c.fillRect(x - bw / 2, y - r - 0.55, bw * w.hp[i] / w.maxHp[i], 0.3);
+    }
+    if(k===KIND.enemy&&!(w.flags[i]&(FLAG.neutral|FLAG.boss))){
+      const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);if(role)drawEnemyPriority(c,role,x,y-r-1.38,.64);
     }
   }
   c.fillStyle = '#fff'; for (const p of sh.projectiles) { c.beginPath(); c.arc(p.x, p.y, 0.18, 0, 7); c.fill(); }
@@ -1510,7 +1521,7 @@ $('farmReturn').onclick = () => {
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
-let minimapEnemies:{id:number;gen:number;x:number;y:number}[]=[];
+let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null}[]=[];
 
 // Cache the actual collision footprints, rather than redraw hundreds of trees at 10 Hz.
 const minimapProps=new WeakMap<MapDef,Map<string,HTMLCanvasElement>>();
@@ -1540,6 +1551,8 @@ function minimap() {
   if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;minimapEnemies=[];return;}
   const now=performance.now();
   if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
+  const legend=F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult. Tap a target.');
+  if(!same('map-legend',legend)){mm.title=legend;mm.setAttribute('aria-label',legend);}
   lastMinimapAt=now;lastMinimapGame=g;minimapEnemies=[];
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
   const winter = g.chapter.theme === 'winter';
@@ -1620,11 +1633,14 @@ function minimap() {
     if (kd === KIND.enemy) {
       if(w.flags[i]&FLAG.neutral)continue;
       const x=P(w.x[i]),y=P(w.y[i]),s=w.flags[i]&FLAG.boss?6:3;
-      minimapEnemies.push({id:i,gen:w.gen[i],x,y});
-      mmc.fillStyle=w.flags[i]&FLAG.boss?'#ff3aff':'#ff5a3a';mmc.fillRect(x-s/2,y-s/2,s,s);
+      const role=w.flags[i]&FLAG.boss?null:enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);
+      minimapEnemies.push({id:i,gen:w.gen[i],x,y,role});
+      if(!role){mmc.fillStyle=w.flags[i]&FLAG.boss?'#ff3aff':'#ff5a3a';mmc.fillRect(x-s/2,y-s/2,s,s);}
     }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
+  // Draw special enemies above the swarm so healers and siege can't be hidden by red dots.
+  for(const m of minimapEnemies)if(m.role)drawEnemyPriority(mmc,m.role,m.x,m.y,5.8);
   for(const m of g.finalBossMarkers()){
     if(!m.alive)continue;
     const {x,y}=finalBossMinimapPoint(g,m.id);
@@ -1715,6 +1731,18 @@ mm.addEventListener('pointerdown', e => {
     shopWant=null;sendCmd({t:'attack',target:boss.id});
     tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);return;
   }
+  // The priority symbols are drawn above the shop squares. If the tap is
+  // inside an actual symbol, it wins over the generous invisible shop hit margin.
+  const radiusEnemy=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
+  const enemyPick=lastMinimapGame===g?minimapEnemies.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
+    .filter(({m,d})=>d<=Math.max(radiusEnemy,m.role?6:0)&&g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral))
+    .sort((a,b)=>Number(!!b.m.role&&b.d<=5.8)-Number(!!a.m.role&&a.d<=5.8)||a.d-b.d)[0]:undefined;
+  const chooseEnemy=(target:typeof minimapEnemies[number])=>{
+    const name=g.c.enemies[g.enemyTypes[g.w.type[target.id]]]?.name??F('враг','enemy');
+    const reason=target.role==='healer'?F(' · лечит врагов',' · heals enemies'):target.role==='siege'?F(' · бьёт Бастион издалека',' · attacks the Bastion from afar'):'';
+    sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`)+reason,2.5);
+  };
+  if(enemyPick?.m.role&&enemyPick.d<=5.8){chooseEnemy(enemyPick.m);return;}
   // A colored shop square is a deliberate interaction, like its house on the field.
   // The visible pixel bounds are converted using the same world scale as drawing.
   const unit=mm.width/map.size,halfMarker=Math.max(3,2.5*unit)/unit;
@@ -1728,18 +1756,8 @@ mm.addEventListener('pointerdown', e => {
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
   if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){visitFarm(g);return;}
-  // Red/violet live markers can be selected directly. Preserve the priorities of
-  // quest markers, numbered bosses, shop squares and the visible farm.
-  if(lastMinimapGame===g){
-    const radius=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
-    const target=minimapEnemies.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
-      .filter(({m,d})=>d<=radius&&g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral))
-      .sort((a,b)=>a.d-b.d)[0]?.m;
-    if(target){
-      const name=g.c.enemies[g.enemyTypes[g.w.type[target.id]]]?.name??F('враг','enemy');
-      sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`),2);return;
-    }
-  }
+  // Other live markers retain the priority of shop squares and the farm.
+  if(enemyPick){chooseEnemy(enemyPick.m);return;}
   moveToGround(g,{x,y});
 });
 
