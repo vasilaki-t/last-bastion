@@ -5,7 +5,7 @@ import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pick
 import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
-import { chapterEquipment } from './itemRoutes';
+import { chapterEquipment,type EquipmentStyle } from './itemRoutes';
 import { islandRoute, landAt, landCrossing, obstacles, type Obstacle } from './props';
 import {terrainPath} from './terrainPath';
 import { applyBoons, boonCount, rollBoons } from './boons';
@@ -29,7 +29,7 @@ type CommandBody =
   | { t: 'learn'; key: SkillKey }
   | { t: 'pointToStat'; stat: StatKey } // spend a skill point on +2 to a stat
   | { t: 'talent'; tier: number; choice: 0 | 1 }
-  | { t: 'buy'; plaza?: boolean; item: string } // equipment, recipe or consumable at the Forge / Arcane shop
+  | { t: 'buy'; plaza?: boolean; item: string; keep?:string[] } // equipment, recipe or consumable at the Forge / Arcane shop
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | { t: 'dodge' }
@@ -672,7 +672,7 @@ export class Game {
       else if (c.t === 'cast') this.cast(c.key, c.x, c.y);
       else if (c.t === 'talent') { if (pickTalent(this.hero, c.tier, c.choice, this.c)) { this.syncHero(false); this.events.push({ t: 'talentPicked', tier: c.tier, choice: c.choice }); } }
       else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
-      else if (c.t === 'buy') this.buy(c.item, c.plaza);
+      else if (c.t === 'buy') this.buy(c.item, c.plaza,c.keep);
       else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'returnScroll') this.startReturn();
@@ -1845,8 +1845,9 @@ export class Game {
   storyShopChapter?:number;
   get shopChapter(){return this.storyShopChapter??this.chapter.id;}
   /** The intended nine-slot loadout; never changes prices, equipment, or a replay. */
+  equipmentStyle:EquipmentStyle='balanced';
   equipmentRoute(): ItemDef[] {
-    return chapterEquipment(this.c.items, this.heroClassOf(this.cur), this.shopChapter);
+    return chapterEquipment(this.c.items, this.heroClassOf(this.cur), this.shopChapter,this.equipmentStyle);
   }
   /** Show hero goals and affordable steps toward them, not unrelated newest-chapter gear. */
   recommendations(shop: string, actionableFirst = false): ItemDef[] {
@@ -1878,7 +1879,7 @@ export class Game {
     // Reserve equipped route pieces. A chapter step may consume its old version, but
     // a quick recommendation must not cannibalize another already-equipped route goal.
     const actionable = candidates.flatMap(i => {
-      const plan = this.recipePlan(i);
+      const plan = this.recipePlan(i,this.equipmentStyle==='balanced'?[]:[...routeIds]);
       const freed = plan.use.filter(x => this.hero.items.includes(x)).length;
       const fits = this.hero.items.length - freed < ITEM_SLOTS;
       const safe = plan.use.every(id => !routeIds.has(id));
@@ -1896,7 +1897,7 @@ export class Game {
     this.gold -= cost; this.events.push({ t: 'bought', what, cost }); return true;
   }
   private failBuy(what: string, reason: BuyFail) { this.events.push({ t: 'buyFailed', what, reason }); return false; }
-  buy(id: string, plaza = false): boolean {
+  buy(id: string, plaza = false, keep:readonly string[]=[]): boolean {
     const it = this.item(id), h = this.hero;
     if (!it || (it.chapter ?? 1) > this.shopChapter) return this.failBuy(id, 'unknown');
     if (!this.atShop(it.shop, plaza)) return this.failBuy(id, 'tooFar');
@@ -1915,7 +1916,7 @@ export class Game {
     }
     // A recipe item can be bought outright: owned parts of its tree are used up, the missing ones are paid for
     // in the same purchase (same total as buying them one by one).
-    const plan = it.recipe ? this.recipePlan(it) : { cost: this.itemPrice(it), use: [] as string[] };
+    const plan = it.recipe ? this.recipePlan(it,keep) : { cost: this.itemPrice(it), use: [] as string[] };
     const freed = plan.use.filter(x => h.items.includes(x)).length;
     const toBackpack = !it.recipe && !it.consumable && h.items.length >= ITEM_SLOTS && h.backpack.length < PACK_SLOTS;
     if (h.items.length - freed >= ITEM_SLOTS && !toBackpack) return this.failBuy(id, 'slots');
@@ -1951,8 +1952,9 @@ export class Game {
     return true;
   }
   /** Price of a recipe item bought now: its recipe cost plus every missing part of its tree; owned parts are used up. */
-  recipePlan(it: ItemDef): { cost: number; use: string[] } {
-    const pool = [...this.hero.items, ...this.hero.backpack], use: string[] = [];
+  recipePlan(it: ItemDef,keep:readonly string[]=[]): { cost: number; use: string[] } {
+    const protectedIds=new Set(Array.isArray(keep)?keep.slice(0,ITEM_SLOTS+PACK_SLOTS).filter(id=>typeof id==='string'):[]);
+    const pool = [...this.hero.items, ...this.hero.backpack].filter(id=>!protectedIds.has(id)), use: string[] = [];
     const part = (cid: string): number => {
       const i = pool.indexOf(cid); if (i >= 0) { pool.splice(i, 1); use.push(cid); return 0; }
       const c = this.item(cid)!; return c.recipe ? c.recipe.cost + c.recipe.components.reduce((a, x) => a + part(x), 0) : c.price!;

@@ -1,7 +1,7 @@
 import type { ItemDef } from '@lb/content';
 import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/core';
 
-export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[]; delta: Partial<Stats> };
+export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[]; delta: Partial<Stats>; keep?:string[] };
 type Shop = 'forge' | 'arcane';
 const EPSILON = 1e-7;
 /** Offensive/role-defining stats; pure armor and max HP remain sensible fallbacks. */
@@ -19,6 +19,7 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
   const hero = g.hero;
   const itemDefs = new Map(g.c.items.map(i => [i.id, i]));
   const goals=new Set(g.equipmentRoute().map(i=>i.id)), components=new Set<string>();
+  const keep=g.equipmentStyle==='balanced'?undefined:[...goals];
   const walk=(id:string)=>{
     for(const part of itemDefs.get(id)?.recipe?.components??[]){
       if(components.has(part))continue;
@@ -46,6 +47,7 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
   let best: QuickBuyChoice | null = null, bestScore = 0;
   for (const item of g.c.items) {
     if (item.shop !== shop || item.consumable || (item.chapter ?? 1) > g.shopChapter || accept&&!accept(item)) continue;
+    if(keep&&!goals.has(item.id)&&!components.has(item.id)&&!equipped.has(item.id))continue;
     const items = [...hero.items], itemLevels = { ...hero.itemLevels };
     let cost: number, consumed: string[] = [], kind: QuickBuyChoice['kind'] = 'buy';
     if (owned.has(item.id)) {
@@ -56,7 +58,7 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
       itemLevels[item.id] = lv + 1;
       kind = 'upgrade';
     } else {
-      const plan = g.recipePlan(item);
+      const plan = g.recipePlan(item,keep);
       cost = plan.cost;
       consumed = plan.use;
       kind = item.recipe ? 'craft' : 'buy';
@@ -85,14 +87,17 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
     if (kind !== 'upgrade' && item.active) gain += 1;
     if (gain <= EPSILON) continue;
     const towardsBuild=goals.has(item.id)?1.55:components.has(item.id)?1.24:1;
-    const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1) * towardsBuild;
+    const styleWeight=g.equipmentStyle==='balanced'?1:g.equipmentStyle==='assault'?
+      1+Math.min(1,((next.damage-baseline.damage)/20+(next.attackSpeed-baseline.attackSpeed)*2+(next.spellPower-baseline.spellPower)*2+(next.cdr-baseline.cdr)*2)):
+      1+Math.min(1,((next.hp-baseline.hp)/200+(next.armor-baseline.armor)/6+(next.hpRegen-baseline.hpRegen)/5+(next.bastionArmorAura-baseline.bastionArmorAura)/3));
+    const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1) * towardsBuild * styleWeight;
     const betterScore=!!best&&(score > bestScore + EPSILON || (Math.abs(score - bestScore) <= EPSILON && (cost < best.cost
       || (cost === best.cost && item.id < best.item.id))));
     // Future target: choose the closest attainable useful purchase; never bypass the real purchase check.
     if (!best || (future?(cost<best.cost||(cost===best.cost&&betterScore)):betterScore)) {
       const delta:Partial<Stats>={};
       for(const key of keys)if(Math.abs(next[key]-baseline[key])>EPSILON)delta[key]=next[key]-baseline[key];
-      best = { item, cost, kind, consumed, delta }; bestScore = score;
+      best = { item, cost, kind, consumed, delta, ...(keep?{keep}:{}) }; bestScore = score;
     }
   }
   return best;
@@ -116,4 +121,20 @@ export function pickStoryWornUpgrade(g:Game,shop:Shop){
   const worn=(item:ItemDef)=>!!item.levels&&g.hero.items.includes(item.id);
   const other:Shop=shop==='forge'?'arcane':'forge';
   return pickQuickBuy(g,shop,true,worn)??pickQuickBuy(g,other,true,worn);
+}
+
+/** One deliberate purchase of a missing final set goal. Protect other finished slots, including recipe ingredients. */
+export function pickLoadoutBuy(g:Game,shop:Shop){
+ if(!g.atShop(shop,true))return null;
+ const route=g.equipmentRoute(),keep=route.map(i=>i.id);
+ const missing=route.filter(i=>!g.hero.items.includes(i.id)&&!g.hero.backpack.includes(i.id));
+ const candidates=missing.flatMap(item=>{
+  if(!g.atShop(item.shop,true))return [];
+  const plan=g.recipePlan(item,keep),freed=plan.use.filter(id=>g.hero.items.includes(id)).length;
+  if(g.hero.items.length-freed>=ITEM_SLOTS)return [];
+  // Upgrading a worn family is OK only if it will not lose an active or paid item level.
+  if(plan.use.some(id=>g.item(id)?.active&&!item.active||(g.hero.itemLevels[id]??1)>1))return [];
+  return [{item,cost:plan.cost,consumed:plan.use,keep}];
+ });
+ return candidates.find(c=>c.cost<=g.gold)??candidates.sort((a,b)=>a.cost-b.cost)[0]??null;
 }

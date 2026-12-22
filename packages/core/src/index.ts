@@ -8,3 +8,5 @@ export * from './expedition';
 
 export * from './expeditionContracts';
 export * from './expeditionRoutes';
+
+export * from './itemRoutes';

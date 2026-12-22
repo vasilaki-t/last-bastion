@@ -1,4 +1,9 @@
-import type { ItemDef } from '@lb/content';
+import {content, type ItemDef, type StatKey} from '@lb/content';
+import {heroStats,newHero,type Stats} from './progression';
+
+export const EQUIPMENT_STYLES=['balanced','assault','guardian'] as const;
+export type EquipmentStyle=typeof EQUIPMENT_STYLES[number];
+export function readEquipmentStyle(raw:unknown):EquipmentStyle|undefined{return EQUIPMENT_STYLES.find(s=>s===raw);}
 
 /** Nine distinct equipment goals for each hero, in order. Boots never stack. */
 const builds: Readonly<Record<string, readonly string[]>> = {
@@ -26,7 +31,70 @@ const builds: Readonly<Record<string, readonly string[]>> = {
   niva: ['pilgrim_boots','sage_crown','eternity_staff','moon_scepter','bastion_crown','frost_orb','glacier_scepter','titan_plate','mirra_prism'],
 };
 
-export function chapterEquipment(items: readonly ItemDef[], hero: string, chapter: number): ItemDef[] {
+const substitute:Record<string,string>={ravna_buckle:'guardian_armor',scout_clasp:'falcon_eye',mirra_prism:'tome_power'};
+const BOOT_IDS=new Set(['boots','wind_boots','pilgrim_boots','tempest_boots']);
+const styleCache=new WeakMap<readonly ItemDef[],Map<string,string[]>>();
+function score(i:ItemDef,primary:StatKey){
+ const m=i.mods??{},stat=m[primary]??0;
+ const off=primary==='int'?(m.spellPower??0)*24+(m.cdr??0)*14+stat*.14+(m.manaRegen??0)*.3+(m.damage??0)*.035:
+  stat*.17+(m.damage??0)*.09+(m.attackSpeed??0)*13+(m.crit??0)*12+(m.critMultSet??0)*1.2+(m.splash??0)*4+(m.bash??0)*3;
+ const guard=(m.str??0)*.11+(m.armor??0)*.26+(m.hpRegen??0)*.32+(m.lifesteal??0)*12+(m.spellVamp??0)*17+(m.bastionArmorAura??0)*.65;
+ return {assault:off,guardian:guard};
+}
+/** The default nine items are unmodified. Styles swap real equipment, never grant hidden buffs.
+ * Each swap gains in the selected role at the cost of the other and stays within the original economy. */
+function styledBase(items:readonly ItemDef[],hero:string,style:EquipmentStyle):string[]{
+ const base=builds[hero]??[];
+ if(style==='balanced')return [...base];
+ const key=hero+':'+style,cache=styleCache.get(items)??new Map<string,string[]>();styleCache.set(items,cache);
+ const saved=cache.get(key);if(saved)return [...saved];
+ const primary=content.heroes[hero]?.primary;if(!primary)return [...base];
+ const byId=new Map(items.map(i=>[i.id,i])),result=base.map(id=>byId.has(id)?id:substitute[id]??id);
+ const costCache=new Map<string,number>();
+ const fullCost=(id:string):number=>{const found=costCache.get(id);if(found!==undefined)return found;const i=byId.get(id),cost=i?.recipe?i.recipe.cost+i.recipe.components.reduce((sum,c)=>sum+fullCost(c),0):i?.price??0;costCache.set(id,cost);return cost;};
+ const heroState=newHero(content.heroes[hero],content,false),world={...content,items:[...items]};
+ const upgrades=new Map(items.filter(i=>(i.chapter??1)>1&&i.recipe?.components.length===1).map(i=>[i.recipe!.components[0],i]));
+ const atChapter=(id:string,ch:number)=>{let next=upgrades.get(id);while(next&&(next.chapter??1)<=ch){id=next.id;next=upgrades.get(id);}return id;};
+ const evaluate=(ids:string[])=>[1,2,3,4,5].map(ch=>{
+  const equipped=ids.map(id=>atChapter(id,ch)),s=heroStats({...heroState,items:equipped},world);
+  const utility=equipped.filter(id=>byId.get(id)?.active?.effects?.some(e=>['slow_area','heal_self','heal_bastion','stealth','invulnerable','stun_area'].includes(e.type))).length;
+  return {s,assault:primary==='int'?s.spellPower/Math.max(.15,1-s.cdr):s.damage/Math.max(.1,s.interval)*(1+s.crit*(s.critMult-1)),
+   guardian:s.hp*(1+s.armor*.025)+s.hpRegen*15+s.bastionArmorAura*75+(s.lifesteal+s.spellVamp)*300+utility*s.hp*.045};
+ });
+ const start=evaluate(result);
+ const budget=result.reduce((n,id)=>n+fullCost(id),0)*1.08;
+ const opposite=style==='assault'?'guardian':'assault';
+ const candidates=items.filter(i=>(i.chapter??1)===1&&(i.tier??1)>=2&&!i.consumable&&!BOOT_IDS.has(i.id));
+ const changed=new Set<number>(),removed=new Set<string>();
+ for(let swap=0;swap<2;swap++){
+  let best:{index:number;id:string;gain:number}|undefined;
+  const before=evaluate(result);
+  for(let index=0;index<result.length;index++){
+   const old=byId.get(result[index]);if(!old||changed.has(index)||BOOT_IDS.has(old.id))continue;
+   const prev=score(old,primary);
+   for(const item of candidates){
+    if(result.includes(item.id)||removed.has(item.id))continue;
+    const next=score(item,primary),delta=next[style]-prev[style];
+    if(delta<=.15)continue;
+    const copy=result.map((v,i)=>i===index?item.id:v);
+    if(copy.filter(id=>(byId.get(id)?.mods?.[primary]??0)>0).length<2||copy.reduce((n,id)=>n+fullCost(id),0)>budget)continue;
+    const after=evaluate(copy);
+    // A style has to work through every tier, not just offer attractive early numbers.
+    if(after.some((m,j)=>m.s.hp<start[j].s.hp*.70||m.s.armor<Math.min(8,start[j].s.armor*.5)||m.assault<start[j].assault*.60||
+        m[style]<=before[j][style]*1.00001||m[opposite]>=before[j][opposite]))continue;
+    const gain=after.reduce((n,m,j)=>n+(m[style]/before[j][style]-1),0)/Math.sqrt(Math.max(.7,fullCost(item.id)/Math.max(1,fullCost(old.id))));
+    if(!best||gain>best.gain)best={index,id:item.id,gain};
+   }
+  }
+  if(!best)break;
+  removed.add(result[best.index]);changed.add(best.index);result[best.index]=best.id;
+ }
+ // Put the two new defining items near the front, after boots. Keep the remaining order.
+ const styled=[result[0],...result.slice(1).filter((_,i)=>changed.has(i+1)),...result.slice(1).filter((_,i)=>!changed.has(i+1))];
+ cache.set(key,styled);return [...styled];
+}
+
+export function chapterEquipment(items: readonly ItemDef[], hero: string, chapter: number, style:EquipmentStyle='balanced'): ItemDef[] {
   const byId = new Map(items.map(i => [i.id, i]));
   const upgrade = new Map<string, ItemDef>();
   for (const i of items) {
@@ -34,8 +102,7 @@ export function chapterEquipment(items: readonly ItemDef[], hero: string, chapte
       upgrade.set(i.recipe.components[0], i);
   }
   // Pre-expedition campaign saves lack the three later equipment additions.
-  const substitute:Record<string,string>={ravna_buckle:'guardian_armor',scout_clasp:'falcon_eye',mirra_prism:'tome_power'};
-  return (builds[hero] ?? []).flatMap(id => {
+  return styledBase(items,hero,style).flatMap(id => {
     let item = byId.get(id) ?? byId.get(substitute[id]);
     const seen = new Set<string>();
     while (item && !seen.has(item.id)) {
