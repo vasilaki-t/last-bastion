@@ -1194,6 +1194,15 @@ function approachShop(s:{id:string;x:number;y:number;r:number}){
   const accept=(p:{x:number;y:number})=>Math.hypot(p.x-s.x,p.y-s.y)<=s.r-.05;
   if(moveToGround(g,target,accept))shopWant=s.id;
 }
+function approachBastionShop(){
+  const g=game;if(!g||paused||g.state!=='playing'||!g.w.alive[g.heroId]||!$('settings').hidden||!$('storyOv').hidden)return;
+  const w=g.w,b=g.bastionId;
+  if(!w.alive[b])return;
+  if(shopOpen&&shopOpen!=='bastion'){shopOpen=null;shopKey='';}
+  approachShop({id:'bastion',x:w.x[b],y:w.y[b],r:w.r[b]+g.c.map.bastion.shopRadius});
+}
+$('cBast').onclick=approachBastionShop;
+$('cBast').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();approachBastionShop();}});
 function openShop(id: string) {
   if (!game?.atShop(id, true)) return;
   $('shop').scrollTop = 0;
@@ -1558,7 +1567,7 @@ $('farmReturn').onclick = () => {
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
-let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160;
+let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160,lastBastionMarkRadius=5;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
 let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null;half:number}[]=[];
 
@@ -1590,7 +1599,7 @@ function minimap() {
   if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;minimapEnemies=[];return;}
   const now=performance.now();
   if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
-  const legend=F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult. Tap a target.');
+  const legend=F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта; золотой круг — ремонт Бастиона. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult, gold circle Bastion repair. Tap a target.');
   if(!same('map-legend',legend)){mm.title=legend;mm.setAttribute('aria-label',legend);}
   lastMinimapAt=now;lastMinimapGame=g;minimapEnemies=[];lastMarkerDisplaySize=Math.min(mm.clientWidth,mm.clientHeight);
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
@@ -1645,10 +1654,11 @@ function minimap() {
     mmc.fillRect(sx-sr,sy-sr,2*sr,2*sr);mmc.strokeRect(sx-sr,sy-sr,2*sr,2*sr);
   }
   const w = g.w, b = g.bastionId, bx = P(w.x[b]), by = P(w.y[b]), hit = recentBastionHit(g);
-  mmc.fillStyle = hit ? '#ffe0ce' : '#f2c14e'; mmc.beginPath(); mmc.arc(bx, by, 5, 0, Math.PI * 2); mmc.fill();
+  const bastionMarkRadius=lastBastionMarkRadius=Math.max(5,3.2*S/Math.max(1,lastMarkerDisplaySize));
+  mmc.fillStyle = hit ? '#ffe0ce' : '#f2c14e'; mmc.beginPath(); mmc.arc(bx, by, bastionMarkRadius, 0, Math.PI * 2); mmc.fill();
   if (hit) {
     mmc.strokeStyle = '#ff694f'; mmc.lineWidth = 3;
-    mmc.beginPath(); mmc.arc(bx, by, 9, 0, Math.PI * 2); mmc.stroke();
+    mmc.beginPath(); mmc.arc(bx, by, Math.max(9,bastionMarkRadius+4), 0, Math.PI * 2); mmc.stroke();
     if (hit.from !== null) {
       const a = hit.from;
       mmc.fillStyle = '#ff694f';
@@ -1794,6 +1804,8 @@ mm.addEventListener('pointerdown', e => {
     return {sh,x:mm.width*(house.x/map.size+.5),y:mm.width*(house.y/map.size+.5)};
   }),halfMarker)?.sh;
   if(selected){approachShop({id:selected.id,x:selected.x,y:selected.y,r:selected.radius});return;}
+  const b=g.bastionId;
+  if(g.w.alive[b]&&Math.hypot(bx-mm.width*(g.w.x[b]/map.size+.5),by-mm.width*(g.w.y[b]/map.size+.5))<=lastBastionMarkRadius){approachBastionShop();return;}
   if(!checkWalkableTap(map,goal))return;
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
@@ -2002,6 +2014,8 @@ function hud() {
   Wd('bastBar', bastionHealth);
   T('bastPct', `${Math.ceil(bastionHealth * 100)}%`);
   $('cBast').classList.toggle('alarm', alarm||critical);
+  const bastionShortcut=F(`Бастион: ${Math.ceil(bastionHealth*100)}%. Нажми, чтобы подойти и открыть ремонт.`,`Bastion: ${Math.ceil(bastionHealth*100)}%. Select to approach and open repair.`);
+  if(!same('bastion-shortcut',bastionShortcut)){$('cBast').title=bastionShortcut;$('cBast').setAttribute('aria-label',bastionShortcut);}
   $('bastWarning').hidden = !alarm&&!critical;
   const alarmLabel=(critical?F('Критическое здоровье Бастиона','Bastion critically damaged'):F('Бастион под ударом','Bastion under attack'))+(damageText?' · '+damageText:'');
   if(!same('bastion-alarm',alarmLabel)){$('bastWarning').title=alarmLabel;$('bastWarning').setAttribute('aria-label',alarmLabel);}
