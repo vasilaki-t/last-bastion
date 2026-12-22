@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionCurvePressure, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionCurvePressure, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -392,7 +392,7 @@ export class Game {
     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
       &&(opts.waves??c.economy.waveCount)>=10&&opts.campaignHeroTuning!==false&&c.heroes===defaultContent.heroes;
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
-    if(this.expeditionHeroTuning) c={...c,heroes:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
+    if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.soloBalance===1?expeditionHeroesV4:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
@@ -850,7 +850,7 @@ export class Game {
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
       for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
     }
-    if(this.raidGear)mix(22122606);
+    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}

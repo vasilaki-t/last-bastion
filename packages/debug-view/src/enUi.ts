@@ -255,6 +255,8 @@ export const enUi=pairs(`
 Постоянные характеристики · соло и с друзьями|Permanent stats · solo or with friends
 Арена чемпионов|Champions' Arena
 Дуэли один на один|One-on-one duels
+Великий поход|Grand Expedition
+Шесть рубежей · один герой|Six frontiers · one hero
 Дуэль с другом|Friendly duel
 С другом или офлайн · равные условия|Friend or offline · fair start
 Играть с друзьями|Play with Friends
@@ -454,6 +456,7 @@ export const enFragments=pairs(`
 рикошет наносит|ricochet deals
 шанс крита|critical chance
 скорость атаки|attack speed
+соло v11|solo v11
 походы v7|expedition v7
 походы v6|expedition v6
 походы v5|expedition v5

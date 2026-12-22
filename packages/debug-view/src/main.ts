@@ -1,3 +1,4 @@
+import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame} from './grandJourney';
 import {finaleTargets} from './finaleTargets';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
@@ -29,7 +30,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -128,7 +129,7 @@ const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
 function renderMastery() {
   $('profileBackupTitle').textContent=F('Резервная копия профиля','Profile backup');
-  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
+  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, рубежи Великого похода, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, Grand Expedition frontiers, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
   $('profileExport').textContent=F('Скачать профиль','Download profile');
   $('profileImportBtn').textContent=F('Восстановить профиль','Restore profile');
   const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
@@ -194,9 +195,9 @@ $('heroes').addEventListener('click', e => {
   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
   if(game)beginTutorial(game);
 });
-function startRun(meta: SaveMeta) {
+function startRun(meta: SaveMeta,initial:Command[] = []) {
   game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning,campaignDifficultyRevision:meta.campaignDifficultyRevision??true, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
-  track(game, meta);
+  track(game, meta);for(const cmd of initial)game.push(cmd);
   const cp=chapterEntry(game,meta);if(cp){rememberChapter(cp);if(!$('chapterStorageWarning').hidden)tip(F('Сохранение недоступно: не закрывайте вкладку.','Saving is unavailable: keep this tab open.'),7);}
   persist(true); // make a new chapter resumable before the first tick
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
@@ -217,6 +218,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true))}</option>`).join('')
@@ -239,8 +241,8 @@ function renderJournal(){
   extra.textContent=F('Затопленная крепость','Sunken Keep');extra.hidden=extra.disabled=!expMode;
   if(mapSelect.value==='6'&&!expMode)mapSelect.value='1';
 
-  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10)-/.test(o.value),groupOnly=/^exp(?:8|9|10)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode;}
-  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11)-/.test(o.value),groupOnly=/^exp(?:8|9|10)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode||o.value.startsWith('exp11-')&&groupMode;}
+  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10|11)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   const diff=diffSelect.value,teamRank=groupMode&&diff.startsWith('exp10-');
   $('journalTeamLabel').firstChild!.textContent=F('Отряд ','Party ');
   for(const o of Array.from(($('journalTeam') as HTMLSelectElement).options))o.textContent=F(o.value+' игрока',o.value+' players');
@@ -265,7 +267,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp(?:[2-9]|10)-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp(?:[2-9]|10)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp(?:[2-9]|10|11)-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp(?:[2-9]|10|11)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -289,7 +291,7 @@ function renderRecords() {
 }
 $('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
 renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
-$('again').onclick = () => { const wasCoop = !!net, realm=!!game?.expedition; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm)openRealm(); };
+$('again').onclick = () => { if(game?.expedition&&game.state==='won'){const r=earnGrand(game);if(r.matched&&!r.saved){renderGrandResult(r);return;}}const wasCoop = !!net, realm=!!game?.expedition,returnGrand=grandReturnGame===game; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm){if(returnGrand)selectedContract=undefined;openRealm();if(returnGrand)$('grandJourney').scrollIntoView({block:'start'});} };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
@@ -792,7 +794,7 @@ function handle(ev: GameEvent[]) {
       if(fifth?.g===g) continue;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
-      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));
+      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);
       if(!net&&!g.expedition&&!g.endless&&e.won){
         const cp=nextChapterCheckpoint(g);
         if(cp)rememberChapter(cp);
@@ -800,7 +802,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,g.expedition.soloBalance===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(g.groupCurve?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -815,7 +817,7 @@ function handle(ev: GameEvent[]) {
       if (next) $('nextMap').textContent = guest ? `${nextCh!.name}: следующую карту начинает ведущий` : `Дальше: ${nextCh!.name} →`;
       const retry=!!(!net&&!e.won&&nextRun()&&chapterMatches(nextRun()!,g));
       $('retryChapter').hidden=!retry;
-      $('again').textContent=retry||next?F('В меню','Main menu'):F('Ещё раз','Play again');
+      $('again').textContent=grandReceipt.matched?F('К Великому походу','Return to Grand Expedition'):retry||next?F('В меню','Main menu'):F('Ещё раз','Play again');
       $('again').classList.toggle('go', !next&&!retry);
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       if(!g.expedition)storyOnEnd(g,e.won);
@@ -2716,6 +2718,7 @@ function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
 const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
+menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 3 босса');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
 menuAction('friendlyBtn','arena','Дуэль с другом','С другом или офлайн · равные условия');
@@ -2875,7 +2878,7 @@ $('realmContractChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-contract]');if(!b||b.disabled)return;
  selectedContract=CONTRACT_IDS.find(id=>id===b.dataset.contract);renderRealmContracts();
 });
-realmDiff.addEventListener('change',renderRealmContracts);
+realmDiff.addEventListener('change',()=>{renderRealmContracts();renderGrandJourney();});
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
   const save=savedRun(true);
@@ -2884,8 +2887,10 @@ function renderRealm(){
   const floor=n?ASCENT[n-1]:0;
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
   const continuing=save?.compatible&&save.hero===realmHero.value;
-  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.roles===1?expeditionHeroesV3:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV3)[realmHero.value];
+  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.soloBalance===1?expeditionHeroesV4:save.expedition?.roles===1?expeditionHeroesV3:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV4)[realmHero.value];
   const roleNotes:Record<string,string>={
+    warrior:F('Соло: контратака восстанавливает здоровье и усиливает защиту рядом с Бастионом; рывок даёт щит.','Solo: Counterattack adds sustain and protection near the Bastion; Charge grants a shield.'),
+    assassin:F('Соло: усиленный удар и уход в тень восстанавливают здоровье; клоны живут дольше.','Solo: empowered strike and escape restore health; clones last longer.'),
     berserk:F('Кровавая ярость и бешенство действуют одновременно, каждое со своим таймером.','Bloodlust and Frenzy can coexist with independent timers.'),
     huntress:F('Сеть наносит урон, метка выбирает указанного врага.','Net deals damage; Mark prefers your selected enemy.'),
     vera:F('Проникающий рывок шире, щит восстанавливает здоровье.','Piercing dash is wider; guard restores HP.'),
@@ -2898,7 +2903,7 @@ function renderRealm(){
   };
   const roleNote=roleNotes[realmHero.value]??(realmHero.value==='sokol' ?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'');
   const aimNote=(!continuing||save.expedition?.aim===1)?F('Нажатие навыка учитывает выбранную цель; перетаскивание сохраняет ручное прицеливание.','Tap skills prefer your selected target; dragging keeps manual aim.'):'';
-  const balanceNote=continuing&&save.expedition?.roles!==1?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
+  const balanceNote=continuing&&!save.expedition?.soloBalance?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
   $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div>${balanceNote?'<small class="realmNext">'+escapeHtml(balanceNote)+'</small>':''}${aimNote?'<small>'+escapeHtml(aimNote)+'</small>':''}<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
@@ -2913,15 +2918,63 @@ function renderRealm(){
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
-  renderRealmContracts();renderRealmWorld();
+  renderRealmContracts();renderRealmWorld();renderGrandJourney();
 }
+// A local, linked campaign of actual expedition victories. Normal runs never
+// advance a journey unless their exact saved run id was bound to its next stage.
+let grandChoice:ExpeditionRouteId='meadow',grandReturnGame:Game|null=null,grandAutoRepair=true,grandAutoGear=true,grandAutoBuilder=false;
+function loadGrand(){return readGrand(store().getItem(GRAND_KEY));}
+function writeGrand(p:ReturnType<typeof emptyGrand>){if(!canPersistRun())return false;try{const raw=JSON.stringify(p);store().setItem(GRAND_KEY,raw);return store().getItem(GRAND_KEY)===raw;}catch{return false;}}
+function earnGrand(g:Game){
+ const p=loadGrand(),result=grandResultFromGame(g,!net);if(!p||!result)return {matched:false,advanced:false,complete:false,saved:true};
+ const r=advanceGrand(p,result);
+ const saved=!r.advanced||writeGrand(r.profile);return {...r,saved};
+}
+function renderGrandResult(r:ReturnType<typeof earnGrand>){
+ const el=$('endGrand');el.hidden=!r.matched;grandReturnGame=r.matched?game:null;
+ if(r.matched)el.textContent=!r.advanced?F('Великий поход: можно повторить этот рубеж. Пройденные рубежи сохранены.','Grand Expedition: retry this frontier. Cleared frontiers are preserved.'):!r.saved?F('Победа, но не удалось сохранить рубеж. Не удаляйте сохранение боя.','Victory, but the frontier could not be saved. Do not delete the battle save.'):r.complete?F('Великий поход завершён! Все шесть земель пройдены.','Grand Expedition complete! All six lands cleared.'):F('Рубеж пройден! Следующий этап доступен.','Frontier cleared! Next stage unlocked.');
+}
+function renderGrandJourney(){
+ const el=$('grandJourney'),p=loadGrand(),hero=realmHero.value;
+ if(!canPersistRun()){el.innerHTML='<h2>'+F('Великий поход','Grand Expedition')+'</h2><small>'+F('Для связанного похода нужны постоянные сохранения. Обычные походы доступны.','Linked expeditions require persistent storage. Regular expeditions are available.')+'</small>';return;}
+ if(!p){el.innerHTML='<h2>'+F('Великий поход','Grand Expedition')+'</h2><small>'+F('Сохранение не распознано. Оно не будет изменено.','Unrecognized save. It will not be changed.')+'</small>';return;}
+ const h=grandHero(p,hero),tr=h.trail,record=grandRecord(p,hero),saved=savedRun(true);
+ const title='<h2>'+F('Великий поход','Grand Expedition')+'</h2>',recordText=record?'<small>'+F('Лучший результат: ','Best result: ')+escapeHtml(t(content.difficulty[grandDifficulty(Number(record[0]) as 1|2|3|4)].name))+' · '+record[1]+'/'+GRAND_LEGS+' '+F('звёзды','stars')+'</small>':'';
+ const intro='<p>'+F('Шесть земель, один герой и одна сложность. Победа открывает следующий рубеж; выполненный контракт даёт звезду Великого похода. Вещи и золото — заново в каждом сражении, но постоянные характеристики и опыт остаются.','Six lands, one hero and one difficulty. Win to unlock the next frontier; its optional contract grants a Grand Expedition star. Gear and gold reset each battle; permanent attributes and XP stay.')+'</p>';
+ if(!tr||tr.legs.length===GRAND_LEGS){el.innerHTML=title+intro+recordText+(tr?'<p>'+F('Пройдено 6/6 · звёзды ','Cleared 6/6 · stars ')+tr.legs.filter(x=>x.medal).length+'/6</p>':'')+'<button data-grand="new" '+(saved?'disabled':'')+'>'+F(tr?'Новый Великий поход':'Начать Великий поход',tr?'New Grand Expedition':'Start Grand Expedition')+' · '+escapeHtml(t(content.difficulty[realmDiff.value].name))+'</button>';return;}
+ const choices=grandChoices(tr.legs);if(saved?.expedition?.id===tr.pending?.id&&tr.pending)grandChoice=tr.pending.route;else if(!choices.includes(grandChoice))grandChoice=choices[0];
+ const style=heroBuild(loadExpedition(),hero).style??(['warrior','assassin'].includes(hero)?'guardian':'balanced');
+ const stage=tr.legs.length,contract=grandContract(stage)!,story=[F('Первый дозор: удержите долину.','First Watch: hold the valley.'),F('Разведка: выберите северный или пепельный путь.','Scouting: choose the northern or ash route.'),F('Второй рубеж: завершите обход другой земли.','Second Front: clear the other route.'),F('Переправы: укрепите подходы к крепости.','Crossings: fortify the approaches.'),F('Последний рубеж суши: подготовьте арсенал.','Last Dry Frontier: prepare the arsenal.'),F('Затопленная крепость: финальная оборона без фермы.','Sunken Keep: final defense without a farm.')][stage],unlocked=routeUnlocked(grandChoice,realmWorldProgress(loadExpedition()));
+ const steps='<div class="grandSteps">'+Array.from({length:GRAND_LEGS},(_,i)=>'<span class="'+(i<stage?'done':i===stage?'current':'')+'" title="'+(i<stage?escapeHtml(routeName(tr.legs[i].route)):F('Рубеж ','Frontier ')+(i+1))+'">'+(i<stage?(tr.legs[i].medal?'★':'✓'):i+1)+'</span>').join('')+'</div>';
+ el.innerHTML=title+recordText+'<p><b>'+F('Рубеж ','Frontier ')+(stage+1)+'/6 · '+escapeHtml(t(content.difficulty[grandDifficulty(tr.tier)].name))+'</b> · '+F('Звёзды ','Stars ')+tr.legs.filter(x=>x.medal).length+'/6</p>'+steps+'<p>'+escapeHtml(story)+'</p><div class="grandChoices">'+choices.map(route=>'<button data-grand-route="'+route+'" aria-pressed="'+(route===grandChoice)+'" '+(saved?'disabled':'')+'>'+escapeHtml(routeName(route))+'</button>').join('')+'</div><small>'+escapeHtml(routeHazard(grandChoice))+'</small><p><b>'+F('Дополнительная цель: ','Optional objective: ')+escapeHtml(contractName(contract))+'</b></p><small>'+escapeHtml(contractRule(contract))+'</small><div class="grandSupport"><label><input type="checkbox" data-grand-option="repair" '+(grandAutoRepair?'checked':'')+'> '+F('Авторемонт','Auto repair')+'</label><label><input type="checkbox" data-grand-option="gear" '+(grandAutoGear?'checked':'')+'> '+F('Снабженец: ','Quartermaster: ')+escapeHtml(equipmentStyleName(style))+'</label>'+(contract==='fortifier'?'<label><input type="checkbox" data-grand-option="builder" '+(grandAutoBuilder?'checked':'')+'> '+F('Автостроитель','Auto builder')+'</label>':'')+'</div><small>'+F('Автопокупки расходуют обычное золото. Можно отключить в бою; снабженец оставляет резерв на ремонт.','Automatic purchases spend ordinary gold. Turn them off in battle; quartermaster reserves repair gold.')+'</small><button data-grand="start"  '+(saved||!unlocked?'disabled':'')+'>'+F('Начать рубеж','Start frontier')+'</button><small>'+(saved?F('Сначала продолжите или завершите сохранённый соло-поход.','Resume or finish the current saved solo expedition first.'):!unlocked?F('Регион ещё закрыт. Откройте его обычными походами.','Region is locked. Unlock it through regular expeditions.'):F('Поражение не сбрасывает пройденные рубежи.','Defeat does not erase cleared frontiers.'))+'</small><button data-grand="reset" '+(saved?'disabled':'')+'>'+F('Начать заново на другой сложности','Restart at another difficulty')+'</button>';
+}
+$('grandJourney').addEventListener('change',e=>{const input=e.target as HTMLInputElement;if(input.dataset.grandOption==='repair')grandAutoRepair=input.checked;else if(input.dataset.grandOption==='gear')grandAutoGear=input.checked;else if(input.dataset.grandOption==='builder')grandAutoBuilder=input.checked;});
+$('grandJourney').addEventListener('click',e=>{
+ const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button');if(!b||b.disabled)return;
+ const p=loadGrand(),hero=realmHero.value,tier=contractTier(realmDiff.value);if(!p||!tier||!content.heroes[hero]||savedRun(true))return;
+ const route=EXPEDITION_ROUTES.find(r=>r.id===b.dataset.grandRoute)?.id;
+ if(route){grandChoice=route;renderGrandJourney();return;}
+ const h=grandHero(p,hero),tr=h.trail;
+ if(b.dataset.grand==='new'||b.dataset.grand==='reset'){
+  if(b.dataset.grand==='reset'&&!confirm(F('Начать Великий поход заново? Пройденные рубежи этого похода сбросятся, но личные рекорды, опыт и характеристики сохранятся.','Restart Grand Expedition? Frontiers in this attempt reset; personal records, XP and attributes stay.')))return;
+  if(!writeGrand(startGrand(p,hero,tier))){T('realmMsg',F('Не удалось сохранить Великий поход.','Could not save Grand Expedition.'));return;}
+  grandChoice='meadow';renderGrandJourney();return;
+ }
+ if(b.dataset.grand!=='start'||!tr||!grandChoices(tr.legs).includes(grandChoice)||!routeUnlocked(grandChoice,realmWorldProgress(loadExpedition())))return;
+ const id=expeditionId(),contract=grandContract(tr.legs.length),next=bindGrand(p,hero,grandChoice,id);
+ if(next===p||!writeGrand(next)){T('realmMsg',F('Не удалось сохранить рубеж.','Could not save frontier.'));return;}
+ if(transport)leaveRoom();const build=heroBuild(loadExpedition(),hero);selectedRoute=grandChoice;selectedContract=contract;
+ unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
+ const initial:Command[]=[];if(grandAutoRepair)initial.push({t:'autoRepair',on:true});if(grandAutoGear)initial.push({t:'autoGear',config:{style:build.style??(['warrior','assassin'].includes(hero)?'guardian':'balanced'),reserve:grandAutoRepair?1:0}});if(contract==='fortifier'&&grandAutoBuilder)initial.push({t:'autoBuilder',on:true});
+ startRun({seed:(Math.random()*1e9)|0,hero,difficulty:grandDifficulty(tr.tier),endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:1,bonus:[build.bonus],route:grandChoice,contract}},initial);
+});
 function openRealm(){
   $('realmMsg').textContent='';renderRealm();$('realmOv').hidden=false;$('start').inert=true;$('realmClose').focus();
 }
 function closeRealm(focus=true){
   $('realmOv').hidden=true;$('start').inert=false;if(focus)$('realmBtn').focus();
 }
-$('realmBtn').onclick=openRealm;$('realmClose').onclick=()=>closeRealm();
+$('realmBtn').onclick=openRealm;$('grandBtn').onclick=()=>{openRealm();$('grandJourney').scrollIntoView({block:'start'});};$('realmClose').onclick=()=>closeRealm();
 realmHero.onchange=renderRealm;
 $('realmLoadouts').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-profile-style]'),style=readEquipmentStyle(b?.dataset.profileStyle);if(!style)return;
@@ -2942,7 +2995,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;
@@ -2950,7 +3003,7 @@ $('realmResume').onclick=async()=>{
   try{
     const g=await resume(k=>button.textContent='Загрузка… '+Math.round(k*100)+'%',true);
     if(!g){$('realmMsg').textContent='Сейв похода не удалось открыть.';return;}
-    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;selectedContract=g.expedition?.contract;selectedRoute=g.expedition?.route??'meadow';showRealmTarget();earnExpedition(g,g.clearedWave,g.state==='won');if(g.state==='won'){earnContract(g);earnRoute(g);}float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
+    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;selectedContract=g.expedition?.contract;selectedRoute=g.expedition?.route??'meadow';showRealmTarget();earnExpedition(g,g.state==='won'?g.lastWave-g.chapter.waveOffset:g.clearedWave,g.state==='won');if(g.state==='won'){earnContract(g);earnRoute(g);earnGrand(g);}float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
     closeRealm(false);$('start').hidden=true;$('end').hidden=true;tut.step=-1;buildSkills();setPaused(true);
   }finally{button.disabled=false;renderRealm();}
 };
@@ -3042,7 +3095,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+

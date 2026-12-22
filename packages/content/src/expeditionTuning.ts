@@ -121,3 +121,28 @@ export function tunedExpeditionHeroesV3(base:Record<string,HeroDef>) {
  edit('niva',h=>{dmg(h,'Q',1.12);const a=effect(h,'W','zone');a.heal=scale(a.heal,1.25);shield(h,'W',90,26);});
  return result;
 }
+
+/** Solo revision: warriors protect the line through sustained fighting, while
+ * assassins get sustain from their active strikes, escapes and clones.
+ * Do not modify the v3 roster: existing solo resumes and groups keep it. */
+export function tunedExpeditionHeroesV4(base:Record<string,HeroDef>){
+ const result={...base},copy=(id:string)=>(result[id]=JSON.parse(JSON.stringify(base[id])) as HeroDef);
+ const ar=(start:number,step:number,n=10)=>Array.from({length:n},(_,i)=>start+step*i);
+ const warrior=copy('warrior'),guard=1.2;
+ skill(warrior,'W').passiveMods=Array.from({length:10},(_,i)=>({armor:(i+1)*.6*guard,lifesteal:(i+1)*.012*guard,hpRegen:(i+1)*guard,bastionArmorAura:(i+1)*.4*guard}));
+ skill(warrior,'E').effects!.push({type:'shield',duration:3,amount:ar(70*guard,25*guard)});
+ effect(warrior,'E','dash').width!+=.6*guard;
+ const assassin=copy('assassin'),buff=1.3,rogue=.85;
+ assassin.baseHp+=Math.round(75*buff);assassin.baseArmor+=buff;
+ if(assassin.cleave){assassin.cleave.radius+=.4*buff;assassin.cleave.share+=.1*buff;}
+ const q=skill(assassin,'Q'),r=skill(assassin,'R'),clone=effect(assassin,'R','summon'),guardQ=effect(assassin,'Q','shield');
+ q.damage=q.damage?.map(x=>x*(1+.10*buff)*(1+.25*rogue));
+ q.cooldown=q.cooldown?.map(x=>x*(1-.12*rogue));
+ guardQ.amount=(guardQ.amount as number[]).map(x=>x*(1+.25*buff));
+ q.effects!.push({type:'heal_self',amount:ar(60*buff,18*buff)});
+ effect(assassin,'W','mark').duration=6+2*rogue;
+ clone.hpShare!+=.09*buff;clone.dmgShare=(clone.dmgShare as number[]).map(x=>x*(1+.20*rogue));clone.duration=14+3*rogue;
+ r.cooldown=r.cooldown?.map(x=>x*(1-.1*buff));
+ skill(assassin,'E').effects!.push({type:'shield',duration:4,amount:ar(100*rogue,30*rogue)},{type:'heal_self',amount:ar(60*rogue,22*rogue)});
+ return result;
+}
