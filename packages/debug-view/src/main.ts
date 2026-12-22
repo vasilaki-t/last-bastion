@@ -1,3 +1,4 @@
+import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
@@ -573,6 +574,7 @@ const ENEMY_AB_TIP: Record<string, string> = {
   leap: 'Гончая прыгает на героя издалека', harden: 'Латник поднял стену щитов: броня выше на 3 с', enrage: 'Раненый налётчик в ярости: бьёт быстрее',
   spit: 'Болт арбалетчика замедляет героя', heal_allies: 'Знахарь лечит врагов — бейте его первым', fireball: 'Колдун бросает огонь в героя или Бастион', explode: 'Подрывник взрывается у Бастиона — перехватывайте',
 };
+const bastionDamageWindow=new BastionDamageWindow();
 let bastionAlarm: { game: Game; until: number; from: number | null } | null = null;
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
@@ -595,6 +597,7 @@ function handle(ev: GameEvent[]) {
       }
     }
     if (e.t === 'damage' && e.target === g.bastionId && e.amount > 0) {
+      bastionDamageWindow.add(g,g.tick,g.dt,e.amount);
       vib(20, 1500);
       const w = g.w, b = g.bastionId, a = e.source;
       const dx = a >= 0 && a < w.n ? w.x[a] - w.x[b] : 0, dy = a >= 0 && a < w.n ? w.y[a] - w.y[b] : 0;
@@ -1932,6 +1935,10 @@ function hud() {
   const storyBattle=fifth?.g===g ? fifth : null;
   if(storyBattle) renderFifthHud(storyBattle);
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
+  const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
+  const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
+  const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
+  const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
   const objective = g.nextWaveObjective(), threat = objective === 'rush' ? F('Гончие','Hounds') : objective === 'siege' ? F('Катапульты','Catapults') : '';
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
@@ -1943,8 +1950,9 @@ function hud() {
   farmStatus.hidden = !farmVisible || !farming;
   if (!farmStatus.hidden) {
     const hp = Math.max(0, g.w.hp[g.bastionId]), max = g.w.maxHp[g.bastionId];
-    farmStatus.classList.toggle('alarm', alarm);
-    T('farmState', alarm ? 'На бастион напали!' : 'Бастион');
+    farmStatus.classList.toggle('alarm', alarm||critical);
+    T('farmState', critical?F('Бастион в опасности!','Bastion critical!'):alarm?F('На бастион напали!','Bastion under attack!'):F('Бастион','Bastion'));
+    $('farmDamage').hidden=!damageText;T('farmDamage',damageText);
     T('farmHealth', `${Math.ceil(hp)} / ${Math.ceil(max)} ОЗ`);
     Wd('farmHealthBar', hp / max);
     $('farmNext').hidden = !threat;
@@ -1991,11 +1999,12 @@ function hud() {
   const timerLabel=storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`);
   if(!same('timer-label',timerLabel)){$('cTimer').title=timerLabel;$('cTimer').setAttribute('aria-label',timerLabel);}
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
-  const bastionHealth = Math.max(0, Math.min(1, w.hp[g.bastionId] / w.maxHp[g.bastionId]));
   Wd('bastBar', bastionHealth);
   T('bastPct', `${Math.ceil(bastionHealth * 100)}%`);
-  $('cBast').classList.toggle('alarm', alarm);
-  $('bastWarning').hidden = !alarm;
+  $('cBast').classList.toggle('alarm', alarm||critical);
+  $('bastWarning').hidden = !alarm&&!critical;
+  const alarmLabel=(critical?F('Критическое здоровье Бастиона','Bastion critically damaged'):F('Бастион под ударом','Bastion under attack'))+(damageText?' · '+damageText:'');
+  if(!same('bastion-alarm',alarmLabel)){$('bastWarning').title=alarmLabel;$('bastWarning').setAttribute('aria-label',alarmLabel);}
   const auto = $('bastAuto'); auto.hidden = !g.autoRepair;
   const poor = repair.shortfall>0;
   auto.classList.toggle('poor', poor);

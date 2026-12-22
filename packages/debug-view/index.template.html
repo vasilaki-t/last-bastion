@@ -144,7 +144,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <button id="farmBtn" type="button" hidden title="Ферма — золото за слабых врагов"></button><section id="farmStatus" hidden aria-label="Защита бастиона с фермы">
   <strong id="farmState" role="status">Бастион</strong>
   <div id="farmHealth"></div><div class="farm-meter" aria-hidden="true"><i id="farmHealthBar"></i></div>
-  <div id="farmNext" hidden></div><div id="farmRepair"></div>
+  <div id="farmNext" hidden></div><div id="farmDamage" hidden></div><div id="farmRepair"></div>
   <div id="farmReturnActions"><button id="farmReturn" type="button">К бастиону</button><button id="farmTP" type="button" hidden></button></div>
 </section><canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
 <div class="ov" id="journal" hidden><section class="card" aria-labelledby="journalTitle"><div class="journalHead"><h1 id="journalTitle">Журнал Бастиона</h1><button id="journalClose" type="button">В меню</button></div><p class="legend">История до 250 боёв и рейтинг героев на этом устройстве. Это не таблица других игроков.</p>
@@ -683,3 +683,4 @@ body:not(.fifthActive) #banner:is(.cleared,:has(.waveIncome)){top:63%;z-index:4}
 #farmTP:disabled{opacity:.7}
 #farmReturnActions #farmReturn{padding-inline:3px;font-size:12px}
 </style>
+<style>#farmDamage{font-size:11px;color:#ffb899;font-variant-numeric:tabular-nums}#farmDamage[hidden]{display:none}</style>
