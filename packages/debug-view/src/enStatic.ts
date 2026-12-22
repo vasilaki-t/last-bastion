@@ -46,6 +46,8 @@ export const enStatic: Record<string, string> = {
   "Журнал сюжета": "Story journal",
   "Вибрация": "Vibration",
   "Цифры урона": "Damage numbers",
+  "Защита темпа (соло)": "Speed safety (solo)",
+  "При угрозе Бастиону снижает скорость до ×1. Ускорение снова — вручную.": "Reduces speed to ×1 when the Bastion is in danger. Accelerate again manually.",
   "Счётчик производительности": "Performance counter",
   "Обучение": "Tutorial",
   "Показать снова": "Replay tutorial",

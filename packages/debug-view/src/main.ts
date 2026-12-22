@@ -3,6 +3,7 @@ import {finaleTargets} from './finaleTargets';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {expeditionMapArt} from './expeditionMap';
+import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
@@ -463,12 +464,12 @@ function showAbilityInfo(k:SkillKey){
   else tip(text,4.5);
 }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
-$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
+$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } bastionTempo.dismiss();speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
 // ---------- settings (remembered on this device) ----------
-const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false };
+const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false, smartSpeed:true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 /** Phone: the item bar and the minimap fold away behind two small buttons on the left edge. */
@@ -483,7 +484,7 @@ function renderSettings() {
   $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave) || !!game.waveHold();
   $('sgGear').textContent=game?.autoGear?F('Автосборка: вкл','Auto gear: on'):F('Автосборка: выкл','Auto gear: off');
   $('sgGear').setAttribute('aria-pressed',String(!!game?.autoGear));
-  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0'); renderStoryLog();
+  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0');mark('setTempo',settings.smartSpeed===true?'1':'0'); renderStoryLog();
 }
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
@@ -538,6 +539,7 @@ $('settings').addEventListener('click', e => {
   if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
   if (grp === 'setV') settings.vib = v === '1';
   if (grp === 'setStory') settings.story = v === '1';
+  if(grp==='setTempo'){settings.smartSpeed=v==='1';bastionTempo.reset();}
   if (grp === 'setN') settings.nums = v === '1';
   if (grp === 'setP') { settings.perf = v === '1'; perfReset(); }
   saveSettings(); renderSettings();
@@ -687,7 +689,14 @@ const ENEMY_AB_TIP: Record<string, string> = {
   leap: 'Гончая прыгает на героя издалека', harden: 'Латник поднял стену щитов: броня выше на 3 с', enrage: 'Раненый налётчик в ярости: бьёт быстрее',
   spit: 'Болт арбалетчика замедляет героя', heal_allies: 'Знахарь лечит врагов — бейте его первым', fireball: 'Колдун бросает огонь в героя или Бастион', explode: 'Подрывник взрывается у Бастиона — перехватывайте',
 };
-const bastionDamageWindow=new BastionDamageWindow();
+const bastionDamageWindow=new BastionDamageWindow(),bastionTempo=new BastionTempo();
+function protectTempo(g:Game){
+ const w=g.w,b=g.bastionId,solo=!net&&g.playerCount===1&&!g.c.map.trainingArena&&fifth?.g!==g;
+ const danger=bastionTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,health:w.hp[b],maxHealth:w.maxHp[b],damage:solo&&(bastionTempo.watching||w.hp[b]<=w.maxHp[b]*.55)?bastionDamageWindow.total(g,g.tick,g.dt):0,speed});
+ if(!danger)return false;
+ speed=1;$('spd').textContent='×1';tip(F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'),5);
+ return true;
+}
 let bastionAlarm: { game: Game; until: number; from: number | null } | null = null;
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
@@ -1167,7 +1176,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
+    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
   }
   pumpGroundGuide();
   if(fifthBreak?.remaining!=null&&!document.hidden){
@@ -2288,6 +2297,9 @@ let bossKey = '';
 let bossAction:{id:number;gen:number;game:Game}|null=null;
 let bossSupportAction:{id:number;gen:number;game:Game}|null=null;
 let finaleActions:({id:number;gen:number;game:Game}|null)[]=[];
+// The final preparation tray can wrap differently across phones and locales.
+function measureFinaleTray(){const box=$('bossBar');if(!box.hidden&&!$('finalePrep').hidden){const bottom=Math.ceil(box.getBoundingClientRect().bottom)+8;const value=bottom+'px';if(document.body.style.getPropertyValue('--finale-bottom')!==value)document.body.style.setProperty('--finale-bottom',value);}}
+if(typeof ResizeObserver!=='undefined'){const r=new ResizeObserver(measureFinaleTray);r.observe($('bossBar'));}window.addEventListener('resize',measureFinaleTray);
 const finaleButtons=Array.from({length:4},(_,i)=>$('finaleBoss'+(i+1)) as HTMLButtonElement);
 function attackBoss(a:{id:number;gen:number;game:Game}|null){
  const g=game;if(!a||g!==a.game||g.state!=='playing'||paused||shopOpen||!g.w.alive[g.heroId]||!g.w.alive[a.id]||g.w.gen[a.id]!==a.gen)return;
@@ -2315,6 +2327,14 @@ $('finaleRepair').onclick=()=>{
  else approachBastionShop();
 };
 
+let finaleQuickQuote:{game:Game;id:string;kind:string;cost:number}|null=null,finaleQuickPending:{game:Game;until:number}|null=null;
+function finaleGearOffer(g:Game){return g.expeditionGearQuote(g.autoGear?.style??g.equipmentStyle,g.autoGear?.reserve??(g.autoRepair?1:0)).choice;}
+$('finaleQuick').onclick=()=>{
+ const g=finalePreparationGame(),shown=finaleQuickQuote;if(!g||!shown||shown.game!==g||!g.raidSupplyWindow()||finaleQuickPending?.game===g&&g.tick<=finaleQuickPending.until)return;
+ const pick=finaleGearOffer(g);if(!pick||pick.item.id!==shown.id||pick.kind!==shown.kind||pick.cost!==shown.cost){bossKey='';bossHud();return;}
+ finaleQuickPending={game:g,until:g.tick+(net?DELAY+2:1)};($('finaleQuick') as HTMLButtonElement).disabled=true;
+ sendCmd(pick.kind==='reforge'?{t:'reforge',item:pick.item.id,plaza:true}:{t:'buy',item:pick.item.id,plaza:true,keep:pick.keep});
+};
 function bossHud() {
   const g = game, w = g?.w;
   const focus=g?.state==='playing'?g.focusedEnemy():-1;
@@ -2372,13 +2392,14 @@ function bossHud() {
   const heroHealth=Math.floor(100*w.hp[g.heroId]/w.maxHp[g.heroId]),manaHealth=Math.floor(100*g.mana/Math.max(1,g.maxMana()));
   const baseHealth=Math.floor(100*w.hp[g.bastionId]/Math.max(1,w.maxHp[g.bastionId]));
   const repairPrice=g.bastionPrice('repair')??0,repairClose=g.atShop('bastion',true),canPrep=prep&&canTarget;
-  const k=JSON.stringify([showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,g.gold,nextRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const quickPending=finaleQuickPending?.game===g&&g.tick<=finaleQuickPending.until,prepSupply=prep&&g.raidGear&&g.raidSupplyWindow(),gearSignature=prepSupply?[g.equipmentStyle,g.autoGear,g.autoRepair,g.autoBuilderReserve(),g.hero.items,g.hero.backpack,g.hero.itemLevels,g.hero.reforges]:null;
+  const k=JSON.stringify([showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
   el.dataset.brood=String(tactic||showSupport);
   $('bossTactic').hidden=!tactic;
   $('finaleBosses').hidden=!finale?.remaining;
-  $('finalePrep').hidden=!prep;
+  $('finalePrep').hidden=!prep;if(!prep){finaleQuickQuote=null;$('finaleQuick').hidden=true;}
   $('bossSupport').hidden=!showSupport;
   if(showSupport&&heal){
     const exhausted=heal.remaining<=.01,percent=Math.ceil(100*heal.remaining/Math.max(1,w.maxHp[b]));
@@ -2393,9 +2414,17 @@ function bossHud() {
     $('finalePrepStatus').textContent=F(`Подготовка без таймера · ОЗ ${heroHealth}% · мана ${manaHealth}% · Бастион ${baseHealth}%`,`No timer · HP ${heroHealth}% · mana ${manaHealth}% · Bastion ${baseHealth}%`);
     const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement,gear=$('finaleGear') as HTMLButtonElement;
     gear.hidden=!g.raidGear;gear.disabled=!canPrep||!g.raidSupplyWindow();gear.textContent=F('Снаряжение','Gear');
+    const offer=prepSupply?finaleGearOffer(g):null,quick=$('finaleQuick') as HTMLButtonElement;
+    finaleQuickQuote=offer?{game:g,id:offer.item.id,kind:offer.kind,cost:offer.cost}:null;
+    quick.hidden=!offer;quick.disabled=!offer||!canPrep||!!quickPending;
+    if(offer){const item=t(offer.item.name),verb=offer.kind==='reforge'?F('Перековать','Reforge'):offer.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy');
+      quick.textContent=verb+' '+offer.cost+F(' з.','g');quick.title=verb+' '+item;quick.setAttribute('aria-label',verb+' '+item+' · '+offer.cost+F(' з.','g'));
+      $('finalePrepStatus').textContent+=F(' · Доступно: ',' · Available: ')+item;
+    }
+
     fountain.textContent=F('К фонтану','To fountain');fountain.disabled=!canPrep;
     repair.textContent=repairClose?F(`Ремонт ${repairPrice} з.`,`Repair ${repairPrice}g`):F('К ремонту','To repair');
-    repair.disabled=!canPrep||baseHealth>=99||g.gold<repairPrice;
+    repair.disabled=!canPrep||baseHealth>=99||g.gold<repairPrice;measureFinaleTray();
   }
   $('finaleBosses').setAttribute('aria-label',F('Боссы финальной битвы','Final bosses'));
   finaleButtons.forEach((button,i)=>{
@@ -2624,7 +2653,7 @@ function hud() {
   $('cBast').classList.toggle('alarm', alarm||critical);
   const bastionShortcut=F(`Бастион: ${Math.ceil(bastionHealth*100)}%. Нажми, чтобы подойти и открыть ремонт.`,`Bastion: ${Math.ceil(bastionHealth*100)}%. Select to approach and open repair.`);
   if(!same('bastion-shortcut',bastionShortcut)){$('cBast').title=bastionShortcut;$('cBast').setAttribute('aria-label',bastionShortcut);}
-  $('bastWarning').hidden = !alarm&&!critical;
+  $('bastWarning').hidden = !alarm&&!critical;const slowed=settings.smartSpeed===true&&!net&&g.state==='playing'&&bastionTempo.active&&speed===1;$('bastSlow').hidden=!slowed;if(slowed){const label=F('Защита темпа: скорость снижена','Speed safety: speed reduced');$('bastSlow').title=label;$('bastSlow').setAttribute('aria-label',label);}
   const alarmLabel=(critical?F('Критическое здоровье Бастиона','Bastion critically damaged'):F('Бастион под ударом','Bastion under attack'))+(damageText?' · '+damageText:'');
   if(!same('bastion-alarm',alarmLabel)){$('bastWarning').title=alarmLabel;$('bastWarning').setAttribute('aria-label',alarmLabel);}
   const auto = $('bastAuto'); auto.hidden = !g.autoRepair;
