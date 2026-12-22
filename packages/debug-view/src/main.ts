@@ -888,7 +888,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 32;
+const COOP_RULES = 33;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -2751,11 +2751,14 @@ function renderRouteResult(g:Game,receipt:{improved:boolean;saved:boolean}){
  el.textContent=routeName(id)+' · '+(receipt.improved?receipt.saved?F('Новый рекорд региона!','New region record!'):F('Победа, рекорд не сохранился','Won, record could not be saved'):g.state==='won'?F('Регион пройден','Region cleared'):F('Регион не пройден','Region not cleared'))+' · '+F(`Мир ${open}/5 · пройдено героем ${cleared}/5`,`World ${open}/5 · hero cleared ${cleared}/5`);
 }
 
-function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial'),watch:F('Дозор братства','Brotherhood Watch'),raid:F('Слаженный рейд','United Raid')}[id];}
-function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared'),watch:F('2–4 игрока: победа, Бастион ≥65% ОЗ, вклад каждого в 5 волн (250 урона или 100 лечения/ремонта)','2–4 players: win, Bastion ≥65% HP, each helps in 5 waves (250 damage or 100 allied healing/repair)'),raid:F('2–4 игрока: победа, два босса с вкладом каждого ≥3% ОЗ','2–4 players: win, two bosses with ≥3% HP damage from every member')}[id];}
+function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial'),watch:F('Дозор братства','Brotherhood Watch'),raid:F('Слаженный рейд','United Raid'),fortifier:F('Зодчий крепости','Fortress Architect'),arsenal:F('Мастер арсенала','Arsenal Master')}[id];}
+function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared'),watch:F('2–4 игрока: победа, Бастион ≥65% ОЗ, вклад каждого в 5 волн (250 урона или 100 лечения/ремонта)','2–4 players: win, Bastion ≥65% HP, each helps in 5 waves (250 damage or 100 allied healing/repair)'),raid:F('2–4 игрока: победа, два босса с вкладом каждого ≥3% ОЗ','2–4 players: win, two bosses with ≥3% HP damage from every member'),fortifier:F('Победа: построить 2 разных типа башен и улучшить башни хотя бы один раз','Win: build 2 different tower types and upgrade towers at least once'),arsenal:F('Победа: у героя 9 активных предметов экипировки, из них 2 разных перекованы. Печать личная.','Win: your hero has 9 equipped gear items, including 2 distinct reforged families. Personal seal.')}[id];}
 function contractLiveText(c:ContractProgress){
  if(c.failed)return F('Контракт не выполнен','Contract failed');
  const hp=Math.floor(c.bastionHealth*100);
+ if(c.id==='fortifier')return F('Типы башен: ','Tower types: ')+Math.min(2,c.build?.towerKinds??0)+'/2 · '+F('ур. ','lvl ')+Math.min(1,c.build?.towerLevel??0)+'/1';
+ if(c.id==='arsenal'){const all=c.build?.equipment??[],own=all[c.build?.player??0]??all[0];return F('Арсенал: ','Arsenal: ')+(own?.items??0)+'/9 · '+F('перековка ','reforge ')+Math.min(2,own?.reforged??0)+'/2';}
+
  if(c.id==='watch'){const waves=c.party?.waves??[];return F('Дозор: ','Watch: ')+F('ты ','you ')+Math.min(PARTY_WAVES,waves[me]??0)+'/'+PARTY_WAVES+' · '+F('отряд ','party ')+waves.filter(n=>n>=PARTY_WAVES).length+'/'+waves.length+' · '+hp+'%';}
  if(c.id==='raid'){
   const shares=c.party?.boss?.shares;const boss=shares?F('ты ','you ')+Math.min(3,Math.floor(((shares[me]??0)+1e-9)*100))+'% · '+F('отряд ','party ')+shares.filter(v=>v>=PARTY_BOSS_SHARE).length+'/'+shares.length:'';
@@ -2783,7 +2786,7 @@ function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
  el.dataset.outcome=p.completed&&receipt.saved?'completed':'failed';
  const head=document.createElement('b'),detail=document.createElement('small');
  head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
- detail.textContent=partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
+ detail.textContent=p.id==='fortifier'||p.id==='arsenal'?contractRule(p.id)+' · '+contractLiveText({...p,failed:false}):partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
  el.replaceChildren(head,detail);
 }
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;
@@ -2838,7 +2841,9 @@ function renderRealmContracts(){
   const medal=id?locked?F('Откроется за три контракта','Unlock: complete all three'):F(`Рекорд ${best}/4 · +${Math.max(0,tier-best)} печатей`,`Best ${best}/4 · +${Math.max(0,tier-best)} seals`):'';
   return `<button type="button" data-contract="${id??''}" aria-pressed="${id===current}" ${locked||saved?'disabled':''}><b>${escapeHtml(name)}</b><small>${escapeHtml(rule)}</small>${medal?'<small>'+escapeHtml(medal)+'</small>':''}</button>`;
  }).join('');
- T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. В группе условия общие для всех.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Group contracts share objectives across all players.'));
+ T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. В группе «Мастер арсенала» — личное испытание, остальные — общие.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Arsenal Master is personal; other group objectives are shared.'));
+ if(current==='fortifier')$('realmContractInfo').textContent+=F(' Сохрани золото на две разные башни и одно улучшение; разрушение башни не отменяет её постройку.',' Save gold for two different towers and one upgrade; a destroyed tower still counts as built.');
+ if(current==='arsenal')$('realmContractInfo').textContent+=F(' Снабженец заполнит комплект и затем перекуёт предметы; расходники и рюкзак не считаются.',' Quartermaster fills the loadout then reforges gear; consumables and backpack do not count.');
  const groupOnly=partyContract(selectedContract);
  ($('realmSolo') as HTMLButtonElement).disabled=groupOnly;
  $('realmSolo').textContent=groupOnly?F('Нужны 2–4 игрока','Requires 2–4 players'):selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');

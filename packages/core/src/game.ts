@@ -198,12 +198,23 @@ export class Game {
     live.sort((a,b)=>Math.min(...b[1].shares)-Math.min(...a[1].shares)||a[0]-b[0]);
     return {players:this.playerCount,waves:this.partyWaves.slice(0,this.playerCount).map(row=>row.filter(n=>n>=PARTY_WAVE_CREDIT).length),jointBosses:this.partyJointBosses,...(this.expedition?.contract==='watch'?{waveCredit:this.partyWaves.slice(0,this.playerCount).map(row=>Math.floor(row[this.wave-1]??0))}:{}),...(live[0]?{boss:{id:live[0][0],gen:live[0][1].gen,shares:[...live[0][1].shares]}}:{})};
   }
+  /** Current active, paid build, not purchased-and-sold items or backpack. */
+  private contractBuildFacts(){
+    const kinds=this.contractTowerKinds;
+    const equipment=Array.from({length:this.playerCount},(_,p)=>{
+      const h=(p===this.cur?this.hero:this.slots[p]?.hero) as HeroState;
+      const items=h.items.filter(id=>{const it=this.item(id);return it&&!it.consumable;});
+      const refined=new Set(items.filter(id=>reforgeEligible(this.item(id))&&reforgeRank(this.c.items,h.reforges,id)>0).map(id=>reforgeFamily(this.c.items,id)));
+      return {items:items.length,reforged:refined.size};
+    });
+    return {towerKinds:kinds.size,towerLevel:this.towerLevel,player:this.cur,equipment};
+  }
   /** Computed from deterministic engine events, so replay restores challenge progress. */
   expeditionContract():ContractProgress|undefined {
     const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
     if(!id||!tier)return;
     const b=this.bastionId;
-    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {})});
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {})});
   }
 
   private partyBarriers=new Map<number,{source:number;amount:number;end:number}>();
@@ -2788,6 +2799,7 @@ export class Game {
   // the waves (a share of a common enemy's health per shot), so they stay useful on every map.
   static readonly TOWER_MAX = 4; static readonly TOWER_LEVEL_MAX = 5;
   static readonly TOWER_ELEM: Record<TowerKind, number> = { arrow: 0, fire: 3, ice: 2, poison: 4 };
+  private contractTowerKinds=new Set<TowerKind>();
   towerIds: number[] = []; towerLevel = 0; readonly towerKind = new Map<number, TowerKind>();
   towerSlots() { return [0, 1, 2, 3].map(k => { const a = Math.PI / 8 + k * Math.PI / 2, r = this.c.map.plazaRadius - 2.5; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }); }
   towersAlive() { return this.towerIds.filter(id => id >= 0 && this.w.alive[id] && this.w.kind[id] === KIND.summon).length; }
@@ -2804,7 +2816,7 @@ export class Game {
     w.x[id] = slots[free].x; w.y[id] = slots[free].y; w.r[id] = 1.1; w.speed[id] = 0; w.range[id] = 11; w.projSpeed[id] = 22;
     w.atkInt[id] = kind === 'ice' ? 1.2 : kind === 'arrow' ? 0.8 : 1.0;
     this.summonLife[id] = Infinity; this.clearElem(id); this.elemOf[id] = Game.TOWER_ELEM[kind];
-    this.towerIds[free] = id; this.towerKind.set(id, kind);
+    this.towerIds[free] = id; this.towerKind.set(id, kind); if(this.expedition?.contract==='fortifier')this.contractTowerKinds.add(kind);
     this.refreshTowers(); w.hp[id] = w.maxHp[id];
     this.events.push({ t: 'towerBuilt', kind, x: w.x[id], y: w.y[id] });
     return true;
