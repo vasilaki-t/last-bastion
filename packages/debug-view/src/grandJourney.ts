@@ -6,7 +6,7 @@ export type JourneyLeg={route:ExpeditionRouteId;medal:boolean};
 export type JourneyPending={id:string;route:ExpeditionRouteId};
 export type GrandTrail={tier:ContractTier;legs:JourneyLeg[];pending?:JourneyPending};
 export type GrandHero={trail?:GrandTrail;records:Partial<Record<ContractTier,number>>};
-export type GrandProfile={version:1;heroes:Record<string,GrandHero>};
+export type GrandProfile={version:1;heroes:Record<string,GrandHero>;lastHero?:string};
 export const emptyGrand=():GrandProfile=>({version:1,heroes:{}});
 export const grandHero=(p:GrandProfile,hero:string):GrandHero=>Object.hasOwn(p.heroes,hero)?p.heroes[hero]:{records:{}};
 const heroOk=(x:string)=>Object.hasOwn(content.heroes,x);
@@ -35,10 +35,11 @@ export function readGrand(raw:string|null):GrandProfile|null{
    }
    out.heroes[hero]={records,...(trail?{trail}:{})};
   }
+  if(x.lastHero!==undefined){if(typeof x.lastHero!=='string'||!heroOk(x.lastHero)||!Object.hasOwn(out.heroes,x.lastHero))return null;out.lastHero=x.lastHero;}
   return out;
  }catch{return null;}
 }
-const update=(p:GrandProfile,hero:string,h:GrandHero):GrandProfile=>({version:1,heroes:{...p.heroes,[hero]:h}});
+const update=(p:GrandProfile,hero:string,h:GrandHero,remember=true):GrandProfile=>({version:1,heroes:{...p.heroes,[hero]:h},...(remember?{lastHero:hero}:p.lastHero?{lastHero:p.lastHero}:{})});
 export function startGrand(p:GrandProfile,hero:string,tier:ContractTier):GrandProfile{
  if(!heroOk(hero)||!isTier(tier))return p;const h=grandHero(p,hero);return update(p,hero,{...h,trail:{tier,legs:[]}});
 }
@@ -59,17 +60,25 @@ export function advanceGrand(p:GrandProfile,r:GrandResult):{profile:GrandProfile
  const records={...h.records};if(complete)records[t.tier]=Math.max(records[t.tier]??0,legs.filter(x=>x.medal).length);
  return {profile:update(p,r.hero,{records,trail:{tier:t.tier,legs}}),matched:true,advanced:true,complete};
 }
+export function preferredGrand(p:GrandProfile):{hero:string;trail:GrandTrail}|undefined{
+ const unfinished=Object.entries(p.heroes).filter(([,h])=>h.trail&&h.trail.legs.length<GRAND_LEGS);
+ const preferred=p.lastHero&&unfinished.find(([id])=>id===p.lastHero);
+ const choice=preferred||unfinished.sort((a,b)=>b[1].trail!.legs.length-a[1].trail!.legs.length)[0];
+ if(choice)return {hero:choice[0],trail:choice[1].trail!};
+ const completed=p.lastHero&&p.heroes[p.lastHero]?.trail?{hero:p.lastHero,trail:p.heroes[p.lastHero].trail!}:undefined;
+ return completed;
+}
 export function grandRecord(p:GrandProfile,hero:string){const h=grandHero(p,hero);return Object.entries(h.records).sort((a,b)=>Number(b[0])-Number(a[0]))[0];}
 /** The transfer file carries cleared frontiers, never a binding to an active game. */
 export function portableGrand(p:GrandProfile):GrandProfile{
- const out=emptyGrand();for(const [hero,h] of Object.entries(p.heroes)){const t=h.trail;out.heroes[hero]={records:{...h.records},...(t?{trail:{tier:t.tier,legs:t.legs.map(l=>({...l}))}}:{})};}return out;
+ const out=emptyGrand();if(p.lastHero)out.lastHero=p.lastHero;for(const [hero,h] of Object.entries(p.heroes)){const t=h.trail;out.heroes[hero]={records:{...h.records},...(t?{trail:{tier:t.tier,legs:t.legs.map(l=>({...l}))}}:{})};}return out;
 }
 export function mergeGrand(a:GrandProfile,b:GrandProfile):GrandProfile{
  const incoming=portableGrand(b);let out=a;
  for(const [hero,src] of Object.entries(incoming.heroes)){
   const own=grandHero(a,hero),records={...own.records};
   for(const t of [1,2,3,4] as const)if(src.records[t]!==undefined)records[t]=Math.max(records[t]??0,src.records[t]!);
-  const trail=own.trail??src.trail;out=update(out,hero,{records,...(trail?{trail}:{})});
+  const trail=own.trail??src.trail;out=update(out,hero,{records,...(trail?{trail}:{})},false);
  }
- return out;
+ if(!out.lastHero&&incoming.lastHero)out={...out,lastHero:incoming.lastHero};return out;
 }

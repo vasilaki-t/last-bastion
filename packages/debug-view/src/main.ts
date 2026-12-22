@@ -1,4 +1,4 @@
-import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame} from './grandJourney';
+import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame,preferredGrand} from './grandJourney';
 import {finaleTargets} from './finaleTargets';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
@@ -24,6 +24,7 @@ import {marchDef,marchChoice,marchAid} from './fifthMarches';
 import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
+import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
@@ -121,6 +122,7 @@ const sharedHeroXp=(id:string)=>journeyProgress(readMastery(),id,readJourneySour
 installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, sharedHeroXp, renderMastery,
   (hero, opponent, won, id)=>saveJournal({id,hero,difficulty:'arena',mode:'arena',chapter:0,wave:opponent,level:0,kills:0,won,at:Date.now(),seconds:0}));
 installFriendlyDuel($('friendlyDuel'),$('friendlyBtn') as HTMLButtonElement,$('start'),previews);
+const refreshTacticLaunch=installTacticSchool($('tacticSchool'),$('tacticBtn') as HTMLButtonElement,$('start'),previews);
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content, abil: () => ({ ICON, ABIL_ICON, names, describeAbility }) }; // debug: item reference sheets
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
@@ -128,8 +130,9 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
 const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
 function renderMastery() {
+  refreshGrandLaunch();refreshTacticLaunch();
   $('profileBackupTitle').textContent=F('Резервная копия профиля','Profile backup');
-  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, рубежи Великого похода, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, Grand Expedition frontiers, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
+  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, отметки Школы тактики, рубежи Великого похода, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, Tactical School marks, Grand Expedition frontiers, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
   $('profileExport').textContent=F('Скачать профиль','Download profile');
   $('profileImportBtn').textContent=F('Восстановить профиль','Restore profile');
   const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
@@ -182,7 +185,7 @@ $('masteryDetail').addEventListener('click',e=>{
     case 'campaign':{const tag=$('heroes').querySelector<HTMLElement>(`button[data-h="${id}"]`);tag?.scrollIntoView({block:'center',behavior:'smooth'});tag?.focus({preventScroll:true});break;}
   }
 });
-addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===ACADEMY_V2_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY)renderMastery();});
+addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===ACADEMY_V2_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY||e.key===GRAND_KEY||e.key==='lb_tactical_school_v1')renderMastery();});
 addEventListener('lb-menu-refresh',renderMastery);
 renderMastery();
 $('heroes').addEventListener('click', e => {
@@ -2718,9 +2721,10 @@ function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
 const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
-menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');
+menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');refreshGrandLaunch();
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 3 босса');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
+menuAction('tacticBtn','arena','Школа тактики','11 задач · изучите сильные стороны героев');refreshTacticLaunch();
 menuAction('friendlyBtn','arena','Дуэль с другом','С другом или офлайн · равные условия');
 menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
 menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
@@ -2924,7 +2928,9 @@ function renderRealm(){
 // advance a journey unless their exact saved run id was bound to its next stage.
 let grandChoice:ExpeditionRouteId='meadow',grandReturnGame:Game|null=null,grandAutoRepair=true,grandAutoGear=true,grandAutoBuilder=false;
 function loadGrand(){return readGrand(store().getItem(GRAND_KEY));}
-function writeGrand(p:ReturnType<typeof emptyGrand>){if(!canPersistRun())return false;try{const raw=JSON.stringify(p);store().setItem(GRAND_KEY,raw);return store().getItem(GRAND_KEY)===raw;}catch{return false;}}
+function writeGrand(p:ReturnType<typeof emptyGrand>){if(!canPersistRun())return false;try{const raw=JSON.stringify(p);store().setItem(GRAND_KEY,raw);const ok=store().getItem(GRAND_KEY)===raw;if(ok)refreshGrandLaunch();return ok;}catch{return false;}}
+function refreshGrandLaunch(){const b=$('grandBtn'),title=b.querySelector('b'),sub=b.querySelector('small');if(!title||!sub)return;const p=loadGrand(),last=p&&preferredGrand(p);title.textContent=last&&last.trail.legs.length<GRAND_LEGS?F('Продолжить Великий поход','Continue Grand Expedition'):F('Великий поход','Grand Expedition');sub.textContent=last?heroLabelForGrand(last.hero)+' · '+F('Рубежи ','Frontiers ')+last.trail.legs.length+'/6 · '+t(content.difficulty[grandDifficulty(last.trail.tier)].name):F('Шесть рубежей · один герой','Six frontiers · one hero');}
+function heroLabelForGrand(id:string){return t(content.heroes[id]?.name??id);}
 function earnGrand(g:Game){
  const p=loadGrand(),result=grandResultFromGame(g,!net);if(!p||!result)return {matched:false,advanced:false,complete:false,saved:true};
  const r=advanceGrand(p,result);
@@ -2974,7 +2980,7 @@ function openRealm(){
 function closeRealm(focus=true){
   $('realmOv').hidden=true;$('start').inert=false;if(focus)$('realmBtn').focus();
 }
-$('realmBtn').onclick=openRealm;$('grandBtn').onclick=()=>{openRealm();$('grandJourney').scrollIntoView({block:'start'});};$('realmClose').onclick=()=>closeRealm();
+$('realmBtn').onclick=openRealm;$('grandBtn').onclick=()=>{const p=loadGrand(),last=p&&preferredGrand(p);if(last){realmHero.value=last.hero;realmDiff.value=grandDifficulty(last.trail.tier);showRealmTarget();}openRealm();$('grandJourney').scrollIntoView({block:'start'});};$('realmClose').onclick=()=>closeRealm();
 realmHero.onchange=renderRealm;
 $('realmLoadouts').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-profile-style]'),style=readEquipmentStyle(b?.dataset.profileStyle);if(!style)return;
@@ -3095,7 +3101,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+

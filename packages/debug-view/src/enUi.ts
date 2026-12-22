@@ -256,6 +256,8 @@ export const enUi=pairs(`
 Арена чемпионов|Champions' Arena
 Дуэли один на один|One-on-one duels
 Великий поход|Grand Expedition
+Школа тактики|Tactical School
+11 задач · изучите сильные стороны героев|11 puzzles · explore hero strengths
 Шесть рубежей · один герой|Six frontiers · one hero
 Дуэль с другом|Friendly duel
 С другом или офлайн · равные условия|Friend or offline · fair start

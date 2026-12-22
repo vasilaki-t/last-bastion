@@ -50,3 +50,12 @@ it('uses actual won game final-wave accounting, not the pre-final clearedWave va
  const r=grandResultFromGame(g,true)!;expect(r.cleared).toBe(10);expect(r.won).toBe(true);expect(grandResultFromGame(g,false)).toBeUndefined();
  const p=bindGrand(startGrand(emptyGrand(),hero,1),hero,'meadow','realrun01');expect(advanceGrand(p,r).advanced).toBe(true);
 });
+import {preferredGrand} from '../../debug-view/src/grandJourney';
+it('remembers the last selected unfinished hero and tier without replacing a local journey on import',()=>{
+ let p=startGrand(emptyGrand(),'warrior',1);p=startGrand(p,'mage',3);expect(preferredGrand(p)?.hero).toBe('mage');expect(preferredGrand(p)?.trail.tier).toBe(3);
+ p=bindGrand(p,'warrior','meadow','lastwarrior');expect(preferredGrand(readGrand(JSON.stringify(p))!)?.hero).toBe('warrior');
+ const local=startGrand(emptyGrand(),'archer',2),merged=mergeGrand(local,p);
+ expect(preferredGrand(merged)?.hero).toBe('archer');expect(preferredGrand(merged)?.trail.tier).toBe(2);
+ const old=readGrand(JSON.stringify({version:1,heroes:{mage:{records:{},trail:{tier:4,legs:[]}}}}))!;
+ expect(preferredGrand(old)?.hero).toBe('mage');
+});

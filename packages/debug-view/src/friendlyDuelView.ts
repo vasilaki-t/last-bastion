@@ -9,15 +9,15 @@ import {readDuelReplay,roundAlternatives,outcome,type ReplayTrace,type ReplayRou
 import {FRIENDLY_HISTORY_KEY as HISTORY,PRACTICE_HISTORY_KEY as PRACTICE_HISTORY,DUEL_HISTORY_LIMIT,validRecordReplay,type DuelHistoryEntry as Entry} from './duelHistory';
 const f=(ru:string,en:string)=>getLocale()==='en'?en:ru;
 const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const heroName=(id:ArenaHero)=>{const h=ARENA_HEROES[id];return getLocale()==='en'&&'nameEn'in h?h.nameEn:t(h.name);};
+export const heroName=(id:ArenaHero)=>{const h=ARENA_HEROES[id];return getLocale()==='en'&&'nameEn'in h?h.nameEn:t(h.name);};
 const skillName=(k:DuelKit)=>getLocale()==='en'?(expandedStyle(k.hero,k.alt)?.nameEn??t(k.alt?ARENA_HEROES[k.hero].alt:ARENA_HEROES[k.hero].skill)):(k.alt?ARENA_HEROES[k.hero].alt:ARENA_HEROES[k.hero].skill);
-const actName=(a:ArenaAction)=>({advance:f('Вперёд','Advance'),retreat:f('Назад','Retreat'),quick:f('Быстрый удар','Quick strike'),heavy:f('Тяжёлый удар','Heavy strike'),guard:f('Стойка','Guard'),skill:f('Умение','Skill')})[a];
+export const actName=(a:ArenaAction)=>({advance:f('Вперёд','Advance'),retreat:f('Назад','Retreat'),quick:f('Быстрый удар','Quick strike'),heavy:f('Тяжёлый удар','Heavy strike'),guard:f('Стойка','Guard'),skill:f('Умение','Skill')})[a];
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
 const HERO_IDS=Object.keys(ARENA_HEROES) as ArenaHero[];
 type Lobby={mode:'friendly';rules:number;ready:boolean;kit:DuelKit};
 const readLobby=(raw:unknown):Lobby|undefined=>{if(!raw||typeof raw!=='object')return;const v=raw as Partial<Lobby>,kit=readDuelKit(v.kit);return v.mode==='friendly'&&v.rules===FRIENDLY_RULES&&typeof v.ready==='boolean'&&kit?{mode:'friendly',rules:FRIENDLY_RULES,ready:v.ready,kit}:undefined;};
 function history(key=HISTORY):Entry[]{try{const raw=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(raw)?raw.filter((x:Entry)=>x&&typeof x.gid==='string'&&HERO_IDS.includes(x.hero)&&HERO_IDS.includes(x.opponent)&&['win','loss','draw'].includes(x.result)&&Number.isInteger(x.rounds)&&Number.isFinite(x.at)).slice(0,DUEL_HISTORY_LIMIT):[];}catch{return [];}}
-function skillBrief(k:DuelKit){
+export function skillBrief(k:DuelKit){
  const h=duelStats(k),s=duelSkill(k);
  const parts=[f('Дальность ','Reach ')+(h.range+(s.reach??0))];
  if(s.summon)parts.push(f('Дракон: 12 урона в радиусе 1 клетки, 2 хода','Dragon: 12 damage within 1 cell for 2 rounds'));
@@ -38,7 +38,7 @@ function skillBrief(k:DuelKit){
  if(s.attackBonus)parts.push(f('против атаки +','against attack +')+s.attackBonus);
  return parts.join(' · ');
 }
-function actionBrief(s:FriendlyDuel,me:Side,a:ArenaAction){
+export function actionBrief(s:FriendlyDuel,me:Side,a:ArenaAction){
  const p=s.players[me],h=duelStats(p),gap=s.players[1].cell-s.players[0].cell;
  const detail=({advance:f('Клеток: ','Cells: ')+(h.range===1&&gap>=3?2:1),retreat:f('1 клетка','1 cell'),quick:f('Урон ','DMG ')+h.damage+' · '+f('силы ','STA ')+friendlyCost(a),heavy:f('Урон ','DMG ')+(h.damage+9)+' · '+f('силы ','STA ')+friendlyCost(a),guard:p.guardStreak>=3?f('Нужен другой ход','Change action'):f('Защита ','Guard ')+Math.round((.5-.15*Math.min(2,p.guardStreak))*100)+'% · +'+(p.guardStreak>=2?1:3),skill:skillName(p)+' · '+f('силы 3','STA 3')})[a];
  return detail;
