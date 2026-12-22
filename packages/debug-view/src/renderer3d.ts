@@ -3,6 +3,7 @@
 // The game logic never sees it.
 import * as THREE from 'three';
 import { addSunkenScenery } from './sunkenScenery';
+import {SCENERY_SIGHT_GLSL,SCENERY_SIGHT_DISCARD,sightObstructed,type SightStructure} from './scenerySight';
 import { landAt, roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
 import { content, farm, maps, academyCourtPalette, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
@@ -27,17 +28,22 @@ const PHONE = typeof innerWidth === 'number' && Math.min(innerWidth, innerHeight
 const uSnow = { value: 0 };
 /** Seconds, for the wind that sways instanced trees and bushes. */
 const uWind = { value: 0 };
-/** The hero's position: trees standing between it and the camera are drawn see-through. */
-const uHero = { value: new THREE.Vector3() };
+/** Shared sight capsules, updated once per frame; no simulation changes. */
+const uHeroSight={value:new THREE.Vector4()};
+const uEnemySight={value:new THREE.Vector4()};
+const uSightHeight={value:new THREE.Vector2(2.4,2.4)};
+const uSightView={value:new THREE.Vector3(120,138,120).normalize()};
 /** Stone masonry on grey walls, shingles on sloped roofs, snow on upward faces in winter — all from world position,
  * no textures. Applied to the vertex-coloured scenery (Bastion, houses, gates, fountain, trees). */
-function decorate<M extends THREE.Material>(m: M): M {
+function decorate<M extends THREE.Material>(m: M, cutaway=false,structureFade={value:0},worldHeight=false): M {
   m.onBeforeCompile = sh => {
-    sh.uniforms.uSnow = uSnow; sh.uniforms.uWind = uWind; sh.uniforms.uHero = uHero;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN; varying float vSee; uniform float uWind; uniform vec3 uHero;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float sw = max(0.0, transformed.y - 0.8); vec3 ip = instanceMatrix[3].xyz; transformed.x += sin(uWind * 1.4 + ip.x * 0.31 + ip.z * 0.17) * 0.035 * sw; transformed.z += cos(uWind * 1.1 + ip.z * 0.27 + ip.x * 0.05) * 0.025 * sw;\n  vec2 rel = ip.xz - uHero.xz; float along = dot(rel, vec2(0.7071)), side = abs(dot(rel, vec2(0.7071, -0.7071)));\n  vSee = step(0.0, along) * step(along, 14.0) * step(side, 3.2) * step(1.2, transformed.y + 0.001) * step(0.5, uHero.y); }\n#else\nvSee = 0.0;\n#endif\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+    sh.uniforms.uSnow = uSnow; sh.uniforms.uWind = uWind;
+    if(cutaway){sh.uniforms.uHeroSight=uHeroSight;sh.uniforms.uEnemySight=uEnemySight;sh.uniforms.uSightHeight=uSightHeight;sh.uniforms.uSightView=uSightView;sh.uniforms.uStructureFade=structureFade;}
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN; uniform float uWind;'+(cutaway?' varying float vLocalHeight;':''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n'+(worldHeight?'#if 0':'#ifdef USE_INSTANCING')+'\n{ float sw = max(0.0, transformed.y - 0.8); vec3 ip = instanceMatrix[3].xyz; transformed.x += sin(uWind * 1.4 + ip.x * 0.31 + ip.z * 0.17) * 0.035 * sw; transformed.z += cos(uWind * 1.1 + ip.z * 0.27 + ip.x * 0.05) * 0.025 * sw; }\n#endif\nvDN = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef USE_INSTANCING\nvDW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif'+(cutaway?(worldHeight?'\nvLocalHeight=vDW.y;':'\nvLocalHeight=transformed.y;'):''));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vDW; varying vec3 vDN; varying float vSee; uniform float uSnow;
+      varying vec3 vDW; varying vec3 vDN; uniform float uSnow;
+      ${cutaway?SCENERY_SIGHT_GLSL:''}
       float dh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -54,10 +60,10 @@ function decorate<M extends THREE.Material>(m: M): M {
         }
         if (uSnow > 0.5) c = mix(c, vec3(0.93, 0.96, 1.0), smoothstep(0.42, 0.7, n.y) * 0.88);
         diffuseColor.rgb = c;
-        if (vSee > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard; // see-through checkerboard
+        ${cutaway?SCENERY_SIGHT_DISCARD:''}
       }`);
   };
-  m.customProgramCacheKey = () => 'decorated';
+  m.customProgramCacheKey = () => cutaway?(worldHeight?'decorated-cutaway-world':'decorated-cutaway'):'decorated';
   return m;
 }
 const mat = (color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
@@ -203,12 +209,14 @@ export class Renderer3D {
   /** Current map and theme; setMap() rebuilds the scenery for another chapter. */
   map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert' = 'meadow';
   private mapGroup = new THREE.Group();
+  private sightStructures:(SightStructure&{fade:{value:number}})[]=[];
+  private bastionSight={value:0};
   setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert') {
     if (m === this.map && theme === this.theme) return;
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
-    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];
+    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];this.sightStructures=[];this.bastionSight.value=0;
     this.buildMap();
     const winter = theme === 'winter';
     const ash = theme === 'ash';
@@ -273,7 +281,7 @@ export class Renderer3D {
         G.add(deck);
       }
     }
-    if(m.islands)addSunkenScenery(G);
+    if(m.islands)addSunkenScenery(G,mat=>decorate(mat,true,{value:0},true));
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
     const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
@@ -340,13 +348,15 @@ export class Renderer3D {
         tg.boundingBox = new THREE.Box3(new THREE.Vector3(cx - cs / 2, -1, cz - cs / 2), new THREE.Vector3(cx + cs / 2, 19, cz + cs / 2));
         const tile = new THREE.Mesh(tg, gm); tile.receiveShadow = true; if(!m.islands)G.add(tile);else tg.dispose();
       } }
-    const vmat = () => decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
-    const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0) => { const o = new THREE.Mesh(geo, vmat()); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
+    const vmat = (cutaway=false,fade={value:0}) => decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),cutaway,fade);
+    const add = (geo: THREE.BufferGeometry, x: number, z: number, ry = 0, cutaway=false) => {
+      const fade={value:0};if(cutaway){geo.computeBoundingBox();const bounds=geo.boundingBox!;this.sightStructures.push({x,z,radius:Math.max(Math.abs(bounds.min.x),Math.abs(bounds.max.x),Math.abs(bounds.min.z),Math.abs(bounds.max.z)),height:bounds.max.y,fade});}
+      const o = new THREE.Mesh(geo, vmat(cutaway,fade)); o.position.set(x, 0, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
     // Road edge stones.
     const edgeStones = new THREE.InstancedMesh(edgeStoneGeo(), vmat(), 700); let ne = 0;
     for (const g of m.gates) {
       const gate = gateGeo(), [gx, gy] = g.road[0];
-      add(gate, gx, gy, Math.atan2(-gx, -gy));
+      add(gate, gx, gy, Math.atan2(-gx, -gy),true);
       // Portal: a swirling violet vortex inside the gate arch (shader on one quad).
       this.portalMat ??= new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: this.uTime },
@@ -423,9 +433,9 @@ export class Renderer3D {
           gl_FragColor = vec4(c, 0.88); }`,
     })); water.position.set(f.x, 0.42, f.y);
     G.add(water); this.water = water;
-    for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry); }
+    for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry,true); }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
-    const conifers = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat()), rounds = new Chunked(roundTreeGeo(winter, ash, swamp, desert), vmat());
+    const conifers = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat(true)), rounds = new Chunked(roundTreeGeo(winter, ash, swamp, desert), vmat(true));
     const bushes = new Chunked(bushGeo(), vmat()), rocks = new Chunked(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a));
     let nc = 0, nr = 0, nb = 0, k = 0;
     const lift = (x: number, y: number) => { const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - halfMap + 6); return { edge, h: Math.min(18, edge * edge * 0.04 + edge * 0.5) }; };
@@ -445,7 +455,7 @@ export class Renderer3D {
     }
     conifers.count = nc; rounds.count = nr; bushes.count = nb; rocks.count = k;
     // Beyond the battlefield: a dense, taller forest on the rim hills (decoration only, out of reach, no shadows).
-    if(!m.islands){ const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat()); let nf = 0;
+    if(!m.islands){ const n = PHONE ? 360 : 700, far = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat(true)); let nf = 0;
       for (let i = 0; i < n * 6 && nf < n; i++) {
         const x = (r() - 0.5) * (m.size + 230), y = (r() - 0.5) * (m.size + 230), d = Math.max(Math.abs(x), Math.abs(y));
         if (d < halfMap + 36 || roadDist(x, y) < 8) continue;
@@ -529,9 +539,9 @@ export class Renderer3D {
   }
   private buildBastion() {
     const g = new THREE.Group(), r = this.map.bastion.radius, geo = bastionGeo(r);
-    const stone = decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
+    const stone = decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),true,this.bastionSight);
     this.stoneMat = stone;
-    g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }))));
+    g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),true,this.bastionSight)));
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1).translate(0.9, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
     flag.position.set(0, 13.2, 0); flag.name = 'flag'; g.add(flag);
     g.traverse(o => { o.castShadow = true; o.receiveShadow = true; });
@@ -773,7 +783,26 @@ export class Renderer3D {
     const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
     // Far back along the same view line (orthographic: no change in size), so tall hills at the map's rim are never cut by the near plane.
     this.camera.position.set(this.target.x + 120 + (Math.random() - 0.5) * sk, 138 + (Math.random() - 0.5) * sk, this.target.z + 120 + (Math.random() - 0.5) * sk);
-    this.camera.lookAt(this.target); this.wCenter.value.copy(this.target); uHero.value.set(tx, w.alive[h] ? 1 : 0, ty);
+    this.camera.lookAt(this.target); this.wCenter.value.copy(this.target);
+    uSightView.value.copy(this.camera.position).sub(this.target).normalize();
+    uHeroSight.value.set(tx,.55,ty,w.alive[h]?Math.max(1.75,w.r[h]+.9):0);
+    uSightHeight.value.x=2.45;
+    const explicit=g.focusedEnemy(),auto=w.alive[h]?w.validTarget(h):-1;
+    const visibleTarget=explicit>=0?explicit:auto>=0&&w.gap(h,auto)<12?auto:-1;
+    if(visibleTarget>=0&&w.kind[visibleTarget]===KIND.enemy&&w.alive[h]){
+      const i=visibleTarget,boss=!!(w.flags[i]&FLAG.boss),r=w.r[i];
+      uEnemySight.value.set(this.gen[i]===w.gen[i]?this.sx[i]:w.x[i],.55,this.gen[i]===w.gen[i]?this.sy[i]:w.y[i],Math.max(1.65,r*(boss?1.4:1.25)+.55));
+      uSightHeight.value.y=Math.max(1.8,r*(boss?3.1:2.4));
+    }else{uEnemySight.value.w=0;}
+    const a=uHeroSight.value,e=uEnemySight.value;
+    const heroSight={x:a.x,y:a.y,z:a.z,radius:a.w,height:uSightHeight.value.x};
+    const enemySight={x:e.x,y:e.y,z:e.z,radius:e.w,height:uSightHeight.value.y};
+    const fadeStep=(o:SightStructure,fade:{value:number})=>{
+      const want=(sightObstructed(heroSight,uSightView.value,o)||sightObstructed(enemySight,uSightView.value,o)) ? .65 : 0;
+      fade.value+=(want-fade.value)*(1-Math.exp(-Math.max(0,dt)*14));
+    };
+    for(const o of this.sightStructures)fadeStep(o,o.fade);
+    if(!g.c.map.trainingArena)fadeStep({x:g.c.map.bastion.x,z:g.c.map.bastion.y,radius:g.c.map.bastion.radius+.5,height:13.2},this.bastionSight);else this.bastionSight.value=0;
     this.sun.position.set(this.target.x + 22, 48, this.target.z + 12); this.sun.target.position.copy(this.target);
     const camQ = this.camera.quaternion;
     const cls = g.heroClassOf(g.cur) || 'warrior';

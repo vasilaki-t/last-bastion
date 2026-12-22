@@ -3,7 +3,7 @@ import * as THREE from 'three';
 type Block=[number,number,number,number,number,number,number?];
 const stone=0x65787b, worn=0x415d60, gold=0xffbd69;
 /** Landmark geometry only; the map's island and bridge data own collision. */
-export function addSunkenScenery(group:THREE.Group):void {
+export function addSunkenScenery(group:THREE.Group,cutaway:(material:THREE.Material)=>THREE.Material=m=>m):void {
   const blocks:Block[]=[], moss:Block[]=[], lights:Block[]=[], waters:Block[]=[];
   const block=(x:number,z:number,w:number,h:number,d:number,base=0,yaw=0)=>blocks.push([x,base+h/2,z,w,h,d,yaw]);
   const cap=(x:number,z:number,w:number,h:number,d:number,base=0,yaw=0)=>moss.push([x,base+h/2,z,w,h,d,yaw]);
@@ -55,8 +55,8 @@ export function addSunkenScenery(group:THREE.Group):void {
     });
     b.instanceMatrix.needsUpdate=true;group.add(b);
   };
-  batch('Sunken Keep: ruin masonry',blocks,new THREE.MeshStandardMaterial({color:stone,roughness:.95}));
-  batch('Sunken Keep: moss and coping',moss,new THREE.MeshStandardMaterial({color:worn,roughness:.94}));
+  batch('Sunken Keep: ruin masonry',blocks,cutaway(new THREE.MeshStandardMaterial({color:stone,roughness:.95})));
+  batch('Sunken Keep: moss and coping',moss,cutaway(new THREE.MeshStandardMaterial({color:worn,roughness:.94})));
   batch('Sunken Keep: crossing beacons',lights,new THREE.MeshBasicMaterial({color:gold}));
   batch('Sunken Keep: pale ripples',waters,new THREE.MeshBasicMaterial({color:0xa0c5be,transparent:true,opacity:.18,depthWrite:false}));
 }
