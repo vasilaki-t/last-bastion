@@ -12,12 +12,12 @@ import { bastionGeo, bushGeo, coniferGeo, edgeStoneGeo, fountainGeo, gateGeo, la
 import { enemyModel, heroModel, heroRig, outlineMaterial, summonModel, toonGradient, walkMaterial, type HeroRig } from './models';
 import { SUMMON_TYPES } from '@lb/core';
 
-const TYPE_COL: Record<string, number> = { catapult: 0x8a6a42, raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a };
+const TYPE_COL: Record<string, number> = { catapult: 0x8a6a42, raider: 0xc8503a, hound: 0xd8893a, crossbow: 0xb06ad0, plate: 0x8a8f9a, healer: 0x5ab070, warlock: 0x7a5ae0, bomber: 0xe0b83a, guardian: 0x9a7a5a, swarm_queen: 0xb04aa0, rift_lord: 0x6a1a8a, frost_titan: 0x8ec8e8, void_herald: 0x3a1a5a, siege_breaker: 0xd9853c, bog_matron: 0x92ad4c, storm_regent: 0x68edff };
 const DRAKE = SUMMON_TYPES.indexOf('drake'), TOWER = SUMMON_TYPES.indexOf('tower');
 const ELEM_COL = [0xffffff, 0xd8f4ff, 0x8ad8ff, 0xff7a2a, 0x8ae04a];
 const STORM_SKY = new THREE.Color(0xc89a58);
 const AFFIX_IDS = ((content.combat as unknown as { waveAffixes?: { id: string }[] }).waveAffixes ?? []).map(a => a.id);
-export const HERO_COL: Record<string, number> = { lera: 0x2a7a5a, roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8 };
+export const HERO_COL: Record<string, number> = { lera: 0x2a7a5a, roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8, vera: 0xffbc70, sokol: 0x89d2c4, niva: 0x9edb75, ravna: 0xffad60, mirra: 0x86fce1 };
 const CAST_COL: Record<string, number> = { lera: 0xff7a3a, roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }

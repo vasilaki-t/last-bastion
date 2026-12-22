@@ -45,6 +45,53 @@ function arms(ax: number, ay: number, parts: (s: number) => Part[]): Part[] {
   return [-1, 1].flatMap(s => parts(s).map(([g, c]) => [T(g, s * ax, ay, 0), c] as Part));
 }
 
+/** Distinct boss-only silhouettes layered onto the humanoid rig. All parts share its merged draw call. */
+export function variantAdornment(type:string):THREE.BufferGeometry|null{
+  if(type==='siege_breaker'){
+    const iron=0x7f91a4,darkIron=0x344357,heat=0xffae50;
+    const p:Part[]=[];
+    for(const s of [-1,1]){
+      p.push([T(S(new THREE.DodecahedronGeometry(.43,0),1.10,.62,1),s*.80,1.86,0),iron],
+        [T(RZ(cone(.14,.55,5),s*-.40),s*1.05,2.10,-.08),darkIron]);
+      // Reinforced steel banding at the hip, keyed to the molten weak-point colour.
+      p.push([T(new THREE.BoxGeometry(.35,.13,.10),s*.37,1.10,.52),heat]);
+    }
+    p.push([T(RX(new THREE.TorusGeometry(.28,.048,6,16),0),0,1.37,.55),heat],
+      [T(new THREE.BoxGeometry(.08,.30,.08),0,1.37,.58),heat]);
+    return merge(p);
+  }
+  if(type==='bog_matron'){
+    const wood=0x4c6241,leaf=0x8aa84b,spore=0xc2ec60;
+    const p:Part[]=[];
+    for(const s of [-1,1]){
+      p.push([T(RZ(cap(.10,.57,7),s*-.67),s*.56,1.54,-.41),wood]);
+      for(let i=0;i<3;i++){
+        const x=s*(.34+i*.23),y=1.86-i*.24,z=-.48-i*.08;
+        p.push([T(S(sph(.28,8),1,.50,.85),x,y,z),leaf],
+          [T(cone(.10,.31,6),x,y-.20,z),wood],
+          [T(sph(.10,7),x,y+.15,z),spore]);
+      }
+    }
+    p.push([T(S(sph(.34,10),1,.34,1),0,1.57,-.59),leaf],
+      [T(new THREE.OctahedronGeometry(.15,0),0,1.67,.57),spore]);
+    return merge(p);
+  }
+  if(type==='storm_regent'){
+    const brass=0xd8a14d,cyan=0x91f4ff,blue=0x354c78;
+    const p:Part[]=[
+      [T(RX(new THREE.TorusGeometry(.66,.045,6,24),Math.PI/2+.16),0,2.74,0),brass],
+      [T(new THREE.OctahedronGeometry(.16,0),0,2.90,.16),cyan],
+      [T(new THREE.OctahedronGeometry(.19,0),0,1.46,.58),cyan],
+    ];
+    for(const s of [-1,1]){
+      p.push([T(RZ(cone(.24,.62,5),s*-.40),s*.78,1.99,-.08),blue],
+        [T(RZ(cone(.08,.38,5),s*-.40),s*.87,2.28,-.08),brass],
+        [T(new THREE.OctahedronGeometry(.14,0),s*.87,2.48,-.08),cyan]);
+    }
+    return merge(p);
+  }
+  return null;
+}
 export function bossModel(type: string, color: number): THREE.BufferGeometry | null {
   switch (type) {
     case 'hound': return quadruped({ fur: color, belly: 0xf0c890, mane: dark(color, 0.75), eye: 0xffe24a, ears: 'point', spikes: 0x3a2a1a });

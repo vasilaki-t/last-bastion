@@ -2,7 +2,7 @@
 // so a whole enemy type is one InstancedMesh (one draw call). Original designs, no external assets.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bossModel, summonGeo } from './beasts';
+import { bossModel, summonGeo, variantAdornment } from './beasts';
 import { buildMerged, buildRig, ENEMY_LOOKS, HERO_LOOKS } from './chibi';
 
 type Part = [THREE.BufferGeometry, number];
@@ -30,7 +30,11 @@ export function enemyModel(type: string, color: number): THREE.BufferGeometry {
   const legs: Part[] = [[at(cyl(0.16, 0.13, 0.55, 5), -0.27, 0.27, 0), dark], [at(cyl(0.16, 0.13, 0.55, 5), 0.27, 0.27, 0), dark]];
   const body: Part[] = [[at(cyl(0.55, 0.7, 1.05), 0, 1.07, 0), color], [at(new THREE.IcosahedronGeometry(0.48, 0), 0, 1.85, 0.05), dark], ...legs];
   const eyes: Part[] = [[at(new THREE.BoxGeometry(0.12, 0.08, 0.05), -0.16, 1.93, 0.44), 0xffe24a], [at(new THREE.BoxGeometry(0.12, 0.08, 0.05), 0.16, 1.93, 0.44), 0xffe24a]];
-  if (ENEMY_LOOKS[type]) return buildMerged(ENEMY_LOOKS[type], 9);
+  if (ENEMY_LOOKS[type]) {
+    const base=buildMerged(ENEMY_LOOKS[type],9), detail=variantAdornment(type);
+    if(!detail)return base;
+    const combined=mergeGeometries([base,detail])!;base.dispose();detail.dispose();return combined;
+  }
   const bm = bossModel(type, color); if (bm) return bm;
   switch (type) {
     case 'catapult': { // a siege engine on four wheels: frame, throwing arm with a sling bucket, counterweight

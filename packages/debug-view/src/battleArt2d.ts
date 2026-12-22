@@ -1,4 +1,5 @@
 import { FLAG, KIND, SUMMON_TYPES, type Game } from '@lb/core';
+import { HERO_LOOKS, ENEMY_LOOKS, type Look } from './chibi';
 
 type Ctx=CanvasRenderingContext2D;
 const ink='#211b28';
@@ -38,6 +39,154 @@ function person(c:Ctx,tint:string,head:string,weapon:'sword'|'bow'|'staff'|'shie
     shape(c,'#dbad5e',[.48,.11,.88,.15,.87,.33,.47,.29]);
   }
 }
+
+// Match the same design kit as WebGL, including each co-op player's actual class.
+// Sprite bodies are cached below; targeting, selection and hit circles remain live.
+const hex=(n:number)=>'#'+n.toString(16).padStart(6,'0');
+const shade=(n:number,k:number)=>hex((Math.round((n>>16)*k)<<16)|(Math.round(((n>>8)&255)*k)<<8)|Math.round((n&255)*k));
+function line(c:Ctx,color:string,width:number,pts:readonly number[]){
+  const old=c.lineWidth;c.lineWidth=width;c.strokeStyle=color;
+  c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.stroke();c.lineWidth=old;
+}
+function jewel(c:Ctx,x:number,y:number,r:number,col:string){
+  shape(c,col,[x,y-r,x+r*.70,y,x,y+r,x-r*.70,y]);
+  line(c,'#fff3d4',.055,[x,y-r*.62,x-r*.31,y]);
+}
+function weapon(c:Ctx,L:Look){
+  const a=hex(L.accent), metal=hex(L.metal??0xdde5ed), h=hex(L.trim);
+  const shaft=(x:number,top:number,bottom:number)=>line(c,'#553c30',.12,[x,bottom,x,top]);
+  switch(L.weapon){
+    case 'none':break;
+    case 'sword':case 'daggers':{
+      const top=L.weapon==='daggers'?-.46:-.99;
+      shape(c,metal,[.68,.24,.68,top+.18,.79,top,.90,top+.18,.90,.24]);
+      line(c,h,.15,[.59,.24,1.00,.24]);shaft(.79,.24,.46);
+      if(L.weapon==='daggers'){shape(c,metal,[-.90,.15,-.88,-.44,-.74,-.60,-.66,-.41,-.70,.19]);line(c,h,.13,[-.98,.18,-.62,.18]);}
+      break;
+    }
+    case 'bow':
+      c.beginPath();c.moveTo(.70,-.88);c.quadraticCurveTo(1.43,-.05,.70,.82);c.strokeStyle='#382d28';c.lineWidth=.19;c.stroke();c.strokeStyle=a;c.lineWidth=.11;c.stroke();
+      line(c,'#f5dfb8',.055,[.70,-.88,.70,.82]);line(c,metal,.07,[.48,-.04,1.14,-.04]);c.lineWidth=.085;break;
+    case 'staff':shaft(.85,-.80,.86);jewel(c,.85,-.86,.27,a);break;
+    case 'spear':shaft(.84,-.85,.91);shape(c,metal,[.84,-1.23,1.01,-.83,.84,-.63,.67,-.83]);break;
+    case 'hammer':shaft(.87,-.58,.75);shape(c,metal,[.44,-.83,1.23,-.83,1.23,-.38,.44,-.38]);line(c,a,.12,[.57,-.71,1.09,-.71]);break;
+    case 'axes':
+      for(const x of [-.83,.83]){shaft(x,-.62,.58);shape(c,metal,[x,-.74,x+Math.sign(x)*.37,-.83,x+Math.sign(x)*.40,-.37,x,-.42]);}break;
+    case 'wrench':
+      shaft(.87,-.5,.75);shape(c,metal,[.63,-.37,.54,-.81,.76,-.96,.76,-.70,.98,-.70,.98,-.96,1.20,-.81,1.13,-.40]);break;
+    case 'anchor':
+      shaft(.85,-.82,.58);disk(c,.85,-.86,.15,metal);line(c,metal,.19,[.40,.16,.42,.43,.60,.65,1.09,.65,1.21,.43,1.21,.16]);
+      shape(c,metal,[.26,.25,.40,-.03,.55,.25]);shape(c,metal,[1.08,.25,1.21,-.03,1.34,.25]);break;
+    case 'hourglass':
+      shaft(.85,.36,.76);shape(c,h,[.57,-.91,1.13,-.91,.94,-.53,1.13,-.15,.57,-.15,.77,-.53]);jewel(c,.85,-.52,.27,a);break;
+    case 'scythe':shaft(.90,-.93,.84);shape(c,metal,[.89,-.96,.53,-1.12,.17,-.86,.49,-.91,.89,-.72]);break;
+  }
+}
+function lookPerson(c:Ctx,L:Look){
+  c.lineWidth=.085;
+  const body=hex(L.body), accent=hex(L.accent), trim=hex(L.trim), helm=hex(L.helm??L.trim), hair=hex(L.hair), metal=hex(L.metal??0xdde5ed);
+  if(L.cape!==undefined)shape(c,hex(L.cape),[-.47,-.55,.47,-.55,.73,.76,.24,.91,-.26,.85,-.73,.76]);
+  if(L.back==='quiver')shape(c,'#79563b',[-.75,-.79,-.45,-.70,-.52,.48,-.78,.41]);
+  if(L.back==='pack')shape(c,trim,[-.74,-.49,-.30,-.56,-.21,.46,-.72,.40]);
+  for(const x of [-.30,.30])shape(c,hex(L.boots??0x483a37),[x-.18,.23,x+.18,.23,x+.22,.75,x-.21,.75]);
+  shape(c,shade(L.body,.66),[-.46,-.47,.46,-.47,.69,.30,.48,.59,-.48,.59,-.69,.30]);
+  shape(c,body,L.robe?[-.47,-.47,.47,-.47,.66,.77,-.66,.77]:[-.49,-.48,.49,-.48,.54,.34,.37,.57,-.37,.57,-.54,.34]);
+  shape(c,shade(L.body,.77),L.robe?[.18,-.39,.43,-.39,.54,.58,.21,.58]:[.20,-.41,.43,-.41,.44,.23,.25,.29]);
+  line(c,trim,.075,[-.40,-.40,-.16,-.31,.16,-.31,.40,-.40]);
+  if(L.robe)line(c,hex(L.hem??L.trim),.13,[-.55,.65,.55,.65]);
+  else shape(c,trim,[-.46,.27,.46,.27,.43,.42,-.43,.42]);
+  jewel(c,0,.18,.16,accent);
+  if(L.pauldron!==undefined)for(const x of [-.57,.57])shape(c,hex(L.pauldron),[x-.23,-.39,x,-.56,x+.23,-.39,x+.20,-.07,x-.20,-.07]);
+  else for(const x of [-.55,.55])disk(c,x,-.12,.16,hex(L.skin));
+  // Hair and face; headwear is deliberately exaggerated for phone-scale readability.
+  disk(c,0,-.56,.43,hair);disk(c,0,-.52,.33,hex(L.skin));
+  c.fillStyle='#261c22';c.fillRect(-.15,-.61,.105,.105);c.fillRect(.055,-.61,.105,.105);
+  if(L.beard!==undefined)shape(c,hex(L.beard),[-.24,-.44,.24,-.44,.15,-.25,0,-.19,-.15,-.25]);
+  switch(L.head){
+    case 'hood':case 'skullhood':
+      shape(c,body,[-.43,-.45,-.47,-.76,0,-1.09,.47,-.76,.43,-.45,.25,-.78,-.25,-.78]);
+      if(L.head==='skullhood')disk(c,0,-.91,.10,'#efe7d7');break;
+    case 'wizard':case 'tall':
+      shape(c,helm,[-.58,-.70,-.28,-.82,-.12,-1.19,.29,-1.02,.32,-.80,.57,-.69,.37,-.57,-.37,-.57]);
+      line(c,accent,.12,[-.31,-.78,.31,-.78]);break;
+    case 'helmet':case 'crest':case 'horned':
+      shape(c,helm,[-.40,-.63,-.30,-.92,0,-1.02,.30,-.92,.40,-.63,.27,-.56,-.27,-.56]);
+      line(c,metal,.10,[0,-.99,0,-.68]);
+      if(L.head==='crest')shape(c,accent,[-.16,-.98,-.04,-1.30,.20,-1.16,.24,-.91]);
+      if(L.head==='horned')for(const k of [-1,1])shape(c,hex(L.horn??0xe8dcc0),[k*.29,-.86,k*.59,-1.16,k*.63,-.88,k*.40,-.69]);
+      break;
+    case 'antlers':
+      for(const k of [-1,1]){line(c,trim,.12,[k*.25,-.76,k*.49,-1.04,k*.46,-1.28]);line(c,trim,.09,[k*.49,-1.04,k*.71,-1.17]);}
+      jewel(c,0,-.84,.13,accent);break;
+    case 'goggles':
+      line(c,trim,.19,[-.36,-.72,.36,-.72]);
+      for(const x of [-.17,.17]){disk(c,x,-.72,.14,trim);disk(c,x,-.72,.085,accent);}break;
+    case 'band':case 'bandana':
+      line(c,accent,.16,[-.34,-.77,.34,-.77]);if(L.head==='bandana')shape(c,accent,[.28,-.80,.56,-.65,.33,-.62]);break;
+    case 'hair':
+      shape(c,hair,[-.40,-.60,-.35,-.91,0,-1.02,.36,-.91,.40,-.55,.12,-.79,-.14,-.72]);break;
+  }
+  if(L.braid)line(c,hair,.15,[-.31,-.45,-.45,-.22,-.38,.02]);
+  if(L.feather!==undefined)shape(c,hex(L.feather),[.17,-.77,.33,-1.21,.48,-1.12,.35,-.76]);
+  if(L.pet==='drake')shape(c,accent,[-.29,-.23,-.09,-.11,0,-.33,.09,-.11,.29,-.23,.19,.01,0,.09,-.19,.01]);
+  if(L.offhand==='shield'||L.offhand==='kite'){
+    const x=-.69, top=-.32, bottom=L.offhand==='kite'?.68:.51;
+    shape(c,metal,[x-.31,top,x+.31,top,x+.26,.36,x,bottom,x-.26,.36]);
+    shape(c,hex(L.shield??L.body),[x-.22,top+.11,x+.22,top+.11,x+.18,.30,x,bottom-.13,x-.18,.30]);
+    jewel(c,x,.11,.19,hex(L.emblem??L.accent));
+  }
+  weapon(c,L);
+}
+function bossBody(c:Ctx,t:string){
+  if(t==='siege_breaker'||t==='bog_matron'||t==='storm_regent'){
+    const L=ENEMY_LOOKS[t];lookPerson(c,L);
+    if(t==='siege_breaker'){line(c,'#ffb65b',.12,[-.91,.28,-.69,.48,-.47,.28]);}
+    if(t==='bog_matron'){for(const x of [-.94,-.53,.32])disk(c,x,.81,.14,'#b8ed67');}
+    if(t==='storm_regent')shape(c,'#b3f7ff',[.47,-1.19,.97,-1.19,.80,-.87,1.10,-.87,.64,-.41,.75,-.79,.47,-.78]);
+    return;
+  }
+  if(t==='swarm_queen'){
+    for(const s of [-1,1]){
+      for(const y of [-.36,.05,.45])line(c,'#59334e',.14,[s*.32,y,s*.78,y-.20,s*1.02,y+.15]);
+      shape(c,'#edd0f5',[s*.22,-.31,s*1.25,-.90,s*1.17,-.16,s*.44,.26]);
+      shape(c,'#b5a5da',[s*.20,.02,s*1.10,.13,s*.77,.70,s*.32,.47]);
+    }
+    disk(c,0,.39,.52,'#953b82');line(c,'#e8bd69',.13,[-.41,.35,.41,.35]);line(c,'#e8bd69',.13,[-.35,.58,.35,.58]);
+    disk(c,0,-.30,.39,'#744267');for(const x of [-.15,.15])disk(c,x,-.34,.093,'#ff6984');
+    shape(c,'#efd46e',[-.34,-.55,-.37,-.85,-.14,-.72,0,-1.01,.14,-.72,.37,-.85,.34,-.55]);return;
+  }
+  if(t==='guardian'||t==='frost_titan'){
+    const ice=t==='frost_titan', stone=ice?'#83cce9':'#ad9476', deep=ice?'#3a739d':'#544b40', light=ice?'#e3faff':'#e5b15f';
+    for(const x of [-.40,.40])shape(c,deep,[x-.26,.26,x+.26,.26,x+.29,.82,x-.29,.82]);
+    shape(c,stone,[-.66,-.48,-.37,-.73,.40,-.73,.69,-.45,.68,.31,.36,.57,-.38,.57,-.64,.30]);
+    for(const x of [-.86,.86]){
+      shape(c,ice?'#bceffc':'#718754',[x-.30,-.46,x,-.72,x+.30,-.39,x+.23,-.06,x-.23,-.06]);
+      shape(c,stone,[x-.24,-.08,x+.24,-.08,x+.30,.43,x,.64,x-.31,.39]);
+      if(ice)shape(c,light,[x-.20,-.29,x,-1.00,x+.20,-.29]);
+    }
+    shape(c,deep,[-.39,-.72,0,-1.03,.39,-.72,.30,-.36,-.30,-.36]);line(c,light,.13,[-.23,-.60,.23,-.60]);jewel(c,0,.08,.26,light);
+    if(ice)for(const x of [-.23,0,.23])shape(c,light,[x-.12,-.86,x,-1.28+Math.abs(x)*.45,x+.12,-.86]);return;
+  }
+  // The two dark casters have very different silhouettes: horned rift knight vs. floating void wraith.
+  const voided=t==='void_herald', glow=voided?'#b7a1ff':'#ff79ac', cloth=voided?'#403068':'#8d386d';
+  if(voided)for(const s of [-1,1])shape(c,'#594182',[s*.27,-.47,s*1.13,-1.01,s*.92,-.38,s*1.25,-.03,s*.44,.39]);
+  else for(const s of [-1,1])shape(c,'#ecddc2',[s*.20,-.80,s*.45,-1.26,s*.71,-1.08,s*.43,-.78]);
+  shape(c,cloth,[-.60,-.47,.60,-.47,.76,.62,0,.91,-.76,.62]);
+  shape(c,'#27243e',[-.45,-.55,0,-1.04,.45,-.55,.25,-.28,-.25,-.28]);line(c,glow,.12,[-.20,-.60,.20,-.60]);jewel(c,0,.11,.31,glow);
+  if(voided){c.beginPath();c.ellipse(0,-1.02,.50,.15,0,0,Math.PI*2);c.strokeStyle=glow;c.lineWidth=.13;c.stroke();}
+  else for(const x of [-.98,.98])jewel(c,x,.01,.24,glow);
+}
+const spriteCache=new Map<string,HTMLCanvasElement>();
+export function battleSprite(kind:'hero'|'enemy'|'boss',id:string):HTMLCanvasElement{
+  const key=kind+':'+id, old=spriteCache.get(key);if(old)return old;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+  const c=canvas.getContext('2d')!;c.translate(64,64);c.scale(43,43);c.lineWidth=.085;c.lineJoin='round';c.lineCap='round';
+  if(kind==='boss')bossBody(c,id);
+  else lookPerson(c,(kind==='hero'?HERO_LOOKS[id]:ENEMY_LOOKS[id])??HERO_LOOKS.warrior);
+  spriteCache.set(key,canvas);return canvas;
+}
+function sprite(c:Ctx,kind:'hero'|'enemy'|'boss',id:string){c.drawImage(battleSprite(kind,id),-64/43,-64/43,128/43,128/43);}
+
 function beast(c:Ctx,tint:string,winged=false){
   if(winged)shape(c,'#b0659e',[-.39,.19,-1.09,-.36,-.92,.46,-.37,.53,.39,.53,1.01,.42,1.12,-.37,.38,.19]);
   shape(c,tint,[-.63,-.41,-.48,-.77,-.21,-.46,.23,-.46,.51,-.77,.64,-.40,.53,.08,.36,.51,.18,.72,-.17,.72,-.39,.53,-.57,.08]);
@@ -60,12 +209,13 @@ function keep(c:Ctx){
   c.fillStyle='#ffdd87';c.fillRect(-.08,-.13,.16,.11);
   banner(c,.04,-.80,'#edbb63');
 }
+export const heroArtSize=(r:number)=>Math.max(r,1.18);
 export function drawUnit2d(c:Ctx,g:Game,i:number){
   const w=g.w,k=w.kind[i],x=w.x[i],y=w.y[i],r=w.r[i],boss=!!(w.flags[i]&FLAG.boss);
   const hero=k===KIND.hero, ally=hero&&i!==g.heroId;
   const t=k===KIND.enemy?g.enemyTypes[w.type[i]]:k===KIND.summon?SUMMON_TYPES[w.type[i]]:'';
   c.save();c.translate(x,y);
-  const size=k===KIND.bastion?r:hero?Math.max(r,.92):boss?Math.max(r,1.35):Math.max(r,.66);
+  const size=k===KIND.bastion?r:hero?heroArtSize(r):boss?Math.max(r,1.35):Math.max(r,.66);
   c.scale(size,size);c.lineJoin='round';c.lineCap='round';c.lineWidth=hero||boss ? .16 : .14;
   if(k===KIND.bastion){keep(c);c.restore();return;}
   shadow(c,0,.50,.86,.40);
@@ -80,8 +230,8 @@ export function drawUnit2d(c:Ctx,g:Game,i:number){
     }
   }
   if(hero){
-    const h=ally?null:g.hero.def.primary;
-    person(c,ally?'#6d95c9':'#4f79aa','#d8a68f',h==='int'?'staff':h==='agi'?'bow':'sword');
+    const p=g.ownerOf(i);
+    sprite(c,'hero',g.heroClassOf(p)||'warrior');
     if(!ally){
       const {x:dx,y:dy}=g.facing;
       c.save();c.rotate(Math.atan2(dy,dx));
@@ -91,9 +241,9 @@ export function drawUnit2d(c:Ctx,g:Game,i:number){
   else if(t==='hound'||t==='wolf'||t==='beast'||t==='drake')beast(c,colors[t]??'#d789b1',t==='drake');
   else if(t==='tower'||t==='turret')shape(c,'#85b1a6',[-.60,-.54,0,-.83,.61,-.53,.45,.51,0,.69,-.45,.51]);
   else if(boss){
-    shape(c,'#a54f86',[-.75,-.47,-.83,-.89,-.49,-.65,-.32,-.99,-.09,-.65,.17,-.89,.39,-.65,.75,-.87,.64,-.45,.81,.39,.48,.72,-.43,.72,-.73,.40]);
-    person(c,'#97547d','#e9bfab','staff');
-  }else person(c,colors[t]??'#79a38a',k===KIND.enemy?'#d18e76':'#d0bea0',t==='crossbow'?'bow':t==='warlock'||t==='healer'?'staff':t==='plate'||t==='golem'?'shield':'sword');
+    sprite(c,'boss',t);
+  }else if(k===KIND.enemy&&ENEMY_LOOKS[t])sprite(c,'enemy',t);
+  else person(c,colors[t]??'#79a38a',k===KIND.enemy?'#d18e76':'#d0bea0',t==='crossbow'?'bow':t==='warlock'||t==='healer'?'staff':t==='plate'||t==='golem'?'shield':'sword');
   if(t==='healer'){c.fillStyle='#fff7db';c.fillRect(-.09,-.28,.18,.45);c.fillRect(-.21,-.15,.42,.16);}
   if(t==='bomber')disk(c,.58,.28,.31,'#ffbf73');
   c.restore();

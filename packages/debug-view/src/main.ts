@@ -4,7 +4,7 @@ import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
-import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
+import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { enemyPriority,enemyMarkerContains,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
@@ -1312,8 +1312,8 @@ function draw() {
     if (w.stun[i] > 0) { c.fillStyle = '#ffe96a'; c.fillText('★', x, y - r - 0.6); }
     if (w.slowT[i] > 0) { c.strokeStyle = '#9fd8ff'; c.lineWidth = 0.12; c.beginPath(); c.arc(x, y, r + 0.2, 0, 7); c.stroke(); }
     if (w.hp[i] < w.maxHp[i] || k !== KIND.enemy) {
-      const bw = Math.max(1.6, r * 2.2); c.fillStyle = '#000'; c.fillRect(x - bw / 2, y - r - 0.55, bw, 0.3);
-      c.fillStyle = k === KIND.enemy ? '#e0553d' : '#5ccf6a'; c.fillRect(x - bw / 2, y - r - 0.55, bw * w.hp[i] / w.maxHp[i], 0.3);
+      const bw = Math.max(1.6, r * 2.2), by=y-(k===KIND.hero?heroArtSize(r)*1.36:r)-.30; c.fillStyle = '#000'; c.fillRect(x - bw / 2, by, bw, 0.3);
+      c.fillStyle = k === KIND.enemy ? '#e0553d' : '#5ccf6a'; c.fillRect(x - bw / 2, by, bw * w.hp[i] / w.maxHp[i], 0.3);
     }
     if(k===KIND.enemy&&!(w.flags[i]&(FLAG.neutral|FLAG.boss))){
       const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);if(role)drawEnemyPriority(c,role,x,y-r-1.38,.64);
