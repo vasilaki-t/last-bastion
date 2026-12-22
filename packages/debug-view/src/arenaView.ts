@@ -78,6 +78,39 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-practice summary{cursor:pointer}
       #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}
       @media(max-height:600px) {#arena .ar-fight{gap:5px} #arena .ar-fight .ar-cell{min-height:36px;height:clamp(36px,12vw,52px)}}
+      /* Tall phones: give the battlefield space and put combat actions within thumb reach. */
+      @media(orientation:portrait) and (min-height:680px) and (min-width:360px){
+        #arena .ar-shell.ar-fight{
+          min-height:calc(100vh - max(12px,env(safe-area-inset-top)) - max(14px,env(safe-area-inset-bottom)));
+          min-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(14px,env(safe-area-inset-bottom)));
+          grid-template-columns:minmax(0,1fr);
+          grid-template-areas:"head" "duel" "intent" "track" "round" "advice" "log" "skill" "actions";
+          grid-template-rows:auto auto auto minmax(110px,1fr) auto auto auto auto auto;
+          gap:9px;align-items:center;
+        }
+        #arena .ar-fight .ar-head{grid-area:head}
+        #arena .ar-fight .ar-duel-head{grid-area:duel}
+        #arena .ar-fight .ar-intent{grid-area:intent}
+        #arena .ar-fight .ar-track{
+          grid-area:track;align-self:stretch;align-items:center;
+          background:radial-gradient(ellipse at 50% 65%,#6a4b2c66,#241f2788 72%),linear-gradient(180deg,#24242c,#382820);
+          border:1px solid #75563a;border-radius:13px;padding:7px 3px;
+        }
+        #arena .ar-fight .ar-cell{
+          height:clamp(85px,15vh,130px);min-height:85px;
+          background:linear-gradient(180deg,#6e614f,#473425);
+        }
+        #arena .ar-fight .ar-cell.is-target{background:linear-gradient(180deg,#88713c,#514726)}
+        #arena .ar-fight .ar-unit{object-position:50% 30%;height:calc(100% - 14px)}
+        #arena .ar-fight .ar-round{grid-area:round}
+        #arena .ar-fight .ar-actions-help{grid-area:advice}
+        #arena .ar-fight .ar-log{grid-area:log}
+        #arena .ar-fight .ar-skill-help{grid-area:skill}
+        #arena .ar-fight .ar-actions{
+          grid-area:actions;align-self:end;grid-auto-rows:minmax(62px,auto);gap:8px;
+        }
+        #arena .ar-fight .ar-actions button{min-height:62px}
+      }
       @media(orientation:landscape) and (max-height:420px) and (min-width:450px){
         #arena .ar-shell.ar-fight{
           grid-template-columns:minmax(0,1fr) minmax(0,1fr);
