@@ -520,6 +520,8 @@ const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
 addEventListener('keydown', e => {
   if (!game || fifthBreak) return;
+  if(mapExpanded){if(e.code==='Escape'||e.code==='KeyM'){e.preventDefault();setBigMap(false);}return;}
+  if(e.code==='KeyM'&&!e.repeat){e.preventDefault();setBigMap(true);return;}
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
   if (e.code === 'Space') {
@@ -1567,6 +1569,23 @@ $('farmReturn').onclick = () => {
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
+let mapExpanded=false,mapExpandedGame:Game|null=null;
+function setBigMap(on:boolean){
+ const g=game;
+ if(on&&(!g||g.state!=='playing'||paused||shopOpen||!$('settings').hidden||!$('storyOv').hidden||!$('end').hidden||!$('start').hidden))return;
+ if(on===mapExpanded)return;
+ mapExpanded=on;mapExpandedGame=on?g:null;
+ document.body.classList.toggle('mapExpanded',on);
+ $('bigMapShade').hidden=!on;
+ $('bigMapBtn').setAttribute('aria-expanded',String(on));
+ // Same canvas and actual game geometry; increase raster resolution when enlarged.
+ mm.width=mm.height=on?320:160;lastMinimapAt=-Infinity;
+ if(on){$('bigMapTitle').textContent=F('Тактическая карта','Tactical map');$('bigMapHint').textContent=F('Бой продолжается. Нажми на землю или цель.','Battle continues. Tap ground or a target.');minimap();$('bigMapClose').focus({preventScroll:true});}
+ else if(g?.state==='playing'&&!shopOpen)$('bigMapBtn').focus({preventScroll:true});
+}
+$('bigMapBtn').onclick=()=>setBigMap(!mapExpanded);
+$('bigMapClose').onclick=()=>setBigMap(false);
+$('bigMapShade').addEventListener('pointerdown',e=>e.stopPropagation());
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160,lastBastionMarkRadius=5;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
 let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null;half:number}[]=[];
@@ -1596,7 +1615,7 @@ const finalBossMinimapPoint=(g:Game,id:number)=>{
 };
 function minimap() {
   const g=game;
-  if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;minimapEnemies=[];return;}
+  if(!g||(!settings.mm&&!mapExpanded)){lastMinimapAt=-Infinity;lastMinimapGame=null;minimapEnemies=[];return;}
   const now=performance.now();
   if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
   const legend=F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта; золотой круг — ремонт Бастиона. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult, gold circle Bastion repair. Tap a target.');
@@ -1669,9 +1688,9 @@ function minimap() {
       mmc.closePath(); mmc.fill();
     }
   }
-  if(!g.c.map.islands){mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2;
-  mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
-  mmc.fillStyle = '#362108'; mmc.font = 'bold 11px system-ui'; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4);}
+  if(!g.c.map.islands){mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2*k;
+  mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7*k, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
+  mmc.fillStyle = '#362108'; mmc.font = `bold ${11*k}px system-ui`; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4*k);}
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
@@ -1757,6 +1776,8 @@ function moveToGround(g:Game,p:{x:number;y:number},accept?:(p:{x:number;y:number
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation();
+  const wasExpanded=mapExpanded;
+  try{
   const g=game;
   if(!g||paused||shopOpen||!g.w.alive[g.heroId])return;
   const map=g.c.map,r=mm.getBoundingClientRect(),story=fifth?.g===g?fifth:null;
@@ -1813,6 +1834,7 @@ mm.addEventListener('pointerdown', e => {
   // Other live markers retain the priority of shop squares and the farm.
   if(enemyPick){chooseEnemy(enemyPick.m);return;}
   moveToGround(g,{x,y});
+  }finally{if(wasExpanded)setBigMap(false);}
 });
 
 // ---------- first-run tutorial: a few steps, each cleared by doing it ----------
@@ -1943,12 +1965,14 @@ function warnCatapult(g: Game) {
 function hud() {
   if (game) warnCatapult(game);
   bossHud(); tutorial();
-  const g = game; if (!g) return;
+  const g = game; if (!g){if(mapExpanded)setBigMap(false);return;}
+  if(mapExpanded&&(mapExpandedGame!==g||g.state!=='playing'||shopOpen||paused||!$('storyOv').hidden))setBigMap(false);
   const storyBattle=fifth?.g===g ? fifth : null;
   if(storyBattle) renderFifthHud(storyBattle);
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
+  if(mapExpanded){T('bigMapHint',F(`Бой идёт · Бастион ${Math.ceil(bastionHealth*100)}% · Нажми цель`,`Battle live · Bastion ${Math.ceil(bastionHealth*100)}% · Tap a target`));$('bigMapHint').classList.toggle('critical',alarm||critical);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
