@@ -6,7 +6,7 @@ import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
-import { aimOutline, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
+import { aimOutline, aimTarget, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
@@ -38,7 +38,7 @@ import { Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETU
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
-let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;cancel:boolean;direction?:AimDirection}|null=null;
+let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;range:number;half?:number;cancel:boolean;direction?:AimDirection}|null=null;
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
@@ -297,14 +297,14 @@ function buildSkills() {
       const level=g.hero.skills[k]??0;
       const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a,level);
       const direction=storyDirection(a,level)??undefined;
-      let dx = p.x - hx, dy = p.y - hy; const l = Math.hypot(dx, dy) || 1;
-      const limit=direction?.range??aim.range;
-      if (l > limit) { dx *= limit / l; dy *= limit / l; }
-      h.ax = hx + dx; h.ay = hy + dy;
-      if(a.target!=='direction'||direction)storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel,direction};
+      // Preserve the intended world location. Each preview frame and the actual cast
+      // resolve the range from the hero's current position, even during movement.
+      const range=direction?.range??aim.range,half=a.id==='lera_drake'?g.c.map.size/2-2:undefined;
+      h.ax=p.x;h.ay=p.y;
+      if(a.target!=='direction'||direction)storyAimRing={game:g,btn,x:p.x,y:p.y,r:aim.radius,range,half,cancel:h.cancel,direction};
       // Recognized previews are drawn on the projected ground plane every frame.
       // Keep the legacy marker only for an unsupported direction definition.
-      if(a.target==='direction'&&!direction)r3d?.showAim(hx,hy,h.ax,h.ay,aim.radius,true,h.cancel);
+      if(a.target==='direction'&&!direction){const q=aimTarget({x:hx,y:hy},p,range,half);r3d?.showAim(hx,hy,q.x,q.y,aim.radius,true,h.cancel);}
       else r3d?.hideAim();
     });
     const end = (e: PointerEvent, ok: boolean) => {
@@ -975,8 +975,10 @@ function drawOverlay() {
   }
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>r3d!.project(x,y,1));
   const aim=storyAimRing,g=game,h=g.heroId;
-  if(aim?.game===g&&!paused&&!shopOpen&&g.w.alive[h]){
-    const hero={x:g.w.x[h],y:g.w.y[h]},pts=aimOutline(hero,aim,aim.r,aim.direction);
+  if(aim?.game===g&&!paused&&!shopOpen&&g.state==='playing'&&g.w.alive[h]){
+    const hero={x:g.w.x[h],y:g.w.y[h]};
+    const target=aim.direction?(Math.hypot(aim.x-hero.x,aim.y-hero.y)>1e-3?aim:{x:hero.x+g.facing.x,y:hero.y+g.facing.y}):aimTarget(hero,aim,aim.range,aim.half);
+    const pts=aimOutline(hero,target,aim.r,aim.direction);
     c.save();c.lineWidth=2.3;c.strokeStyle=aim.cancel?'#ff8b7b':aim.direction?'#a3f5cb':'#81edff';
     c.fillStyle=aim.cancel?'rgba(255,106,85,.13)':aim.direction?'rgba(84,233,161,.13)':'rgba(95,217,255,.14)';
     c.beginPath();
@@ -984,10 +986,10 @@ function drawOverlay() {
     c.closePath();c.fill();c.stroke();
     const from=r3d.project(hero.x,hero.y);
     if(aim.direction){
-      const theta=Math.atan2(aim.y-hero.y,aim.x-hero.x),range=aim.direction.range,to=r3d.project(hero.x+Math.cos(theta)*range,hero.y+Math.sin(theta)*range);
+      const theta=Math.atan2(target.y-hero.y,target.x-hero.x),range=aim.direction.range,to=r3d.project(hero.x+Math.cos(theta)*range,hero.y+Math.sin(theta)*range);
       c.beginPath();c.moveTo(from.x,from.y);c.lineTo(to.x,to.y);c.stroke();
     }else{
-      const to=r3d.project(aim.x,aim.y);c.beginPath();c.arc(to.x,to.y,3,0,Math.PI*2);c.stroke();
+      const to=r3d.project(target.x,target.y);c.beginPath();c.arc(to.x,to.y,3,0,Math.PI*2);c.stroke();
     }
     c.restore();
   }
@@ -1033,10 +1035,12 @@ function draw() {
     c.fillStyle = 'rgba(235,50,43,.24)'; c.beginPath(); c.arc(mark.x, mark.y, mark.r * Math.max(.075, mark.k), 0, 7); c.fill();
   }
   const aim=storyAimRing;
-  if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen&&w.alive[g.heroId]){
+  if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen&&g.state==='playing'&&w.alive[g.heroId]){
+    const hero={x:hx,y:hy};
+    const target=aim.direction?(Math.hypot(aim.x-hx,aim.y-hy)>1e-3?aim:{x:hx+g.facing.x,y:hy+g.facing.y}):aimTarget(hero,aim,aim.range,aim.half);
     c.save();c.lineWidth=.22;c.strokeStyle='#81edff';c.fillStyle='rgba(95,217,255,.14)';
     if(aim.direction){
-      const {range,halfAngle,halfWidth}=aim.direction,theta=Math.atan2(aim.y-hy,aim.x-hx);
+      const {range,halfAngle,halfWidth}=aim.direction,theta=Math.atan2(target.y-hy,target.x-hx);
       const dx=Math.cos(theta),dy=Math.sin(theta);
       c.strokeStyle='#a3f5cb';c.fillStyle='rgba(84,233,161,.13)';c.beginPath();
       if(halfAngle>0){c.moveTo(hx,hy);c.arc(hx,hy,range,theta-halfAngle,theta+halfAngle);}
@@ -1049,8 +1053,8 @@ function draw() {
       c.closePath();c.fill();c.stroke();
       c.beginPath();c.moveTo(hx,hy);c.lineTo(hx+dx*range,hy+dy*range);c.stroke();
     }else{
-      c.beginPath();c.arc(aim.x,aim.y,aim.r,0,Math.PI*2);c.fill();c.stroke();
-      c.beginPath();c.arc(aim.x,aim.y,.22,0,Math.PI*2);c.stroke();
+      c.beginPath();c.arc(target.x,target.y,aim.r,0,Math.PI*2);c.fill();c.stroke();
+      c.beginPath();c.arc(target.x,target.y,.22,0,Math.PI*2);c.stroke();
     }
     c.restore();
   }

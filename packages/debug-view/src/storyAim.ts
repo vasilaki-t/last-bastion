@@ -47,3 +47,10 @@ export function aimOutline(hero:AimPoint,target:AimPoint,radius:number,direction
     {x:hero.x+dx*range+dy*halfWidth,y:hero.y+dy*range-dx*halfWidth},
     {x:hero.x+dy*halfWidth,y:hero.y-dx*halfWidth}];
 }
+
+/** Resolve the same aim point as the engine from the current hero position, not the position when the drag started. */
+export function aimTarget(hero:AimPoint,target:AimPoint,range:number,half?:number):AimPoint{
+ const dx=target.x-hero.x,dy=target.y-hero.y,d=Math.hypot(dx,dy),k=d>range?range/d:1;
+ const x=hero.x+dx*k,y=hero.y+dy*k;
+ return half===undefined?{x,y}:{x:Math.max(-half,Math.min(half,x)),y:Math.max(-half,Math.min(half,y))};
+}

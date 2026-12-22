@@ -1,6 +1,6 @@
 import {content} from '@lb/content';
 import {expect,it} from 'vitest';
-import {aimOutline,storyClusterRadius,storyDirection} from '../../debug-view/src/storyAim';
+import {aimOutline,aimTarget,storyClusterRadius,storyDirection} from '../../debug-view/src/storyAim';
 it('shows the actual zone and delayed impact radii rather than the animation fallback',()=>{
  const a=content.heroes.mirra.abilities;
  expect(storyClusterRadius(a.find(i=>i.key==='W')!)).toBe(4.7);
@@ -42,4 +42,22 @@ it('constructs actual ground-plane boundaries for the 3D projection',()=>{
  circle.forEach(p=>expect(Math.hypot(p.x-target.x,p.y-target.y)).toBeCloseTo(5.6));
  const strip=aimOutline(hero,target,0,{range:7,halfAngle:0,halfWidth:1.5});
  expect(strip).toEqual([{x:2,y:-1.5},{x:9,y:-1.5},{x:9,y:-4.5},{x:2,y:-4.5}]);
+});
+
+it('matches a moving caster and dragon placement at the map edge',()=>{
+ const g=new Game(52,'mirra'),h=g.heroId;g.hero.skills.W=1;
+ const destination={x:20,y:-10},a=g.ability('W')!,range=a.range!;
+ const first=aimTarget({x:g.w.x[h],y:g.w.y[h]},destination,range);
+ g.w.x[h]-=5;g.w.y[h]+=4;
+ const next=aimTarget({x:g.w.x[h],y:g.w.y[h]},destination,range);
+ expect(next).not.toEqual(first);
+ expect(g.cast('W',destination.x,destination.y)).toBe(true);
+ const z=g.debugShapes().zones.at(-1)!;
+ expect(z.x).toBeCloseTo(next.x);expect(z.y).toBeCloseTo(next.y);
+ const l=new Game(53,'lera'),lh=l.heroId,half=l.c.map.size/2-2;l.hero.skills.W=1;
+ l.w.x[lh]=half-2;l.w.y[lh]=half-2;
+ const p={x:half+30,y:half+30},q=aimTarget({x:l.w.x[lh],y:l.w.y[lh]},p,10,half);
+ expect(l.cast('W',p.x,p.y)).toBe(true);
+ expect(l.events).toContainEqual({t:'cast',key:'W',x:q.x,y:q.y});
+ expect(q).toEqual({x:half,y:half});
 });
