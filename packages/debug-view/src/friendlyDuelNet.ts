@@ -1,6 +1,7 @@
 import type {Transport,NetPeer} from './lockstep';
 import {beginFriendly,resolveFriendly,friendlyAllowed,isDuelAction,readDuelKit,FRIENDLY_RULES,FRIENDLY_ROUNDS,type DuelKit,type FriendlyDuel,type Side} from './friendlyDuel';
 import type {ArenaAction} from './arena';
+import type {DuelReplay,ReplayRound} from './friendlyReplay';
 export type FriendlyStart={mode:'friendly';rules:number;gid:string;players:[string,string];kits:[DuelKit,DuelKit]};
 type Entry={round:number;commit:string;action?:ArenaAction;nonce?:string};
 type Wire={friendly:number;gid:string;entries:Entry[];leave?:true};
@@ -39,7 +40,7 @@ function readWire(raw:unknown,gid:string):Wire|undefined{
 export class FriendlyDuelNet{
  readonly side:Side;readonly other:Side;
  state:FriendlyDuel;error:string|null=null;left=false;peerLeft=false;
- private my:Entry[]=[];private theirs:Entry[]=[];
+ private my:Entry[]=[];private theirs:Entry[]=[];private resolved:ReplayRound[]=[];
  private secret:{round:number;action:ArenaAction;nonce:string}|null=null;
  private pending=false;private pumping=false;private dirty=false;
  private sentLeave=false;
@@ -48,6 +49,7 @@ export class FriendlyDuelNet{
   this.side=side;this.other=(1-side) as Side;this.state=beginFriendly(start.kits);
   transport.onPeers(()=>this.schedule());this.publish();this.schedule();
  }
+ completedReplay():DuelReplay|undefined{if(this.state.winner===null)return;return {rules:FRIENDLY_RULES,kits:this.start.kits.map(k=>({...k})) as [DuelKit,DuelKit],moves:this.resolved.map(m=>[...m]),side:this.side};}
  get waiting(){return this.pending||this.secret!==null||this.my.length>=this.state.round;}
  get peerPresent(){const peer=this.transport.peers().some(p=>p.id===this.start.players[this.other]);const info=this.transport.connectionInfo?.();return peer&&info?.phase!=='failed'&&!info?.waiting?.some(x=>x.id===this.start.players[this.other]);}
  get canChoose(){return !this.error&&!this.left&&!this.peerLeft&&this.state.winner===null&&!this.waiting&&this.transport.connected()&&this.peerPresent;}
@@ -92,6 +94,6 @@ export class FriendlyDuelNet{
   if(this.left||this.error||this.state.round!==r)return;
   const actions:[ArenaAction,ArenaAction]=this.side===0?[reveal.action,peer.action]:[peer.action,reveal.action];
   const next=resolveFriendly(this.state,actions);if(next===this.state){this.fail('invalid-action');return;}
-  this.state=next;this.updated();
+  this.resolved.push([...actions]);this.state=next;this.updated();
  }
 }

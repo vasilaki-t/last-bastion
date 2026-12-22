@@ -2,6 +2,7 @@ import {expect,it} from 'vitest';
 import {ARENA_HEROES,type ArenaHero,type ArenaAction} from '../../debug-view/src/arena';
 import {beginFriendly,resolveFriendly,friendlyAllowed,duelStats,duelSkill,DUEL_ACTIONS,FRIENDLY_ROUNDS, type FriendlyDuel,type Side} from '../../debug-view/src/friendlyDuel';
 import {FriendlyDuelNet,readFriendlyStart,commitment,type FriendlyStart} from '../../debug-view/src/friendlyDuelNet';
+import {readDuelReplay} from '../../debug-view/src/friendlyReplay';
 import type {Transport,NetPeer} from '../../debug-view/src/lockstep';
 const kits=[{hero:'warrior',alt:false},{hero:'mage',alt:true}] as const;
 const begin=()=>beginFriendly([{...kits[0]},{...kits[1]}]);
@@ -55,7 +56,7 @@ it('real commit/reveal controller never reveals before both choices, coalesced l
  expect(await b.choose('advance')).toBe(true);await until(()=>a.state.round===2&&b.state.round===2);expect(a.state).toEqual(b.state);
  expect(await a.choose('guard')).toBe(true);r.conn[1]=false;expect(await a.choose('guard')).toBe(false);expect(await b.choose('guard')).toBe(false);await delay();expect(a.state.round).toBe(2);
  r.conn[1]=true;r.notify();expect(await b.choose('guard')).toBe(true);await until(()=>a.state.round===3&&b.state.round===3);expect(a.state).toEqual(b.state);
- b.leave();await until(()=>a.peerLeft);expect(a.state.winner).toBeNull();
+ b.leave();await until(()=>a.peerLeft);expect(a.state.winner).toBeNull();expect(a.completedReplay()).toBeUndefined();expect(b.completedReplay()).toBeUndefined();
 });
 it('rejects mismatched remote reveal without granting result or advancing',async()=>{
  const r=room(),start:FriendlyStart={mode:'friendly',rules:1,gid:'duelabc2',players:['playerA','playerB'],kits:[{...kits[0]},{...kits[1]}]};
@@ -75,4 +76,17 @@ it('three consecutive guards exhaust stance, skill protection differs, and both 
  const x=resolveFriendly(a,['skill','skill']),y=resolveFriendly(b,['skill','skill']);
  expect(x.players[0].stamina).toBe(y.players[1].stamina);expect(x.players[1].stamina).toBe(y.players[0].stamina);
  expect(x.players[0].hp).toBe(y.players[1].hp);expect(x.players[1].hp).toBe(y.players[0].hp);
+});
+
+it('completed verified duel exports identical resolved action logs, no secrets or participant IDs',async()=>{
+ const r=room(),start:FriendlyStart={mode:'friendly',rules:1,gid:'duelreplay1',players:['playerA','playerB'],kits:[{...kits[0]},{...kits[1]}]};
+ const a=new FriendlyDuelNet(r.transports[0],start),b=new FriendlyDuelNet(r.transports[1],start);
+ for(let i=0;i<30&&a.state.winner===null;i++){
+  const aa=DUEL_ACTIONS.filter(x=>friendlyAllowed(a.state,0,x)),bb=DUEL_ACTIONS.filter(x=>friendlyAllowed(b.state,1,x));
+  await Promise.all([a.choose(aa.includes('heavy')?'heavy':aa.includes('quick')?'quick':aa[0]),b.choose(bb.includes('heavy')?'heavy':bb.includes('quick')?'quick':bb[0])]);
+  await until(()=>a.state.winner!==null&&b.state.winner!==null||a.state.round===i+2&&b.state.round===i+2);
+ }
+ const ar=a.completedReplay()!,br=b.completedReplay()!;expect(ar.moves).toEqual(br.moves);expect(ar.side).toBe(0);expect(br.side).toBe(1);
+ expect(readDuelReplay(ar)?.states.at(-1)).toEqual(a.state);expect(readDuelReplay(br)?.states.at(-1)).toEqual(b.state);
+ expect(JSON.stringify(ar)).not.toMatch(/nonce|commit|playerA|playerB/);
 });
