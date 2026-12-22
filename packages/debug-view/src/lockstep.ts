@@ -5,7 +5,7 @@
 import type { Command, Game } from '@lb/core';
 
 export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
-export interface Transport { kind: 'claude' | 'local' | 'p2p'; lead?: string; me: string; connected(): boolean; close?(): void; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
+export interface Transport { kind: 'claude' | 'local' | 'p2p' | 'relay'; lead?: string; me: string; connected(): boolean; close?(): void; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
 
 export const DELAY = 8; // ticks of input delay (0.4 s at 20 Hz): hides network latency
 type Wire = [number, number, Command]; // [seq, tick, command]

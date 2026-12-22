@@ -36,6 +36,7 @@ import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankDifficultyName, type RunEntry, type Mode } from './history';
+import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
@@ -815,9 +816,9 @@ function renderLobby() {
   const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
   $('coopMsg').textContent = blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? 'У игроков разные версии. Обновите страницу у всех.' : wrongMode ? 'Это комната другого режима. Откройте полную ссылку ведущего.' : ps.length > 4 ? 'Не больше 4 игроков.'
     : canAuto ? `Все готовы — старт через ${left}…`
-    : ps.length <= 1 ? (transport.kind === 'p2p' ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
+    : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
-  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : 'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : transport.kind==='relay'?F('сервер','relay'):'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
@@ -858,11 +859,12 @@ function lobbyUp(t: Transport) {
 const inClaude = () => !!(window as unknown as { claude?: unknown }).claude;
 const peerServer = () => /peer=([\w.:-]+)/.exec(location.hash)?.[1];
 /** Without claude.ai (a page hosted elsewhere): rooms by code, players connect directly. */
-let roomAttempt=0, joining=false, inviteCode='';
+let roomAttempt=0, joining=false, inviteCode='',activeRelay='';
+const inviteRelay=()=>new URLSearchParams(location.hash.split('&').slice(1).join('&')).get('relay')??'';
 const parseInvite=()=>/^#room-([A-Z0-9]{4}(?:[A-Z0-9]{2})?)(?:&|$)/i.exec(location.hash)?.[1]?.toUpperCase();
 const setJoining=(on:boolean)=>{
   joining=on;
-  for(const id of ['roomNew','roomJoin','roomCode'])($(id) as HTMLButtonElement).disabled=on;
+  for(const id of ['roomNew','roomJoin','roomCode','relayUrl'])($(id) as HTMLButtonElement).disabled=on;
 };
 function leaveRoom() {
   roomAttempt++; setJoining(false);
@@ -870,24 +872,26 @@ function leaveRoom() {
   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
   $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
   $('inviteLink').hidden=true; $('roomCopy').textContent='Ссылка';
-  inviteCode='';
+  inviteCode='';activeRelay='';
 }
 async function roomGo(raw: string, create: boolean) {
   if(joining || transport) return;
   const code=raw.trim().toUpperCase().replace(/[ -]/g,'');
   if (!/^(?:[A-Z0-9]{4}|[A-Z0-9]{6})$/.test(code)) { $('coopMsg').textContent = 'Введите код из 4 или 6 букв и цифр.'; return; }
+  const rawRelay=($('relayUrl') as HTMLInputElement).value.trim(),relay=readRelayUrl(rawRelay);
+  if(rawRelay&&!relay){$('coopMsg').textContent=F('Введите адрес wss:// сервера. Для локальной проверки допустим ws://localhost.','Enter a wss:// relay URL. Local testing allows ws://localhost.');return;}
   const seq=++roomAttempt;setJoining(true);
   $('coopMsg').textContent = create ? 'Создаю комнату…' : 'Подключаюсь к комнате ' + code + '…';
   try {
-    const t = await p2pTransport(code, create, peerServer());
+    const t = relay?await relayTransport(relay,code,create):await p2pTransport(code, create, peerServer());
     if(seq!==roomAttempt){t.close?.();return;}
-    inviteCode=code; $('roomTxt').textContent = code; $('roomShow').hidden = false;
+    inviteCode=code;activeRelay=relay??''; $('roomTxt').textContent = code; $('roomShow').hidden = false;
     $('roomCopy').textContent='Ссылка'; $('inviteLink').hidden=true; lobbyUp(t);
   } catch (e) {
     if(seq!==roomAttempt)return;
     const ty = String((e as { type?: string }).type ?? (e as Error).message ?? e);
-    $('coopMsg').textContent = ty === 'unavailable-id' ? 'Такая комната уже есть. Создайте ещё раз.' : ty === 'peer-unavailable' ? 'Комната не найдена. Проверьте код и что ведущий уже в лобби.' : 'Связь не установилась. Проверьте интернет и попробуйте ещё раз.';
-    $('coopNet').textContent = `Версия ${__BUILD__} · напрямую · ${ty}`;
+    $('coopMsg').textContent = (ty==='unavailable-id'||ty==='room-exists')?F('Такая комната уже есть. Создайте ещё раз.','Room exists. Create another.'):(ty==='peer-unavailable'||ty==='room-not-found'||ty==='host-offline')?F('Комната не найдена или ведущий не в сети.','Room not found or host offline.'):ty==='room-full'?F('Комната заполнена.','Room is full.'):ty==='match-in-progress'?F('В комнате уже идёт матч.','A match is already in progress.'):F('Связь не установилась. Проверьте адрес сервера и интернет.','Connection failed. Check the server URL and internet.');
+    $('coopNet').textContent = `Версия ${__BUILD__} · ${relay?F('сервер','relay'):F('напрямую','direct')} · ${ty}`;
   } finally { if(seq===roomAttempt)setJoining(false); }
 }
 const newCode = () => {
@@ -899,7 +903,7 @@ $('roomJoin').onclick = () => void roomGo(($('roomCode') as HTMLInputElement).va
 $('roomCode').addEventListener('keydown',e=>{if(e.key==='Enter')void roomGo(($('roomCode') as HTMLInputElement).value,false);});
 $('roomCopy').onclick = async () => {
   if(!inviteCode)return;
-  const url=new URL(location.href);url.hash='room-'+inviteCode+(lobbyExpedition?'&expedition':'');url.search='';
+  const url=new URL(location.href);url.hash='room-'+inviteCode+(lobbyExpedition?'&expedition':'')+(activeRelay?'&relay='+encodeURIComponent(activeRelay):'');url.search='';
   try { await navigator.clipboard.writeText(url.href); $('roomCopy').textContent = 'Скопировано'; }
   catch {
     const field=$('inviteLink') as HTMLInputElement;field.value=url.href;field.hidden=false;field.focus();field.select();
@@ -908,7 +912,7 @@ $('roomCopy').onclick = async () => {
 };
 $('roomShare').onclick=async ()=>{
   if(!inviteCode)return;
-  const url=new URL(location.href);url.hash='room-'+inviteCode+(lobbyExpedition?'&expedition':'');url.search='';
+  const url=new URL(location.href);url.hash='room-'+inviteCode+(lobbyExpedition?'&expedition':'')+(activeRelay?'&relay='+encodeURIComponent(activeRelay):'');url.search='';
   if(navigator.share)try{await navigator.share({title:'Последний бастион',text:'Присоединяйся к комнате '+inviteCode,url:url.href});return;}catch(e){if((e as Error).name==='AbortError')return;}
   $('roomCopy').click();
 };
@@ -923,6 +927,7 @@ async function openCoop(realm:boolean) {
   if (transport) { lobbyPublish(); renderLobby(); return; }
   if (!inClaude() && !location.hash.includes('coop-local')) {
     $('coopRoom').hidden = false; $('coopMsg').textContent = 'Создайте комнату или войдите по коду приглашения. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
+    const relay=readRelayUrl(inviteRelay());if(relay){($('relayUrl') as HTMLInputElement).value=relay;($('relayOptions') as HTMLDetailsElement).open=true;}
     const code=parseInvite(); if(code) { ($('roomCode') as HTMLInputElement).value = code; $('coopMsg').textContent='Приглашение в комнату '+code+'. Нажмите «Войти».'; }
     return;
   }
