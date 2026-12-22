@@ -308,6 +308,9 @@ export const enUi=pairs(`
 Атакует из стойки|Attacks from guard
 Бьёт разрядом издали|Uses ranged lightning
 Контролирует клетки|Controls tiles
+Болотный стрелок|Marsh Archer
+Рунный дозорный|Rune Sentinel
+Чемпион рубежа|Frontier Champion
 Сближается, чередует тяжёлые удары и защиту.|Closes in and alternates heavy strikes with guard.
 Отступает от тех, кто подходит вплотную.|Steps back from opponents who get too close.
 Бьёт на две клетки и прикрывается стойкой.|Attacks from two tiles away and can guard.
