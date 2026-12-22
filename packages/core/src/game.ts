@@ -6,6 +6,7 @@ import * as E from '@lb/economy';
 import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
 import { chapterEquipment,type EquipmentStyle } from './itemRoutes';
+import {reforgeFamily,reforgeRank,reforgeEligible,reforgeCap,reforgeCost,reforgeInvestment,reforgeMods} from './reforge';
 import { islandRoute, landAt, landCrossing, obstacles, type Obstacle } from './props';
 import {terrainPath} from './terrainPath';
 import { applyBoons, boonCount, rollBoons } from './boons';
@@ -30,6 +31,7 @@ type CommandBody =
   | { t: 'pointToStat'; stat: StatKey } // spend a skill point on +2 to a stat
   | { t: 'talent'; tier: number; choice: 0 | 1 }
   | { t: 'buy'; plaza?: boolean; item: string; keep?:string[] } // equipment, recipe or consumable at the Forge / Arcane shop
+  | { t: 'reforge'; plaza?: boolean; item:string }
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | { t: 'dodge' }
@@ -86,6 +88,7 @@ type GameEventBody =
   | { t: 'returnStarted' } | { t: 'returnCancelled' } | { t: 'returnArrived'; x: number; y: number }
   | { t: 'autoRepaired'; cost: number; hp: number }
   | { t: 'upgraded'; item: string; level: number }
+  | { t:'reforged'; item:string; rank:number; cost:number }
   | { t: 'chain'; from: number; x: number; y: number }
   | { t: 'splash'; x: number; y: number; r: number }
   | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
@@ -635,8 +638,14 @@ export class Game {
     const f = new Float32Array(1), u = new Uint32Array(f.buffer);
     const put = (x: number) => { f[0] = x; mix(u[0]); };
     for (let i = 0; i < this.w.n; i++) if (this.w.alive[i]) { mix(i); put(this.w.x[i]); put(this.w.y[i]); put(this.w.hp[i]); }
-    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { put(o.gold as number); mix((o.hero as HeroState).level); mix((o.hero as HeroState).boons?.length ?? 0); } } // every player, whoever is viewing
-    else { put(this.gold); mix(this.hero.level); mix(this.hero.boons?.length ?? 0); }
+    const mixReforges=(hero:HeroState)=>{
+      if(!hero.reforges)return;
+      for(const [id,rank] of Object.entries(hero.reforges).sort(([a],[b])=>a<b?-1:a>b?1:0)){
+        if(!rank)continue;for(let j=0;j<id.length;j++)mix(id.charCodeAt(j));mix(rank);
+      }
+    };
+    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { mixReforges(o.hero as HeroState);put(o.gold as number); mix((o.hero as HeroState).level); mix((o.hero as HeroState).boons?.length ?? 0); } } // every player, whoever is viewing
+    else { mixReforges(this.hero);put(this.gold); mix(this.hero.level); mix(this.hero.boons?.length ?? 0); }
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
@@ -673,6 +682,7 @@ export class Game {
       else if (c.t === 'talent') { if (pickTalent(this.hero, c.tier, c.choice, this.c)) { this.syncHero(false); this.events.push({ t: 'talentPicked', tier: c.tier, choice: c.choice }); } }
       else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
       else if (c.t === 'buy') this.buy(c.item, c.plaza,c.keep);
+      else if(c.t==='reforge')this.reforge(c.item,c.plaza);
       else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'returnScroll') this.startReturn();
@@ -1928,6 +1938,24 @@ export class Game {
     this.syncHero(false);
     return true;
   }
+  reforgeInfo(id:string){
+    const item=this.item(id);if(!reforgeEligible(item))return null;
+    const rank=reforgeRank(this.c.items,this.hero.reforges,id),cap=reforgeCap(this.shopChapter);
+    const cost=rank<cap?reforgeCost(this.c.items,id,rank+1):null;
+    return {item,rank,cap,cost,bonus:reforgeMods(item,rank),next:reforgeMods(item,1)};
+  }
+  /** Reforge an equipped family; no equipment is removed, and no other family gains a rank. */
+  reforge(id:string,plaza=false):boolean{
+    const info=this.reforgeInfo(id),h=this.hero;
+    if(!info||!h.items.includes(id))return this.failBuy('reforge:'+id,'unknown');
+    if(!this.atShop(info.item.shop,plaza))return this.failBuy('reforge:'+id,'tooFar');
+    if(info.cost===null)return this.failBuy('reforge:'+id,'maxed');
+    if(!this.pay('reforge:'+id,info.cost))return false;
+    h.reforges={...h.reforges,[reforgeFamily(this.c.items,id)]:info.rank+1};
+    this.events.push({t:'reforged',item:id,rank:info.rank+1,cost:info.cost});
+    this.syncHero(false);return true;
+  }
+  private familyCount(id:string){const root=reforgeFamily(this.c.items,id);return [...this.hero.items,...this.hero.backpack].filter(x=>reforgeFamily(this.c.items,x)===root).length;}
   /** Full value of a fresh item, including the complete recipe tree. */
   itemValue(it: ItemDef): number {
     return it.recipe ? it.recipe.cost + it.recipe.components.reduce((sum, id) => sum + this.itemValue(this.item(id)!), 0) : it.price!;
@@ -1937,7 +1965,9 @@ export class Game {
     if (!it) return 0;
     const lv = h.itemLevels[id] ?? 1;
     const upgrades = this.tick > this.itemTradeThroughTick ? it.levels?.upgradeCost.slice(0, lv - 1).reduce((a, b) => a + b, 0) ?? 0 : 0;
-    return Math.floor((this.itemValue(it) + upgrades) * (it.consumable ? h.stacks[id] : 1) * 0.5);
+    const reforged=reforgeRank(this.c.items,h.reforges,id);
+    const investment=reforged&&this.familyCount(id)===1?reforgeInvestment(this.c.items,id,reforged):0;
+    return Math.floor((this.itemValue(it) + upgrades + investment) * (it.consumable ? h.stacks[id] : 1) * 0.5);
   }
   /** Sells for 50% of the full item and paid levels, only at a shop. */
   sell(slot: number, plaza = false): boolean {
@@ -1946,6 +1976,7 @@ export class Game {
     if (!this.atShop('forge', plaza) && (!this.nearShop() || this.nearShop() === 'bastion')) return this.failBuy(id, 'tooFar');
     const gold = this.sellPrice(slot);
     h.items.splice(slot, 1); delete h.stacks[id];
+    if(h.reforges&&!this.familyCount(id))delete h.reforges[reforgeFamily(this.c.items,id)];
     if (this.tick > this.itemTradeThroughTick && !this.owned(id)) delete h.itemLevels[id];
     this.gold += gold; this.events.push({ t: 'sold', item: id, gold });
     this.syncHero(false);
@@ -1954,7 +1985,8 @@ export class Game {
   /** Price of a recipe item bought now: its recipe cost plus every missing part of its tree; owned parts are used up. */
   recipePlan(it: ItemDef,keep:readonly string[]=[]): { cost: number; use: string[] } {
     const protectedIds=new Set(Array.isArray(keep)?keep.slice(0,ITEM_SLOTS+PACK_SLOTS).filter(id=>typeof id==='string'):[]);
-    const pool = [...this.hero.items, ...this.hero.backpack].filter(id=>!protectedIds.has(id)), use: string[] = [];
+    const family=reforgeFamily(this.c.items,it.id);
+    const pool = [...this.hero.items, ...this.hero.backpack].filter(id=>!protectedIds.has(id)&&(!reforgeRank(this.c.items,this.hero.reforges,id)||reforgeFamily(this.c.items,id)===family)), use: string[] = [];
     const part = (cid: string): number => {
       const i = pool.indexOf(cid); if (i >= 0) { pool.splice(i, 1); use.push(cid); return 0; }
       const c = this.item(cid)!; return c.recipe ? c.recipe.cost + c.recipe.components.reduce((a, x) => a + part(x), 0) : c.price!;
@@ -1991,7 +2023,8 @@ export class Game {
     this.runEffects(act.effects, { a: { ...a, key: 'ITEM' as never }, level: 1, x: t.x, y: t.y, dx, dy });
     if (it.consumable) { // e.g. the fire bomb: active effect, then one charge is used up
       const h = this.hero, slot = h.items.indexOf(id);
-      if (--h.stacks[id] <= 0 && slot >= 0) { h.items.splice(slot, 1); delete h.stacks[id]; }
+      if (--h.stacks[id] <= 0 && slot >= 0) { h.items.splice(slot, 1); delete h.stacks[id];
+    if(h.reforges&&!this.familyCount(id))delete h.reforges[reforgeFamily(this.c.items,id)]; }
     }
     return true;
   }
@@ -2003,7 +2036,8 @@ export class Game {
     const u = it.use as { healOverTime?: number; manaOverTime?: number; duration: number; buff?: { damageMult: number; attackSpeed: number } };
     if (u.healOverTime || u.manaOverTime) this.hots.push({ hp: (u.healOverTime ?? 0) / u.duration, mana: (u.manaOverTime ?? 0) / u.duration, t: u.duration });
     if (u.buff) this.furyT = u.duration;
-    if (--h.stacks[id] <= 0) { h.items.splice(slot, 1); delete h.stacks[id]; }
+    if (--h.stacks[id] <= 0) { h.items.splice(slot, 1); delete h.stacks[id];
+    if(h.reforges&&!this.familyCount(id))delete h.reforges[reforgeFamily(this.c.items,id)]; }
     this.events.push({ t: 'used', item: id });
     return true;
   }

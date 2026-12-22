@@ -39,7 +39,7 @@ import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankD
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,newHero,heroStats,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -587,7 +587,7 @@ function handle(ev: GameEvent[]) {
   let raised = 0;
   const income=waveCash(ev),started=ev.some(e=>e.t==='waveStarted');
   for (const e of ev) {
-    if (e.t === 'bought' || e.t === 'buyFailed' || e.t === 'upgraded') shopKey='';
+    if (e.t === 'bought' || e.t === 'buyFailed' || e.t === 'upgraded' || e.t==='reforged') shopKey='';
     if (e.t === 'damage' && e.source === g.heroId) run.dmg += e.amount;
     if (e.t === 'gold') run.gold += e.amount;
     if (e.t === 'speed') { $('spd').textContent = '×' + e.v; if (net) tip(`Скорость игры ×${e.v} (игрок ${(e.p ?? 0) + 1})`, 2); }
@@ -655,6 +655,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'autoRepaired') tip(`Авторемонт: бастион ${e.hp}% · −${e.cost} з.`, 2);
     else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
+    else if(e.t==='reforged')tipHtml(`<b>${escapeHtml(t(g.item(e.item)?.name??e.item))}</b> · ${F('закалка','reforge')} ${e.rank}/5 · ${e.cost} ${F('з.','g')}`);
     else if (e.t === 'talentPicked') tip('Талант выбран');
     else if (e.t === 'sold') tip(`Продано за ${e.gold}`);
     else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
@@ -753,7 +754,7 @@ function pumpGroundGuide(){
   }
 }
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
-const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
+const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
 const COOP_RULES = 11;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
@@ -1264,7 +1265,7 @@ function renderShop() {
   const sh = shopOpen as ShopId | null;
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
-  const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
+  const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.reforges??{}), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
   if (key === shopKey) return;
   const el = $('shop'), storyShop=!!sh&&fifth?.g===g;
   if(storyShop&&storyShopPointers.size&&el.dataset.shopKind===sh&&!el.hidden)return;
@@ -1277,8 +1278,8 @@ function renderShop() {
   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
   $('inv').innerHTML = `<div class="invh">Надето <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
-    const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0;
-    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
+    const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0, rank=id?g.reforgeInfo(id)?.rank??0:0;
+    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${rank?`<s class="reforgeMark" title="${F('Закалка','Reforge')}: ${rank}/5">◆${rank}</s>`:''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack"><span>Рюкзак <b>${g.hero.backpack.length}/${PACK_SLOTS}</b> · без бонусов</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
   { const ready = g.hero.items.some(id => id && g.item(id)?.active && !(g.itemCds[id] > 0));
     const pill=$('invN'), count=settings.inv || sh ? '' : `${g.hero.items.length}/${ITEM_SLOTS}`;
@@ -1292,7 +1293,8 @@ function renderShop() {
   const owned = (id: string) => g.hero.items.includes(id) || g.hero.backpack.includes(id);
   const tierName = ['', '', 'составной · ', 'легендарный · ', 'мифический · ', 'божественный · ', 'первородный · ', 'солнечный · '];
   const pool = [...g.hero.items, ...g.hero.backpack],keep=equipmentKeep(g);
-  const ready = (i: { recipe?: { components: string[] } }) => !!i.recipe && i.recipe.components.every(c => pool.includes(c)&&!keep?.includes(c));
+  const readyCache=new Map<string,boolean>();
+  const ready = (i: typeof content.items[number]) => {const cached=readyCache.get(i.id);if(cached!==undefined)return cached;const use=i.recipe?g.recipePlan(i,keep).use:[];const ok=!!i.recipe&&i.recipe.components.every(c=>use.includes(c));readyCache.set(i.id,ok);return ok;};
   const head = (t: number) => `<div class="thead">${['', 'Базовые', 'Составные', 'Легендарные', 'Мифические', 'Божественные', 'Первородные', 'Солнечные'][t]}</div>`;
   let lastTier = 0;
   const recHere = sh === 'forge' || sh === 'arcane' ? g.recommendations(sh, true) : [];
@@ -1360,9 +1362,24 @@ function renderShop() {
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
   const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>
     <ol>${gearRoute.map(i=>`<li>${escapeHtml(i.name)} <small>${g.hero.items.includes(i.id)?'Надето':g.hero.backpack.includes(i.id)?'В рюкзаке':'Цель'}</small></li>`).join('')}</ol></details>` : '';
+  const familyItems=new Map<string,NonNullable<ReturnType<Game['reforgeInfo']>>>();
+  if(sh==='forge'||sh==='arcane')for(const id of g.hero.items){
+    const info=g.reforgeInfo(id);if(!info)continue;
+    const family=reforgeFamily(g.c.items,id),old=familyItems.get(family);
+    if(!old||(info.item.tier??1)>(old.item.tier??1))familyItems.set(family,info);
+  }
+  const reforges=[...familyItems.values()];
+  const candidates=reforges.filter(r=>r.cost!==null&&g.atShop(r.item.shop,true)).sort((a,b)=>a.rank-b.rank||a.cost!-b.cost!);
+  const nextReforge=candidates.find(r=>r.cost!<=g.gold)??candidates[0];
+  const reforgeQuick=nextReforge?btn('reforge:'+nextReforge.item.id+':'+nextReforge.cost,
+    `<span class="irow">${itemIcon(nextReforge.item.id,nextReforge.item.tier)}<span>${F('Закалить следующее','Reforge next')}<em>${escapeHtml(t(nextReforge.item.name))} · ◆ ${nextReforge.rank+1}/5</em><em>${modsText(nextReforge.next)}</em></span></span>`,nextReforge.cost):'';
+  const reforgeOpen=el.querySelector<HTMLDetailsElement>('.gearReforge')?.open??false;
+  const reforgeRows=reforges.length?`<details class="gearReforge" ${reforgeOpen?'open':''}><summary>${F('Закалка снаряжения','Equipment reforging')} · ${reforges.reduce((n,r)=>n+r.rank,0)}/${reforges.length*5}</summary>
+    <small>${F('В этой главе доступен ранг','Chapter unlock: rank')} ${reforges[0].cap}/5. ${F('Каждый ранг: +5% выбранных базовых бонусов. Сохраняется при улучшении предмета в следующей главе. Закалённые части другого семейства не расходуются.','Each rank: +5% to selected base bonuses. Carries into the next chapter’s upgraded item. Reforged parts from other families are protected.')}</small>
+    <div class="reforgeList">${reforges.map(r=>r.cost===null?`<button disabled><span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${r.rank>=5?F('Все ранги получены','All ranks acquired'):F('Следующий ранг в главе ','Next rank in chapter ')+(r.rank+1)}</em></span></span></button>`:btn('reforge:'+r.item.id+':'+r.cost,`<span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${F('Следующий ранг: ','Next rank: ')}${modsText(r.next)}</em></span></span>`,r.cost,g.atShop(r.item.shop,true))).join('')}</div></details>`:'';
   const shopArea=fifth?.g===g?fifthChapter(fifth.checkpoint.stage):g.chapter.name;
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(shopArea)}</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = buildRows + quick + routeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = buildRows + (gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -1392,6 +1409,11 @@ $('shop').addEventListener('click', e => {
     const g=game,hero=g.heroClassOf(g.cur);g.equipmentStyle=style;equipmentStyleGame=g;equipmentStyleHero=hero;
     if(!writeExpedition(changeEquipmentStyle(loadExpedition(),hero,style)))tip(F('Сборка изменена только на текущую игру.','Loadout changed for this run only.'));
     shopKey='';renderShop();return;
+  }
+  if(a==='reforge'&&(shopOpen==='forge'||shopOpen==='arcane')){
+    const info=game.reforgeInfo(v);
+    if(!info||info.cost===null||info.cost!==Number(n)||info.cost>game.gold||!game.hero.items.includes(v)||!game.atShop(info.item.shop,true)){shopKey='';renderShop();return;}
+    b.disabled=true;sendCmd({t:'reforge',item:v,plaza:true});
   }
   if(a==='buildBuy'&&(shopOpen==='forge'||shopOpen==='arcane')){
     const pick=pickLoadoutBuy(game,shopOpen);if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.cost>game.gold){shopKey='';renderShop();return;}
@@ -1519,11 +1541,12 @@ const TIER_LABEL = ['', 'Базовый', 'Составной', 'Легенда�
 function showItemCard(id: string, hint = '') {
   const g = game; const it = g?.item(id); if (!g || !it) return;
   const lv = g.hero.itemLevels[id] ?? 1, t = it.tier ?? 1;
-  const comps = it.recipe?.components ?? [];
+  const comps = it.recipe?.components ?? [],reforge=g.reforgeInfo(id);
   $('itemCard').className = 't' + t;
   $('itemCard').innerHTML = `<div class="icArt">${itemIcon(id, t)}</div><div class="icTxt"><b>${escapeHtml(it.name)}${lv > 1 ? ` <s>ур. ${lv}</s>` : ''}</b>
     <small>${TIER_LABEL[t] ?? ''}${it.element ? ' · ' + ELEM_NAME[it.element] : ''}${it.consumable ? ' · расходник' : ''}${it.active ? ' · активный' : ''}</small>
     ${it.consumable ? '' : `<p>${modsText(it.mods as Record<string, number>)}</p>`}
+    ${reforge?.rank?`<p class="reforgeDetail">◆ ${F('Закалка','Reforge')} ${reforge.rank}/5 · ${modsText(reforge.bonus)}</p>`:''}
     ${comps.length ? `<div class="icRec">из ${comps.map(c => `<span title="${escapeHtml(g.item(c)?.name ?? c)}">${itemIcon(c, g.item(c)?.tier)}</span>`).join('<i>+</i>')}</div>` : ''}
     ${hint ? `<em>${hint}</em>` : ''}</div>`;
   $('itemCard').hidden = false; itemCardT = 5;
@@ -2332,7 +2355,7 @@ function renderRealm(){
   <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на сложном и в Аду +70). Одна награда за этап в каждом походе.</small>`;
   const style=h.style??'balanced',gear=chapterEquipment(content.items,realmHero.value,1,style);
   const estimate=heroStats({...newHero(hero,content,false),items:gear.map(i=>i.id)},content);
-  const previewStats=hero.primary==='int'?[[F('Сила умений','Spell power'),Math.round(estimate.spellPower*100)+'%'],[F('Откат','Cooldown reduction'),Math.round(estimate.cdr*100)+'%']]:[[F('Урон атаки/с','Attack damage/s'),Math.round(estimate.damage/estimate.interval).toString()]];
+  const previewStats=hero.primary==='int'?[[F('Сила умений','Spell power'),Math.round(estimate.spellPower*100)+'%'],[F('Откат','Cooldown reduction'),Math.round(estimate.cdr*100)+'%']]:[[F('Урон атаки/с','Attack damage/s'),Math.round(estimate.damage*(1+estimate.attackSpeed)/estimate.interval).toString()]];
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+F('Полный комплект, уровень 1:','Full set, level 1:')+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${F('Предметы первого региона','First region gear')} · ${gear.length}/9</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div></details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;

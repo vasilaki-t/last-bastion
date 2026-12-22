@@ -1,6 +1,7 @@
 // Hero progression and derived stats (GDD §4). Shared by the game core and the simulators.
 import { content as defaultContent, type Content, type HeroDef, type ItemMods, type StatKey, type Talent } from '@lb/content';
 import * as E from '@lb/economy';
+import {reforgeFamily,reforgeRank,reforgeMods,type ReforgeRanks} from './reforge';
 
 export interface HeroState {
   def: HeroDef; level: number; xp: number; points: number;
@@ -16,6 +17,8 @@ export interface HeroState {
   talents: number[];
   /** Item upgrade levels (default 1) and a 3-slot backpack whose items give no stats (spec 07 §2). */
   itemLevels: Record<string, number>; backpack: string[];
+  /** Optional family ranks from explicitly paid reforges; absent on old saves. */
+  reforges?:ReforgeRanks;
   /** Bots and simulators spend skill points automatically; a player learns with the «+» button. */
   autoLearn: boolean;
   /** «Дары» picked after boss waves (ids, repeats stack). Absent in older saves. */
@@ -117,10 +120,21 @@ export const BOOTS = new Set(['boots', 'wind_boots', 'pilgrim_boots', 'tempest_b
 export function heroStats(h: HeroState, c: Content = defaultContent, legacyMobility = false): Stats {
   const d = h.def, L = h.level - 1, st = c.stats, amt = c.economy.shops.stat.amount;
   const m: Required<ItemMods> = { damage: 0, armor: 0, str: 0, agi: 0, int: 0, hpRegen: 0, manaRegen: 0, moveSpeed: 0, crit: 0, critMultSet: 0, lifesteal: 0, spellVamp: 0, spellPower: 0, cdr: 0, attackSpeed: 0, bastionArmorAura: 0, splash: 0, splashRadius: 0, bash: 0 };
+  const reforged=new Map<string,string>();
+  if(h.reforges)for(const id of h.items){
+    if(!reforgeRank(c.items,h.reforges,id))continue;
+    const family=reforgeFamily(c.items,id),old=reforged.get(family),tier=c.items.find(i=>i.id===id)?.tier??1;
+    if(!old||tier>(c.items.find(i=>i.id===old)?.tier??1))reforged.set(family,id);
+  }
+  const applied=new Set<string>();
   const itemMods = (id: string): ItemMods[] => {
     const it = c.items.find(i => i.id === id)!, lv = h.itemLevels[id] ?? 1;
     const up: ItemMods = {};
     if (it.levels && lv > 1) for (const [k, v] of Object.entries(it.levels.perLevel)) up[k as keyof ItemMods] = v * (lv - 1);
+    const family=h.reforges?reforgeFamily(c.items,id):'';
+    if(reforged.get(family)===id&&!applied.has(family)){
+      applied.add(family);return [it.mods??{},up,reforgeMods(it,reforgeRank(c.items,h.reforges,id))];
+    }
     return [it.mods ?? {}, up];
   };
   const passives = d.abilities.flatMap(a => (a.passiveMods && (h.skills[a.key] ?? 0) > 0 ? [a.passiveMods[h.skills[a.key] - 1]] : []));

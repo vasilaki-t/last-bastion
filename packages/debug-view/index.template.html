@@ -805,3 +805,19 @@ body:has(#realmContractGoal:not([hidden])) #heroPanel .hbars{gap:1px}
 .profileGear span svg,.profileGear span img{width:27px;height:27px}
 .profileGear span small{overflow-wrap:anywhere;font-size:10px}
 </style>
+
+<style>
+#shop .gearReforge{grid-column:1/-1;margin:2px 0;padding:8px;background:#263334;border:1px solid #879879;border-radius:9px;color:#d8e7d8}
+.gearReforge summary{font-weight:750;cursor:pointer;color:#f3d69a;font-size:13px}
+.gearReforge>small{display:block;font-size:11px;line-height:1.35;margin:7px 0;color:#d4e1d5;text-align:left}
+.reforgeList{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:5px}
+#shop .reforgeList button{min-height:62px;min-width:0;display:block;text-align:left;padding:6px;font-size:11px}
+#shop .reforgeList button .irow{display:flex;gap:5px;align-items:center}
+#shop .reforgeList button .irow>span{min-width:0;overflow-wrap:anywhere}
+#shop .reforgeList button b{display:block;font-size:11px;line-height:1.2}
+#shop .reforgeList button em{display:block;font-size:10px;line-height:1.25}
+#shop .reforgeList button small{display:block;text-align:left}
+#shop .reforgeList button:disabled{opacity:.72}
+.reforgeMark{position:absolute;left:2px;bottom:1px;font:700 9px/1 system-ui;color:#ddf7c1;background:#253a28e8;text-decoration:none;border-radius:3px;padding:2px;pointer-events:none;z-index:1}
+.reforgeDetail{color:#c5edb3!important}
+</style>

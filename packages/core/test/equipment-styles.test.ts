@@ -7,7 +7,7 @@ import {pickLoadoutBuy,pickQuickBuy} from '../../debug-view/src/quickBuy';
 const statsFor=(hero:string,ch:number,style:EquipmentStyle)=>{
  const h=newHero(content.heroes[hero],content,false),route=chapterEquipment(content.items,hero,ch,style);h.items=route.map(i=>i.id);
  const s=heroStats(h),utility=route.filter(i=>i.active?.effects?.some(e=>['slow_area','heal_self','heal_bastion','stealth','invulnerable','stun_area'].includes(e.type))).length;
- return {route,s,assault:h.def.primary==='int'?s.spellPower/Math.max(.15,1-s.cdr):s.damage/Math.max(.1,s.interval)*(1+s.crit*(s.critMult-1)),
+ return {route,s,assault:h.def.primary==='int'?s.spellPower/Math.max(.15,1-s.cdr):s.damage*(1+s.attackSpeed)/Math.max(.1,s.interval)*(1+s.crit*(s.critMult-1)),
  guardian:s.hp*(1+s.armor*.025)+s.hpRegen*15+s.bastionArmorAura*75+(s.lifesteal+s.spellVamp)*300+utility*s.hp*.045};
 };
 for(const hero of Object.keys(content.heroes))it(`${hero}: both distinct loadouts stay valid, differentiated and affordable through all five chapters`,()=>{
