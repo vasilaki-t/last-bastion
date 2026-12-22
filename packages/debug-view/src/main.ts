@@ -1652,6 +1652,15 @@ const Hh = (id: string, v: string) => { if (!same('h' + id, v)) $(id).innerHTML 
 const Wd = (id: string, f: number) => { const v = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%'; if (!same('w' + id, v)) $(id).style.width = v; };
 const P = (id: string, v: string) => { if (!same('p' + id, v)) $(id).style.setProperty('--p', v); };
 const D = (id: string, v: string) => { if (!same('d' + id, v)) $(id).style.display = v; };
+// Multi-line status chips (high gold, threat, auto-repair, alarm) must never sit behind the hero panel.
+const hudChips=document.querySelector<HTMLElement>('#top .chips')!;
+function fitCombatHud(){
+  const extra=Math.max(0,Math.ceil(hudChips.getBoundingClientRect().bottom+5-48));
+  document.body.style.setProperty('--hud-extra',extra+'px');
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(fitCombatHud).observe(hudChips);
+addEventListener('resize',fitCombatHud);
+fitCombatHud();
 let catapultSeen: Game | null = null;
 /** First catapult of the game: tell the player it outranges the Bastion and has to be broken by the hero. */
 function warnCatapult(g: Game) {
@@ -1667,7 +1676,7 @@ function hud() {
   if(storyBattle) renderFifthHud(storyBattle);
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
-  const objective = g.nextWaveObjective(), threat = objective === 'rush' ? 'Гончие' : objective === 'siege' ? 'Катапульты' : '';
+  const objective = g.nextWaveObjective(), threat = objective === 'rush' ? F('Гончие','Hounds') : objective === 'siege' ? F('Катапульты','Catapults') : '';
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
   T('farmBtn', `Ферма +${g.farmGold} з.`);

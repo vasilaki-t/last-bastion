@@ -605,4 +605,15 @@ html:has(#arena:not([hidden])),body:has(#arena:not([hidden])){touch-action:pan-y
 </style>
 <section id="arena" hidden role="dialog" aria-modal="true" aria-labelledby="arTitle"></section>
 <script>/*BUNDLE*/</script>
+<style>
+/* Only regular combat uses this additional space; the story has its own HUD grid. */
+body:not(.fifthActive) #heroPanel{top:calc(48px + var(--hud-extra,0px))!important}
+body:not(.fifthActive):not(.invForce) #mm,
+body:not(.fifthActive) :is(#plaza,#farmBtn,#farmStatus){translate:0 var(--hud-extra,0px)}
+@media(max-width:600px){body:not(.fifthActive) #bossBar{top:calc(114px + var(--hud-extra,0px))!important}}
+body:not(.fifthActive) #heroPanel:has(#returnScroll:not([hidden])){width:min(304px,calc(58vw + 44px),calc(100vw - 68px))}
+@media(max-height:680px){
+ body:not(.fifthActive) #plaza:not([hidden]){--post-size:clamp(26px,calc((100dvh - 180px - env(safe-area-inset-bottom) - var(--hud-extra,0px)) / 5),44px)}
+}
+</style>
 </body></html>
