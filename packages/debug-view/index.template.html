@@ -145,7 +145,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
   <strong id="farmState" role="status">Бастион</strong>
   <div id="farmHealth"></div><div class="farm-meter" aria-hidden="true"><i id="farmHealthBar"></i></div>
   <div id="farmNext" hidden></div><div id="farmRepair"></div>
-  <button id="farmReturn" type="button">К бастиону</button>
+  <div id="farmReturnActions"><button id="farmReturn" type="button">К бастиону</button><button id="farmTP" type="button" hidden></button></div>
 </section><canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
 <div class="ov" id="journal" hidden><section class="card" aria-labelledby="journalTitle"><div class="journalHead"><h1 id="journalTitle">Журнал Бастиона</h1><button id="journalClose" type="button">В меню</button></div><p class="legend">История до 250 боёв и рейтинг героев на этом устройстве. Это не таблица других игроков.</p>
 <div class="journalTabs"><button id="journalRecent" aria-pressed="true" type="button">История</button><button id="journalBest" aria-pressed="false" type="button">Личный рейтинг</button></div>
@@ -673,4 +673,13 @@ body:not(.fifthActive) #banner:is(.cleared,:has(.waveIncome)){top:63%;z-index:4}
 #bastAuto.poor{font-weight:800}
 #farmRepair{font-size:11px;color:#a4e5aa;overflow-wrap:anywhere}
 #farmRepair[data-state="poor"],#farmRepair[data-state="off"]{color:#ffd18a}
+</style>
+
+<style>
+#farmReturnActions{display:flex;gap:4px;min-width:0}
+#farmReturnActions button{flex:1;min-width:0}
+#farmTP{min-height:44px;background:#203d56;border:1px solid #a1d4ff;border-radius:9px;color:#e8f4ff;font:700 12px/1.2 system-ui;padding:4px 3px;font-variant-numeric:tabular-nums}
+#farmTP[hidden]{display:none}
+#farmTP:disabled{opacity:.7}
+#farmReturnActions #farmReturn{padding-inline:3px;font-size:12px}
 </style>

@@ -1524,11 +1524,12 @@ function quickDodge() {
 $('dodge').onclick=quickDodge;
 function quickReturn() {
   const g = game;
-  if (!g || paused || g.state !== 'playing' || !g.returnScrolls() || g.inPlaza() || g.returnAt || (g.itemCds[RETURN_SCROLL] ?? 0) > 0) return;
+  if (!g || paused || shopOpen || !$('settings').hidden || !$('storyOv').hidden || !g.canReturnScroll()) return;
   shopWant = null; shopOpen = null;
   sendCmd({ t: 'returnScroll' });
 }
 $('returnScroll').onclick = quickReturn;
+$('farmTP').onclick = quickReturn;
 function farmLabel(g: Game) {
   return g.farmLocked ? 'Ферма закрыта: финальная битва' : g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
 }
@@ -1936,7 +1937,8 @@ function hud() {
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
   T('farmBtn', `Ферма +${g.farmGold} з.`);
-  const repair=g.autoRepairStatus();
+  const repair=g.autoRepairStatus(),charges=g.returnScrolls(),cd=Math.max(0,Math.ceil(g.itemCds[RETURN_SCROLL]??0));
+  const returning=!!g.returnAt,channel=Math.max(0,(g.returnAt-g.tick)*g.dt).toFixed(1);
   const farmStatus = $('farmStatus');
   farmStatus.hidden = !farmVisible || !farming;
   if (!farmStatus.hidden) {
@@ -1952,6 +1954,13 @@ function hud() {
       repair.shortfall?F(`Авторемонт: не хватает ${repair.shortfall} з.`,`Auto-repair: need ${repair.shortfall} more g`):
       repair.cooldown?F(`Авторемонт через ${repair.cooldown} с`,`Auto-repair ready in ${repair.cooldown}s`):
       F(`Авторемонт при ≤${Math.round(AUTO_REPAIR_THRESHOLD*100)}% · ${repair.cost} з.`,`Auto-repair at ≤${Math.round(AUTO_REPAIR_THRESHOLD*100)}% · ${repair.cost} g`));
+    const tp=$('farmTP') as HTMLButtonElement;
+    tp.hidden=!charges;tp.disabled=paused||!g.canReturnScroll();
+    T('farmReturn',charges?F('Пешком','Walk'):F('К бастиону','To Bastion'));
+    T('farmTP',returning?F(`ТП ${channel} с`,`TP ${channel}s`):cd?F(`ТП ${cd} с`,`TP ${cd}s`):F(`ТП ×${charges}`,`TP ×${charges}`));
+    const tpLabel=returning?F('Не двигайтесь: возврат к бастиону','Do not move: returning to Bastion'):cd?F(`Свиток готов через ${cd} с`,`Scroll ready in ${cd}s`):
+      !g.canReturnScroll()?F('Возврат сейчас недоступен','Return currently unavailable'):F(`Вернуться за ${RETURN_CHANNEL} с, свитков ${charges}. Урон и движение прерывают возврат.`,`Return in ${RETURN_CHANNEL}s, ${charges} scrolls. Damage and movement interrupt return.`);
+    if(!same('farm-tp-label',tpLabel)){tp.title=tpLabel;tp.setAttribute('aria-label',tpLabel);}
   }
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
@@ -2000,9 +2009,9 @@ function hud() {
   dodge.disabled=!g.canDodge();
   dodge.classList.toggle('danger',!dodge.hidden && dodgeWarning(g));
   T('dodge',dodgeSeconds?`${dodgeSeconds} с`:'Уворот');
-  const scroll = $('returnScroll') as HTMLButtonElement, charges = g.returnScrolls(), cd = Math.max(0, Math.ceil(g.itemCds[RETURN_SCROLL] ?? 0));
-  scroll.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || !charges || g.inPlaza();
-  scroll.disabled = !!g.returnAt || cd > 0;
+  const scroll = $('returnScroll') as HTMLButtonElement;
+  scroll.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || !charges || g.inPlaza() || !farmStatus.hidden;
+  scroll.disabled = paused||!g.canReturnScroll();
   T('returnScroll', g.returnAt ? '↩ …' : cd ? cd + ' с' : 'ТП ' + charges);
   const returnLabel=g.returnAt ? 'Возврат к бастиону начат' : `Свиток возврата к бастиону, осталось ${charges}`; if(!same('returnLabel',returnLabel))scroll.setAttribute('aria-label',returnLabel);
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();

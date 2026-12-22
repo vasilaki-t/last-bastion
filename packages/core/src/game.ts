@@ -1973,9 +1973,12 @@ export class Game {
     return true;
   }
   returnScrolls() { return this.hero.items.includes(RETURN_SCROLL) ? this.hero.stacks[RETURN_SCROLL] ?? 0 : 0; }
+  canReturnScroll(): boolean {
+    const h=this.heroId;
+    return this.state==='playing'&&!!this.w.alive[h]&&this.w.stun[h]<=0&&!this.dash&&!this.returnAt&&this.returnScrolls()>0&&!this.inPlaza()&&(this.itemCds[RETURN_SCROLL]??0)<=0;
+  }
   private startReturn(): boolean {
-    const h = this.heroId;
-    if (this.state !== 'playing' || !this.w.alive[h] || this.w.stun[h] > 0 || this.dash || this.returnAt || !this.returnScrolls() || this.inPlaza() || (this.itemCds[RETURN_SCROLL] ?? 0) > 0) return false;
+    if (!this.canReturnScroll()) return false;
     this.heroMove = { dx: 0, dy: 0 }; this.heroMoveTo = this.anchor = null; this.focus = -1;
     this.returnAt = this.tick + Math.ceil(RETURN_CHANNEL / this.dt);
     this.events.push({ t: 'returnStarted' });

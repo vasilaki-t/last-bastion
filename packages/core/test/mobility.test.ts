@@ -32,15 +32,18 @@ describe('campaign mobility and defense', () => {
     for (let i = 0; i < 5; i++) expect(g.buy(RETURN_SCROLL, true)).toBe(true);
     expect(g.buy(RETURN_SCROLL, true)).toBe(false);
     expect(g.use(0)).toBe(false);
+    expect(g.canReturnScroll()).toBe(false);
     away(g);
+    expect(g.canReturnScroll()).toBe(true);
     g.push({ t: 'returnScroll' }); g.step();
     expect(g.returnAt).toBeGreaterThan(g.tick);
+    expect(g.canReturnScroll()).toBe(false);
     g.push({ t: 'moveTo', x: 50, y: -20 }); g.step();
-    expect(g.returnAt).toBe(0); expect(g.returnScrolls()).toBe(5);
+    expect(g.returnAt).toBe(0); expect(g.returnScrolls()).toBe(5); expect(g.canReturnScroll()).toBe(true);
     g.push({ t: 'returnScroll' }); g.step();
     g.run(Math.ceil(RETURN_CHANNEL / g.dt) + 1);
     expect(g.inPlaza()).toBe(true); expect(g.returnScrolls()).toBe(4);
-    expect(g.itemCds[RETURN_SCROLL]).toBeGreaterThan(14);
+    expect(g.itemCds[RETURN_SCROLL]).toBeGreaterThan(14); expect(g.canReturnScroll()).toBe(false);
   });
   it('purchases only at the configured threshold, from a remote hero, without overcharging', () => {
     const g = new Game(21, 'warrior'); g.gold = 500;
