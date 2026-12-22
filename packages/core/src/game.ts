@@ -244,8 +244,10 @@ export class Game {
   readonly expedition: ExpeditionRun | undefined;
   readonly expeditionHeroTuning: boolean;
   readonly campaignHeroTuning: boolean;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; storyMap?: Content['map'] } = {}) {
+  readonly academy: boolean;
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; academy?:boolean; storyMap?: Content['map'] } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
+    this.academy=opts.academy===true&&!this.expedition&&!opts.coop?.length;
     this.legacyBalance = opts.legacyBalance === true;
     this.expeditionHeroTuning = !!this.expedition && !this.legacyBalance && opts.expeditionHeroTuning!==false && c.heroes===defaultContent.heroes;
     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
@@ -385,7 +387,7 @@ export class Game {
   farmClears = 0;
   farmThroughTick = -1;
   private farmClosed = false;
-  get farmLocked() { return !!this.c.map.islands || this.finalStage > 0 && this.tick > this.farmThroughTick; }
+  get farmLocked() { return this.academy || !!this.c.map.islands || this.finalStage > 0 && this.tick > this.farmThroughTick; }
   previousThroughTick = -1;
   // Replay commands from pre-objective saves with their original gold and spawn rules.
   classicThroughTick = -1;
@@ -603,7 +605,7 @@ export class Game {
       banks.push({h,x:this.w.x[h],y:this.w.y[h],gen:this.w.gen[h]});
     }
     this.applyCommands();
-    this.view(0); this.waves(); this.campStep(); this.farmStep(); this.stormStep();
+    this.view(0); if(!this.academy){this.waves(); this.campStep(); this.farmStep(); this.stormStep();}
     for (let p = 0; p < n; p++) { this.view(p); this.heroUpdate(); }
     this.view(0);
     if (this.waitingBosses.size) {
@@ -622,7 +624,7 @@ export class Game {
       if (!this.w.alive[i]) continue;
       if (this.w.kind[i] === KIND.enemy) { this.view(this.nearestPlayer(i)); if (this.w.flags[i] & FLAG.neutral) this.neutralUpdate(i); else this.enemyUpdate(i); }
       else if (this.w.kind[i] === KIND.summon) { this.view(this.owner[i]); this.summonUpdate(i); }
-      else if (this.w.kind[i] === KIND.bastion) { this.view(0); this.bastionUpdate(i); }
+      else if (this.w.kind[i] === KIND.bastion && !this.academy) { this.view(0); this.bastionUpdate(i); }
     }
     this.separate();
     if(banks)for(const {h,x,y,gen} of banks)if(this.w.alive[h]&&this.w.gen[h]===gen){
@@ -683,6 +685,7 @@ export class Game {
   // ---------- commands ----------
   private applyCommands() {
     for (const c of this.cmds) {
+      if(this.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t))continue;
       this.view(c.p ?? 0);
       if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
@@ -899,6 +902,7 @@ export class Game {
     this.affixOf[id] = A && !boss ? s.af! : -1;
     this.clearElem(id); this.elemOf[id] = d.element ? ELEMENTS.indexOf(d.element) : s.elite ? 1 + Math.floor(this.rng() * 4) : 0;
     if (A && !boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * (A.hp ?? 1); w.dmg[id] *= A.dmg ?? 1; w.speed[id] *= A.speed ?? 1; w.armor[id] *= A.armor ?? 1; w.gold[id] = Math.round(w.gold[id] * (A.gold ?? 1)); }
+    if(this.academy){w.gold[id]=0;w.xp[id]=0;}
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
       aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1, hard: 0, hardArmor: 0 };
@@ -1198,7 +1202,7 @@ export class Game {
       }
       return;
     }
-    const f = c.map.fountain, inFountain = Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius + 2; // stand at the basin's rim
+    const f = c.map.fountain, inFountain = !this.academy && Math.hypot(w.x[h] - f.x, w.y[h] - f.y) <= f.radius + 2; // stand at the basin's rim
     // At the fountain: a strong heal (a share of max health and mana per second) on top of boosted regeneration.
     const fh = inFountain ? (f.healPct ?? 0) : 0;
     w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + (this.stats.hpRegen * (inFountain ? f.regenMult : 1) + w.maxHp[h] * fh) * this.dt);

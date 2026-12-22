@@ -1,5 +1,6 @@
-import { content, sunkenKeep, type MapDef } from '@lb/content';
+import { content, campaignHeroes, sunkenKeep, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
+import { ACADEMY_LIMIT, academyCheckpoint, academyStage } from './academy';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
 import {marchDef,marchChoice,marchEnemies,validMarches,type MarchChoices} from './fifthMarches';
 
@@ -282,14 +283,15 @@ export class FifthBattle {
       progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
   }
   get practiceBoss(){return !this.practice?null:this.checkpoint.stage===3?'frost_titan':this.checkpoint.stage===6?'rift_lord':'siege_breaker';}
-  constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false){
+  constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false,readonly academy=false){
     if(practice&&![3,6,9].includes(checkpoint.stage))throw new Error('Unsupported story practice');
-    const {stage,hero,seed,carry}=checkpoint;
+    if(academy&&!practice)throw new Error('Academy requires a practice fight');
+    const {stage,hero,seed,carry}=academy?academyCheckpoint(checkpoint.hero,academyStage(checkpoint.stage)!):checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
     this.chapter=fifthMapChapterId(stage);
     this.routeName=fifthRouteName(checkpoint);
-    this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
+    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:campaignHeroes}:undefined,{academy,chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.storyShopChapter=Math.min(5,this.mission?.chapter??this.chapter);
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
@@ -308,6 +310,16 @@ export class FifthBattle {
         else g.storySiege={id:e,gen:w.gen[e],dx:1,dy:0};
         w.hp[e]=w.maxHp[e]=rift?720:920;w.xp[e]=0;w.gold[e]=0;
         this.waveGuards=[this.boss];
+      }
+      if(academy&&this.boss){
+        const w=g.w,b=this.boss.id,h=g.heroId;
+        w.hp[b]=w.maxHp[b]=stage===3?2300:stage===6?2300:2600;
+        w.dmg[b]=stage===3?65:stage===6?55:85;
+        w.armor[b]=stage===9?16:12;
+        g.storyEnemyAbilityScale=1;
+        // Begin within aggro distance of the boss, not in the fountain or behind a building.
+        w.x[h]=w.x[b]-6;w.y[h]=w.y[b];g.gold=0;
+        w.xp[b]=w.gold[b]=0;
       }
     } else if(this.mission){
       g.storyEnemyAbilityScale=1+(this.mission.chapter-3)*.12;
@@ -367,7 +379,8 @@ export class FifthBattle {
     const g=this.g,dt=g.dt,w=g.w,h=g.heroId,hero={x:w.x[h],y:w.y[h]},stage=this.checkpoint.stage;
     if(g.state==='lost'){this.result=this.bonusActive?'won':'lost';return this.result;}
     if(this.practice){
-      if(this.practiceBoss==='rift_lord')this.normalizeReinforcements();
+      if(this.academy&&(!w.alive[h]||g.tick*g.dt>ACADEMY_LIMIT)){this.result='lost';return this.result;}
+      if(this.academy||this.practiceBoss==='rift_lord')this.normalizeReinforcements();
       if(!this.remaining())this.result='won';
       else if(this.practiceBoss==='rift_lord'&&!w.alive[h])this.result='lost';
       return this.result;

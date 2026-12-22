@@ -1,3 +1,4 @@
+import {ACADEMY_KEY,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -784,7 +785,7 @@ function targetHeldWave(){
 $('cTimer').addEventListener('click',targetHeldWave);
 $('cTimer').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&$('cTimer').getAttribute('role')==='button'){e.preventDefault();e.stopPropagation();targetHeldWave();}});
 function sendCmd(c: Command,guide=false) {
-  if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return;
+  if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave') || game.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t)) return;
   if(c.t==='callWave'){const hold=game.waveHold();if(hold){tip(waveHoldText(hold),2.5);return;}}
   if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) {if(waitT<2&&!net.desync)net.send(c);} else game.push(c);
@@ -1339,7 +1340,7 @@ function approachBastionShop(){
 $('cBast').onclick=approachBastionShop;
 $('cBast').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();approachBastionShop();}});
 function openShop(id: string) {
-  if (!game?.atShop(id, true)) return;
+  if (!game?.atShop(id, true)||game.academy) return;
   $('shop').scrollTop = 0;
   shopOpen = id; shopWant = null; shopKey = ''; renderShop();
 }
@@ -1698,6 +1699,7 @@ function statButtons() {
 }
 let growKey = '';
 function renderGrow() {
+  if(game?.academy){$('grow').hidden=true;return;}
   const g = game!, h = g.hero, tiers = (h.def.talents ?? []).map((_, i) => i).filter(i => canPickTalent(h, i, g.c));
   const key = h.points + '|' + tiers.join(',') + '|' + h.level + '|' + JSON.stringify(h.skills);
   if (key === growKey) return; growKey = key;
@@ -2381,6 +2383,7 @@ function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
 const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
+menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 3 босса');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
 menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
 menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
@@ -3031,7 +3034,7 @@ function closeFifth(){
 function clearFifthBattle(){
   fifthBreak=null;detachedStoryStage=null;fifthReplayReturn=null;storyAimRing=null;
   fifth=null;game=null;acc=0;joy=null;shopOpen=null;
-  document.body.classList.remove('fifthActive');
+  document.body.classList.remove('fifthActive','academyActive');
   $('fifthObjective').hidden=true;$('pauseOv').hidden=true;
   $('start').hidden=false;$('end').hidden=true;setPaused(false);showResume();
 }
@@ -3057,6 +3060,15 @@ function showFifthBreak(outcome:'won'|'lost'|'replay'){
 }
 function finishFifth(){
   if(!fifth||fifthBreak)return;
+  if(fifth.academy){
+    const stage=academyStage(fifth.checkpoint.stage)!,hero=fifth.checkpoint.hero;
+    if(fifth.result==='won'){
+      const ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCombined(),hero,stage,ms);
+      if(next){academyMemory=next;try{store().setItem(ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}
+      academyNotice=F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');
+    }else academyNotice=fifth.result==='lost'?F('Испытание не пройдено. Попробуй другую тактику.','Trial failed. Try a different tactic.'):F('Испытание прервано. Рекорд не изменился.','Trial left. Your record is unchanged.');
+    clearFifthBattle();openAcademy();return;
+  }
   if(detachedStoryStage!==null){
     const label=fifthName(detachedStoryStage);
     if(fifth.result==='won'){
@@ -3252,7 +3264,7 @@ function renderFifthHud(b:FifthBattle){
     b.supports()?F(`Спасено: ${b.supports()}/2 · ${b.smith?"К лекарю":"К кузнецу"} · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2 · ${b.smith?"Find the healer":"Find the blacksmith"} · ${Math.ceil(b.clock)}s`):
       F(`Зачисти золотые метки · ${Math.ceil(b.clock)} с`,`Clear the gold markers · ${Math.ceil(b.clock)}s`)):null;
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',compactIntro??(b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
+  T('fifthTask',compactIntro??(b.academy?F(`Одна жизнь · осталось ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))} с · победи босса`,`One life · ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))}s left · defeat the boss`):b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
   $('fifthCallAttack').hidden=!incoming&&!ferry?.ready;
   T('fifthCallAttack',ferry?.ready?F('Выманить засаду','Draw out ambush'):F('Начать атаку','Start the attack'));
   $('fifthIntercept').hidden=!warning;
@@ -3340,6 +3352,48 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   }
   c.restore();
 }
+let academyMemory:AcademyRecords={},academyNotice='',academyStorageFailed=false;
+const academyPicker=$('academyHero') as HTMLSelectElement;
+function readAcademyCombined(){
+  let saved:AcademyRecords={};try{saved=readAcademy(store().getItem(ACADEMY_KEY));}catch{academyStorageFailed=true;}
+  for(const [id,ms] of Object.entries(academyMemory))saved[id]=Math.min(saved[id]??Infinity,ms);
+  return saved;
+}
+function renderAcademy(){
+  const previous=academyPicker.value;
+  academyPicker.replaceChildren(...ACADEMY_HEROES.map(id=>new Option(t(content.heroes[id].name),id)));
+  academyPicker.value=ACADEMY_HEROES.includes(previous)?previous:ACADEMY_HEROES[0];
+  const h=academyPicker.value,records=readAcademyCombined(),count=ACADEMY_BOSSES.filter(s=>records[academyId(h,s)]).length;
+  const total=Object.keys(records).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length;
+  T('academyTitle',F('Академия героев','Hero Academy'));
+  T('academyIntro',F('Три босса для каждого героя. Фиксированные уровень и экипировка, одна жизнь и три минуты. Рекорды отдельные от сюжета и походов.','Three bosses for every hero. Fixed level and gear, one life and three minutes. Records are separate from story and expeditions.'));
+  T('academyHeroLabel',F('Герой','Hero'));
+  ($('academyPortrait') as HTMLImageElement).src=previews[h];
+  T('academyHeroName',t(content.heroes[h].name)+' · '+F('Уровень 12','Level 12'));
+  const build=academyCheckpoint(h,3).carry![0].hero;
+  T('academyHeroBuild',build.items.map(id=>t(content.items.find(it=>it.id===id)?.name??id)).join(' · '));
+  T('academySkills',F('Ранги умений: ','Skill ranks: ')+Object.entries(build.skills).map(([k,v])=>k+' '+v).join(' · '));
+  T('academyProgress',F(`Герой: ${count}/3 · Академия: ${total}/${max}`,`Hero: ${count}/3 · Academy: ${total}/${max}`)+(count===3?F(' · Знак мастера',' · Master seal'):''));
+  const track=$('academyTrack') as HTMLProgressElement;track.max=max;track.value=total;
+  const icons={3:'❄',6:'◈',9:'◉'};
+  $('academyTrials').replaceChildren(...ACADEMY_BOSSES.map(stage=>{
+    const details=practiceResultDetails(stage),best=records[academyId(h,stage)];
+    const button=document.createElement('button');button.type='button';button.dataset.stage=String(stage);button.dataset.cleared=best?'1':'0';
+    const icon=document.createElement('span');icon.className='trialIcon';icon.textContent=icons[stage];icon.setAttribute('aria-hidden','true');
+    const text=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
+    title.textContent=details.title;tip.textContent=details.tip;record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Начать испытание','Start trial');
+    text.append(title,tip,record);button.append(icon,text);button.onclick=()=>{
+      academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(academyCheckpoint(h,stage),true,null,true);
+    };return button;
+  }));
+  T('academyResult',academyNotice+(academyStorageFailed?F(' Рекорды сохраняются только до закрытия вкладки.',' Records last only until this tab closes.'):''));
+  T('academyClose',F('В меню','Main menu'));
+}
+function openAcademy(){academyStorageFailed=!canPersistRun();renderAcademy();$('academyOv').hidden=false;$('start').inert=true;academyPicker.focus();}
+function closeAcademy(){$('academyOv').hidden=true;$('start').inert=false;$('academyBtn').focus();}
+$('academyBtn').onclick=()=>{academyNotice='';openAcademy();};
+$('academyClose').onclick=closeAcademy;academyPicker.onchange=()=>{academyNotice='';renderAcademy();};
+$('academyOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeAcademy();}});
 $('fifthBtn').onclick=()=>{fifthNotice='';openFifth();};
 const exitFifthSheet=()=>{
   fifthLastReplay=null;
@@ -3391,20 +3445,20 @@ $('fifthSiegePractice').onclick=()=>{
   fifthReplayReturn=null;
   runFifth({...p,stage:9,bonusRequested:undefined,sunken:undefined},true);
 };
-function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null){
+function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false){
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';fifthBreak=null;fifthLastReplay=null;
-  try{fifth=new FifthBattle(p,practice);}catch{
+  try{fifth=new FifthBattle(p,practice,academy);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
-    clearFifthBattle();openFifth();return;
+    clearFifthBattle();if(academy){academyNotice=F('Не удалось открыть испытание.','Could not open the trial.');openAcademy();}else openFifth();return;
   }
   detachedStoryStage=replayStage;fifthPrimarySaved=false;
   closeFifth();unlockAudio();
   game=fifth.g;float=[];rings=[];bolts=[];joy=null;acc=0;speed=1;tut.step=-1;
   run.dmg=run.gold=run.deaths=0;run.start=performance.now();
-  document.body.classList.add('fifthActive');
+  document.body.classList.add('fifthActive');document.body.classList.toggle('academyActive',academy);
   $('start').hidden=true;$('end').hidden=true;$('fifthObjective').hidden=false;
-  $('fifthExit').textContent=F('К этапам','Story menu');$('fifthEvac').textContent=F('Увести спасённых','Evacuate survivors');
+  $('fifthExit').textContent=academy?F('К испытаниям','Back to trials'):F('К этапам','Story menu');$('fifthEvac').textContent=F('Увести спасённых','Evacuate survivors');
   shopOpen=null;shopWant=null;shopKey='';
   buildSkills();setPaused(false);renderFifthHud(fifth);
 }
@@ -3462,5 +3516,6 @@ addEventListener('storage',e=>{if(e.key===FIFTH_KEY&&!fifth){fifthMemory=readFif
 addEventListener('lb-language-change',()=>{
   if(!$('fifthOv').hidden)openFifth();
   refreshStoryLaunch();
-  if(fifth){$('fifthExit').textContent=F('К этапам','Story menu');renderFifthHud(fifth);}
+  if(fifth){$('fifthExit').textContent=fifth.academy?F('К испытаниям','Back to trials'):F('К этапам','Story menu');renderFifthHud(fifth);}
+  if(!$('academyOv').hidden)renderAcademy();
 });
