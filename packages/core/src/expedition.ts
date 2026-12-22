@@ -1,5 +1,5 @@
 import type { StatKey } from '@lb/content';
-import {readContractId,type ContractId} from './expeditionContracts';
+import {readContractId,partyContract,type ContractId} from './expeditionContracts';
 import {readExpeditionRoute,type ExpeditionRouteId} from './expeditionRoutes';
 
 export const EXPEDITION_WAVES = 10;
@@ -28,5 +28,5 @@ export function readExpedition(raw:unknown,players:number):ExpeditionRun | undef
   if(!Number.isInteger(players)||players<1||players>4)return;
   const selected=readContractId(contract);
   const selectedRoute=readExpeditionRoute(route);
-  return {id,bonus:Array.from(bonus,p=>readBonus(p)),...(selected?{contract:selected}:{}),...(selectedRoute?{route:selectedRoute}:{}),...(tactics===1?{tactics:1 as const}:{}),...(balance===2?{balance:2 as const}:{}),...(balance===2&&tactics===1&&curve===1?{curve:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1?{support:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1?{roles:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1?{gear:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1&&aim===1?{aim:1 as const}:{})};
+  return {id,bonus:Array.from(bonus,p=>readBonus(p)),...(selected&&(!partyContract(selected)||players>1)?{contract:selected}:{}),...(selectedRoute?{route:selectedRoute}:{}),...(tactics===1?{tactics:1 as const}:{}),...(balance===2?{balance:2 as const}:{}),...(balance===2&&tactics===1&&curve===1?{curve:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1?{support:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1?{roles:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1?{gear:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1&&aim===1?{aim:1 as const}:{})};
 }

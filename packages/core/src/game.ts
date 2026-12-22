@@ -13,7 +13,7 @@ import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
-import {evaluateContract,contractTier,type ContractProgress} from './expeditionContracts';
+import {evaluateContract,contractTier,partyContract,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
@@ -157,12 +157,45 @@ export class Game {
   kills = 0;
   private contractDeaths=0;
   private contractCamps=0;
+  // Party-only objectives are derived from actual effective damage and support, not commands or proximity.
+  private partyWaves:number[][]=Array.from({length:4},()=>Array(10).fill(0));
+  private partyBossDamage=new Map<number,{gen:number;shares:number[]}>();
+  private partyJointBosses=0;
+  private partyCredit(p:number,amount:number){
+    if(this.expedition?.contract!=='watch'||!(amount>0)||this.wave<1||this.wave>10||this.clearedWave>=this.wave)return;
+    const row=this.partyWaves[p];if(row)row[this.wave-1]=Math.min(PARTY_WAVE_CREDIT,row[this.wave-1]+amount);
+  }
+  private partyDamage(target:number,source:number,amount:number){
+    if(!partyContract(this.expedition?.contract)||!(amount>0)||source<0)return;
+    const w=this.w;
+    if(w.kind[target]!==KIND.enemy||(w.flags[target]&(FLAG.neutral|FLAG.broodNoReward))||
+       w.team[source]!==TEAM.defenders||(w.kind[source]!==KIND.hero&&w.kind[source]!==KIND.summon))return;
+    const p=this.ownerOf(source);
+    if(p>=this.playerCount)return;
+    this.partyCredit(p,amount);
+    if(this.expedition?.contract!=='raid'||!(w.flags[target]&FLAG.boss))return;
+    let entry=this.partyBossDamage.get(target);
+    if(!entry||entry.gen!==w.gen[target]){entry={gen:w.gen[target],shares:Array(this.playerCount).fill(0)};this.partyBossDamage.set(target,entry);}
+    entry.shares[p]=Math.min(PARTY_BOSS_SHARE,entry.shares[p]+amount/Math.max(1,w.maxHp[target]));
+  }
+  private partyDefeated(id:number){
+    const entry=this.partyBossDamage.get(id);if(!entry)return;
+    this.partyBossDamage.delete(id);
+    if(entry.gen===this.w.gen[id]&&entry.shares.every(v=>v>=PARTY_BOSS_SHARE))this.partyJointBosses++;
+  }
+  private partyFacts():PartyFacts|undefined{
+    if(!partyContract(this.expedition?.contract))return;
+    const live=[...this.partyBossDamage.entries()].filter(([id,e])=>this.w.alive[id]&&this.w.gen[id]===e.gen);
+    // Show the most advanced shared boss rather than whichever player is viewing.
+    live.sort((a,b)=>Math.min(...b[1].shares)-Math.min(...a[1].shares)||a[0]-b[0]);
+    return {players:this.playerCount,waves:this.partyWaves.slice(0,this.playerCount).map(row=>row.filter(n=>n>=PARTY_WAVE_CREDIT).length),jointBosses:this.partyJointBosses,...(this.expedition?.contract==='watch'?{waveCredit:this.partyWaves.slice(0,this.playerCount).map(row=>Math.floor(row[this.wave-1]??0))}:{}),...(live[0]?{boss:{id:live[0][0],gen:live[0][1].gen,shares:[...live[0][1].shares]}}:{})};
+  }
   /** Computed from deterministic engine events, so replay restores challenge progress. */
   expeditionContract():ContractProgress|undefined {
     const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
     if(!id||!tier)return;
     const b=this.bastionId;
-    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b]))});
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {})});
   }
 
   readonly enemyTypes: string[];
@@ -703,6 +736,11 @@ export class Game {
       for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
     }}
     if(this.raidAim){mix(22122607);const states=this.slots.length>1?this.slots:[{escapeHoldUntil:this.escapeHoldUntil,delayed:this.delayed,dash:this.dash}];for(const st of states){mix(st.escapeHoldUntil as number);const dash=st.dash as Dash|null;mix(dash?1:0);if(dash){put(dash.dx);put(dash.dy);put(dash.left);for(const id of dash.hit)mix(id);}for(const d of st.delayed as Delayed[])if(d.landing){put(d.ctx.x);put(d.ctx.y);put(d.t);mix(d.landed?1:0);}}}
+    if(partyContract(this.expedition?.contract)){
+      mix(22122608);mix(this.partyJointBosses);
+      for(const row of this.partyWaves.slice(0,this.playerCount))for(const credit of row)put(credit);
+      for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
+    }
     if(this.raidGear)mix(22122606);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
@@ -1177,6 +1215,7 @@ export class Game {
     if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
     w.hp[t] -= dealt;
+    this.partyDamage(t,source,lost);
     if(w.hp[t]>0&&lost>0&&source>=0&&w.team[source]===TEAM.defenders&&this.ext[t]?.brood){
       const brood=this.ext[t]!.brood!;
       for(const [key,state] of Object.entries(brood))if(state.until){
@@ -1213,6 +1252,7 @@ export class Game {
     w.hp[id] = 0;
     this.events.push({ t: 'death', id, kind: w.kind[id], type: w.kind[id] === KIND.enemy ? this.enemyTypes[w.type[id]] : '', x: w.x[id], y: w.y[id] });
     if (w.kind[id] === KIND.enemy) {
+      this.partyDefeated(id);
       // Eliminating a source in live healing range opens the supported boss
       // briefly; removing unrelated elites elsewhere grants no opening.
       if(this.raidSupport){
@@ -1693,7 +1733,7 @@ export class Game {
           }
           break;
         }
-        case 'heal_bastion': { const b = this.bastionId; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); break; }
+        case 'heal_bastion': { const b = this.bastionId,before=w.hp[b]; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); this.partyCredit(this.cur,(w.hp[b]-before)*2.5); break; }
         case 'delayed': if(this.raidAim&&ctx.a.id==='berserk_leap'&&this.dash)this.queueLanding(e.effects!,ctx,e.delay!);
           else this.delayed.push({ t:e.delay!,effects:e.effects!,ctx:{...ctx,a:{...ctx.a,target:'cluster'}}});break;
       }
@@ -1791,7 +1831,8 @@ export class Game {
         if(z.healAllies && z.heal>0 && this.playerCount>1){
           for(const ally of this.heroIds()){
             if(ally===h || !w.alive[ally] || Math.hypot(w.x[ally]-z.x,w.y[ally]-z.y)>z.r)continue;
-            w.hp[ally]=Math.min(w.maxHp[ally],w.hp[ally]+z.heal*.6);
+            const before=w.hp[ally];w.hp[ally]=Math.min(w.maxHp[ally],w.hp[ally]+z.heal*.6);
+            this.partyCredit(this.cur,(w.hp[ally]-before)*2.5);
           }
         }
       }
@@ -2507,7 +2548,8 @@ export class Game {
       this.repairUses++;
     }
     const b = this.bastionId, { w } = this;
-    w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare);
+    const before=w.hp[b];w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare);
+    this.partyCredit(this.cur,(w.hp[b]-before)*2.5);
   }
   /** Read-only status of the shared repair timer and the active player's buying power. */
   autoRepairStatus() {

@@ -1,5 +1,5 @@
 /** Optional solo or shared expedition challenges. They add objectives, not combat power. */
-export const CONTRACT_IDS=['warden','undying','scout','champion'] as const;
+export const CONTRACT_IDS=['warden','undying','scout','champion','watch','raid'] as const;
 export type ContractId=typeof CONTRACT_IDS[number];
 export type ContractTier=1|2|3|4;
 export type ContractMedals=Partial<Record<ContractId,ContractTier>>;
@@ -11,11 +11,18 @@ export function contractTier(difficulty:string):ContractTier|undefined {
  return difficulty==='easy'?1:difficulty==='normal'?2:difficulty==='hard'?3:difficulty==='hell'?4:undefined;
 }
 export const WARDEN_HEALTH=.65;
-export type ContractFacts={cleared:number;won:boolean;lost:boolean;deaths:number;camps:number;bastionHealth:number};
+export const PARTY_WAVES=5,PARTY_WAVE_CREDIT=250,PARTY_BOSSES=2,PARTY_BOSS_SHARE=.03;
+export const partyContract=(id:ContractId|undefined)=>id==='watch'||id==='raid';
+export type PartyFacts={players:number;waves:number[];waveCredit?:number[];jointBosses:number;boss?:{id:number;gen:number;shares:number[]}};
+export function validPartyFacts(p:PartyFacts|undefined):p is PartyFacts{
+ return !!p&&Number.isInteger(p.players)&&p.players>=2&&p.players<=4&&Array.isArray(p.waves)&&p.waves.length===p.players&&p.waves.every(v=>Number.isInteger(v)&&v>=0&&v<=10)&&Number.isInteger(p.jointBosses)&&p.jointBosses>=0;
+}
+export type ContractFacts={cleared:number;won:boolean;lost:boolean;deaths:number;camps:number;bastionHealth:number;party?:PartyFacts};
 export type ContractProgress=ContractFacts&{id:ContractId;tier:ContractTier;completed:boolean;failed:boolean;met:boolean};
 export function evaluateContract(id:ContractId,tier:ContractTier,f:ContractFacts):ContractProgress {
  const keep=id==='warden'||id==='champion',alive=id==='undying'||id==='champion',camp=id==='scout'||id==='champion';
- const met=(!keep||f.bastionHealth>=WARDEN_HEALTH)&&(!alive||f.deaths===0)&&(!camp||f.camps>=1);
+ const partyMet=!partyContract(id)||(validPartyFacts(f.party)&&(id==='watch'?f.bastionHealth>=WARDEN_HEALTH&&f.party.waves.every(n=>n>=PARTY_WAVES):f.party.jointBosses>=PARTY_BOSSES));
+ const met=partyMet&&(!keep||f.bastionHealth>=WARDEN_HEALTH)&&(!alive||f.deaths===0)&&(!camp||f.camps>=1);
  return {...f,id,tier,met,completed:f.won&&!f.lost&&f.cleared>=10&&met,failed:f.lost||(alive&&f.deaths>0)||(f.won&&(!met||f.cleared<10))};
 }
 export function contractUnlocked(id:ContractId,medals:ContractMedals):boolean {

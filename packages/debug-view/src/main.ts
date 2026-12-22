@@ -44,7 +44,7 @@ import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -873,7 +873,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 28;
+const COOP_RULES = 29;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -2015,6 +2015,10 @@ function minimap() {
     }
   } // neutral camp and actual Scout/Champion objective
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
+  const teamBoss=g.expedition?.contract==='raid'?g.expeditionContract()?.party?.boss:undefined;
+  if(teamBoss&&w.alive[teamBoss.id]&&w.gen[teamBoss.id]===teamBoss.gen){
+    mmc.save();mmc.strokeStyle='#7df5f1';mmc.lineWidth=2;mmc.beginPath();mmc.arc(P(w.x[teamBoss.id]),P(w.y[teamBoss.id]),8*k,0,Math.PI*2);mmc.stroke();mmc.restore();
+  }
   for (const id of g.waitingBosses) {
     mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), (g.c.combat.enemyAggroRadius + w.r[id] + w.r[g.heroId]) * k, 0, Math.PI * 2); mmc.stroke();
   }
@@ -2534,7 +2538,7 @@ function hud() {
   const goalEl=$('realmGoal');goalEl.hidden=!g.expedition;
   if(g.expedition)T('realmGoal',expeditionGoal(g));
   const contract=g.expeditionContract(),contractGoal=$('realmContractGoal');contractGoal.hidden=!contract;
-  if(contract){const text=contractLiveText(contract);T('realmContractGoal',text);contractGoal.classList.toggle('failed',contract.failed);const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text;if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}}
+  if(contract){const text=contractLiveText(contract);T('realmContractGoal',text);contractGoal.classList.toggle('failed',contract.failed);const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text+(partyContract(contract.id)?' · '+contractPartyDetail(contract):'')+(contract.id==='raid'?F(' · Бирюзовое кольцо на карте: общий босс.',' · Cyan ring on map: shared boss.'):'');if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}}
   const activeBuffs=g.activeSkillBuffs();
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
@@ -2652,16 +2656,28 @@ function renderRouteResult(g:Game,receipt:{improved:boolean;saved:boolean}){
  el.textContent=routeName(id)+' · '+(receipt.improved?receipt.saved?F('Новый рекорд региона!','New region record!'):F('Победа, рекорд не сохранился','Won, record could not be saved'):g.state==='won'?F('Регион пройден','Region cleared'):F('Регион не пройден','Region not cleared'))+' · '+F(`Мир ${open}/5 · пройдено героем ${cleared}/5`,`World ${open}/5 · hero cleared ${cleared}/5`);
 }
 
-function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial')}[id];}
-function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared')}[id];}
+function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial'),watch:F('Дозор братства','Brotherhood Watch'),raid:F('Слаженный рейд','United Raid')}[id];}
+function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared'),watch:F('2–4 игрока: победа, Бастион ≥65% ОЗ, вклад каждого в 5 волн (250 урона или 100 лечения/ремонта)','2–4 players: win, Bastion ≥65% HP, each helps in 5 waves (250 damage or 100 allied healing/repair)'),raid:F('2–4 игрока: победа, два босса с вкладом каждого ≥3% ОЗ','2–4 players: win, two bosses with ≥3% HP damage from every member')}[id];}
 function contractLiveText(c:ContractProgress){
  if(c.failed)return F('Контракт не выполнен','Contract failed');
  const hp=Math.floor(c.bastionHealth*100);
+ if(c.id==='watch'){const waves=c.party?.waves??[];return F('Дозор: ','Watch: ')+F('ты ','you ')+Math.min(PARTY_WAVES,waves[me]??0)+'/'+PARTY_WAVES+' · '+F('отряд ','party ')+waves.filter(n=>n>=PARTY_WAVES).length+'/'+waves.length+' · '+hp+'%';}
+ if(c.id==='raid'){
+  const shares=c.party?.boss?.shares;const boss=shares?F('ты ','you ')+Math.min(3,Math.floor(((shares[me]??0)+1e-9)*100))+'% · '+F('отряд ','party ')+shares.filter(v=>v>=PARTY_BOSS_SHARE).length+'/'+shares.length:'';
+  return F('Рейд: ','Raid: ')+Math.min(PARTY_BOSSES,c.party?.jointBosses??0)+'/'+PARTY_BOSSES+(boss?' · '+boss:'');
+ }
  return c.id==='warden'?F(`Контракт: ОЗ ${hp}/65%`,`Contract: HP ${hp}/65%`):
  c.id==='undying'?F(`Контракт: смертей ${c.deaths}`,`Contract: deaths ${c.deaths}`):
  c.id==='scout'?F(`Контракт: лагерь ${Math.min(1,c.camps)}/1`,`Contract: camp ${Math.min(1,c.camps)}/1`):
  F(`К: ${hp}% · ${c.deaths} пад. · ${Math.min(1,c.camps)}/1`,`C: ${hp}% · ${c.deaths} falls · ${Math.min(1,c.camps)}/1`);
 }
+function contractPartyDetail(c:ContractProgress){
+ const rows=c.id==='watch'?c.party?.waves.map((n,p)=>Math.min(PARTY_WAVES,n)+'/'+PARTY_WAVES+(c.party?.waveCredit&&!c.won?F(' (волна ',' (wave ')+c.party.waveCredit[p]+'/'+PARTY_WAVE_CREDIT+')':'')):c.id==='raid'?c.party?.boss?.shares.map(v=>Math.min(3,Math.floor((v+1e-9)*100))+'/3%'):undefined;
+ const b=c.party?.boss,g=game;
+ const boss=c.id==='raid'&&g&&b&&g.w.alive[b.id]&&g.w.gen[b.id]===b.gen? t(g.c.enemies[g.enemyTypes[g.w.type[b.id]]].name)+' · ':'';
+ return rows?boss+rows.map((v,p)=>F('Игрок ','Player ')+(p+1)+(p===me?F(' (вы)',' (you)'):'')+': '+v).join(' · '):'';
+}
+$('realmContractGoal').onclick=()=>{const c=game?.expeditionContract();if(c)tip(contractName(c.id)+' · '+contractRule(c.id)+(partyContract(c.id)?' · '+contractPartyDetail(c):''),7);};
 function earnContract(g:Game){
  const result=g.expeditionContract();if(!result||!result.completed)return {gain:0,saved:true};
  const next=awardContract(loadExpedition(),g.heroClassOf(net?me:0),result);
@@ -2672,7 +2688,7 @@ function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
  el.dataset.outcome=p.completed&&receipt.saved?'completed':'failed';
  const head=document.createElement('b'),detail=document.createElement('small');
  head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
- detail.textContent=contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
+ detail.textContent=partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
  el.replaceChildren(head,detail);
 }
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;
@@ -2717,18 +2733,20 @@ function renderRealmContracts(){
  if(selectedContract&&!contractUnlocked(selectedContract,medals))selectedContract=undefined;
  T('realmContractTitle',F('Путь героя · контракты','Hero journey · contracts'));
  const rank=seals>=10?F('Чемпион','Champion'):seals>=6?F('Ветеран','Veteran'):seals>=3?F('Страж','Warden'):F('Новобранец','Recruit');
- T('realmMedals',rank+' · '+F(`Печати ${seals}/16`,`Seals ${seals}/16`));
+ T('realmMedals',rank+' · '+F(`Печати ${seals}/${CONTRACT_IDS.length*4}`,`Seals ${seals}/${CONTRACT_IDS.length*4}`));
  const current=saved?saved.expedition?.contract:selectedContract;
  const choices=$('realmContractChoices');
  choices.innerHTML=[undefined,...CONTRACT_IDS].map(id=>{
   const locked=!!id&&!contractUnlocked(id,medals),best=id?medals[id]??0:0;
-  const name=id?contractName(id):F('Обычный поход','Regular expedition');
+  const name=id?contractName(id)+(partyContract(id)?' 👥':''):F('Обычный поход','Regular expedition');
   const rule=id?contractRule(id):F('Без дополнительного условия','No extra objective');
   const medal=id?locked?F('Откроется за три контракта','Unlock: complete all three'):F(`Рекорд ${best}/4 · +${Math.max(0,tier-best)} печатей`,`Best ${best}/4 · +${Math.max(0,tier-best)} seals`):'';
   return `<button type="button" data-contract="${id??''}" aria-pressed="${id===current}" ${locked||saved?'disabled':''}><b>${escapeHtml(name)}</b><small>${escapeHtml(rule)}</small>${medal?'<small>'+escapeHtml(medal)+'</small>':''}</button>`;
  }).join('');
  T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. В группе условия общие для всех.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Group contracts share objectives across all players.'));
- $('realmSolo').textContent=selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');
+ const groupOnly=partyContract(selectedContract);
+ ($('realmSolo') as HTMLButtonElement).disabled=groupOnly;
+ $('realmSolo').textContent=groupOnly?F('Нужны 2–4 игрока','Requires 2–4 players'):selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');
 }
 $('realmContractChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-contract]');if(!b||b.disabled)return;
@@ -2797,7 +2815,7 @@ $('realmStats').addEventListener('click',e=>{
   renderRealm();
 });
 $('realmSolo').onclick=()=>{
-  if(savedRun(true))return;
+  if(savedRun(true)||partyContract(selectedContract))return;
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
