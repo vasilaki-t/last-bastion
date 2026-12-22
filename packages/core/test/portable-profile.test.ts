@@ -1,0 +1,113 @@
+import {describe,it,expect} from 'vitest';
+import {content} from '@lb/content';
+import {BACKUP_FORMAT,BACKUP_KEYS,applyBackup,exportBackup,planBackup,readBackup,type BackupStore} from '../../debug-view/src/profileBackup';
+import {PROFILE_KEY,freshProfile,awardCampaign,awardStory,readProfile,journeyProgress} from '../../debug-view/src/mastery';
+import {ARENA_KEY,freshArena,beginDuel,readArena} from '../../debug-view/src/arena';
+import {EXPEDITION_KEY,emptyExpedition,awardExpedition,heroBuild,parseExpedition,changeStat} from '../../debug-view/src/expeditionProfile';
+import {ACADEMY_KEY,ACADEMY_V2_KEY,ACADEMY_OLD_KEY,academyCheckpoint} from '../../debug-view/src/academy';
+import {FIFTH_KEY,FifthBattle} from '../../debug-view/src/fifthStrike';
+import {RECORDS_KEY,readPersonalRecords} from '../../debug-view/src/recordData';
+import {HISTORY_KEY,readHistory} from '../../debug-view/src/history';
+import {STORY_REPLAY_RECORD_KEY} from '../../debug-view/src/storyReplayRecords';
+import {FROST_RECORD_KEY} from '../../debug-view/src/frostRecord';
+
+class Mem implements BackupStore{
+ m=new Map<string,string>(); fail:string|null=null;
+ getItem(k:string){return this.m.get(k)??null;}
+ setItem(k:string,v:string){if(this.fail===k)throw Error('quota');this.m.set(k,v);}
+ removeItem(k:string){this.m.delete(k);}
+ put(k:string,v:unknown){this.setItem(k,JSON.stringify(v));}
+}
+const row=(id:string,at:number)=>({id,hero:'warrior',difficulty:'v4-easy',mode:'solo',chapter:1,wave:10,level:5,kills:60,won:false,at,seconds:30});
+function incoming(){
+ const a=new Mem(),p=awardStory(awardCampaign(freshProfile(),'mage',1,50,true).profile,'mage',6).profile;
+ a.put(PROFILE_KEY,p);
+ const e=awardExpedition(emptyExpedition(),'mage','testbackup1',10,true).profile;a.put(EXPEDITION_KEY,changeStat(e,'mage','int'));
+ const arena=freshArena();arena.heroes.mage={...arena.heroes.mage,wins:3,coins:220,records:{0:{rounds:7,hp:80}}};a.put(ARENA_KEY,arena);
+ a.put(ACADEMY_KEY,{version:3,best:{'mage:3':9000}});a.put(ACADEMY_OLD_KEY,{version:1,best:{'mage:6':7500}});a.put(ACADEMY_V2_KEY,{version:2,best:{'mage:9':8000}});
+ a.put(FIFTH_KEY,academyCheckpoint('mage',3));a.put(HISTORY_KEY,{version:1,runs:[row('a',200),row('x',100)]});
+ a.put(RECORDS_KEY,{'mage|v4-easy|c':{wave:50,level:30,kills:400,won:true,at:201}});
+ a.put(STORY_REPLAY_RECORD_KEY,{version:1,scores:{'mage:3:same':{falls:0,ms:2000}}});a.put(FROST_RECORD_KEY,{version:1,byHero:{mage:2100}});
+ a.put('lb_run_v1',{sentinel:'private active run'});a.put('lb_expedition_run_v1',{sentinel:'active expedition'});
+ return a;
+}
+describe('portable progress',()=>{
+ it('exports only known sections and restores a real story checkpoint on a fresh device',()=>{
+  const a=incoming(),ex=exportBackup(a,1000);expect(ex.skipped).toEqual([]);
+  expect(ex.backup.format).toBe(BACKUP_FORMAT);expect(Object.keys(ex.backup.sections).every(k=>BACKUP_KEYS.includes(k as any))).toBe(true);
+  expect(JSON.stringify(ex.backup)).not.toContain('private active run');
+  const b=new Mem(),backup=readBackup(JSON.stringify(ex.backup))!,plan=planBackup(b,backup);
+  expect(plan.story).toBe('restored');expect(applyBackup(b,plan)).toBe('ok');
+  const story=JSON.parse(b.getItem(FIFTH_KEY)!);expect(new FifthBattle(story).g.hero.level).toBe(12);
+  const p=readProfile(b.getItem(PROFILE_KEY));expect(p.campaign.mage?.[1]).toEqual({wave:50,won:true});
+  expect(heroBuild(parseExpedition(b.getItem(EXPEDITION_KEY))!,'mage').bonus.int).toBe(1);
+  expect(planBackup(b,backup).changes).toEqual([]);
+ });
+ it('merges records without adding experience, duplicate journal entries or replacing a running save',()=>{
+  const backup=readBackup(JSON.stringify(exportBackup(incoming(),100).backup))!,b=new Mem();
+  b.put(PROFILE_KEY,awardCampaign(freshProfile(),'mage',2,20).profile);
+  const e=awardExpedition(emptyExpedition(),'mage','testbackup2',10,true).profile;b.put(EXPEDITION_KEY,e);
+  b.put(ACADEMY_KEY,{version:3,best:{'mage:3':6000}});
+  b.put(HISTORY_KEY,{version:1,runs:[row('x',100),row('local',300)]});
+  b.put(RECORDS_KEY,{'mage|v4-easy|c':{wave:60,level:35,kills:500,won:true,at:999}});
+  b.put(STORY_REPLAY_RECORD_KEY,{version:1,scores:{'mage:3:same':{falls:1,ms:1000}}});
+  b.put(FIFTH_KEY,academyCheckpoint('warrior',3));
+  b.put('lb_run_v1',{keep:1});b.put('lb_expedition_run_v1',{keep:2});
+  const arena=freshArena();arena.heroes.mage=beginDuel('mage',arena.heroes.mage);b.put(ARENA_KEY,arena);
+  const original=[FIFTH_KEY,'lb_run_v1','lb_expedition_run_v1',ARENA_KEY].map(k=>b.getItem(k));
+  const plan=planBackup(b,backup);expect(plan.arenaActiveKept).toBe(1);expect(plan.story).toBe('kept');
+  expect(applyBackup(b,plan)).toBe('ok');
+  expect([FIFTH_KEY,'lb_run_v1','lb_expedition_run_v1',ARENA_KEY].map(k=>b.getItem(k))).toEqual(original);
+  const p=readProfile(b.getItem(PROFILE_KEY));expect(p.campaign.mage?.[2]?.wave).toBe(20);
+  expect(heroBuild(parseExpedition(b.getItem(EXPEDITION_KEY))!,'mage').xp).toBe(heroBuild(e,'mage').xp);
+  expect(JSON.parse(b.getItem(ACADEMY_KEY)!).best['mage:3']).toBe(6000);
+  expect(journeyProgress(p,'mage',{academy:JSON.parse(b.getItem(ACADEMY_KEY)!).best,previousAcademy:{'mage:6':7500,'mage:9':8000}}).academyCleared).toBe(3);
+  expect(readHistory(b.getItem(HISTORY_KEY)).map(r=>r.id)).toEqual(['local','a','x']);
+  expect(readPersonalRecords(b.getItem(RECORDS_KEY))['mage|v4-easy|c'].wave).toBe(60);
+  expect(JSON.parse(b.getItem(STORY_REPLAY_RECORD_KEY)!).scores['mage:3:same']).toEqual({falls:0,ms:2000});
+  expect(planBackup(b,backup).changes).toEqual([]);
+ });
+ it('does not combine arena currency or invalid gear and retains the coherent higher-ladder build',()=>{
+  const a=incoming(),b=new Mem(),local=freshArena();local.heroes.mage.coins=999;b.put(ARENA_KEY,local);
+  const plan=planBackup(b,readBackup(JSON.stringify(exportBackup(a,1).backup))!);
+  expect(applyBackup(b,plan)).toBe('ok');
+  const p=readArena(b.getItem(ARENA_KEY)).heroes.mage;expect([p.wins,p.coins]).toEqual([3,220]);
+ });
+ it('rejects malicious or invalid envelopes and preserves an unknown local format',()=>{
+  const valid=exportBackup(incoming(),4).backup;
+  expect(readBackup(JSON.stringify({...valid,sections:{...valid.sections,unknown:{}}}))).toBeNull();
+  expect(readBackup(JSON.stringify({...valid,version:99}))).toBeNull();
+  expect(readBackup(JSON.stringify({...valid,sections:{[PROFILE_KEY]:{version:9,campaign:{}}}}))).toBeNull();
+  expect(readBackup('{"format":"last-bastion-progress","version":1,"createdAt":4,"sections":{"lb_fifth_strike_v1":{"__proto__":{}}}}')).toBeNull();
+  const bad=structuredClone(valid),p=bad.sections[FIFTH_KEY] as any;p.carry[0].hero.def={};
+  expect(readBackup(JSON.stringify(bad))).toBeNull();
+  const s=new Mem();s.put(PROFILE_KEY,{version:99,keep:1});const plan=planBackup(s,valid);expect(plan.skipped).toBe(1);expect(applyBackup(s,plan)).toBe('ok');expect(JSON.parse(s.getItem(PROFILE_KEY)!)).toEqual({version:99,keep:1});
+ });
+ it('transfers full story inventory, backpack, legal upgrades and auto-buy configuration',()=>{
+  const source=new Mem(),story=academyCheckpoint('mage',3),carry=story.carry![0],h=carry.hero;
+  const gear=content.items.filter(i=>!i.consumable);
+  const up=gear.find(i=>!!i.levels)!;
+  h.items=[up.id,...gear.filter(i=>i.id!==up.id).slice(0,8).map(i=>i.id)];
+  h.backpack=gear.filter(i=>!h.items.includes(i.id)).slice(0,6).map(i=>i.id);
+  h.itemLevels={[up.id]:up.levels!.max};h.boons=['fury','source'];h.books={str_book:1};h.bookStats={str:3};
+  carry.autoGear={style:'assault',reserve:2};carry.gold=50000;source.put(FIFTH_KEY,story);
+  const exported=exportBackup(source,1);expect(exported.skipped).toEqual([]);
+  const other=new Mem();expect(applyBackup(other,planBackup(other,readBackup(JSON.stringify(exported.backup))!))).toBe('ok');
+  const loaded=new FifthBattle(JSON.parse(other.getItem(FIFTH_KEY)!));
+  expect(loaded.g.hero.items).toEqual(h.items);expect(loaded.g.hero.backpack).toEqual(h.backpack);
+  expect(loaded.g.hero.itemLevels).toEqual(h.itemLevels);expect(loaded.g.autoGear).toEqual(carry.autoGear);
+ });
+ it('does not overwrite a concurrent change to a later section during import',()=>{
+  const backup=exportBackup(incoming(),1).backup;
+  const b=new class extends Mem{
+    override setItem(k:string,v:string){super.setItem(k,v);if(k===PROFILE_KEY)super.setItem(EXPEDITION_KEY,'concurrent change');}
+  };
+  const plan=planBackup(b,backup);expect(applyBackup(b,plan)).toBe('changed');
+  expect(b.getItem(PROFILE_KEY)).toBeNull();expect(b.getItem(EXPEDITION_KEY)).toBe('concurrent change');
+ });
+ it('detects a changed preview and rolls back all earlier writes if storage fails',()=>{
+  const a=incoming(),backup=exportBackup(a,1).backup,b=new Mem();
+  const preview=planBackup(b,backup);b.put(PROFILE_KEY,{version:1,campaign:{}});expect(applyBackup(b,preview)).toBe('changed');
+  const before=[...b.m],retry=planBackup(b,backup);b.fail=EXPEDITION_KEY;expect(applyBackup(b,retry)).toBe('failed');expect([...b.m]).toEqual(before);
+ });
+});

@@ -1,11 +1,11 @@
 // Personal records per hero, difficulty and mode: kept on the device and, inside claude.ai, in the player's private cloud doc.
 import { cloudRef, store } from './save';
 
-export interface Rec { wave: number; level: number; kills: number; won: boolean; at: number }
-const KEY = 'lb_records_v1';
-export const recKey = (hero: string, diff: string, endless: boolean) => `${hero}|${diff}|${endless ? 'e' : 'c'}`;
-let recs: Record<string, Rec> = (() => { try { return JSON.parse(store().getItem(KEY) ?? '{}'); } catch { return {}; } })();
-const better = (a: Rec | undefined, b: Rec) => !a || b.wave > a.wave || (b.wave === a.wave && ((b.won !== a.won ? b.won : b.kills > a.kills)));
+import {RECORDS_KEY as KEY,recKey,betterRecord as better,readPersonalRecords,mergePersonalRecords,type Rec} from './recordData';
+export type {Rec} from './recordData';
+export {recKey} from './recordData';
+let recs=readPersonalRecords(store().getItem(KEY));
+export function reloadLocalRecords(){recs=mergePersonalRecords(recs,readPersonalRecords(store().getItem(KEY)));}
 
 export function getRecord(hero: string, diff: string, endless: boolean): Rec | undefined { return recs[recKey(hero, diff, endless)]; }
 /** Stores the run if it beats the record; returns the previous record (undefined if none) and whether it is new. */
@@ -24,7 +24,7 @@ export async function syncRecords(): Promise<boolean> {
   try {
     const d = await cloudRef('records'); if (!d) return false;
     const snap = await d.get(); const raw = snap.exists ? snap.data().json : null;
-    const remote = typeof raw === 'string' ? JSON.parse(raw) as Record<string, Rec> : {};
+    const remote = typeof raw === 'string' ? readPersonalRecords(raw) : {};
     let changed = false; const merged = { ...recs };
     for (const [k, r] of Object.entries(remote)) if (better(merged[k], r)) { merged[k] = r; changed = true; }
     const missingRemote = Object.keys(merged).some(k => !remote[k] || better(remote[k], merged[k]));

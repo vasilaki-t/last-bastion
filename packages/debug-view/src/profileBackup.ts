@@ -1,0 +1,175 @@
+import {content,campaignHeroesV4} from '@lb/content';
+import {PROFILE_KEY,readProfile,type Profile} from './mastery';
+import {ARENA_KEY,ARENA_HEROES,readArena,type ArenaSave,type ArenaProgress,type ArenaHero} from './arena';
+import {EXPEDITION_KEY,mergeExpedition,parseExpedition,emptyExpedition} from './expeditionProfile';
+import {ACADEMY_KEY,ACADEMY_V2_KEY,ACADEMY_OLD_KEY,readAcademy} from './academy';
+import {HISTORY_KEY,HISTORY_LIMIT,appendRun,readHistory} from './history';
+import {RECORDS_KEY,readPersonalRecords,mergePersonalRecords} from './recordData';
+import {FIFTH_KEY,readFifth,type FifthCheckpoint} from './fifthStrike';
+import {FROST_RECORD_KEY,readFrostRecords} from './frostRecord';
+import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './storyReplayRecords';
+
+export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
+export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,
+  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY] as const;
+export type BackupKey=typeof BACKUP_KEYS[number];
+export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
+export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
+export type BackupChange={key:BackupKey;before:string|null;after:string};
+export type BackupPlan={changes:BackupChange[];story:'none'|'restored'|'kept';arenaActiveKept:number;heroCount:number;historyCount:number;skipped:number};
+const json=JSON.stringify;
+const object=(o:unknown):o is Record<string,unknown>=>!!o&&typeof o==='object'&&!Array.isArray(o);
+const integer=(v:unknown,max:number,min=0):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
+const finite=(v:unknown,max=1e12):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max;
+const keySet=new Set<string>(BACKUP_KEYS);
+// A bounded JSON tree also prevents prototype pollution from imported objects.
+function safeTree(value:unknown,depth=0):boolean{
+  if(depth>22)return false;
+  if(typeof value==='string')return value.length<=1500;
+  if(value===null||typeof value==='boolean')return true;
+  if(typeof value==='number')return Number.isFinite(value);
+  if(Array.isArray(value))return value.length<=4000&&value.every(v=>safeTree(v,depth+1));
+  if(object(value)){
+    const entries=Object.entries(value);return entries.length<=3000&&entries.every(([k,v])=>k.length<=128&&!['__proto__','constructor','prototype'].includes(k)&&safeTree(v,depth+1));
+  }
+  return false;
+}
+const items=new Map(content.items.map(i=>[i.id,i]));
+const itemIds=new Set(items.keys());
+const itemList=(v:unknown,max:number):v is string[]=>Array.isArray(v)&&v.length<=max&&v.every(id=>typeof id==='string'&&itemIds.has(id));
+const numMap=(v:unknown,max=1e9,keys?:readonly string[])=>object(v)&&Object.entries(v).every(([id,n])=>/^[a-zA-Z0-9_]{1,60}$/.test(id)&&(!keys||keys.includes(id))&&finite(n,max));
+const knownHeroFields=new Set(['level','xp','points','books','bookStats','skills','statBuys','items','stacks','pointStats','masteryLevels','talents','itemLevels','backpack','reforges','autoLearn','boons']);
+function trustedCheckpoint(raw:string|null):FifthCheckpoint|null{
+  const p=readFifth(raw);if(!p||!Number.isSafeInteger(p.seed)||!safeTree(p))return null;
+  if(p.carry===undefined)return p;
+  if(!Array.isArray(p.carry)||p.carry.length!==1)return null;
+  const c=p.carry[0],h=c?.hero,def=campaignHeroesV4[p.hero]??content.heroes[p.hero];
+  if(!c||c.heroClass!==p.hero||!object(h)||Object.keys(h).some(k=>!knownHeroFields.has(k))||!finite(c.gold)||!integer(h.level,content.stats.maxLevel,1)||!finite(h.xp)||!integer(h.points,10000)||typeof h.autoLearn!=='boolean'||
+     !itemList(h.items,9)||!itemList(h.backpack,6)||!Array.isArray(h.talents)||h.talents.length>(def.talents?.length??0)||!h.talents.every(i=>[-1,0,1].includes(i))||
+     !object(h.skills)||Object.keys(h.skills).length!==4||!def.abilities.every(a=>integer(h.skills[a.key],a.maxLevel))||
+     !numMap(h.statBuys,1e6,['str','agi','int'])||!numMap(h.pointStats,1e6,['str','agi','int'])||
+     !['str','agi','int'].every(k=>Object.hasOwn(h.statBuys,k)&&Object.hasOwn(h.pointStats,k))||
+     !numMap(h.stacks,10000)||!numMap(h.itemLevels,100)||Object.entries(h.stacks).some(([k,v])=>!items.has(k)||!integer(v,items.get(k)?.stack??10000))||Object.entries(h.itemLevels).some(([k,v])=>!items.has(k)||!integer(v,items.get(k)?.levels?.max??1,1)))return null;
+  if((h.books!==undefined&&!numMap(h.books,1e6))||(h.bookStats!==undefined&&!numMap(h.bookStats,1e6,['str','agi','int']))||
+     (h.masteryLevels!==undefined&&!integer(h.masteryLevels,10000))||(h.reforges!==undefined&&!numMap(h.reforges,5))||
+     (h.boons!==undefined&&(!Array.isArray(h.boons)||h.boons.length>100||h.boons.some(v=>!['fury','swift','vigor','leech','eye','arcane','thunder','thorns','mason','towers','greed','wisdom','phoenix','source'].includes(v))))||
+     (c.bastionDamage!==undefined&&!finite(c.bastionDamage))||(c.bastion!==undefined&&!numMap(c.bastion,1e6,['hp','armor','dps']))||
+     (c.autoRepair!==undefined&&typeof c.autoRepair!=='boolean'))return null;
+  if(c.autoGear!==undefined&&(!object(c.autoGear)||!['balanced','assault','guardian'].includes(String(c.autoGear.style))||![0,1,2].includes(c.autoGear.reserve)))return null;
+  return p;
+}
+function canonical(key:BackupKey,raw:string):unknown|null{
+  let v:unknown;try{v=JSON.parse(raw);}catch{return null;}
+  if(!safeTree(v)||!object(v))return null;
+  // Parsers already discard unknown IDs and impossible scores. A broken envelope is rejected, not imported as empty.
+  switch(key){
+    case PROFILE_KEY:return v.version===1&&object(v.campaign)?readProfile(raw):null;
+    case EXPEDITION_KEY:return parseExpedition(raw);
+    case ARENA_KEY:return v.version===1&&object(v.heroes)&&typeof v.hero==='string'&&Object.hasOwn(ARENA_HEROES,v.hero)?readArena(raw,()=>10000):null;
+    case ACADEMY_OLD_KEY:case ACADEMY_V2_KEY:case ACADEMY_KEY:{
+      const version=key===ACADEMY_OLD_KEY?1:key===ACADEMY_V2_KEY?2:3;
+      return v.version===version&&object(v.best)?{version,best:readAcademy(raw)}:null;
+    }
+    case HISTORY_KEY:return v.version===1&&Array.isArray(v.runs)?{version:1,runs:readHistory(raw)}:null;
+    case RECORDS_KEY:return readPersonalRecords(raw);
+    case STORY_REPLAY_RECORD_KEY:return v.version===1&&object(v.scores)?{version:1,scores:readReplayRecords(raw)}:null;
+    case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':
+      return v.version===1&&object(v.byHero)?{version:1,byHero:readFrostRecords(raw)}:null;
+    case FIFTH_KEY:return trustedCheckpoint(raw);
+  }
+}
+export function exportBackup(s:BackupStore,createdAt=Date.now()):{backup:Backup;skipped:BackupKey[]}{
+  const sections:Backup['sections']={},skipped:BackupKey[]=[];
+  for(const k of BACKUP_KEYS){const raw=s.getItem(k);if(raw===null)continue;const data=raw.length<=BACKUP_MAX_BYTES?canonical(k,raw):null;if(data===null)skipped.push(k);else sections[k]=data;}
+  return {backup:{format:BACKUP_FORMAT,version:1,createdAt,sections},skipped};
+}
+export function readBackup(raw:string):Backup|null{
+  if(raw.length>BACKUP_MAX_BYTES)return null;
+  try{
+    const b=JSON.parse(raw);if(!object(b)||b.format!==BACKUP_FORMAT||b.version!==1||!integer(b.createdAt,253402300799999)||!object(b.sections)||!safeTree(b))return null;
+    const sections:Backup['sections']={};for(const [k,v] of Object.entries(b.sections)){
+      if(!keySet.has(k))return null;const data=canonical(k as BackupKey,json(v));if(data===null)return null;sections[k as BackupKey]=data;
+    }
+    return {format:BACKUP_FORMAT,version:1,createdAt:b.createdAt,sections};
+  }catch{return null;}
+}
+function mergeProfile(a:Profile,b:Profile):Profile{
+  const result:Profile={version:1,campaign:{...a.campaign},...(a.story?{story:{...a.story}}:{})};
+  for(const [hero,marks] of Object.entries(b.campaign)){if(!marks)continue;const own=a.campaign[hero]??{},merged={...own};
+    for(const [chapter,mark] of Object.entries(marks)){if(!mark)continue;const old=own[Number(chapter)];merged[Number(chapter)]={wave:Math.max(old?.wave??0,mark.wave),won:!!old?.won||mark.won};}result.campaign[hero]=merged;}
+  for(const [id,count] of Object.entries(b.story??{}))if(count!==undefined){(result.story??={})[id]=Math.max(a.story?.[id]??0,count);}
+  return result;
+}
+const emptyArenaHero=(p:ArenaProgress)=>!p.wins&&p.coins===150&&!p.fight&&!p.owned?.length&&!Object.keys(p.gear).length;
+function mergeArena(a:ArenaSave,b:ArenaSave):{value:ArenaSave;activeKept:number}{
+  const heroes={...a.heroes};let activeKept=0;
+  for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]){
+    const own=a.heroes[id],src=b.heroes[id];
+    if(own.fight?.status==='active'&&src.wins>own.wins){activeKept++;continue;}
+    // Never add currency or merge separately spent inventories. Keep one coherent build.
+    const chosen=src.wins>own.wins||emptyArenaHero(own)&&!emptyArenaHero(src)?src:own;
+    const best={...chosen.records};
+    for(const p of [own,src])for(const [slot,v] of Object.entries(p.records??{})){
+      const k=Number(slot),old=best[k];if(v&&k<chosen.wins&&(!old||v.rounds<old.rounds||v.rounds===old.rounds&&v.hp>old.hp))best[k]=v;
+    }
+    heroes[id]={...chosen,...(Object.keys(best).length?{records:best}:{})};
+  }
+  return {value:{...a,heroes},activeKept};
+}
+const minMerge=(a:Record<string,number|undefined>,b:Record<string,number|undefined>)=>{
+  const out={...a};for(const [k,v] of Object.entries(b))if(v!==undefined)out[k]=Math.min(out[k]??Infinity,v);return out;
+};
+export function planBackup(s:BackupStore,b:Backup):BackupPlan{
+  const changes:BackupChange[]=[];let story:BackupPlan['story']='none',arenaActiveKept=0,historyCount=0,skipped=0;
+  const importedHeroes=new Set<string>();
+  for(const key of BACKUP_KEYS){if(!Object.hasOwn(b.sections,key))continue;
+    const incoming=json(b.sections[key]),src=canonical(key,incoming);if(src===null)throw new Error('invalid section');
+    const before=s.getItem(key),local=before===null?null:canonical(key,before);
+    if(before!==null&&local===null){skipped++;continue;} // never overwrite an unrecognized local save
+    let result:unknown=src;
+    switch(key){
+      case PROFILE_KEY:{const a=readProfile(before),b=readProfile(incoming);result=mergeProfile(a,b);Object.keys(b.campaign).forEach(id=>importedHeroes.add(id));Object.keys(b.story??{}).forEach(id=>importedHeroes.add(id));break;}
+      case EXPEDITION_KEY:{const a=parseExpedition(before)??emptyExpedition(),p=parseExpedition(incoming)!;result=mergeExpedition(a,p);Object.keys(p.heroes).forEach(id=>importedHeroes.add(id));break;}
+      case ARENA_KEY:{const p=readArena(incoming,()=>10000);if(local){const merged=mergeArena(readArena(before,()=>10000),p);result=merged.value;arenaActiveKept=merged.activeKept;}Object.entries(p.heroes).forEach(([id,v])=>{if(!emptyArenaHero(v))importedHeroes.add(id);});break;}
+      case ACADEMY_OLD_KEY:case ACADEMY_V2_KEY:case ACADEMY_KEY:{
+        const v=key===ACADEMY_OLD_KEY?1:key===ACADEMY_V2_KEY?2:3;result={version:v,best:minMerge(readAcademy(before),readAcademy(incoming))};break;
+      }
+      case HISTORY_KEY:{const a=readHistory(before),p=readHistory(incoming);let merged=a;for(const row of p)merged=appendRun(merged,row);historyCount=merged.filter(r=>!a.some(x=>x.id===r.id)).length;result={version:1,runs:merged.slice(0,HISTORY_LIMIT)};break;}
+      case RECORDS_KEY:result=mergePersonalRecords(readPersonalRecords(before),readPersonalRecords(incoming));break;
+      case STORY_REPLAY_RECORD_KEY:{let scores=readReplayRecords(before);for(const [id,v] of Object.entries(readReplayRecords(incoming)))if(v)scores=improveReplayRecord(scores,id,v)??scores;result={version:1,scores};break;}
+      case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':result={version:1,byHero:minMerge(readFrostRecords(before),readFrostRecords(incoming))};break;
+      case FIFTH_KEY:if(before!==null){story='kept';continue;}else story='restored';break;
+    }
+    const after=json(result);if(local!==null&&json(local)===after)continue;
+    if(before!==after)changes.push({key,before,after});
+  }
+  return {changes,story,arenaActiveKept,heroCount:importedHeroes.size,historyCount,skipped};
+}
+/** Apply the confirmed preview only to the same snapshot; roll back touched keys on error. */
+export function applyBackup(s:BackupStore,plan:BackupPlan):'ok'|'changed'|'failed'|'rollback-failed'{
+  const written:BackupChange[]=[];let concurrent=false;
+  const same=()=>plan.changes.every(c=>s.getItem(c.key)===c.before);
+  try{
+    if(!same())return 'changed';
+    for(const c of plan.changes){
+      if(s.getItem(c.key)!==c.before){concurrent=true;throw Error('changed');}
+      written.push(c);
+      s.setItem(c.key,c.after);
+      if(s.getItem(c.key)!==c.after)throw Error('write not retained');
+    }
+    return 'ok';
+  }catch{
+    let clean=true;
+    for(const c of written.reverse()){
+      try{
+        const actual=s.getItem(c.key);
+        if(actual===c.before)continue;
+        // A concurrent tab may have written its own result. Never overwrite that data.
+        if(actual!==c.after){concurrent=true;continue;}
+        if(c.before===null)s.removeItem(c.key);else s.setItem(c.key,c.before);
+        if(s.getItem(c.key)!==c.before)clean=false;
+      }catch{try{if(s.getItem(c.key)!==c.before)clean=false;}catch{clean=false;}}
+    }
+    return !clean?'rollback-failed':concurrent?'changed':'failed';
+  }
+}

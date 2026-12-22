@@ -1,3 +1,4 @@
+import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionDamageWindow} from './bastionDamage';
@@ -35,7 +36,7 @@ import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
-import { getRecord, submitRecord, syncRecords } from './records';
+import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankDifficultyName, type RunEntry, type Mode } from './history';
 import {relayTransport,readRelayUrl} from './relayTransport';
@@ -123,6 +124,10 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
 const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
 function renderMastery() {
+  $('profileBackupTitle').textContent=F('Резервная копия профиля','Profile backup');
+  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
+  $('profileExport').textContent=F('Скачать профиль','Download profile');
+  $('profileImportBtn').textContent=F('Восстановить профиль','Restore profile');
   const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
   let trained=0;
   for(const badge of Array.from(document.querySelectorAll<HTMLElement>('#heroes [data-mastery]'))) {
@@ -2699,6 +2704,53 @@ let fifthPrimarySaved=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthPracticeFell=false;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='',fifthStorageLimited=!canPersistRun();
+const profileFile=$('profileImport') as HTMLInputElement;
+const profileStatus=(ru:string,en:string)=>$('profileBackupStatus').textContent=F(ru,en);
+$('profileExport').onclick=()=>{
+  try{
+    const {backup,skipped}=exportBackup(store()),raw=JSON.stringify(backup);
+    if(raw.length>BACKUP_MAX_BYTES){profileStatus('Копия слишком большая.','Backup is too large.');return;}
+    const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');
+    a.href=url;a.download='last-bastion-profile-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    const count=Object.keys(backup.sections).length;
+    profileStatus(`Копия подготовлена: ${count} разделов.`+(skipped.length?` Пропущено повреждённых разделов: ${skipped.length}.`:''),`Backup prepared: ${count} sections.`+(skipped.length?` Invalid sections omitted: ${skipped.length}.`:''));
+  }catch{profileStatus('Не удалось подготовить копию.','Could not prepare backup.');}
+};
+$('profileImportBtn').onclick=()=>profileFile.click();
+profileFile.onchange=async()=>{
+  const file=profileFile.files?.[0];profileFile.value='';if(!file)return;
+  try{
+    const b=file.size<=BACKUP_MAX_BYTES?readBackup(await file.text()):null;
+    if(!b){profileStatus('Файл не является корректной копией профиля. Ничего не изменено.','Invalid profile backup. Nothing changed.');return;}
+    if(!canPersistRun()){profileStatus('Браузер не разрешает постоянные сохранения. Импорт отменён.','Persistent browser storage is unavailable. Import cancelled.');return;}
+    const storage=store(),plan=planBackup(storage,b);
+    if(!plan.changes.length){
+      if(plan.arenaActiveKept)profileStatus('Заверши текущую дуэль и повтори импорт, чтобы перенести более высокий результат Арены.','Finish your active duel and import again to restore higher Arena progress.');
+      else if(plan.skipped)profileStatus('Некоторые локальные данные не распознаны. Они сохранены без изменений.','Unrecognized local data has been left untouched.');
+      else profileStatus('Новых результатов нет. Текущий профиль сохранён.','No newer progress. Your profile is unchanged.');
+      return;
+    }
+    const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
+    const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
+      (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+
+      (plan.skipped?F(`Не распознано локальных разделов: ${plan.skipped}; они останутся нетронутыми.`,`Unrecognized local sections: ${plan.skipped}; they will stay untouched.`)+'\n':'')+
+      F('Рекорды объединяются по лучшему результату. Опыт и валюта не складываются; активная оборона и поход не изменятся. Продолжить?','Best records are merged. XP and currency are not added; active defense and expeditions are untouched. Continue?');
+    if(!confirm(message)){profileStatus('Импорт отменён. Ничего не изменено.','Import cancelled. Nothing changed.');return;}
+    const outcome=applyBackup(storage,plan);
+    if(outcome!=='ok'){
+      if(outcome==='changed')profileStatus('Профиль изменился. Выбери файл ещё раз.','Profile changed. Select the file again.');
+      else if(outcome==='rollback-failed')profileStatus('Хранилище переполнено или заблокировано. Часть улучшений могла сохраниться; исходный файл не изменён.','Storage is full or blocked. Some improvements may remain; the source file is unchanged.');
+      else profileStatus('Не удалось сохранить копию. Старые данные восстановлены.','Could not save the backup. Previous data restored.');
+      return;
+    }
+    if(plan.story==='restored'){fifthMemory=readFifth(storage.getItem(FIFTH_KEY));refreshStoryLaunch();}
+    historyMemory=readHistory(storage.getItem(HISTORY_KEY));reloadLocalRecords();renderRecords();renderMastery();showResume();refreshStoryLaunch();
+    if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
+    profileStatus(`Профиль восстановлен: ${plan.changes.length} разделов. Старые результаты не потеряны.`,`Profile restored: ${plan.changes.length} sections. Past results preserved.`);
+  }catch{profileStatus('Не удалось прочитать или сохранить файл.','Could not read or save the file.');}
+};
 const fifthCopy=(stage:number):string=>fifthMission(stage)?fifthText(fifthMission(stage)!.intro):[
   F('В полночь лесной колокол ударил пять раз. Первый Капитан запустил заклятие, связавшее пять крепостей. Пока Бастион держится, выведи кузнеца и лекаря: их помощь изменит путь через перевал.',
     'At midnight the forest bell rang five times. The First Captain cast a spell binding five fortresses. Rescue the blacksmith and healer while the Bastion holds. Their help will determine your route through the pass.'),
