@@ -1414,13 +1414,24 @@ function minimap() {
   drawIslandLayout(mmc,g.c.map,P,k);
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
-  const next = g.wave + 1, dirs = [...content.waves.directions].reverse().find(d => next >= d.fromWave)!;
-  const open = new Set(fifth?.g!==g&&(g.endless||g.wave<g.lastWave)?g.c.map.gateOrder.slice(0,dirs.count):[]);
+  const next = g.wave + 1, dirs = [...g.c.waves.directions].reverse().find(d => next >= d.fromWave);
+  const open = new Set(fifth?.g!==g&&dirs&&(g.endless||g.wave<g.lastWave)?g.c.map.gateOrder.slice(0,dirs.count):[]);
+  const imminent=g.nextWaveIn<=8;
   for (const gt of (game?.c.map ?? content.map).gates) {
     if(!g.c.map.islands){mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();}
     const [gx, gy] = gt.road[0];
-    mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
-    mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
+    const active=open.has(gt.id);
+    mmc.fillStyle = active ? (imminent ? '#ff755a' : '#bc6256') : '#6a4a8a';
+    mmc.beginPath(); mmc.arc(P(gx), P(gy), active&&imminent?5:4, 0, Math.PI*2); mmc.fill();
+    if(active&&imminent&&gt.road.length>1){
+      const [nx,ny]=gt.road[1],dx=nx-gx,dy=ny-gy,length=Math.hypot(dx,dy);
+      if(length>0){
+        const ux=dx/length,uy=dy/length,ax=P(gx)+ux*12,ay=P(gy)+uy*12;
+        mmc.save();mmc.strokeStyle='#ffc497';mmc.lineWidth=2.3;mmc.lineJoin='round';
+        mmc.beginPath();mmc.moveTo(ax-ux*5-uy*3.5,ay-uy*5+ux*3.5);mmc.lineTo(ax,ay);
+        mmc.lineTo(ax-ux*5+uy*3.5,ay-uy*5-ux*3.5);mmc.stroke();mmc.restore();
+      }
+    }
   }
   // Outline the actual area shown by the camera; keep taps and landmarks world-aligned.
   if(W>0&&H>0){
