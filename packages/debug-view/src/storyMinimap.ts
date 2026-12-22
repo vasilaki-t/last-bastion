@@ -12,3 +12,18 @@ export function storyMapPoint<T extends Point>(cx:number,cy:number,box:Box,size:
  }
  return {x:snapped?.x??x,y:snapped?.y??y,marker:snapped};
 }
+
+// Make small shop symbols a little larger on small screens, but never make
+// unpainted ground clickable as a shop. Use the same geometry for draw and hit.
+export function minimapShopHalf(canvasSize:number,mapSize:number,displaySize:number){
+ return Math.max(3,2.5*canvasSize/mapSize,2.5*canvasSize/Math.max(1,displaySize));
+}
+export function minimapShopPick<T extends Point>(x:number,y:number,markers:readonly T[],half:number){
+ let best:T|undefined,d=Infinity;
+ for(const marker of markers){
+  const dx=Math.abs(x-marker.x),dy=Math.abs(y-marker.y);
+  if(dx>half+.5||dy>half+.5)continue; // include the visible 1px outline
+  const gap=Math.hypot(dx,dy);if(gap<d){best=marker;d=gap;}
+ }
+ return best;
+}

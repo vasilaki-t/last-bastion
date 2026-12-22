@@ -7,7 +7,7 @@ import { enemyPriority, type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
-import { storyMapPoint } from './storyMinimap';
+import { storyMapPoint,minimapShopHalf,minimapShopPick } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
 import { aimOutline, aimTarget, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
@@ -1554,7 +1554,7 @@ $('farmReturn').onclick = () => {
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
-let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null;
+let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
 let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null}[]=[];
 
@@ -1633,9 +1633,10 @@ function minimap() {
   const {fountain,shops}=g.c.map;
   mmc.fillStyle='#69bffd';mmc.strokeStyle='#203e51';mmc.lineWidth=1;
   mmc.beginPath();mmc.arc(P(fountain.x),P(fountain.y),Math.max(2,fountain.radius*k),0,Math.PI*2);mmc.fill();mmc.stroke();
+  const shopHalf=lastShopHalf=minimapShopHalf(mm.width,g.c.map.size,Math.min(mm.clientWidth,mm.clientHeight));
   const shopColors:Record<string,string>={forge:'#ffb16e',arcane:'#c69dff',training:'#8ddd98',xp_altar:'#ffe087'};
   for(const sh of shops){
-    const house=housePos(sh),sx=P(house.x),sy=P(house.y),sr=Math.max(3,2.5*k);
+    const house=housePos(sh),sx=P(house.x),sy=P(house.y),sr=shopHalf;
     mmc.fillStyle=shopColors[sh.id]??'#ead3a7';mmc.strokeStyle='#3a2d26';
     mmc.fillRect(sx-sr,sy-sr,2*sr,2*sr);mmc.strokeRect(sx-sr,sy-sr,2*sr,2*sr);
   }
@@ -1767,7 +1768,7 @@ mm.addEventListener('pointerdown', e => {
     tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);return;
   }
   // The priority symbols are drawn above the shop squares. If the tap is
-  // inside an actual symbol, it wins over the generous invisible shop hit margin.
+  // inside an actual symbol, it wins over the underlying shop marker.
   const radiusEnemy=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
   const enemyPick=lastMinimapGame===g?minimapEnemies.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
     .filter(({m,d})=>d<=Math.max(radiusEnemy,m.role?6:0)&&g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral))
@@ -1778,14 +1779,12 @@ mm.addEventListener('pointerdown', e => {
     sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`)+reason,2.5);
   };
   if(enemyPick?.m.role&&enemyPick.d<=5.8){chooseEnemy(enemyPick.m);return;}
-  // A colored shop square is a deliberate interaction, like its house on the field.
-  // The visible pixel bounds are converted using the same world scale as drawing.
-  const unit=mm.width/map.size,halfMarker=Math.max(3,2.5*unit)/unit;
-  const px=map.size/Math.max(1,Math.min(mm.clientWidth,mm.clientHeight));
-  const radius=Math.max(halfMarker,3.5*px);
-  const selected=map.shops.map(sh=>({sh,house:housePos(sh)}))
-    .filter(({house})=>Math.abs(house.x-goal.x)<=radius&&Math.abs(house.y-goal.y)<=radius)
-    .sort((a,b)=>Math.hypot(a.house.x-goal.x,a.house.y-goal.y)-Math.hypot(b.house.x-goal.x,b.house.y-goal.y))[0]?.sh;
+  // Hit only the visible shop square, including its outline, at any HUD size.
+  const halfMarker=lastMinimapGame===g?lastShopHalf:minimapShopHalf(mm.width,map.size,Math.min(mm.clientWidth,mm.clientHeight));
+  const selected=minimapShopPick(bx,by,map.shops.map(sh=>{
+    const house=housePos(sh);
+    return {sh,x:mm.width*(house.x/map.size+.5),y:mm.width*(house.y/map.size+.5)};
+  }),halfMarker)?.sh;
   if(selected){approachShop({id:selected.id,x:selected.x,y:selected.y,r:selected.radius});return;}
   if(!checkWalkableTap(map,goal))return;
   const {x,y}=goal;
