@@ -1603,7 +1603,28 @@ export class Game {
 
   // ---------- enemy abilities (spec 02 §2–3) ----------
   private enemyDef(id: number) { return this.c.enemies[this.enemyTypes[this.w.type[id]]]; }
-  private abilityScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m * (this.storyEnemyAbilityScale ?? this.chapter.dmgMult ?? 1) * this.adapt; }
+  private abilityWaveScale() { let m = 1; for (const s of this.c.combat.enemyAbilityScale) if (this.wave >= s.fromWave) m = s.mult; return m; }
+  private abilityScale() { return this.abilityWaveScale() * (this.storyEnemyAbilityScale ?? this.chapter.dmgMult ?? 1) * this.adapt; }
+  // Healing already scales with the target's actual maximum HP. Reapplying the
+  // chapter damage multiplier turned 8% into up to 1040% at the late-game gates.
+  campaignHealingThroughTick=-1;
+  private healCredits=new Map<number,{gen:number;tick:number;credit:number}>();
+  get campaignHealingBalanced(){
+    return !this.expedition&&this.lastWave-this.chapter.waveOffset>=10&&this.chapter.id>=2&&this.storyEnemyAbilityScale===undefined&&this.tick>this.campaignHealingThroughTick;
+  }
+  private healEnemy(id:number,share:number,legacyScale:number):boolean{
+    const w=this.w,missing=w.maxHp[id]-w.hp[id];
+    if(missing<=0)return false;
+    if(!this.campaignHealingBalanced){w.hp[id]=Math.min(w.maxHp[id],w.hp[id]+w.maxHp[id]*share*legacyScale);return true;}
+    // Separate healers remain useful, but their total percentage cannot grow without limit.
+    const cap=this.difficultyId==='easy'?.20:this.difficultyId==='hard'?.28:this.difficultyId==='hell'||this.difficultyId==='nightmare'?.32:.24;
+    const old=this.healCredits.get(id);
+    const credit=old?.gen===w.gen[id]?Math.min(cap,old.credit+Math.max(0,this.tick-old.tick)*this.dt*cap/4):cap;
+    const fraction=Math.min(credit,missing/w.maxHp[id],.20,share*this.abilityWaveScale()*this.adapt);
+    this.healCredits.set(id,{gen:w.gen[id],tick:this.tick,credit:Math.max(0,credit-fraction)});
+    if(fraction<=1e-7)return false;
+    w.hp[id]=Math.min(w.maxHp[id],w.hp[id]+w.maxHp[id]*fraction);return true;
+  }
   private eliteAuras() {
     const w = this.w, c = this.c.combat;
     this.auraSpd.fill(0, 0, w.n); this.auraArm.fill(0, 0, w.n);
@@ -1677,7 +1698,7 @@ export class Game {
       switch (a.type) {
         case 'heal_allies': {
           let any = false;
-          this.grid.query(x, y, a.radius + 3, j => { if (w.alive[j] && w.kind[j] === KIND.enemy && w.dist(id, j) <= a.radius && w.hp[j] < w.maxHp[j]) { w.hp[j] = Math.min(w.maxHp[j], w.hp[j] + w.maxHp[j] * a.share * scale); any = true; } });
+          this.grid.query(x,y,a.radius+3,j=>{if(w.alive[j]&&w.kind[j]===KIND.enemy&&w.dist(id,j)<=a.radius&&this.healEnemy(j,a.share,scale))any=true;});
           if (any) fire(a.radius); break;
         }
         case 'fireball': {
