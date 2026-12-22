@@ -1460,7 +1460,7 @@ function minimap() {
   mmc.beginPath();mmc.arc(P(fountain.x),P(fountain.y),Math.max(2,fountain.radius*k),0,Math.PI*2);mmc.fill();mmc.stroke();
   const shopColors:Record<string,string>={forge:'#ffb16e',arcane:'#c69dff',training:'#8ddd98',xp_altar:'#ffe087'};
   for(const sh of shops){
-    const house=housePos(sh),sx=P(house.x),sy=P(house.y),sr=Math.max(2,2.5*k);
+    const house=housePos(sh),sx=P(house.x),sy=P(house.y),sr=Math.max(3,2.5*k);
     mmc.fillStyle=shopColors[sh.id]??'#ead3a7';mmc.strokeStyle='#3a2d26';
     mmc.fillRect(sx-sr,sy-sr,2*sr,2*sr);mmc.strokeRect(sx-sr,sy-sr,2*sr,2*sr);
   }
@@ -1550,6 +1550,15 @@ mm.addEventListener('pointerdown', e => {
     r3d?.showMarker(goal.x,goal.y);
     return;
   }
+  // A colored shop square is a deliberate interaction, like its house on the field.
+  // The visible pixel bounds are converted using the same world scale as drawing.
+  const unit=mm.width/map.size,halfMarker=Math.max(3,2.5*unit)/unit;
+  const px=map.size/Math.max(1,Math.min(mm.clientWidth,mm.clientHeight));
+  const radius=Math.max(halfMarker,3.5*px);
+  const selected=map.shops.map(sh=>({sh,house:housePos(sh)}))
+    .filter(({house})=>Math.abs(house.x-goal.x)<=radius&&Math.abs(house.y-goal.y)<=radius)
+    .sort((a,b)=>Math.hypot(a.house.x-goal.x,a.house.y-goal.y)-Math.hypot(b.house.x-goal.x,b.house.y-goal.y))[0]?.sh;
+  if(selected){approachShop({id:selected.id,x:selected.x,y:selected.y,r:selected.radius});return;}
   if(!checkWalkableTap(map,goal))return;
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
