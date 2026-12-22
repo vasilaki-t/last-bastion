@@ -32,7 +32,7 @@ import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankD
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { Game, KIND, FLAG, housePos, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -952,16 +952,12 @@ function draw() {
   if (!game) return;
   const g = game, w = g.w, s = scale(), hx = w.x[g.heroId], hy = w.y[g.heroId];
   c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - hx * s), dpr * (H / 2 - hy * s));
-  const m = g.c.map, half=m.size/2, storyMap=fifth?.g===g;
+  const m = g.c.map, half=m.size/2;
   c.fillStyle='#243520';c.fillRect(-half,-half,m.size,m.size);
   drawIslandLayout(c,m);
-  if(storyMap)drawStoryGround(c,m,g.chapter.theme);
-  else{
-    c.lineCap=c.lineJoin='round';c.strokeStyle='#6b5a3a';c.lineWidth=4;
-    if(!m.islands)for(const gt of m.gates){c.beginPath();gt.road.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();}
-    c.fillStyle='#5a4c34';c.beginPath();c.arc(0,0,m.plazaRadius,0,7);c.fill();
-  }
-  if(storyMap)drawStoryObstacles(c,m,g.chapter.theme,hx,hy,W/(2*s),H/(2*s));
+  // These are the same collision props used in every mode, not just story battles.
+  drawStoryGround(c,m,g.chapter.theme);
+  drawStoryObstacles(c,m,g.chapter.theme,hx,hy,W/(2*s),H/(2*s));
   c.fillStyle = 'rgba(90,170,255,.35)'; c.beginPath(); c.arc(m.fountain.x, m.fountain.y, m.fountain.radius, 0, 7); c.fill();
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
   if(!m.islands){c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
@@ -1410,6 +1406,25 @@ $('farmReturn').onclick = () => {
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null;
+// Cache the actual collision footprints, rather than redraw hundreds of trees at 10 Hz.
+const minimapProps=new WeakMap<MapDef,Map<string,HTMLCanvasElement>>();
+function minimapObstacleLayer(g:Game,size:number){
+  const map=g.c.map,key=g.chapter.theme+':'+size;
+  let layers=minimapProps.get(map);if(!layers){layers=new Map();minimapProps.set(map,layers);}
+  const cached=layers.get(key);if(cached)return cached;
+  const layer=document.createElement('canvas');layer.width=layer.height=size;
+  const c=layer.getContext('2d');if(!c)return layer;
+  const unit=size/map.size,half=map.size/2;
+  c.fillStyle=g.chapter.theme==='winter'?'#273b4d':g.chapter.theme==='ash'?'#201b20':g.chapter.theme==='desert'?'#503b2b':'#152b20';
+  c.globalAlpha=.85;c.beginPath();
+  for(const {x,y,r} of obstacles(map)){
+    if(Math.abs(x)>half+r||Math.abs(y)>half+r)continue;
+    const a=(x+half)*unit,b=(y+half)*unit,rr=r*unit;
+    c.moveTo(a+rr,b);c.arc(a,b,rr,0,Math.PI*2);
+  }
+  c.fill();layers.set(key,layer);return layer;
+}
+
 const finalBossMinimapPoint=(g:Game,id:number)=>{
  const S=mm.width,scale=S/g.c.map.size,clamp=(n:number)=>Math.max(10,Math.min(S-10,n));
  return {x:clamp(S/2+g.w.x[id]*scale),y:clamp(S/2+g.w.y[id]*scale)};
@@ -1426,6 +1441,7 @@ function minimap() {
   const swamp = g.chapter.theme === 'swamp', desert = g.chapter.theme === 'desert';
   mmc.fillStyle = desert ? '#8a7448' : swamp ? '#2a3624' : winter ? '#5a6a7e' : ash ? '#3a2e2c' : '#2f4a26'; mmc.fillRect(0, 0, S, S);
   drawIslandLayout(mmc,g.c.map,P,k);
+  mmc.drawImage(minimapObstacleLayer(g,S),0,0);
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...g.c.waves.directions].reverse().find(d => next >= d.fromWave);
