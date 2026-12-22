@@ -242,6 +242,9 @@ export const enUi=pairs(`
 Настройки|Settings
 Графика, звук и игра|Graphics, sound, and gameplay
 здоровье|health
+До 100 опыта за успешный поход.|Up to 100 XP for a successful expedition.
+До 115 опыта за успешный поход.|Up to 115 XP for a successful expedition.
++ урон атаки|+ attack damage
 броня и скорость атак|armor and attack speed
 мана и сила умений|mana and spell power
 Перераспределить очки|Reset attributes
@@ -548,6 +551,8 @@ export const enFragments=pairs(`
 мин|min
 `);
 export const uiPatterns: [RegExp,string][]=[
+ [/^Основная характеристика: (.+)$/u,'Primary stat: $1'],
+ [/^До нового очка: (.+) опыта$/u,'XP until next point: $1'],
  [/^Цель баланса: около (.+)% побед\.$/u,'Balance target: about $1% wins.'],
  [/^Цель для новых героев: около (.+)% побед\.$/u,'Target for fresh heroes: about $1% wins.'],
  [/^Боссы ждут · подойдите на (.+) м$/u,'Bosses are waiting · approach within $1 m'],

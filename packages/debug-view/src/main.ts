@@ -1793,7 +1793,7 @@ const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficult
 realmDiff.innerHTML=diffOptions;
 function showRealmTarget() {
   const id=DIFFICULTY_IDS.find(k=>k===realmDiff.value)??'normal';
-  $('realmDiffTarget').textContent=`Цель для новых героев: около ${WIN_TARGET[id]}% побед.`;
+  $('realmDiffTarget').textContent=id==='hard'||id==='hell'?'До 115 опыта за успешный поход.':'До 100 опыта за успешный поход.';
 }
 realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
 realmHero.innerHTML=Object.entries(content.heroes).map(([id,h])=>'<option value="'+id+'">'+escapeHtml(h.name)+'</option>').join('');
@@ -1804,9 +1804,12 @@ function renderRealm(){
   if(save?.compatible)$('realmResume').textContent='Продолжить: '+(content.heroes[save.hero]?.name??'герой')+' · волна '+save.wave;
   const floor=n?ASCENT[n-1]:0;
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
+  const hero=content.heroes[realmHero.value];
+  const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
-  $('realmStats').innerHTML=`<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
-  <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small></button>`).join('')}</div>
+  $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div><b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
+  ${next?`<small class="realmNext">До нового очка: ${next-h.xp} опыта</small>`:''}
+  <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${k===hero.primary?'data-primary="true"':''} ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small>${k===hero.primary?'<small class="realmPrimary">+ урон атаки</small>':''}</button>`).join('')}</div>
   <button type="button" data-realm-stat="reset" ${STAT_KEYS.every(k=>!h.bonus[k])?'disabled':''}>Перераспределить очки</button>
   <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на сложном и в Аду +70). Одна награда за этап в каждом походе.</small>`;
 }
