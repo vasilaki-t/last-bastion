@@ -957,7 +957,7 @@ export class Renderer3D {
     // Zones; delayed strikes fall from the sky as meteors.
     for (const d of sh.zones) if (cls === 'archer' && Math.random() < 0.6) { const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * d.r; this.pv.push({ x: d.x + Math.cos(a) * rr, y: 9, z: d.y + Math.sin(a) * rr, vx: 0, vy: -28, vz: 0, t: 0.35, c: 0xe9ffd0 }); }
     // Boss area-attack warnings: red outline at full radius, filling up until the blow lands.
-    const tg = g.telegraphs();
+    const tg = [...g.telegraphs().map(t=>({...t,brood:false})),...g.broodChannels().map(t=>({...t,brood:true}))];
     while (this.warns.length < Math.min(tg.length, 8)) {
       const mk = (op: number) => new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: op, depthWrite: false });
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.89, 1, 48).rotateX(-Math.PI / 2), mk(0.86));
@@ -968,7 +968,11 @@ export class Renderer3D {
     this.warns.forEach((m, i) => {
       const t = tg[i]; m.visible = !!t; if (!t) return;
       m.position.set(t.x, 0.3, t.y); m.scale.setScalar(t.r);
-      const fill = m.children[0] as THREE.Mesh, pulse = t.k >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 10) : 1;
+      const fill = m.children[0] as THREE.Mesh, edge=m.children[1] as THREE.Mesh;
+      (m.material as THREE.MeshBasicMaterial).color.setHex(t.brood?0xdba6ff:0xff3a2a);
+      (fill.material as THREE.MeshBasicMaterial).color.setHex(t.brood?0xa458f2:0xff3a2a);
+      (edge.material as THREE.MeshBasicMaterial).color.setHex(t.brood?0x45215f:0x391219);
+      const pulse = t.k >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 10) : 1;
       fill.scale.setScalar(Math.max(0.05, t.k)); (fill.material as THREE.MeshBasicMaterial).opacity = 0.13 + 0.22 * t.k * pulse;
       (m.material as THREE.MeshBasicMaterial).opacity = 0.75 + 0.2 * t.k * pulse;
     });

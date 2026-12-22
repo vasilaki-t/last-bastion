@@ -672,6 +672,8 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'returnStarted') tip('Возврат к бастиону… Не двигайтесь', 2);
     else if (e.t === 'returnCancelled') tip('Возврат прерван, свиток сохранён', 2);
     else if (e.t === 'returnArrived') { r3d?.showMarker(e.x, e.y); tip('Вы вернулись к бастиону', 2); }
+    else if(e.t==='broodStart')tip(F('Босс готовит призыв! Атакуйте сейчас, чтобы прервать.','The boss is channeling! Attack now to interrupt.'),2.5);
+    else if(e.t==='broodInterrupted')tip(F('Призыв сорван!','Summoning interrupted!'),2);
     else if (e.t === 'autoRepaired') tip(`Авторемонт: бастион ${e.hp}% · −${e.cost} з.`, 2);
     else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
@@ -804,7 +806,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 17;
+const COOP_RULES = 18;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1204,6 +1206,10 @@ function draw() {
   for (const mark of g.telegraphs()) {
     c.strokeStyle = '#ff564c'; c.lineWidth = .24; c.beginPath(); c.arc(mark.x, mark.y, mark.r, 0, 7); c.stroke();
     c.fillStyle = 'rgba(235,50,43,.24)'; c.beginPath(); c.arc(mark.x, mark.y, mark.r * Math.max(.075, mark.k), 0, 7); c.fill();
+  }
+  for(const mark of g.broodChannels()){
+    c.strokeStyle='#dba6ff';c.lineWidth=.27;c.beginPath();c.arc(mark.x,mark.y,mark.r,0,7);c.stroke();
+    c.fillStyle='rgba(164,88,242,.24)';c.beginPath();c.arc(mark.x,mark.y,mark.r*Math.max(.075,mark.k),0,7);c.fill();
   }
   const aim=storyAimRing;
   if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen&&g.state==='playing'&&w.alive[g.heroId]){
@@ -2104,6 +2110,8 @@ function tutorial() {
   }
 }
 let bossKey = '';
+let bossAction:{id:number;gen:number;game:Game}|null=null;
+$('bossGo').onclick=()=>{const a=bossAction,g=game;if(!a||g!==a.game||g.state!=='playing'||paused||shopOpen||!g.w.alive[a.id]||g.w.gen[a.id]!==a.gen)return;groundGuide=null;sendCmd({t:'attack',target:a.id});};
 function bossHud() {
   const g = game, w = g?.w;
   const focus=g?.state==='playing'?g.focusedEnemy():-1;
@@ -2113,8 +2121,11 @@ function bossHud() {
     const waiting = g.waitingBosses.has(i);
     if (b < 0 || (waiting === g.waitingBosses.has(b) ? w.maxHp[i] > w.maxHp[b] : !waiting)) b = i;
   }
+  if(g&&w&&g.state==='playing'&&(focus<0||!(w.flags[focus]&FLAG.boss))){
+    for(let i=0;i<w.n;i++)if(w.alive[i]&&(w.flags[i]&FLAG.boss)&&(g.bossBroodStatus(i)?.seconds??0)>0){b=i;break;}
+  }
   const el = $('bossBar');
-  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = ''; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;el.dataset.brood='false'; return; }
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
   const hp=Math.max(0,w.hp[b]),max=w.maxHp[b],waiting=g.waitingBosses.has(b);
@@ -2122,9 +2133,21 @@ function bossHud() {
   const isBoss=!!(w.flags[b]&FLAG.boss),role=isBoss?null:enemyPriority(def);
   const number=isBoss?g.finalBossMarkers().find(m=>m.id===b&&m.alive)?.number:undefined;
   const percent=Math.max(0,Math.min(100,hp/max*100));
-  const k=JSON.stringify([b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale()]);
+  const brood=isBoss?g.bossBroodStatus(b):null;
+  const broodSeconds=brood?Math.ceil(brood.seconds*10)/10:0;
+  bossAction=brood?{id:b,gen:w.gen[b],game:g}:null;
+  const k=JSON.stringify([b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
+  el.dataset.brood=String(!!brood);
+  $('bossTactic').hidden=!brood;
+  if(brood){
+    $('bossTactic').dataset.casting=String(broodSeconds>0);
+    $('bossTacticText').textContent=broodSeconds>0?F(`ПРИЗЫВ ${broodSeconds.toFixed(1)} с · нанеси ${brood.needed} урона`,`SUMMON ${broodSeconds.toFixed(1)}s · deal ${brood.needed} damage`)
+      :F(`Свита ${brood.alive}/${brood.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood.alive}/${brood.cap} · interrupt with attacks or stun`);
+    $('bossGo').textContent=F('К боссу','To boss');
+    ($('bossGo') as HTMLButtonElement).disabled=!!shopOpen||paused||g.state!=='playing';
+  }
   el.dataset.enemyRole=isBoss?'boss':role??'enemy';
   const prefix=focus===b?'◎ ':'',label=(number!=null?'#'+number+' ':'')+name;
   const health=Math.ceil(hp).toLocaleString(displayLocale())+' / '+Math.round(max).toLocaleString(displayLocale());

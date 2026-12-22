@@ -101,6 +101,7 @@ type GameEventBody =
   | { t: 'chain'; from: number; x: number; y: number }
   | { t: 'splash'; x: number; y: number; r: number }
   | { t: 'enemyAbility'; id: number; ability: EnemyAbility['type']; x: number; y: number; r: number }
+  | {t:'broodStart'|'broodInterrupted';id:number;x:number;y:number}
   | { t: 'gameOver'; won: boolean; wave: number };
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
@@ -120,6 +121,9 @@ export const AUTO_REPAIR_THRESHOLD = 0.65, AUTO_REPAIR_COOLDOWN = 3;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
 interface Projectile { x: number; y: number; target: number; gen: number; dmg: number; speed: number; source: number; crit: boolean; bounces: number; share: number; hit: number[]; splash?: number; splashR?: number; bash?: boolean; arc?: { x0: number; y0: number; d0: number } }
+// The brood boss is a visible, interruptible encounter rather than an endless spawn faucet.
+export const BROOD_WINDUP=1.8,BROOD_ENGAGE=18,BROOD_BREAK_SHARE=.03,BROOD_REWARDED_GROUPS=2;
+type BroodState={children:{id:number;gen:number}[];rewarded:number;until:number;damage:number};
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
 
 export class Game {
@@ -188,7 +192,7 @@ export class Game {
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
   private heroDots: { dps: number; t: number }[] = [];
   /** Per-enemy ability state: timers per ability, one-shot triggers fired, elite aura index (-1 = none). */
-  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number }> } | undefined)[] = [];
+  private ext: ({ t: number[]; fired: boolean[]; aura: number; hard: number; hardArmor: number; marks?: Record<number, { x: number; y: number; t: number }>; brood?:Record<number,BroodState> } | undefined)[] = [];
   private auraSpd = new Float32Array(CAPACITY);
   private auraArm = new Float32Array(CAPACITY);
   cds: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
@@ -665,6 +669,9 @@ export class Game {
     const mixGear=(cfg:AutoGearConfig|null,at:number)=>{if(!cfg)return;mix(40217);mix(['balanced','assault','guardian'].indexOf(cfg.style));mix(cfg.reserve);mix(at);};
     if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { mixGear(o.autoGear as AutoGearConfig|null,o.autoGearAt as number);mixReforges(o.hero as HeroState);put(o.gold as number); mix((o.hero as HeroState).level); mix((o.hero as HeroState).boons?.length ?? 0); } } // every player, whoever is viewing
     else { mixGear(this.autoGear,this.autoGearAt);mixReforges(this.hero);put(this.gold); mix(this.hero.level); mix(this.hero.boons?.length ?? 0); }
+    for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.ext[i]?.brood){
+      mix(42109);mix(i);for(const st of Object.values(this.ext[i]!.brood!)){mix(st.until);put(st.damage);mix(st.rewarded);for(const child of this.liveBrood(st)){mix(child.id);mix(child.gen);}}
+    }
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
@@ -898,6 +905,7 @@ export class Game {
     this.spawnEnemy({ at: 0, type: t, gate, elite });
     const id = this.lastSpawned, a = this.rng() * Math.PI * 2;
     this.w.x[id] = x + Math.cos(a) * 2.5; this.w.y[id] = y + Math.sin(a) * 2.5; this.w.wp[id] = wp;
+    return id;
   }
 
   /** Read-only view of transient shapes for debug drawing (projectiles, skill missiles, zones). */
@@ -1082,6 +1090,13 @@ export class Game {
     if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
     w.hp[t] -= dealt;
+    if(w.hp[t]>0&&lost>0&&source>=0&&w.team[source]===TEAM.defenders&&this.ext[t]?.brood){
+      const brood=this.ext[t]!.brood!;
+      for(const [key,state] of Object.entries(brood))if(state.until){
+        state.damage+=lost;
+        if(state.damage>=Math.max(30,w.maxHp[t]*BROOD_BREAK_SHARE))this.interruptBrood(t,Number(key),state);
+      }
+    }
     if (t === this.heroId && dealt > 0 && this.returnAt) this.cancelReturn();
     // Only ability hits leech health. Thorns and attack procs share skill armor rules.
     if (skill === true && lost > 0 && source === this.heroId && w.alive[source] && w.hp[source] > 0 &&
@@ -1113,7 +1128,7 @@ export class Game {
     if (w.kind[id] === KIND.enemy) {
       const boom = this.enemyDef(id).abilities?.find(a => a.type === 'explode');
       if (boom && boom.type === 'explode') this.explode(id, boom, true);
-      this.kills++;
+      if(!(w.flags[id]&FLAG.broodNoReward))this.kills++;
       const gk = this.boonN('greed'); if (gk) w.gold[id] = Math.round(w.gold[id] * (1 + 0.15 * gk));
       this.gold += w.gold[id];
       this.events.push({ t: 'gold', amount: w.gold[id], reason: w.flags[id] & FLAG.boss ? 'boss' : 'kill', x: w.x[id], y: w.y[id] });
@@ -1281,9 +1296,14 @@ export class Game {
     const w = this.w, c = this.c, b = this.bastionId;
     w.atkCd[id] -= this.dt;
     if (w.slowT[id] > 0) w.slowT[id] -= this.dt;
-    if (w.stun[id] > 0) { w.stun[id] -= this.dt; return; }
+    if (w.stun[id] > 0) {
+      const brood=this.ext[id]?.brood;
+      if(brood)for(const [key,state] of Object.entries(brood))if(state.until)this.interruptBrood(id,Number(key),state);
+      w.stun[id] -= this.dt; return;
+    }
     const def = this.enemyDef(id);
     if (def.abilities) { this.enemyAbilities(id, def.abilities); if (!w.alive[id]) return; }
+    if(this.ext[id]?.brood&&Object.values(this.ext[id]!.brood!).some(x=>x.until))return;
     if(this.storyTitan?.id===id&&this.storyTitan.gen===w.gen[id]&&
       (Object.keys(this.ext[id]?.marks??{}).length||this.storyTitanOpening(id)>0))return;
     if(this.storyRift?.id===id&&this.storyRift.gen===w.gen[id]&&this.storyRiftMark())return;
@@ -1694,11 +1714,68 @@ export class Game {
       else if (w.kind[j] === KIND.hero && killed) this.damage(j, dmg * a.onDeathHeroShare, id);
     });
   }
+  campaignBroodThroughTick=-1;
+  get campaignBroodBalanced(){
+    return !this.expedition&&!this.endless&&!this.legacyBalance&&this.lastWave-this.chapter.waveOffset>=10&&this.tick>this.campaignBroodThroughTick;
+  }
+  private liveBrood(state:BroodState){
+    return state.children.filter(x=>this.w.alive[x.id]&&this.w.gen[x.id]===x.gen&&this.w.kind[x.id]===KIND.enemy);
+  }
+  /** Inspect a summoning boss without modifying the simulation. */
+  bossBroodStatus(id:number){
+    const w=this.w;
+    if(!this.campaignBroodBalanced||!w.alive[id]||w.kind[id]!==KIND.enemy||!(w.flags[id]&FLAG.boss))return null;
+    const list=this.enemyDef(id).abilities??[],key=list.findIndex(a=>a.type==='summon');
+    if(key<0)return null;const a=list[key];if(a.type!=='summon')return null;
+    const st=this.ext[id]?.brood?.[key];
+    return {id,gen:w.gen[id],x:w.x[id],y:w.y[id],alive:st?this.liveBrood(st).length:0,cap:a.count,
+      seconds:st?.until?Math.max(0,(st.until-this.tick)*this.dt):0,
+      needed:st?.until?Math.max(0,Math.ceil(Math.max(30,w.maxHp[id]*BROOD_BREAK_SHARE)-st.damage)):0};
+  }
+  broodChannels(){
+    const out:{x:number;y:number;r:number;k:number}[]=[];
+    for(let id=0;id<this.w.n;id++){
+      if(!this.ext[id]?.brood||!this.w.alive[id])continue;
+      const st=this.bossBroodStatus(id);
+      if(st&&st.seconds>0)out.push({x:st.x,y:st.y,r:this.w.r[id]+1.5,k:Math.min(1,Math.max(0,1-st.seconds/BROOD_WINDUP))});
+    }
+    return out;
+  }
+  private interruptBrood(id:number,key:number,st:BroodState){
+    if(!st.until)return;
+    st.until=0;st.damage=0;
+    const a=this.enemyDef(id).abilities?.[key],e=this.ext[id];
+    if(e&&a?.type==='summon')e.t[key]=a.every;
+    this.events.push({t:'broodInterrupted',id,x:this.w.x[id],y:this.w.y[id]});
+  }
+  private stepBrood(id:number,key:number,a:Extract<EnemyAbility,{type:'summon'}>){
+    const w=this.w,e=this.ext[id]!,brood=e.brood??={},st=brood[key]??=( {children:[],rewarded:0,until:0,damage:0} );
+    st.children=this.liveBrood(st);
+    if(st.until){
+      if(this.tick<st.until)return;
+      st.until=0;st.damage=0;e.t[key]=a.every;
+      const n=Math.max(0,Math.min(a.count-st.children.length,this.c.combat.maxEnemiesOnMap-this.enemyCountAlive()));
+      if(n)this.events.push({t:'enemyAbility',id,ability:'summon',x:w.x[id],y:w.y[id],r:3});
+      for(let i=0;i<n;i++){
+        const child=this.spawnBeside(a.unit,w.x[id],w.y[id],w.gate[id],w.wp[id],false);
+        st.children.push({id:child,gen:w.gen[child]});
+        if(st.rewarded<a.count*BROOD_REWARDED_GROUPS)st.rewarded++;
+        else {w.gold[child]=0;w.xp[child]=0;w.flags[child]|=FLAG.broodNoReward;}
+      }
+      return;
+    }
+    e.t[key]-=this.dt;if(e.t[key]>0)return;
+    if(st.children.length>=a.count){e.t[key]=1;return;}
+    if(w.gap(id,this.bastionId)>BROOD_ENGAGE&&!this.heroIds().some(h=>w.alive[h]&&w.gap(id,h)<=BROOD_ENGAGE))return;
+    st.until=this.tick+Math.ceil(BROOD_WINDUP/this.dt);st.damage=0;
+    this.events.push({t:'broodStart',id,x:w.x[id],y:w.y[id]});
+  }
   private enemyAbilities(id: number, list: EnemyAbility[]) {
     const w = this.w, h = this.heroId, e = this.ext[id]!, scale = this.abilityScale(), x = w.x[id], y = w.y[id];
     const heroIn = (r: number) => w.alive[h] && !this.heroHidden(h) && w.gap(id, h) <= r;
     if (e.hard > 0 && (e.hard -= this.dt) <= 0) { w.armor[id] -= e.hardArmor; e.hardArmor = 0; } // shield wall ends
     list.forEach((a, k) => {
+      if(a.type==='summon'&&this.campaignBroodBalanced&&(w.flags[id]&FLAG.boss)){this.stepBrood(id,k,a);return;}
       const rift=this.storyRift;
       if(a.type==='fire_ring'&&rift?.id===id&&rift.gen===w.gen[id]){
         const mark=e.marks?.[k];

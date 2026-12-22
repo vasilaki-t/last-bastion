@@ -77,9 +77,9 @@ describe('bosses', () => {
     for (let i = 0; i < 200 && !stunned; i++) { ticks(1); if (g.w.stun[h] > 1.3) stunned = true; }
     expect(stunned).toBe(true);
   });
-  it('Королева роя summons 6 hounds and spits poison that slows the hero', () => {
+  it('historical Королева роя summons immediately and spits poison that slows the hero', () => {
     const { g, h, put, ticks, count } = arena();
-    put('swarm_queen', 4, 0);
+    g.campaignBroodThroughTick=1e9;put('swarm_queen', 4, 0);
     ticks(220);
     expect(count('hound')).toBeGreaterThanOrEqual(6);
     let slowed = false;
