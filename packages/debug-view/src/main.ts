@@ -132,14 +132,14 @@ $('heroes').addEventListener('click', e => {
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn() });
   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
-  tut.step = tutDone() ? -1 : 0; tut.casts = 0; if (game) { tut.x0 = game.w.x[game.heroId]; tut.y0 = game.w.y[game.heroId]; }
+  if(game)beginTutorial(game);
 });
 function startRun(meta: SaveMeta) {
   game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
   track(game, meta);
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
-  if (game.expedition) { tut.step = -1; tip('Поход: 10 волн. Постоянные очки останутся у героя.',5); }
+  if (game.expedition) { beginTutorial(game); tip('Поход: 10 волн. Постоянные очки останутся у героя.',5); }
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 5 ? 'солнечные' : game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
@@ -198,7 +198,7 @@ function renderRecords() {
 }
 $('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
 renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
-$('again').onclick = () => { const wasCoop = !!net, realm=!!game?.expedition; $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm)openRealm(); };
+$('again').onclick = () => { const wasCoop = !!net, realm=!!game?.expedition; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm)openRealm(); };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
@@ -1585,6 +1585,9 @@ mm.addEventListener('pointerdown', e => {
 const touch = matchMedia('(pointer: coarse)').matches;
 const tut = { step: -1, casts: 0, x0: 0, y0: 0, shown: '' };
 function tutDone() { try { return localStorage.getItem('lb_tut') === '1'; } catch { return false; } }
+function beginTutorial(g:Game){
+  tut.step=tutDone()?-1:0;tut.casts=0;tut.shown='';tut.x0=g.w.x[g.heroId];tut.y0=g.w.y[g.heroId];
+}
 const TUT: { text: () => string; done: (g: Game) => boolean }[] = [
   { text: () => touch ? F('Потяни палец от точки касания в нижней половине экрана. Короткое касание земли тоже ведёт героя.','Drag from a touch in the lower half of the screen. A quick tap on the ground also moves your hero.') : F('Щёлкни по земле или нажми WASD, чтобы пойти.','Click the ground or press WASD to move.'), done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 1.25 },
   { text: () => F('Нажми «+» на первой способности, чтобы её изучить.','Tap the plus on the first ability to learn it.'), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
@@ -1843,7 +1846,7 @@ $('realmResume').onclick=async()=>{
   try{
     const g=await resume(k=>button.textContent='Загрузка… '+Math.round(k*100)+'%',true);
     if(!g){$('realmMsg').textContent='Сейв похода не удалось открыть.';return;}
-    game=g;earnExpedition(g,g.clearedWave,g.state==='won');float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
+    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;showRealmTarget();earnExpedition(g,g.clearedWave,g.state==='won');float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
     closeRealm(false);$('start').hidden=true;$('end').hidden=true;tut.step=-1;buildSkills();setPaused(true);
   }finally{button.disabled=false;renderRealm();}
 };
