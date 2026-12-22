@@ -1,0 +1,23 @@
+import {expect,it} from 'vitest';
+import {content,maps} from '@lb/content';
+import {obstacles,landAt} from '../src/props';
+import {groundTapGoal} from '../../debug-view/src/groundTap';
+
+it('snaps obstacle centers to real open terrain without changing free targets',()=>{
+  for(const map of Object.values(maps)){
+    const half=map.size/2;
+    const props=obstacles(map).filter(o=>Math.abs(o.x)<half-6&&Math.abs(o.y)<half-6&&landAt(map,o.x,o.y));
+    const free=(p:{x:number;y:number})=>landAt(map,p.x,p.y)&&obstacles(map).every(o=>Math.hypot(p.x-o.x,p.y-o.y)>=o.r+.7);
+    let snapped=0;
+    for(const o of props.slice(0,40)){
+      const goal=groundTapGoal(map,{x:o.x-5,y:o.y},o,.7);
+      if(goal){snapped++;expect(free(goal)).toBe(true);expect(Math.hypot(goal.x-o.x,goal.y-o.y)).toBeLessThanOrEqual(6.001);}
+    }
+    expect(snapped).toBeGreaterThan(0);
+    const p={x:map.heroSpawn.x,y:map.heroSpawn.y};
+    if(free(p)&&obstacles(map).every(o=>Math.hypot(p.x-o.x,p.y-o.y)>=o.r+.85))expect(groundTapGoal(map,p,p,.7)).toEqual(p);
+  }
+  const map=maps.map6;let water:{x:number;y:number}|undefined;
+  for(let x=-map.size/2+2;x<map.size/2-2&&!water;x+=4)for(let y=-map.size/2+2;y<map.size/2-2;y+=4)if(!landAt(map,x,y)){water={x,y};break;}
+  expect(water).toBeDefined();expect(groundTapGoal(map,content.map.heroSpawn,water!,.7)).toBeNull();
+});

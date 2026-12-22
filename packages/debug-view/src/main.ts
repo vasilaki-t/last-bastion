@@ -5,6 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
+import { groundTapGoal } from './groundTap';
 import { storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
@@ -499,10 +500,8 @@ function tapAt(cx: number, cy: number) {
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
   const s = best < 0 ? shopAt(p) : null;
   if(s){approachShop(s);return;}
-  if(best<0&&!checkWalkableTap(game.c.map,p))return;
-  shopWant = null;
-  sendCmd(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
-  if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
+  if(best<0){moveToGround(game,p);return;}
+  shopWant=null;sendCmd({t:'attack',target:best});
 }
 addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; if (Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 10) joy.far = true; } });
 // A short touch on the joystick side that never moved is a tap (e.g. on a shop or an enemy there).
@@ -1527,13 +1526,14 @@ function minimap() {
     const todo=[fifth.wagon,...fifth.route.slice(fifth.wagonLeg+1)];
     todo.forEach((q,i)=>i?mmc.lineTo(P(q.x),P(q.y)):mmc.moveTo(P(q.x),P(q.y)));mmc.stroke();mmc.restore();
   }
-  if(fifth?.g===g||g.c.map.islands){
+  {
     const path=g.displayedHeroRoute();
     if(path.length&&w.alive[g.heroId]){
       mmc.save();mmc.strokeStyle='#a4ebff';mmc.lineWidth=2;mmc.setLineDash([3,2]);mmc.beginPath();
-      mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
-      for(const point of path)mmc.lineTo(P(point.x),P(point.y));
-      mmc.stroke();mmc.restore();
+      if(fifth?.g===g||g.c.map.islands){mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
+        for(const point of path)mmc.lineTo(P(point.x),P(point.y));mmc.stroke();}
+      else{const target=path[path.length-1];mmc.setLineDash([]);mmc.beginPath();mmc.arc(P(target.x),P(target.y),3.5,0,Math.PI*2);mmc.stroke();}
+      mmc.restore();
     }
   }
   if(fifth?.g===g)for(const p of fifth.markers()){
@@ -1553,6 +1553,16 @@ function checkWalkableTap(map:MapDef,point:{x:number;y:number}):boolean{
   if(landAt(map,point.x,point.y))return true;
   tip(F('Здесь вода. Нажми на сушу или мост.','This is water. Tap land or a bridge.'),2.5);
   return false;
+}
+// Free ground clicks are unchanged. Obstacle targets snap to nearby open ground, preserving normal recorded commands.
+function moveToGround(g:Game,p:{x:number;y:number}){
+  if(!checkWalkableTap(g.c.map,p))return;
+  const h=g.heroId,w=g.w;
+  const goal=groundTapGoal(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
+  if(!goal){tip(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'),2.5);return;}
+  shopWant=null;
+  if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2);
+  sendCmd({t:'moveTo',x:goal.x,y:goal.y});r3d?.showMarker(goal.x,goal.y);
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation();
@@ -1594,8 +1604,7 @@ mm.addEventListener('pointerdown', e => {
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
   if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){visitFarm(g);return;}
-  shopWant=null;
-  sendCmd({t:'moveTo',x,y});r3d?.showMarker(x,y);
+  moveToGround(g,{x,y});
 });
 
 // ---------- first-run tutorial: a few steps, each cleared by doing it ----------
