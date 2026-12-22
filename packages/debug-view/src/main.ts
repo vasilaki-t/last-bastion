@@ -15,7 +15,7 @@ import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
-import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade } from './quickBuy';
+import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, type QuickBuyChoice } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
@@ -1187,21 +1187,42 @@ function renderShop() {
     const upgrade = up && lv < i.levels!.max ? `<em>На следующем уровне: ${modsText(i.levels!.perLevel)}</em>` : '';
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}`, price);
   };
+  const previewGain=(choice:QuickBuyChoice)=>{
+    const specs:readonly [keyof QuickBuyChoice['delta'],string,string,number][]=[
+      ['damage','Урон','Damage',1],['hp','Здоровье','Health',1],['armor','Броня','Armor',1],
+      ['attackSpeed','Скорость атак','Attack speed',100],['spellPower','Сила умений','Spell power',100],
+      ['maxMana','Мана','Mana',1],['moveSpeed','Скорость бега','Move speed',1],
+      ['crit','Крит. шанс','Crit chance',100],['lifesteal','Вампиризм','Life steal',100],['spellVamp','Маг. вампиризм','Spell vamp',100],
+      ['cdr','Откат умений','Cooldown reduction',100],['hpRegen','Реген. ОЗ','HP regen',1],['manaRegen','Реген. маны','Mana regen',1],
+      ['str','СИЛ','STR',1],['agi','ЛОВ','AGI',1],['int','ИНТ','INT',1],['bastionArmorAura','Броня базы','Bastion armor',1]
+    ];
+    const priorities=g.hero.def.primary==='int'?['spellPower','maxMana','cdr']:g.hero.def.primary==='agi'?['damage','attackSpeed','crit']:['damage','hp','armor'];
+    const order=[...specs].sort((a,b)=>{
+      const priority=(k:string)=>{const i=priorities.indexOf(k);return i<0?99:i;};
+      return priority(a[0])-priority(b[0]);
+    });
+    const gains=order.filter(([key])=>(choice.delta[key]??0)>1e-6).slice(0,3).map(([key,ru,en,mul])=>{
+      const n=(choice.delta[key]??0)*mul;
+      return `<span data-delta="${key}" data-value="${choice.delta[key]}">${F(ru,en)} +${n.toLocaleString(displayLocale(),{maximumFractionDigits:1})}${mul===100?F(' п.п.',' pp'):''}</span>`;
+    });
+    if(choice.item.active&&choice.kind!=='upgrade'&&gains.length<3)gains.push(`<span>${F('Активное умение','Active skill')}</span>`);
+    return gains.length?`<em class="quickDelta">${gains.join(' · ')}</em>`:'';
+  };
   const pick=sh==='forge'||sh==='arcane'?pickQuickBuy(g,sh,true):null;
   const preferRole=(item:typeof content.items[number])=>fitsStoryRole(item,g.hero.def.primary);
   const needsRole=!pick||!preferRole(pick.item);
   const rolePick=needsRole&&(sh==='forge'||sh==='arcane')?pickQuickBuy(g,sh,true,preferRole):null;
   const roleRow=rolePick?btn('quickRole:'+rolePick.item.id+':'+rolePick.cost,
-    `<span class="irow">${itemIcon(rolePick.item.id,rolePick.item.tier)}<span>${F('Выбор под роль','Role option')}<em>${escapeHtml(rolePick.item.name)} · ${F('развивает сильную сторону героя','improves the hero’s role')}</em></span></span>`,rolePick.cost):'';
+    `<span class="irow">${itemIcon(rolePick.item.id,rolePick.item.tier)}<span>${F('Выбор под роль','Role option')}<em>${escapeHtml(rolePick.item.name)} · ${F('развивает сильную сторону героя','improves the hero’s role')}</em>${previewGain(rolePick)}</span></span>`,rolePick.cost):'';
   const offRole=needsRole&&!rolePick&&(sh==='forge'||sh==='arcane')?pickStoryCrossShop(g,sh):null;
   const quickElsewhere=offRole?btn('quickOther:'+offRole.item.id+':'+offRole.cost,
-    `<span class="irow">${itemIcon(offRole.item.id,offRole.item.tier)}<span>${offRole.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy')}: ${escapeHtml(offRole.item.name)}<em>${offRole.shop==='forge'?F('Из кузницы','From the forge'):F('Из таверны магов','From the mage shop')}</em></span></span>`,offRole.cost):'';
+    `<span class="irow">${itemIcon(offRole.item.id,offRole.item.tier)}<span>${offRole.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy')}: ${escapeHtml(offRole.item.name)}<em>${offRole.shop==='forge'?F('Из кузницы','From the forge'):F('Из таверны магов','From the mage shop')}</em>${previewGain(offRole)}</span></span>`,offRole.cost):'';
   const worn=g.hero.items.length>=6&&(sh==='forge'||sh==='arcane')&&
     pick?.kind!=='upgrade'&&rolePick?.kind!=='upgrade'&&offRole?.kind!=='upgrade'?pickStoryWornUpgrade(g,sh):null;
   const upgradeRow=worn?btn('quickWorn:'+worn.item.id+':'+worn.cost,
-    `<span class="irow">${itemIcon(worn.item.id,worn.item.tier)}<span>${F('Улучшить надетое','Upgrade equipped')}<em>${escapeHtml(worn.item.name)} · ${F('ур.','lv.')}${(g.hero.itemLevels[worn.item.id]??1)+1}</em></span></span>`,worn.cost):'';
+    `<span class="irow">${itemIcon(worn.item.id,worn.item.tier)}<span>${F('Улучшить надетое','Upgrade equipped')}<em>${escapeHtml(worn.item.name)} · ${F('ур.','lv.')}${(g.hero.itemLevels[worn.item.id]??1)+1}</em>${previewGain(worn)}</span></span>`,worn.cost):'';
   const quick=(sh==='forge'||sh==='arcane') && canTrade ? (pick
-    ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em></span></span>`,pick.cost)
+    ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em>${previewGain(pick)}</span></span>`,pick.cost)
     : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') + roleRow + quickElsewhere + upgradeRow : '';
   const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;

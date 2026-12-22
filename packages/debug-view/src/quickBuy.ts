@@ -1,7 +1,7 @@
 import type { ItemDef } from '@lb/content';
 import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/core';
 
-export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[] };
+export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[]; delta: Partial<Stats> };
 type Shop = 'forge' | 'arcane';
 const EPSILON = 1e-7;
 /** Offensive/role-defining stats; pure armor and max HP remain sensible fallbacks. */
@@ -88,7 +88,9 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
     const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1) * towardsBuild;
     if (!best || score > bestScore + EPSILON || (Math.abs(score - bestScore) <= EPSILON && (cost < best.cost
       || (cost === best.cost && item.id < best.item.id)))) {
-      best = { item, cost, kind, consumed }; bestScore = score;
+      const delta:Partial<Stats>={};
+      for(const key of keys)if(Math.abs(next[key]-baseline[key])>EPSILON)delta[key]=next[key]-baseline[key];
+      best = { item, cost, kind, consumed, delta }; bestScore = score;
     }
   }
   return best;

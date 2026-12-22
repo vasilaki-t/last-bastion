@@ -28,7 +28,9 @@ describe('one-tap gear shopping', () => {
         const choice = pickQuickBuy(g, 'arcane', false);
         expect(choice, id).not.toBeNull();
         expect(choice!.item.consumable, id).toBeFalsy();
+        const before={...g.stats};
         expect(g.buy(choice!.item.id), id).toBe(true);
+        for(const key of Object.keys(choice!.delta) as (keyof typeof before)[])expect(g.stats[key]-before[key],id+':'+key).toBeCloseTo(choice!.delta[key]!,7);
         expect(g.gold, id).toBe(1000 - choice!.cost);
         expect(g.hero.items, id).toContain(choice!.item.id);
       }
@@ -66,7 +68,7 @@ describe('one-tap gear shopping', () => {
     const g = gWith([old, packed, bad, good, fillers]);
     g.hero.items = [...Array(ITEM_SLOTS - 1).fill('fillers'), 'old'];
     g.hero.backpack = ['packed'];
-    expect(pickQuickBuy(g, 'forge')).toMatchObject({ item: good, cost: 60, kind: 'craft', consumed: ['old', 'packed'] });
+    expect(pickQuickBuy(g, 'forge')).toMatchObject({ item: good, cost: 60, kind: 'craft', consumed: ['old', 'packed'], delta:{damage:5} });
     g.hero.itemLevels.old = 2;
     expect(pickQuickBuy(g, 'forge')).toBeNull();
     delete g.hero.itemLevels.old;
@@ -82,7 +84,7 @@ describe('one-tap gear shopping', () => {
     g.hero.backpack = ['blade'];
     expect(pickQuickBuy(g, 'forge')).toBeNull();
     g.hero.items.push('blade');g.hero.backpack = [];
-    expect(pickQuickBuy(g, 'forge')).toMatchObject({ item: blade, cost: 70, kind: 'upgrade' });
+    expect(pickQuickBuy(g, 'forge')).toMatchObject({ item: blade, cost: 70, kind: 'upgrade', delta:{damage:4} });
     expect(g.buy('blade')).toBe(true);
     expect(pickQuickBuy(g, 'forge')).toBeNull();
   });
