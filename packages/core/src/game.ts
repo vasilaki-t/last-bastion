@@ -43,7 +43,7 @@ type CommandBody =
   | { t: 'reforge'; plaza?: boolean; item:string }
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
-  | {t:'rescue';target:number} | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | { t: 'dodge' }
+  | {t:'rescue';target:number} | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | {t:'autoBuilder';on:boolean} | {t:'builderNext'} | { t: 'dodge' }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome'; plaza?: boolean } // Altar of experience
@@ -98,6 +98,7 @@ type GameEventBody =
   | { t: 'used'; item: string }
   | { t: 'returnStarted' } | { t: 'returnCancelled' } | { t: 'returnArrived'; x: number; y: number }
   | { t: 'autoRepaired'; cost: number; hp: number }
+  | {t:'autoBuilt';kind:TowerKind|'upgrade';cost:number}
   | { t: 'upgraded'; item: string; level: number }
   | { t:'reforged'; item:string; rank:number; cost:number }
   | { t: 'chain'; from: number; x: number; y: number }
@@ -798,6 +799,7 @@ export class Game {
     this.updateProjectiles();
     for (let p = 0; p < n; p++) { this.view(p); this.updateSkills(); }
     this.tryAutoRepair();
+    this.tryAutoBuilder();
     this.tryAutoGear();
     this.rescueStep();
     this.checkEnd();
@@ -839,6 +841,7 @@ export class Game {
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
+    if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
     if(this.partyBond){mix(22122610);for(const amount of this.partyAbsorbed.slice(0,this.playerCount))put(amount);for(const [p,b] of [...this.partyBarriers.entries()].sort((a,b)=>a[0]-b[0]))if(b.end>this.tick&&b.amount>0){mix(p);mix(b.source);put(b.amount);mix(b.end);}}
     if(this.partyRescue){
       mix(22122609);for(const retry of this.rescueRetry.slice(0,this.playerCount))mix(retry);
@@ -896,6 +899,11 @@ export class Game {
       else if (c.t === 'returnScroll') this.startReturn();
       else if (c.t === 'dodge') this.startDodge();
       else if (c.t === 'autoRepair' && typeof c.on === 'boolean' && (!c.on || this.atShop('bastion', true))) this.autoRepair = c.on;
+      else if(c.t==='builderNext')this.executeBuilderPlan(false);
+      else if(c.t==='autoBuilder'&&typeof c.on==='boolean'){
+        if(!c.on&&this.autoBuilderOwner===this.cur)this.autoBuilderOwner=null;
+        else if(c.on&&this.autoBuilderOwner===null&&this.atShop('bastion',true)&&this.expedition?.contract==='fortifier'&&!this.builderComplete){this.autoBuilderOwner=this.cur;this.autoBuilderAt=this.tick;}
+      }
       else if(c.t==='autoGear'){
         const cfg=readAutoGear(c.config);
         if(c.config===null||cfg){this.autoGear=cfg;this.autoGearAt=this.tick;}
@@ -2698,7 +2706,7 @@ export class Game {
    * First fill all nine cheap paths. Then upgrade each slot in-place; no sales,
    * no free items or duplicated boots. A full manual inventory is respected. */
   expeditionGearQuote(style:EquipmentStyle=this.equipmentStyle,reserveCount:0|1|2=1):{reserve:number;budget:number;choice:AutoGearChoice|null}{
-    const reserve=reserveCount*this.bastionPrice('repair')!,budget=Math.max(0,Math.floor(this.gold-reserve)),empty={reserve,budget,choice:null};
+    const reserve=this.gearReserve(reserveCount),budget=Math.max(0,Math.floor(this.gold-reserve)),empty={reserve,budget,choice:null};
     if(!this.raidGear||this.state!=='playing'||!this.gearSupplyOpen())return empty;
     const h=this.hero,slots=this.expeditionGearSlots(style),owned=[...h.items,...h.backpack];
     const safe=(item:ItemDef,old?:ItemDef):AutoGearChoice|null=>{
@@ -2800,6 +2808,47 @@ export class Game {
   static readonly TOWER_MAX = 4; static readonly TOWER_LEVEL_MAX = 5;
   static readonly TOWER_ELEM: Record<TowerKind, number> = { arrow: 0, fire: 3, ice: 2, poison: 4 };
   private contractTowerKinds=new Set<TowerKind>();
+  /** One explicitly volunteering player funds the shared construction objective.
+   * It buys at the normal shop price, after emergency repairs, then releases the reserve. */
+  autoBuilderOwner:number|null=null;
+  private autoBuilderAt=0;
+  get builderComplete(){return this.contractTowerKinds.size>=2&&this.towerLevel>=1;}
+  builderPlan():{kind:TowerKind|'upgrade';cost:number}|null{
+    if(this.expedition?.contract!=='fortifier'||this.builderComplete)return null;
+    if(this.contractTowerKinds.size>=2&&this.towersAlive()>0){
+      const cost=this.towerUpPrice();return cost===null?null:{kind:'upgrade',cost};
+    }
+    const cost=this.towerPrice();if(cost===null)return null;
+    const kinds:TowerKind[]=['ice','fire','arrow','poison'];
+    return {kind:kinds.find(k=>!this.contractTowerKinds.has(k))??'ice',cost};
+  }
+  get builderStartWave(){return this.playerCount===1?4:3;}
+  get builderMinimumGear(){return this.playerCount===1?6:3;}
+  builderEligible(){return this.wave>=this.builderStartWave&&this.hero.items.filter(id=>{const item=this.item(id);return item&&!item.consumable;}).length>=this.builderMinimumGear;}
+  autoBuilderReserve(){return this.autoBuilderOwner===this.cur&&this.builderEligible()?this.builderPlan()?.cost??0:0;}
+  gearReserve(count:0|1|2){const building=this.autoBuilderReserve();return building+Math.max(count,building?1:0)*this.bastionPrice('repair')!;}
+  builderStatus(){
+    const plan=this.builderPlan(),repair=Math.max(1,this.autoGear?.reserve??1)*this.bastionPrice('repair')!;
+    return {owner:this.autoBuilderOwner,complete:this.builderComplete,eligible:this.builderEligible(),plan,repair,shortfall:plan?Math.max(0,Math.ceil(plan.cost+repair-this.gold)):0,atShop:this.atShop('bastion',true)};
+  }
+  private executeBuilderPlan(automatic:boolean){
+    const status=this.builderStatus();
+    if(!status.atShop||!status.plan||status.shortfall>0||!this.w.alive[this.heroId]||this.state!=='playing')return false;
+    const {kind,cost}=status.plan;
+    const ok=kind==='upgrade'?this.upgradeTowers(true):this.buildTower(kind,true);
+    if(ok&&automatic)this.events.push({t:'autoBuilt',kind,cost});
+    if(ok&&this.builderComplete)this.autoBuilderOwner=null;
+    return ok;
+  }
+  private tryAutoBuilder(){
+    const owner=this.autoBuilderOwner;if(owner===null)return;
+    if(this.builderComplete||this.state!=='playing'){this.autoBuilderOwner=null;return;}
+    if(this.tick<this.autoBuilderAt)return;
+    const before=this.cur;this.view(owner);
+    if(this.builderEligible()&&this.executeBuilderPlan(true))this.autoBuilderAt=this.tick+Math.ceil(1/this.dt);
+    this.view(before);
+  }
+
   towerIds: number[] = []; towerLevel = 0; readonly towerKind = new Map<number, TowerKind>();
   towerSlots() { return [0, 1, 2, 3].map(k => { const a = Math.PI / 8 + k * Math.PI / 2, r = this.c.map.plazaRadius - 2.5; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }); }
   towersAlive() { return this.towerIds.filter(id => id >= 0 && this.w.alive[id] && this.w.kind[id] === KIND.summon).length; }
