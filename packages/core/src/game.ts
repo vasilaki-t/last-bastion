@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -257,7 +257,7 @@ export class Game {
     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
       &&(opts.waves??c.economy.waveCount)>=10&&opts.campaignHeroTuning!==false&&c.heroes===defaultContent.heroes;
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
-    if(this.expeditionHeroTuning) c={...c,heroes:expeditionHeroes};
+    if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;

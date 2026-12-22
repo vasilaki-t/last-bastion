@@ -28,7 +28,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, expeditionHeroes, expeditionHeroesV2, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -39,7 +39,7 @@ import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
-import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankDifficultyName, type RunEntry, type Mode } from './history';
+import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, type RunEntry, type Mode } from './history';
 import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+  +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id)}">${rankDifficultyName(expeditionBalanceRankId(id))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}">${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}">${rankDifficultyName(balanceRankId(id,false))}</option>`).join('')
   +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
@@ -243,7 +244,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^v[234]-/.test(diff.value))diff.value=balanceRankId(diff.value.slice(3),false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');
+    if(/^(v[234]-|exp2-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp2-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -767,7 +768,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -862,7 +863,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 21;
+const COOP_RULES = 22;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1056,7 +1057,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -2634,10 +2635,13 @@ function renderRealm(){
   if(save?.compatible)$('realmResume').textContent='Продолжить: '+(content.heroes[save.hero]?.name??'герой')+' · волна '+save.wave;
   const floor=n?ASCENT[n-1]:0;
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
-  const hero=content.heroes[realmHero.value];
+  const continuing=save?.compatible&&save.hero===realmHero.value;
+  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV2)[realmHero.value];
+  const roleNote= realmHero.value==='sokol'?F('Новый поход: кувырок лечит и защищает, рикошет даёт восстановление здоровья.','New expedition: roll heals and shields; ricochet grants health recovery.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща и восстановление от урона заклинаний.','New expedition: stronger healing grove and health recovery from spell damage.'):'';
+  const balanceNote=continuing&&save.expedition?.balance!==2?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
-  $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div><b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
+  $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div>${balanceNote?'<small class="realmNext">'+escapeHtml(balanceNote)+'</small>':''}<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
   ${next?`<small class="realmNext">До нового очка: ${next-h.xp} опыта</small>`:''}
   <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${k===hero.primary?'data-primary="true"':''} ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small>${k===hero.primary?'<small class="realmPrimary">+ урон атаки</small>':''}</button>`).join('')}</div>
   <button type="button" data-realm-stat="reset" ${STAT_KEYS.every(k=>!h.bonus[k])?'disabled':''}>Перераспределить очки</button>
@@ -2677,7 +2681,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;

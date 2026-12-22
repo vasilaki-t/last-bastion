@@ -21,7 +21,7 @@ export function describeAbility(a: Ability, level: number): string {
     const pm = A.passiveMods as Any[] | undefined;
     if (pm) { const m = pm[Math.min(L, pm.length - 1)] as Record<string, number>;
       if (m.damage) parts.push(`+${m.damage} к урону`); if (m.attackSpeed) parts.push(`+${pct(m.attackSpeed)} скорость атаки`);
-      if (m.hpRegen) parts.push(`+${m.hpRegen} регенерация здоровья`); if(m.manaRegen)parts.push(`+${num(m.manaRegen)} регенерация маны`);if(m.spellPower)parts.push(`+${pct(m.spellPower)} сила заклинаний`);if(m.moveSpeed)parts.push(`+${num(m.moveSpeed)} скорость движения`); if (m.bastionArmorAura) parts.push(`+${m.bastionArmorAura} броня Бастиона`); }
+      if (m.hpRegen) parts.push(`+${num(m.hpRegen)} регенерация здоровья`); if(m.manaRegen)parts.push(`+${num(m.manaRegen)} регенерация маны`);if(m.spellPower)parts.push(`+${pct(m.spellPower)} сила заклинаний`);if(m.moveSpeed)parts.push(`+${num(m.moveSpeed)} скорость движения`); if (m.bastionArmorAura) parts.push(`+${num(m.bastionArmorAura)} броня Бастиона`); if(m.lifesteal)parts.push(`вампиризм ${pct(m.lifesteal)}`);if(m.spellVamp)parts.push(`магический вампиризм ${pct(m.spellVamp)}`); }
     return 'Пассивное. ' + parts.join(', ') + '.';
   }
   const walk = (list: Any[]) => {

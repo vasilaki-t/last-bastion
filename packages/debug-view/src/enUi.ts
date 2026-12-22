@@ -451,6 +451,7 @@ export const enFragments=pairs(`
 рикошет наносит|ricochet deals
 шанс крита|critical chance
 скорость атаки|attack speed
+походы v2|expedition v2
 регенерация здоровья|health regen
 броня Бастиона|Bastion armor
 Пассивное.|Passive.
@@ -475,8 +476,8 @@ export const enFragments=pairs(`
 проклятие|curse
 брони|armor
 броня|armor
-вампиризм|lifesteal
 магический вампиризм|spell lifesteal
+вампиризм|lifesteal
 сила умений|spell power
 перезарядка|cooldown
 скор. атаки|attack speed

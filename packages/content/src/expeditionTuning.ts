@@ -64,3 +64,32 @@ export function tunedExpeditionHeroes(base:Record<string,HeroDef>) {
     return [id,copy];
   }));
 }
+
+
+/** New expeditions only: fragile ranged roles gain sustain instead of
+ * raising their base DPS (the final boss HP scales with attack DPS).
+ * Keep the original exported roster byte-for-byte for old command logs. */
+export function tunedExpeditionHeroesV2(base:Record<string,HeroDef>) {
+  const result={...base};
+  for(const id of ['sokol','niva']){
+    const h=JSON.parse(JSON.stringify(base[id])) as HeroDef;
+    h.baseHp+=id==='sokol'?70:45;h.baseArmor+=1;
+    const q=skill(h,'Q'),w=skill(h,'W'),e=skill(h,'E'),r=skill(h,'R');
+    if(id==='sokol'){
+      q.damage=arrayScale(q.damage,1.18);q.cooldown=arrayScale(q.cooldown,.85);q.mana=arrayScale(q.mana,.9);
+      w.cooldown=arrayScale(w.cooldown,.8);
+      w.effects!.push({type:'shield',duration:4,amount:Array.from({length:10},(_,i)=>100+i*26)},{type:'heal_self',amount:Array.from({length:10},(_,i)=>65+i*12)});
+      e.passiveMods=Array.from({length:10},(_,i)=>({hpRegen:.8*(i+1),lifesteal:.008*(i+1)}));
+      r.damage=arrayScale(r.damage,1.1);effect(h,'R','zone').radius=5.2;
+    }else{
+      q.damage=arrayScale(q.damage,1.15);q.cooldown=arrayScale(q.cooldown,.85);q.mana=arrayScale(q.mana,.92);
+      w.cooldown=arrayScale(w.cooldown,.82);w.mana=arrayScale(w.mana,.85);
+      const grove=effect(h,'W','zone');grove.radius=5.5;grove.heal=scale(grove.heal,1.25);
+      const heal=effect(h,'W','heal_self');heal.amount=scale(heal.amount,1.35);
+      r.damage=arrayScale(r.damage,1.1);r.mana=arrayScale(r.mana,.9);
+      e.passiveMods=e.passiveMods?.map((m,i)=>({...m,bastionArmorAura:Math.round((m.bastionArmorAura??0)*1.25*100)/100,spellVamp:.01*(i+1),hpRegen:.5*(i+1)}));
+    }
+    result[id]=h;
+  }
+  return result;
+}
