@@ -1,6 +1,6 @@
 import {content} from '@lb/content';
 import {expect,it} from 'vitest';
-import {storyClusterRadius,storyDirection} from '../../debug-view/src/storyAim';
+import {aimOutline,storyClusterRadius,storyDirection} from '../../debug-view/src/storyAim';
 it('shows the actual zone and delayed impact radii rather than the animation fallback',()=>{
  const a=content.heroes.mirra.abilities;
  expect(storyClusterRadius(a.find(i=>i.key==='W')!)).toBe(4.7);
@@ -27,4 +27,19 @@ it('uses the live mode-specific radius so expedition targeting shows its actual 
     expect(g.cast('W',x,y)).toBe(true);
     expect(g.debugShapes().zones).toContainEqual({x,y,r});
   }
+});
+
+it('constructs actual ground-plane boundaries for the 3D projection',()=>{
+ const hero={x:2,y:-3},target={x:4,y:-3},a=content.heroes.archer.abilities.find(a=>a.key==='Q')!;
+ const direction=storyDirection(a,1)!;
+ const arc=aimOutline(hero,target,0,direction);
+ expect(arc[0]).toEqual(hero);
+ for(const p of arc.slice(1))expect(Math.hypot(p.x-hero.x,p.y-hero.y)).toBeCloseTo(11);
+ expect(Math.atan2(arc[1].y-hero.y,arc[1].x-hero.x)).toBeCloseTo(-25*Math.PI/180);
+ expect(Math.atan2(arc.at(-1)!.y-hero.y,arc.at(-1)!.x-hero.x)).toBeCloseTo(25*Math.PI/180);
+ const circle=aimOutline(hero,target,5.6);
+ expect(circle).toHaveLength(48);
+ circle.forEach(p=>expect(Math.hypot(p.x-target.x,p.y-target.y)).toBeCloseTo(5.6));
+ const strip=aimOutline(hero,target,0,{range:7,halfAngle:0,halfWidth:1.5});
+ expect(strip).toEqual([{x:2,y:-1.5},{x:9,y:-1.5},{x:9,y:-4.5},{x:2,y:-4.5}]);
 });

@@ -31,3 +31,19 @@ export function storyDirection(a:Ability,level:number):AimDirection|null{
   }
   return null;
 }
+
+/** Ground-plane boundary of the real attack, projected by the 3D camera without inventing a screen-space circle. */
+export function aimOutline(hero:AimPoint,target:AimPoint,radius:number,direction?:AimDirection):AimPoint[]{
+  if(!direction)return Array.from({length:48},(_,i)=>{
+    const a=i*Math.PI/24;return {x:target.x+Math.cos(a)*radius,y:target.y+Math.sin(a)*radius};
+  });
+  const {range,halfAngle,halfWidth}=direction,theta=Math.atan2(target.y-hero.y,target.x-hero.x);
+  const dx=Math.cos(theta),dy=Math.sin(theta);
+  if(halfAngle>0)return [hero,...Array.from({length:25},(_,i)=>{
+    const a=theta-halfAngle+2*halfAngle*i/24;return {x:hero.x+Math.cos(a)*range,y:hero.y+Math.sin(a)*range};
+  })];
+  return [{x:hero.x-dy*halfWidth,y:hero.y+dx*halfWidth},
+    {x:hero.x+dx*range-dy*halfWidth,y:hero.y+dy*range+dx*halfWidth},
+    {x:hero.x+dx*range+dy*halfWidth,y:hero.y+dy*range-dx*halfWidth},
+    {x:hero.x+dy*halfWidth,y:hero.y-dx*halfWidth}];
+}

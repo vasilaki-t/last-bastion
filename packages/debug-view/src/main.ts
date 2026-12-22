@@ -6,7 +6,7 @@ import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
-import { storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
+import { aimOutline, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
@@ -302,8 +302,10 @@ function buildSkills() {
       if (l > limit) { dx *= limit / l; dy *= limit / l; }
       h.ax = hx + dx; h.ay = hy + dy;
       if(a.target!=='direction'||direction)storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel,direction};
-      const bearing=Math.atan2(h.ay-hy,h.ax-hx),displayX=direction?hx+Math.cos(bearing)*direction.range:h.ax,displayY=direction?hy+Math.sin(bearing)*direction.range:h.ay;
-      r3d?.showAim(hx,hy,displayX,displayY,aim.radius,a.target==='direction',h.cancel);
+      // Recognized previews are drawn on the projected ground plane every frame.
+      // Keep the legacy marker only for an unsupported direction definition.
+      if(a.target==='direction'&&!direction)r3d?.showAim(hx,hy,h.ax,h.ay,aim.radius,true,h.cancel);
+      else r3d?.hideAim();
     });
     const end = (e: PointerEvent, ok: boolean) => {
       if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer);
@@ -972,6 +974,23 @@ function drawOverlay() {
     arrows++;
   }
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>r3d!.project(x,y,1));
+  const aim=storyAimRing,g=game,h=g.heroId;
+  if(aim?.game===g&&!paused&&!shopOpen&&g.w.alive[h]){
+    const hero={x:g.w.x[h],y:g.w.y[h]},pts=aimOutline(hero,aim,aim.r,aim.direction);
+    c.save();c.lineWidth=2.3;c.strokeStyle=aim.cancel?'#ff8b7b':aim.direction?'#a3f5cb':'#81edff';
+    c.fillStyle=aim.cancel?'rgba(255,106,85,.13)':aim.direction?'rgba(84,233,161,.13)':'rgba(95,217,255,.14)';
+    c.beginPath();
+    pts.forEach((v,i)=>{const p=r3d!.project(v.x,v.y);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);});
+    c.closePath();c.fill();c.stroke();
+    const from=r3d.project(hero.x,hero.y);
+    if(aim.direction){
+      const theta=Math.atan2(aim.y-hero.y,aim.x-hero.x),range=aim.direction.range,to=r3d.project(hero.x+Math.cos(theta)*range,hero.y+Math.sin(theta)*range);
+      c.beginPath();c.moveTo(from.x,from.y);c.lineTo(to.x,to.y);c.stroke();
+    }else{
+      const to=r3d.project(aim.x,aim.y);c.beginPath();c.arc(to.x,to.y,3,0,Math.PI*2);c.stroke();
+    }
+    c.restore();
+  }
   drawJoy(c);
 }
 function drawIslandLayout(c:CanvasRenderingContext2D,map:MapDef,project:(n:number)=>number=(n)=>n,unit=1){
