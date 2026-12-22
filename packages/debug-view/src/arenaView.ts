@@ -17,6 +17,7 @@ const gearText = (g:typeof ARENA_GEAR[number]) => [g.damage?'+ '+g.damage+' ур
 export function installArena(root:HTMLElement, openButton:HTMLButtonElement, menu:HTMLElement, art:Record<string,string>, campaignXp: (hero:ArenaHero)=>number = ()=>0, onChanged:()=>void = ()=>{}, onDuel:(hero:ArenaHero,opponent:number,won:boolean,id:string)=>void = ()=>{}) {
   const read = () => { try { return localStorage.getItem(ARENA_KEY); } catch { return null; } };
   let profile=readArena(read(),campaignXp), aim=false, unavailable=false;
+  let impact:{hero:ArenaHero;player:number;enemy:number}|null=null;
   const persist=()=>{try{localStorage.setItem(ARENA_KEY,JSON.stringify(profile));unavailable=false;}catch{unavailable=true;}};
   const portrait=(key:string, cls='')=>art[key]?'<img class="'+cls+'" src="'+escape(art[key])+'" alt="">':'';
   function render(keepFocus?:string) {
@@ -46,7 +47,9 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       const meter=(name:string,val:number,m:number)=>`<div class="ar-meter"><span>${name} <b>${val}/${m}</b></span><progress max="${m}" value="${val}"></progress></div>`;
       const row=Array.from({length:7},(_,i)=>{
         const player=i===f.p, enemy=i===f.e, dragon=i===f.dragon?.cell, target=aim&&canAim(p,i);
-        const token=player?portrait(id,'ar-unit'):enemy?portrait(ENEMY_ART[slot],'ar-unit'):dragon?'<span class="ar-dragon" aria-hidden="true">♦</span>':'';
+        const hit=impact?.hero===id?(player?impact.player:enemy?impact.enemy:0):0;
+        const badge=hit>0?`<strong class="ar-hit" data-ar-damage="${player?'player':'enemy'}" aria-hidden="true">−${hit}</strong>`:'';
+        const token=(player?portrait(id,'ar-unit'):enemy?portrait(ENEMY_ART[slot],'ar-unit'):dragon?'<span class="ar-dragon" aria-hidden="true">♦</span>':'')+badge;
         const attrs=`class="ar-cell ${player?'is-hero':enemy?'is-enemy':dragon?'is-dragon':''} ${target?'is-target':''}"`;
         return target?`<button type="button" ${attrs} data-ar="aim:${i}" aria-label="Цель: клетка ${i+1}">${token}<small>${i+1}</small></button>`:`<div ${attrs}>${token}<small>${i+1}</small></div>`;
       }).join('');
@@ -74,6 +77,13 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-actions-help{color:#fff1cc;font-size:.9rem;line-height:1.3}
       #arena .ar-log,#arena .ar-skill-help{margin:0;min-height:0;font-size:.85rem;line-height:1.3}
       #arena .ar-skill-help{color:#e6c787}
+      #arena .ar-hit{position:absolute;z-index:1;top:3px;left:50%;transform:translateX(-50%);
+        max-width:100%;white-space:nowrap;padding:1px 4px;color:#fff2d2;background:#863c33e8;border:1px solid #ffb79b;border-radius:6px;font:800 14px/1.25 system-ui;pointer-events:none}
+      #arena .is-enemy .ar-hit{color:#fff2d2;background:#4f3d20ec;border-color:#ffdd8f}
+      @media(prefers-reduced-motion:no-preference){
+        #arena .ar-hit{animation:ar-hit-pop .26s ease-out}
+        @keyframes ar-hit-pop{from{opacity:.45;transform:translate(-50%,7px) scale(.9)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+      }
       #arena .ar-practice{padding:10px 12px;background:#291e16;border:1px solid #725231;border-radius:9px}
       #arena .ar-practice summary{cursor:pointer}
       #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}
@@ -140,9 +150,9 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     if (keepFocus) root.querySelector<HTMLElement>(`[data-ar="${keepFocus}"]:not([disabled])`)?.focus({preventScroll:true});
   }
   function open() {
-    profile=readArena(read()??(unavailable?JSON.stringify(profile):null),campaignXp); aim=false; root.hidden=false;menu.inert=true;root.scrollTop=0;render('close');
+    profile=readArena(read()??(unavailable?JSON.stringify(profile):null),campaignXp); aim=false;impact=null; root.hidden=false;menu.inert=true;root.scrollTop=0;render('close');
   }
-  function close(){ root.hidden=true;menu.inert=false;aim=false;onChanged();openButton.focus({preventScroll:true}); }
+  function close(){ root.hidden=true;menu.inert=false;aim=false;impact=null;onChanged();openButton.focus({preventScroll:true}); }
   openButton.addEventListener('click',open);
   root.addEventListener('click',e=>{
     const b=(e.target as Element).closest<HTMLButtonElement>('[data-ar]');
@@ -151,6 +161,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     if(cmd==='close'){close();return;}
     const keyboard=(e as MouseEvent).detail===0;
     const oldScroll=root.scrollTop, shop=root.querySelector<HTMLDetailsElement>('details.ar-shop')?.open;
+    impact=null;
     if(cmd==='hero' && HEROES.includes(val as ArenaHero)){profile.hero=val as ArenaHero;aim=false;}
     else if(cmd==='buy') profile.heroes[id]=purchaseGear(p,val as GearId);
     else if(cmd==='fight'||cmd==='replay'){profile.heroes[id]=beginDuel(id,p,cmd==='replay'?Number(val):undefined);aim=false;}
@@ -159,6 +170,11 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     else if(cmd==='aim' && aim){profile.heroes[id]=duelTurn(id,p,'skill',Number(val));aim=false;}
     else if(cmd==='act'){profile.heroes[id]=duelTurn(id,p,val as ArenaAction);aim=false;}
     else return;
+    const after=profile.heroes[id].fight,before=p.fight;
+    if((cmd==='act'||cmd==='aim')&&before&&after&&before!==after&&before.status==='active'){
+      const player=Math.max(0,before.hp-after.hp),enemy=Math.max(0,before.enemyHp-after.enemyHp);
+      if(player||enemy)impact={hero:id,player,enemy};
+    }
     persist();render(keyboard?key:undefined);
     if(cmd==='fight'||cmd==='replay') {
       root.scrollTop=0;
@@ -174,7 +190,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
   });
   addEventListener('keydown',e=>{
     if(root.hidden)return;
-    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(aim){aim=false;render('act:skill');}else close();}
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(aim){aim=false;impact=null;render('act:skill');}else close();}
     if(e.key==='Tab'){
       const items=Array.from(root.querySelectorAll<HTMLElement>('button:not([disabled]),summary')).filter(el=>el.getClientRects().length);
       const first=items[0],last=items[items.length-1],active=document.activeElement;
@@ -183,5 +199,5 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       }
     }
   },{capture:true});
-  addEventListener('storage',e=>{if(e.key===ARENA_KEY && !root.hidden && e.newValue){profile=readArena(e.newValue,campaignXp);aim=false;render();}});
+  addEventListener('storage',e=>{if(e.key===ARENA_KEY && !root.hidden && e.newValue){profile=readArena(e.newValue,campaignXp);aim=false;impact=null;render();}});
 }
