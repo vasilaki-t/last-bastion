@@ -459,6 +459,8 @@ export const enFragments=pairs(`
 шанс крита|critical chance
 скорость атаки|attack speed
 соло v11|solo v11
+соло v12|solo v12
+отряд v13|party v13
 походы v7|expedition v7
 походы v6|expedition v6
 походы v5|expedition v5

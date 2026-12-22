@@ -843,6 +843,7 @@ export class Game {
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
+    if(this.scrollBelt){mix(22122614);for(const o of this.slots.length>1?this.slots:[{hero:this.hero}])mix((o.hero as HeroState).stacks[RETURN_SCROLL]??0);}
     if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
     if(this.partyBond){mix(22122610);for(const amount of this.partyAbsorbed.slice(0,this.playerCount))put(amount);for(const [p,b] of [...this.partyBarriers.entries()].sort((a,b)=>a[0]-b[0]))if(b.end>this.tick&&b.amount>0){mix(p);mix(b.source);put(b.amount);mix(b.end);}}
     if(this.partyRescue){
@@ -2446,6 +2447,12 @@ export class Game {
     const it = this.item(id), h = this.hero;
     if (!it || (it.chapter ?? 1) > this.shopChapter) return this.failBuy(id, 'unknown');
     if (!this.atShop(it.shop, plaza)) return this.failBuy(id, 'tooFar');
+    if(id===RETURN_SCROLL&&this.scrollBelt){
+      const count=this.returnScrolls();
+      if(count>=(it.stack??1))return this.failBuy(id,'stack');
+      if(!this.pay(id,it.price!))return false;
+      h.stacks[id]=count+1;return true;
+    }
     if (it.levels && this.owned(id)) { // buying an owned upgradable item again upgrades it
       const lv = h.itemLevels[id] ?? 1;
       if (lv >= it.levels.max) return this.failBuy(id, 'maxed');
@@ -2580,7 +2587,8 @@ export class Game {
     this.events.push({ t: 'used', item: id });
     return true;
   }
-  returnScrolls() { return this.hero.items.includes(RETURN_SCROLL) ? this.hero.stacks[RETURN_SCROLL] ?? 0 : 0; }
+  get scrollBelt(){return this.expedition?.scrollBelt===1;}
+  returnScrolls() { return this.scrollBelt||this.hero.items.includes(RETURN_SCROLL) ? this.hero.stacks[RETURN_SCROLL] ?? 0 : 0; }
   canReturnScroll(): boolean {
     const h=this.heroId;
     return this.state==='playing'&&!!this.w.alive[h]&&this.w.stun[h]<=0&&!this.dash&&!this.returnAt&&this.returnScrolls()>0&&!this.inPlaza()&&(this.itemCds[RETURN_SCROLL]??0)<=0;
@@ -2603,7 +2611,7 @@ export class Game {
     this.returnAt = 0; this.anchor = { x: w.x[h], y };
     this.itemCds[RETURN_SCROLL] = RETURN_COOLDOWN;
     if (--hero.stacks[RETURN_SCROLL] <= 0) {
-      hero.items.splice(hero.items.indexOf(RETURN_SCROLL), 1);
+      const slot=hero.items.indexOf(RETURN_SCROLL);if(slot>=0)hero.items.splice(slot,1);
       delete hero.stacks[RETURN_SCROLL];
     }
     this.events.push({ t: 'used', item: RETURN_SCROLL }, { t: 'returnArrived', x: w.x[h], y });
