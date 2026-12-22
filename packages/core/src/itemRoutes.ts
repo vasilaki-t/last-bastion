@@ -115,3 +115,49 @@ export function chapterEquipment(items: readonly ItemDef[], hero: string, chapte
   });
 }
 
+
+/** A ten-wave expedition cannot afford nine late-game recipes before the
+ * finale. Build each slot from an inexpensive real item, then upgrade exactly
+ * that slot through its existing recipe tree. Paths are globally disjoint. */
+export type ExpeditionGearPath=readonly ItemDef[];
+const raidPathCache=new WeakMap<readonly ItemDef[],Map<string,ExpeditionGearPath[]>>();
+export function expeditionGearPaths(items:readonly ItemDef[],hero:string,style:EquipmentStyle='balanced'):ExpeditionGearPath[]{
+ const cache=raidPathCache.get(items)??new Map<string,ExpeditionGearPath[]>();raidPathCache.set(items,cache);
+ const key=hero+':'+style,found=cache.get(key);if(found)return found;
+ const byId=new Map(items.map(i=>[i.id,i])),primary=content.heroes[hero]?.primary??'str';
+ let goals=chapterEquipment(items,hero,1,style);
+ const walk=(item:ItemDef,boot:boolean,seen:Set<string>):ItemDef[][]=>{
+  if(seen.has(item.id)||item.consumable||(item.chapter??1)>1)return [];
+  if(!item.recipe)return (item.price??Infinity)<=500&&!!item.mods&&(!BOOT_IDS.has(item.id)||boot)?[[item]]:[];
+  const next=new Set(seen).add(item.id);
+  return item.recipe.components.flatMap(id=>{
+   const part=byId.get(id);if(!part||part.active&&!item.active)return [];
+   // A boot path stays in the boot family; no second boot occupies another slot.
+   if(boot&&!BOOT_IDS.has(part.id)||!boot&&BOOT_IDS.has(part.id))return [];
+   return walk(part,boot,next).map(p=>[...p,item]);
+  });
+ };
+ const utility=(i:ItemDef)=>{const a=score(i,primary);return style==='assault'?a.assault:style==='guardian'?a.guardian:a.assault+a.guardian;};
+ // Some attack-focused casters share too many identical recipe leaves.
+ // Pick a genuinely offensive alternative ninth set with a disjoint path.
+ if(style==='assault'&&['mage','necromancer','shaman','frostwitch','mirra'].includes(hero)){
+  goals=['pilgrim_boots','storm_staff','eternity_staff','sage_crown','moon_scepter','glacier_scepter','mirra_prism','bastion_crown','frost_orb'].map(id=>byId.get(id)!).filter(Boolean);
+ }
+ const candidates=goals.map(goal=>walk(goal,BOOT_IDS.has(goal.id),new Set()).sort((a,b)=>{
+   const rating=(p:ItemDef[])=>p[0].price!-.65*utility(p[0])*20;
+   return rating(a)-rating(b)||a.length-b.length||(a[0].id<b[0].id?-1:1);
+ }));
+ const order=candidates.map((paths,i)=>({i,n:paths.length})).sort((a,b)=>a.n-b.n||a.i-b.i),picked:ItemDef[][]=Array(goals.length),used=new Set<string>();
+ const choose=(i:number):boolean=>{
+  if(i===order.length)return true;
+  const slot=order[i].i;
+  for(const path of candidates[slot]){
+   if(path.some(p=>used.has(p.id)))continue;
+   picked[slot]=path;for(const p of path)used.add(p.id);
+   if(choose(i+1))return true;
+   for(const p of path)used.delete(p.id);
+  }
+  return false;
+ };
+ const result=goals.length===9&&choose(0)?picked:[];cache.set(key,result);return result;
+}

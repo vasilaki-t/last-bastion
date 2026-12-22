@@ -44,7 +44,7 @@ import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true))}</option>`).join('')
@@ -247,7 +248,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp[2345]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[2345]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp[23456]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[23456]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -723,7 +724,7 @@ function handle(ev: GameEvent[]) {
         mana:F(`Не хватает ${missing} маны`,`Need ${missing} more mana`),
         disabled:F('Герой пока не может применять умения','Hero cannot cast right now')}[e.reason]);
     }
-    else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
+    else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', boots:'Нельзя надеть вторые ботинки. Улучшите текущие.', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
     else if (e.t === 'boonPicked') { const d = boonDef(e.id); if (d) tip(`Дар: ${d.name} — ${d.desc}`, 3); renderBoons(); }
     else if (e.t === 'thunder') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.4, c: '#ffe25a' }); r3d?.shake(0.08); }
@@ -771,7 +772,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -866,7 +867,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 25;
+const COOP_RULES = 26;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1060,7 +1061,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -1553,15 +1554,25 @@ function renderShop() {
     ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em>${previewGain(pick)}</span></span>`,pick.cost)
     : future?waitGear:(!rolePick&&!offRole&&!worn?waitGear:'')) + roleRow + quickElsewhere + upgradeRow : '';
   const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
-  const buildPick=sh==='forge'||sh==='arcane'?pickLoadoutBuy(g,sh):null;
+  const buildPick=!g.raidGear&&(sh==='forge'||sh==='arcane')?pickLoadoutBuy(g,sh):null;
   const aq=g.autoGear?g.autoGearQuote():null;
   const autoGearRows=gearRoute.length?`<section class="autoGearBox"><b>${F('Снабженец','Quartermaster')}</b><button data-act="autoGearToggle" aria-pressed="${!!g.autoGear}">${g.autoGear?F('Автосборка: вкл','Auto gear: on'):F('Автосборка: выкл','Auto gear: off')}</button>
   <small>${F('Покупает и улучшает вещи выбранной сборки на площади. Не продаёт экипировку. Новый ранг может менять активное умение предмета.','Buys and upgrades your selected loadout at the plaza. Never sells equipment. Higher tiers may change an item’s active skill.')}</small>
-  ${g.autoGear?`<small>${F('Сборка','Loadout')}: ${equipmentStyleName(g.autoGear.style)} · ${F('Резерв на ремонт','Repair reserve')}: ${aq?.reserve??0} ${F('з.','g')}</small><div class="autoGearReserve" role="group" aria-label="${F('Резерв ремонта','Repair reserve')}">${([0,1,2] as const).map(n=>`<button data-act="autoGearReserve:${n}" aria-pressed="${g.autoGear?.reserve===n}">${n===0?F('Без резерва','No reserve'):F(`${n} ремонт${n===1?'':'а'}`,`${n} repair${n===1?'':'s'}`)}</button>`).join('')}</div><small>${!g.inPlaza()?F('Ждёт возвращения на площадь.','Waiting for your return to the plaza.'):aq?.choice?F('Следующая покупка: ','Next purchase: ')+escapeHtml(t(aq.choice.item.name))+' · '+aq.choice.cost+' '+F('з.','g'):gearRoute.every(i=>g.hero.items.includes(i.id))?F('Комплект собран. Ждёт доступного улучшения или следующей главы.','Loadout complete. Waiting for an affordable upgrade or the next chapter.'):F('Ждёт золота или безопасного свободного места.','Waiting for gold or a safe inventory slot.')}</small>`:''}</section>`:'';
+  ${g.autoGear?`<small>${F('Сборка','Loadout')}: ${equipmentStyleName(g.autoGear.style)} · ${F('Резерв на ремонт','Repair reserve')}: ${aq?.reserve??0} ${F('з.','g')}</small><div class="autoGearReserve" role="group" aria-label="${F('Резерв ремонта','Repair reserve')}">${([0,1,2] as const).map(n=>`<button data-act="autoGearReserve:${n}" aria-pressed="${g.autoGear?.reserve===n}">${n===0?F('Без резерва','No reserve'):F(`${n} ремонт${n===1?'':'а'}`,`${n} repair${n===1?'':'s'}`)}</button>`).join('')}</div><small>${!g.gearSupplyOpen()?F('Ждёт возвращения на площадь.','Waiting for your return to the plaza.'):aq?.choice?F('Следующая покупка: ','Next purchase: ')+escapeHtml(t(aq.choice.item.name))+' · '+aq.choice.cost+' '+F('з.','g'):gearRoute.every(i=>g.hero.items.includes(i.id))?F('Комплект собран. Ждёт доступного улучшения или следующей главы.','Loadout complete. Waiting for an affordable upgrade or the next chapter.'):F('Ждёт золота или безопасного свободного места.','Waiting for gold or a safe inventory slot.')}</small>`:''}</section>`:'';
+  const slotRows=g.raidGear&&gearRoute.length?g.expeditionGearSlots(g.equipmentStyle):[];
+  const slotQuote=slotRows.length?g.expeditionGearQuote(g.equipmentStyle,g.autoGear?.reserve??(g.autoRepair?1:0)):null;
+  const nextSlot=slotQuote?.choice,slotCount=slotRows.filter(r=>r.index>=0).length;
+  const starterCost=slotRows.reduce((n,r)=>n+(r.path[0]?.price??0),0);
+  const slotPanel=slotRows.length?`<section class="raidGearPanel"><b>${F('Походный комплект','Expedition loadout')} · ${slotCount}/9</b>
+    <small>${F('Девять доступных предметов, затем последовательное улучшение каждого слота.','Nine affordable items, then progressive upgrades in each slot.')} ${F('Базовый набор: ','Starter set: ')}${starterCost} ${F('з.','g')}</small>
+    <div class="raidGearSlots">${slotRows.map(r=>{const i=r.current??r.path[0];return `<div data-filled="${r.index>=0}" title="${escapeHtml(t(i.name))}"><span>${itemIcon(i.id,i.tier)}</span><small>${r.index<0?'0':r.index+1}/${r.path.length}</small></div>`}).join('')}</div>
+    ${nextSlot?btn('raidGearNext:'+nextSlot.item.id+':'+nextSlot.cost,`<span class="irow">${itemIcon(nextSlot.item.id,nextSlot.item.tier)}<span>${F('Купить следующее','Buy next')}<em>${escapeHtml(t(nextSlot.item.name))} · ${nextSlot.kind==='component'?F('Свободный слот','Empty slot'):F('Улучшение','Upgrade')}</em></span></span>`,nextSlot.cost):'<small>'+F('Жду золота или безопасного слота; ни одной вещи не продам.','Waiting for gold or a safe slot; no gear will be sold.')+'</small>'}
+    <small>${F('Резерв на ремонт: ','Repair reserve: ')}${slotQuote?.reserve??0} ${F('з.','g')}</small></section>`:'';
   const buildRows=gearRoute.length?'<section class="loadoutChooser"><b>'+F('Сборка героя','Hero loadout')+'</b><div role="group">'+EQUIPMENT_STYLES.map(style=>`<button data-act="style:${style}" aria-pressed="${g.equipmentStyle===style}">${equipmentStyleName(style)}</button>`).join('')+'</div><small>'+equipmentStyleDetail(g.equipmentStyle,g.hero.def.primary)+'</small>'+
-    (buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${F('Собрать комплект','Build loadout')}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em></span></span>`,buildPick.cost):
+    (g.raidGear?'':buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${F('Собрать комплект','Build loadout')}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em></span></span>`,buildPick.cost):
       '<small>'+ (gearRoute.every(i=>owned(i.id))?F('Комплект собран. Улучшай надетое.','Loadout completed. Upgrade your gear.'):F('Нет свободного слота или безопасной замены. Вещи не продаются автоматически.','No free slot or safe replacement. Gear is never sold automatically.'))+'</small>')+'</section>':'';
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
+  const pathDetails=slotRows.length?`<details class="gearRoute" ${routeOpen?'open':''}><summary>${F('Девять путей улучшения','Nine upgrade paths')}</summary><ol>${slotRows.map(r=>`<li>${r.path.map((i,k)=>`<span class="${r.index===k?'raidGearWorn':''}">${escapeHtml(t(i.name))}</span>`).join(' → ')}</li>`).join('')}</ol></details>`:'';
   const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>
     <ol>${gearRoute.map(i=>`<li>${escapeHtml(i.name)} <small>${g.hero.items.includes(i.id)?'Надето':g.hero.backpack.includes(i.id)?'В рюкзаке':'Цель'}</small></li>`).join('')}</ol></details>` : '';
   const familyItems=new Map<string,NonNullable<ReturnType<Game['reforgeInfo']>>>();
@@ -1581,7 +1592,7 @@ function renderShop() {
     <div class="reforgeList">${reforges.map(r=>r.cost===null?`<button disabled><span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${r.rank>=5?F('Все ранги получены','All ranks acquired'):F('Следующий ранг в главе ','Next rank in chapter ')+(r.rank+1)}</em></span></span></button>`:btn('reforge:'+r.item.id+':'+r.cost,`<span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${F('Следующий ранг: ','Next rank: ')}${modsText(r.next)}</em></span></span>`,r.cost,g.atShop(r.item.shop,true))).join('')}</div></details>`:'';
   const shopArea=fifth?.g===g?fifthChapter(fifth.checkpoint.stage):g.chapter.name;
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(shopArea)}</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = autoGearRows + buildRows + (gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = buildRows + slotPanel + autoGearRows + (g.raidGear?pathDetails:(gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'')) + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -1622,6 +1633,11 @@ $('shop').addEventListener('click', e => {
     const info=game.reforgeInfo(v);
     if(!info||info.cost===null||info.cost!==Number(n)||info.cost>game.gold||!game.hero.items.includes(v)||!game.atShop(info.item.shop,true)){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'reforge',item:v,plaza:true});
+  }
+  if(a==='raidGearNext'&&(shopOpen==='forge'||shopOpen==='arcane')&&game.raidGear){
+    const g=game,pick=g.expeditionGearQuote(g.equipmentStyle,g.autoGear?.reserve??(g.autoRepair?1:0)).choice;
+    if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.cost>g.gold){shopKey='';renderShop();return;}
+    b.disabled=true;sendCmd(pick.kind==='reforge'?{t:'reforge',item:v,plaza:true}:{t:'buy',item:v,plaza:true,keep:pick.keep});return;
   }
   if(a==='buildBuy'&&(shopOpen==='forge'||shopOpen==='arcane')){
     const pick=pickLoadoutBuy(game,shopOpen);if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.cost>game.gold){shopKey='';renderShop();return;}
@@ -2215,6 +2231,10 @@ $('finaleFountain').onclick=()=>{
  const g=finalePreparationGame();if(!g)return;const f=g.c.map.fountain;
  shopWant=null;moveToGround(g,{x:f.x,y:f.y},p=>Math.hypot(p.x-f.x,p.y-f.y)<=f.radius+2);
 };
+$('finaleGear').onclick=()=>{
+ const g=finalePreparationGame();if(!g?.raidSupplyWindow())return;
+ const w=g.w,h=g.heroId;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});openShop('forge');
+};
 $('finaleRepair').onclick=()=>{
  const g=finalePreparationGame();if(!g)return;const b=g.bastionId,w=g.w,price=g.bastionPrice('repair');
  if(price==null||g.gold<price||w.hp[b]>=w.maxHp[b]*.99)return;
@@ -2298,7 +2318,8 @@ function bossHud() {
   }
   if(prep){
     $('finalePrepStatus').textContent=F(`Подготовка без таймера · ОЗ ${heroHealth}% · мана ${manaHealth}% · Бастион ${baseHealth}%`,`No timer · HP ${heroHealth}% · mana ${manaHealth}% · Bastion ${baseHealth}%`);
-    const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement;
+    const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement,gear=$('finaleGear') as HTMLButtonElement;
+    gear.hidden=!g.raidGear;gear.disabled=!canPrep||!g.raidSupplyWindow();gear.textContent=F('Снаряжение','Gear');
     fountain.textContent=F('К фонтану','To fountain');fountain.disabled=!canPrep;
     repair.textContent=repairClose?F(`Ремонт ${repairPrice} з.`,`Repair ${repairPrice}g`):F('К ремонту','To repair');
     repair.disabled=!canPrep||baseHealth>=99||g.gold<repairPrice;
@@ -2644,7 +2665,7 @@ function showRealmTarget() {
   const xp=id==='hard'||id==='hell'?115:100;
   const saved=savedRun(true);
   if(saved&&saved.expedition?.support!==1){$('realmDiffTarget').textContent=F(`До ${xp} опыта · исходные правила сохранения.`,`Up to ${xp} XP · original saved rules.`);return;}
-  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute,true,!saved||saved.expedition?.roles===1);
+  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute,true,!saved||saved.expedition?.roles===1,!saved||saved.expedition?.gear===1);
   $('realmDiffTarget').textContent=F(`До ${xp} опыта · волны 4–10 усиливаются · ОЗ врагов ×${peak.enemyHp.toFixed(2)} к финалу.`,`Up to ${xp} XP · waves 4–10 grow stronger · enemy HP ×${peak.enemyHp.toFixed(2)} by the finale.`);
 }
 realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
@@ -2726,12 +2747,13 @@ function renderRealm(){
   <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${k===hero.primary?'data-primary="true"':''} ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small>${k===hero.primary?'<small class="realmPrimary">+ урон атаки</small>':''}</button>`).join('')}</div>
   <button type="button" data-realm-stat="reset" ${STAT_KEYS.every(k=>!h.bonus[k])?'disabled':''}>Перераспределить очки</button>
   <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на сложном и в Аду +70). Одна награда за этап в каждом походе.</small>`;
-  const style=h.style??'balanced',gear=chapterEquipment(content.items,realmHero.value,1,style);
+  const style=h.style??'balanced',paths=!continuing||save.expedition?.gear===1?expeditionGearPaths(content.items,realmHero.value,style):[];
+  const gear=paths.length?paths.map(p=>p[0]):chapterEquipment(content.items,realmHero.value,1,style);
   const estimate=heroStats({...newHero(hero,content,false),items:gear.map(i=>i.id)},content);
   const previewStats=hero.primary==='int'?[[F('Сила умений','Spell power'),Math.round(estimate.spellPower*100)+'%'],[F('Откат','Cooldown reduction'),Math.round(estimate.cdr*100)+'%']]:[[F('Урон атаки/с','Attack damage/s'),Math.round(estimate.damage*(1+estimate.attackSpeed)/estimate.interval).toString()]];
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
-  const metrics='<small>'+F('Полный комплект, уровень 1:','Full set, level 1:')+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
-  $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${F('Предметы первого региона','First region gear')} · ${gear.length}/9</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div></details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
+  const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
+  $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
   renderRealmContracts();renderRealmWorld();
 }
 function openRealm(){
@@ -2761,7 +2783,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;

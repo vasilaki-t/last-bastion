@@ -5,7 +5,7 @@ import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pick
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
-import { chapterEquipment,readEquipmentStyle,type EquipmentStyle } from './itemRoutes';
+import { chapterEquipment,expeditionGearPaths,readEquipmentStyle,type EquipmentStyle } from './itemRoutes';
 import {reforgeFamily,reforgeRank,reforgeEligible,reforgeCap,reforgeCost,reforgeInvestment,reforgeMods} from './reforge';
 import { islandRoute, landAt, landCrossing, obstacles, type Obstacle } from './props';
 import {terrainPath} from './terrainPath';
@@ -58,7 +58,7 @@ export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
 export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
 /** Hero inventory: active slots that give stats, plus a backpack whose items give none. */
 export const ITEM_SLOTS = 9, PACK_SLOTS = 6;
-export type BuyFail = 'tooFar' | 'gold' | 'slots' | 'unique' | 'components' | 'stack' | 'maxed' | 'tomeLimit' | 'full' | 'unknown';
+export type BuyFail = 'tooFar' | 'gold' | 'slots' | 'unique' | 'boots' | 'components' | 'stack' | 'maxed' | 'tomeLimit' | 'full' | 'unknown';
 export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 
 /** p: set on every event to the player whose context produced it (co-op: hero-specific events belong to that player). */
@@ -281,7 +281,7 @@ export class Game {
       const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
-      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles);
+      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles,this.raidGear);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -701,6 +701,7 @@ export class Game {
       if(e.raidShield){put(e.raidShield.dx);put(e.raidShield.dy);}
       for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
     }}
+    if(this.raidGear)mix(22122606);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
@@ -1001,6 +1002,7 @@ export class Game {
   get raidTactics(){return this.expedition?.tactics===1;}
   get raidSupport(){return this.expedition?.support===1;}
   get raidRoles(){return this.expedition?.roles===1;}
+  get raidGear(){return this.expedition?.gear===1;}
   private raidBoss(id:number){return this.raidTactics&&!!(this.w.flags[id]&FLAG.boss)&&!!this.w.alive[id];}
   raidBossStatus(id:number){
     if(!this.raidBoss(id))return null;
@@ -2164,7 +2166,19 @@ export class Game {
     const { w, heroId: h } = this, { bastion, plazaRadius } = this.c.map;
     return !!w.alive[h] && Math.hypot(w.x[h] - bastion.x, w.y[h] - bastion.y) <= plazaRadius;
   }
+  /** Supply delivery is available only in the quiet interval between final
+   * encounters. No shopping through an active fight or a mob left behind. */
+  raidSupplyWindow(){
+    const w=this.w;
+    if(!this.raidGear||this.state!=='playing'||!w.alive[this.heroId]||!this.finalStage||!this.finalBossTotal)return false;
+    const live=this.finalBossMarkers().filter(m=>m.alive);
+    if(!live.length||live.some(m=>!this.waitingBosses.has(m.id)))return false;
+    for(let i=0;i<w.n;i++)if(w.alive[i]&&w.kind[i]===KIND.enemy&&!(w.flags[i]&FLAG.neutral)&&!this.waitingBosses.has(i))return false;
+    return true;
+  }
+  gearSupplyOpen(){return this.inPlaza()||this.raidSupplyWindow();}
   atShop(id: string, plaza = false) {
+    if(plaza&&(id==='forge'||id==='arcane')&&this.raidSupplyWindow())return true;
     return this.nearShop() === id || (plaza && this.inPlaza() &&
       (id === 'bastion' || id === 'forge' || (this.tick > this.previousThroughTick && this.c.map.shops.some(s => s.id === id))));
   }
@@ -2174,6 +2188,7 @@ export class Game {
   /** The intended nine-slot loadout; never changes prices, equipment, or a replay. */
   equipmentStyle:EquipmentStyle='balanced';
   equipmentRoute(): ItemDef[] {
+    if(this.raidGear){const paths=expeditionGearPaths(this.c.items,this.heroClassOf(this.cur),this.equipmentStyle);if(paths.length)return paths.map(p=>p[p.length-1]);}
     return chapterEquipment(this.c.items, this.heroClassOf(this.cur), this.shopChapter,this.equipmentStyle);
   }
   /** Show hero goals and affordable steps toward them, not unrelated newest-chapter gear. */
@@ -2244,6 +2259,10 @@ export class Game {
     // A recipe item can be bought outright: owned parts of its tree are used up, the missing ones are paid for
     // in the same purchase (same total as buying them one by one).
     const plan = it.recipe ? this.recipePlan(it,keep) : { cost: this.itemPrice(it), use: [] as string[] };
+    if(this.raidGear&&BOOTS.has(id)){
+      const remaining=[...h.items,...h.backpack];for(const part of plan.use){const i=remaining.indexOf(part);if(i>=0)remaining.splice(i,1);}
+      if(remaining.some(x=>BOOTS.has(x)))return this.failBuy(id,'boots');
+    }
     const freed = plan.use.filter(x => h.items.includes(x)).length;
     const toBackpack = !it.recipe && !it.consumable && h.items.length >= ITEM_SLOTS && h.backpack.length < PACK_SLOTS;
     if (h.items.length - freed >= ITEM_SLOTS && !toBackpack) return this.failBuy(id, 'slots');
@@ -2483,8 +2502,52 @@ export class Game {
    * No selling, no backpack stuffing, no duplicate purchases, no unrelated gear.
    * Protected final goals, unrelated active items and paid upgrades are never consumed.
    */
+  expeditionGearSlots(style:EquipmentStyle=this.equipmentStyle){
+    const h=this.hero,paths=expeditionGearPaths(this.c.items,this.heroClassOf(this.cur),style);
+    return paths.map(path=>{
+      const index=path.reduce((n,i,k)=>h.items.includes(i.id)?k:n,-1);
+      const packed=index<0?path.reduce((n,i,k)=>h.backpack.includes(i.id)?k:n,-1):-1;
+      return {path,index,packed,current:index>=0?path[index]:undefined,next:index+1<path.length?path[index+1]:undefined};
+    });
+  }
+  /** Quote a single real purchase, protecting every other equipped/packed item.
+   * First fill all nine cheap paths. Then upgrade each slot in-place; no sales,
+   * no free items or duplicated boots. A full manual inventory is respected. */
+  expeditionGearQuote(style:EquipmentStyle=this.equipmentStyle,reserveCount:0|1|2=1):{reserve:number;budget:number;choice:AutoGearChoice|null}{
+    const reserve=reserveCount*this.bastionPrice('repair')!,budget=Math.max(0,Math.floor(this.gold-reserve)),empty={reserve,budget,choice:null};
+    if(!this.raidGear||this.state!=='playing'||!this.gearSupplyOpen())return empty;
+    const h=this.hero,slots=this.expeditionGearSlots(style),owned=[...h.items,...h.backpack];
+    const safe=(item:ItemDef,old?:ItemDef):AutoGearChoice|null=>{
+      if(this.owned(item.id)||!this.atShop(item.shop,true))return null;
+      const keep=[...new Set(owned.filter(id=>id!==old?.id))];
+      const plan=this.recipePlan(item,keep);
+      if(plan.cost<=0||!Number.isFinite(plan.cost)||plan.cost>budget)return null;
+      if(old?(plan.use.length!==1||plan.use[0]!==old.id||!h.items.includes(old.id)):plan.use.length>0||h.items.length>=ITEM_SLOTS)return null;
+      if(old&&((h.itemLevels[old.id]??1)>1||reforgeRank(this.c.items,h.reforges,old.id)>0))return null;
+      if(BOOTS.has(item.id)&&owned.some(id=>BOOTS.has(id)&&id!==old?.id))return null;
+      return {item,cost:plan.cost,kind:old?'goal':'component',keep};
+    };
+    if(h.items.length<ITEM_SLOTS){
+      for(const slot of slots)if(slot.index<0&&slot.packed<0){const choice=safe(slot.path[0]);if(choice)return {reserve,budget,choice};}
+      // Keep saving for the remaining starters rather than consuming one of
+      // their slots on an expensive goal; no new gear is added to a full pack.
+      if(slots.some(slot=>slot.index<0&&slot.packed<0))return empty;
+    }
+    for(const slot of [...slots].sort((a,b)=>a.index-b.index)){
+      if(!slot.current||!slot.next)continue;
+      const choice=safe(slot.next,slot.current);if(choice)return {reserve,budget,choice};
+    }
+    for(const slot of slots)if(slot.current&&!slot.next&&this.atShop(slot.current.shop,true)){
+      const item=slot.current,r=this.reforgeInfo(item.id);
+      if(r&&r.cost!==null&&r.cost>0&&r.cost<=budget)return {reserve,budget,choice:{item,cost:r.cost,kind:'reforge',keep:[]}};
+      const lv=h.itemLevels[item.id]??1,cost=item.levels?.upgradeCost[lv-1];
+      if(item.levels&&lv<item.levels.max&&cost&&cost<=budget)return {reserve,budget,choice:{item,cost,kind:'upgrade',keep:[]}};
+    }
+    return empty;
+  }
   autoGearQuote():{reserve:number;budget:number;choice:AutoGearChoice|null} {
-    const cfg=this.autoGear,reserve=cfg?cfg.reserve*this.bastionPrice('repair')!:0,budget=Math.max(0,Math.floor(this.gold-reserve));
+    const cfg=this.autoGear;if(cfg&&this.raidGear)return this.expeditionGearQuote(cfg.style,cfg.reserve);
+    const reserve=cfg?cfg.reserve*this.bastionPrice('repair')!:0,budget=Math.max(0,Math.floor(this.gold-reserve));
     if(!cfg||this.state!=='playing'||!this.inPlaza())return {reserve,budget,choice:null};
     const h=this.hero,route=chapterEquipment(this.c.items,this.heroClassOf(this.cur),this.shopChapter,cfg.style),keep=route.map(i=>i.id);
     const wanted=new Set(keep),owned=new Set([...h.items,...h.backpack]);
@@ -2539,7 +2602,7 @@ export class Game {
     const back=this.cur;
     for(let p=0;p<this.playerCount;p++){
       this.view(p);
-      if(!this.autoGear||this.tick<this.autoGearAt||!this.inPlaza())continue;
+      if(!this.autoGear||this.tick<this.autoGearAt||!(this.raidGear?this.gearSupplyOpen():this.inPlaza()))continue;
       this.autoGearAt=this.tick+Math.ceil(AUTO_GEAR_INTERVAL/this.dt);
       const choice=this.autoGearQuote().choice;
       if(choice){if(choice.kind==='reforge')this.reforge(choice.item.id,true);else this.buy(choice.item.id,true,choice.keep);}

@@ -102,6 +102,7 @@ export const enUi=pairs(`
 Подойдите к нужному магазину|Move closer to the right shop
 Не хватает золота|Not enough gold
 Инвентарь и рюкзак полны|Inventory and backpack are full
+Нельзя надеть вторые ботинки. Улучшите текущие.|You already have boots. Upgrade them.
 Такой предмет уже есть|You already own this item
 Нет компонентов рецепта|Missing recipe components
 Стопка полная|Stack full
@@ -451,6 +452,7 @@ export const enFragments=pairs(`
 рикошет наносит|ricochet deals
 шанс крита|critical chance
 скорость атаки|attack speed
+походы v6|expedition v6
 походы v5|expedition v5
 походы v4|expedition v4
 походы v3|expedition v3
