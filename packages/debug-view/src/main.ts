@@ -15,7 +15,7 @@ import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
-import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, type QuickBuyChoice } from './quickBuy';
+import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, type QuickBuyChoice } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, awardExpedition, mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, campaignXp, awardCampaign, readProfile, mastery } from './mastery';
@@ -1221,9 +1221,12 @@ function renderShop() {
     pick?.kind!=='upgrade'&&rolePick?.kind!=='upgrade'&&offRole?.kind!=='upgrade'?pickStoryWornUpgrade(g,sh):null;
   const upgradeRow=worn?btn('quickWorn:'+worn.item.id+':'+worn.cost,
     `<span class="irow">${itemIcon(worn.item.id,worn.item.tier)}<span>${F('Улучшить надетое','Upgrade equipped')}<em>${escapeHtml(worn.item.name)} · ${F('ур.','lv.')}${(g.hero.itemLevels[worn.item.id]??1)+1}</em>${previewGain(worn)}</span></span>`,worn.cost):'';
+  const future=!pick&&!rolePick&&!offRole&&!worn&&(sh==='forge'||sh==='arcane')&&canTrade?nextQuickBuy(g,sh):null;
+  const waitGear=future? `<div class="quickWait" role="status" data-price="${future.cost}"><span class="irow">${itemIcon(future.item.id,future.item.tier)}<span><b>${F('Следующая покупка','Next purchase')}: ${escapeHtml(future.item.name)}</b><em>${F('Не хватает','Need')} ${Math.ceil(future.cost-g.gold)} ${F('з.','g')} · ${F('цена','price')} ${future.cost} ${F('з.','g')}</em>${previewGain(future)}</span></span></div>`:
+    '<div class="thead">'+F('Быстрая покупка: пока нет подходящей доступной вещи','Quick buy: no suitable item available yet')+'</div>';
   const quick=(sh==='forge'||sh==='arcane') && canTrade ? (pick
     ? btn('quick:'+pick.item.id+':'+pick.cost,`<span class="irow">${itemIcon(pick.item.id,pick.item.tier)}<span>Быстрая покупка <em>${pick.item.name} · ${pick.kind==='upgrade'?'улучшить надетое':pick.kind==='craft'?'собрать из деталей':'надеть сразу'}</em>${previewGain(pick)}</span></span>`,pick.cost)
-    : '<div class="thead">Быстрая покупка: пока нет подходящей доступной вещи</div>') + roleRow + quickElsewhere + upgradeRow : '';
+    : future?waitGear:(!rolePick&&!offRole&&!worn?waitGear:'')) + roleRow + quickElsewhere + upgradeRow : '';
   const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
   const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>

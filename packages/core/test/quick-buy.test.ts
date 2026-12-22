@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { content, type ItemDef } from '@lb/content';
 import { Game, ITEM_SLOTS } from '../src';
-import { fitsStoryRole, pickQuickBuy } from '../../debug-view/src/quickBuy';
+import { fitsStoryRole, nextQuickBuy, pickQuickBuy } from '../../debug-view/src/quickBuy';
 
 const shop = (g: Game, id = 'forge') => {
   const p = g.c.map.shops.find(p => p.id === id)!;
@@ -108,4 +108,16 @@ it('distinguishes a spell purchase from generic armor without making items class
   expect(fitsStoryRole(staff,'agi')).toBe(false);
   const normal=gWith([staff]);
   expect(normal.buy(staff.id)).toBe(true);
+});
+
+it('shows the cheapest useful future target without changing gold or allowing a purchase',()=>{
+  const a=gear('soon',{damage:5},{price:150});
+  const b=gear('later',{damage:60},{price:400});
+  const g=gWith([a,b,gear('irrelevant',{}, {price:105})]);g.gold=100;
+  expect(pickQuickBuy(g,'forge')).toBeNull();
+  expect(nextQuickBuy(g,'forge')).toMatchObject({item:a,cost:150,delta:{damage:5}});
+  expect(g.gold).toBe(100);expect(g.hero.items).toEqual([]);
+  expect(g.buy('soon')).toBe(false);
+  g.gold=150;expect(pickQuickBuy(g,'forge')?.item.id).toBe('soon');
+  expect(g.buy('soon')).toBe(true);expect(g.gold).toBe(0);
 });

@@ -14,7 +14,7 @@ export function fitsStoryRole(item:ItemDef,primary:'str'|'agi'|'int'){
 }
 
 /** One deliberate purchase; does not mutate the game or choose anything that goes into the backpack. */
-export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: ItemDef)=>boolean): QuickBuyChoice | null {
+export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: ItemDef)=>boolean, future=false): QuickBuyChoice | null {
   if (!g.atShop(shop, plaza)) return null;
   const hero = g.hero;
   const itemDefs = new Map(g.c.items.map(i => [i.id, i]));
@@ -72,7 +72,7 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
       items.push(item.id);
       if (g.tick > g.itemTradeThroughTick) delete itemLevels[item.id];
     }
-    if (!Number.isFinite(cost) || cost <= 0 || cost > g.gold) continue;
+    if (!Number.isFinite(cost) || cost <= 0 || (future?cost<=g.gold:cost>g.gold)) continue;
     const next = calculate(items, itemLevels);
     const keys = Object.keys(next) as (keyof Stats)[];
     // Baseline estimate uses effective stats (caps, boot stacking and primary scaling), not tooltip sums.
@@ -86,8 +86,10 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
     if (gain <= EPSILON) continue;
     const towardsBuild=goals.has(item.id)?1.55:components.has(item.id)?1.24:1;
     const score = gain / Math.sqrt(cost) * (consumed.length ? 1.12 : 1) * towardsBuild;
-    if (!best || score > bestScore + EPSILON || (Math.abs(score - bestScore) <= EPSILON && (cost < best.cost
-      || (cost === best.cost && item.id < best.item.id)))) {
+    const betterScore=!!best&&(score > bestScore + EPSILON || (Math.abs(score - bestScore) <= EPSILON && (cost < best.cost
+      || (cost === best.cost && item.id < best.item.id))));
+    // Future target: choose the closest attainable useful purchase; never bypass the real purchase check.
+    if (!best || (future?(cost<best.cost||(cost===best.cost&&betterScore)):betterScore)) {
       const delta:Partial<Stats>={};
       for(const key of keys)if(Math.abs(next[key]-baseline[key])>EPSILON)delta[key]=next[key]-baseline[key];
       best = { item, cost, kind, consumed, delta }; bestScore = score;
@@ -95,6 +97,9 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
   }
   return best;
 }
+
+/** Read-only upcoming purchase, even when current gold is too low. */
+export function nextQuickBuy(g:Game,shop:Shop){return pickQuickBuy(g,shop,true,undefined,true);}
 
 /** A role purchase offered across the plaza, only if this shop has no legal role option. */
 export function pickStoryCrossShop(g:Game,shop:Shop){
