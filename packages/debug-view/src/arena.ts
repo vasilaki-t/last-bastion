@@ -8,12 +8,25 @@ export const ARENA_HEROES = {
   lera: { name: 'Лера', role: 'Контролирует клетки', hp: 100, damage: 12, range: 2, skill: 'Дракончик', alt: 'Огненная искра' },
 } as const;
 export type ArenaHero = keyof typeof ARENA_HEROES;
-export const ARENA_ENEMIES = [
+type ArenaPattern='sentinel'|'lancer'|'alchemist'|'captain'|'shadow'|'rune'|'iron'|'legend';
+type ArenaEnemy={name:string;plan:string;hp:number;damage:number;range:number;coins:number;xp:number;nameEn?:string;planEn?:string;art?:string;pattern?:ArenaPattern};
+export const ARENA_ENEMIES:readonly ArenaEnemy[] = [
   { name: 'Каменный страж', plan: 'Сближается, чередует тяжёлые удары и защиту.', hp: 69, damage: 11, range: 1, coins: 100, xp: 45 },
   { name: 'Болотный стрелок', plan: 'Отступает от тех, кто подходит вплотную.', hp: 78, damage: 11, range: 3, coins: 120, xp: 45 },
   { name: 'Рунный дозорный', plan: 'Бьёт на две клетки и прикрывается стойкой.', hp: 96, damage: 13, range: 2, coins: 150, xp: 45 },
   { name: 'Чемпион рубежа', plan: 'На половине здоровья усиливает удары и бьёт дальше.', hp: 125, damage: 16, range: 1, coins: 220, xp: 120 },
-] as const;
+  {name:'Страж арсенала',nameEn:'Armory Sentinel',plan:'Каждый третий ход встречает удар контратакой. Пробой стойки отменяет ответ.',planEn:'Counters attacks every third turn. Piercing the stance cancels the counter.',hp:140,damage:17,range:1,coins:260,xp:65,art:'ravna',pattern:'sentinel'},
+  {name:'Копейщик перевала',nameEn:'Pass Lancer',plan:'Держит две клетки, отступает при сближении. Лови момент для выпада.',planEn:'Attacks from two cells and retreats up close. Time your advance.',hp:150,damage:18,range:2,coins:290,xp:70,art:'lancer',pattern:'lancer'},
+  {name:'Болотный алхимик',nameEn:'Marsh Alchemist',plan:'Тяжёлый разряд на три клетки отнимает выносливость, только если попадёт.',planEn:'A heavy bolt from three cells drains stamina only on a hit.',hp:155,damage:19,range:3,coins:320,xp:75,art:'shaman',pattern:'alchemist'},
+  {name:'Капитан дозора',nameEn:'Watch Captain',plan:'После половины здоровья дальность удваивается, чаще бьёт тяжело.',planEn:'At half health its reach doubles and heavy attacks become more frequent.',hp:180,damage:21,range:1,coins:450,xp:160,art:'paladin',pattern:'captain'},
+  {name:'Мастер теней',nameEn:'Shadow Master',plan:'Приближается на две клетки за ход. Не рассчитывай на старую дистанцию.',planEn:'Closes two cells per turn. Do not rely on the previous distance.',hp:170,damage:22,range:1,coins:470,xp:90,art:'assassin',pattern:'shadow'},
+  {name:'Рунный маг',nameEn:'Rune Mage',plan:'Чередует защиту и дальний удар, высасывающий выносливость.',planEn:'Alternates guarding with a ranged stamina-draining strike.',hp:185,damage:21,range:3,coins:500,xp:95,art:'mage',pattern:'rune'},
+  {name:'Железный рыцарь',nameEn:'Iron Knight',plan:'В защитной стойке отвечает на атаку. Пережди или пробей защиту.',planEn:'Counters attacks while guarding. Wait or pierce its defense.',hp:210,damage:22,range:1,coins:560,xp:110,art:'stoneguard',pattern:'iron'},
+  {name:'Первый чемпион',nameEn:'First Champion',plan:'На половине ОЗ меняет ритм, достаёт на две клетки, отнимает силы. Следи за намерениями.',planEn:'At half HP it changes rhythm, reaches two cells and drains stamina. Read its intent.',hp:235,damage:25,range:1,coins:800,xp:240,art:'berserk',pattern:'legend'},
+];
+export const ARENA_DIVISIONS=[{ru:'Рубеж',en:'Frontier'},{ru:'Ветеран',en:'Veteran'},{ru:'Легенда',en:'Legend'}] as const;
+export const arenaDivision=(index:number)=>ARENA_DIVISIONS[Math.max(0,Math.min(2,Math.floor(index/4)))];
+const MAX_COINS=150+ARENA_ENEMIES.reduce((n,e)=>n+e.coins,0);
 type Slot = 'weapon' | 'armor' | 'charm';
 export const ARENA_GEAR = [
   { id:'blade', slot:'weapon', name:'Клинок караула', price:110, hp:0, damage:4, stamina:0 },
@@ -22,7 +35,17 @@ export const ARENA_GEAR = [
   { id:'plate', slot:'armor', name:'Панцирь чемпиона', price:240, hp:30, damage:0, stamina:0 },
   { id:'ring', slot:'charm', name:'Печать равновесия', price:120, hp:0, damage:0, stamina:1 },
   { id:'amulet', slot:'charm', name:'Медальон рубежа', price:250, hp:12, damage:2, stamina:2 },
+  {id:'fang',slot:'weapon',name:'Клык ветерана',nameEn:'Veteran Fang',price:350,hp:0,damage:12,stamina:1,wins:4},
+  {id:'swift',slot:'weapon',name:'Быстрые клинки',nameEn:'Swift Blades',price:330,hp:0,damage:8,stamina:3,wins:4},
+  {id:'wall',slot:'armor',name:'Стена ветерана',nameEn:'Veteran Bulwark',price:340,hp:44,damage:0,stamina:1,wins:4},
+  {id:'light',slot:'armor',name:'Лёгкая броня',nameEn:'Light Armor',price:330,hp:30,damage:0,stamina:4,wins:4},
+  {id:'sigil',slot:'charm',name:'Печать ветерана',nameEn:'Veteran Sigil',price:330,hp:16,damage:4,stamina:3,wins:4},
+  {id:'focus',slot:'charm',name:'Талисман натиска',nameEn:'Assault Talisman',price:350,hp:0,damage:7,stamina:3,wins:4},
+  {id:'legend_blade',slot:'weapon',name:'Меч легенды',nameEn:'Legend Blade',price:550,hp:0,damage:17,stamina:1,wins:8},
+  {id:'legend_plate',slot:'armor',name:'Доспех легенды',nameEn:'Legend Plate',price:550,hp:62,damage:0,stamina:1,wins:8},
+  {id:'legend_charm',slot:'charm',name:'Знак легенды',nameEn:'Legend Charm',price:520,hp:22,damage:6,stamina:4,wins:8},
 ] as const;
+export const gearUnlock=(g:typeof ARENA_GEAR[number])=>'wins' in g?g.wins:0;
 export type GearId = typeof ARENA_GEAR[number]['id'];
 export type ArenaAction = 'advance' | 'retreat' | 'quick' | 'heavy' | 'guard' | 'skill';
 type BattleStatus = 'active' | 'won' | 'lost' | 'draw';
@@ -30,9 +53,10 @@ export type Fight = {
   round: number; p: number; e: number; hp: number; enemyHp: number; stamina: number; enemyStamina: number;
   dragon: { cell: number; turns: number } | null; status: BattleStatus; log: string; replay?: number;
 };
-export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null };
+export type DuelRecord={rounds:number;hp:number};
+export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null; owned?:GearId[]; records?:Partial<Record<number,DuelRecord>> };
 export type ArenaSave = { version: 1; hero: ArenaHero; heroes: Record<ArenaHero,ArenaProgress> };
-export type Intent = { type: Exclude<ArenaAction,'skill'>; range: number; damage: number; cost: number };
+export type Intent = { type: Exclude<ArenaAction,'skill'>; range: number; damage: number; cost: number; counter?:number; drain?:number; steps?:number };
 const actions = ['advance','retreat','quick','heavy','guard','skill'] as const;
 const heroIds = Object.keys(ARENA_HEROES) as ArenaHero[];
 const fresh = (): ArenaProgress => ({ wins:0, coins:150, xp:0, alt:false, gear:{}, fight:null });
@@ -47,18 +71,29 @@ export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => n
     save.hero = v.hero;
     for (const id of heroIds) {
       const p = v.heroes[id], n = save.heroes[id];
-      if (!p || !integer(p.wins,0,4) || !integer(p.coins,0,740)) continue;
+      if (!p || !integer(p.wins,0,ARENA_ENEMIES.length) || !integer(p.coins,0,MAX_COINS)) continue;
       n.wins = p.wins; n.coins = p.coins;
       n.xp = ARENA_ENEMIES.slice(0,n.wins).reduce((a,e)=>a+e.xp,0);
       n.alt = p.alt === true && n.xp + campaignXp(id) >= MASTERY_UNLOCK;
-      for (const g of ARENA_GEAR) if (p.gear?.[g.slot] === g.id) n.gear[g.slot] = g.id;
+      for (const g of ARENA_GEAR) if (p.gear?.[g.slot] === g.id&&gearUnlock(g)<=n.wins) n.gear[g.slot] = g.id;
+      if(Array.isArray(p.owned)){
+        n.owned=ARENA_GEAR.filter(g=>gearUnlock(g)<=n.wins&&p.owned.includes(g.id)).map(g=>g.id);
+        for(const id of Object.values(n.gear))if(id&&!n.owned.includes(id))n.owned.push(id);
+      }
+      if(p.records&&typeof p.records==='object'){
+        const records:NonNullable<ArenaProgress['records']>={};
+        for(let i=0;i<n.wins;i++){const r=p.records[i];if(r&&integer(r.rounds,1,60)&&integer(r.hp,0,100))records[i]={rounds:r.rounds,hp:r.hp};}
+        if(Object.keys(records).length)n.records=records;
+      }
       const f = p.fight, b = combatStats(id,n);
       if (f && integer(f.round,1,60) && integer(f.p,0,6) && integer(f.e,f.p+1,6) && integer(f.hp,0,b.maxHp) &&
-          integer(f.enemyHp,0,125) && integer(f.stamina,0,b.maxStamina) && integer(f.enemyStamina,0,8) &&
+          integer(f.enemyHp,0,Math.max(...ARENA_ENEMIES.map(e=>e.hp))) && integer(f.stamina,0,b.maxStamina) && integer(f.enemyStamina,0,8) &&
           (f.status === 'active' || f.status === 'lost' || f.status === 'won' || f.status === 'draw')) {
         const replay = integer(f.replay,0,n.wins-1) ? f.replay : undefined;
         if (f.replay !== undefined && replay === undefined) continue;
-        if (f.status === 'active' && (!f.hp || !f.enemyHp || (n.wins === 4 && replay === undefined))) continue;
+        if (f.status === 'active' && (!f.hp || !f.enemyHp || (n.wins === ARENA_ENEMIES.length && replay === undefined))) continue;
+        const opponent=ARENA_ENEMIES[replay??Math.min(ARENA_ENEMIES.length-1,f.status==='won'?Math.max(0,n.wins-1):n.wins)];
+        if(!opponent||f.enemyHp>opponent.hp)continue;
         n.fight = { round:f.round,p:f.p,e:f.e,hp:f.hp,enemyHp:f.enemyHp,stamina:f.stamina,enemyStamina:f.enemyStamina,
           dragon: f.dragon && integer(f.dragon.cell,0,6) && integer(f.dragon.turns,1,2) ? { cell:f.dragon.cell,turns:f.dragon.turns } : null,
           status:f.status,...(replay === undefined ? {} : {replay}),log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
@@ -72,13 +107,15 @@ export function combatStats(id:ArenaHero,p:ArenaProgress) {
   return { maxHp:h.hp+gear.reduce((s,g)=>s+g.hp,0), damage:h.damage+gear.reduce((s,g)=>s+g.damage,0),
     maxStamina:8+gear.reduce((s,g)=>s+g.stamina,0), range:h.range };
 }
+export const arenaOwns=(p:ArenaProgress,id:GearId)=>p.owned?.includes(id)===true||Object.values(p.gear).includes(id);
 export function purchaseGear(p:ArenaProgress,id:GearId):ArenaProgress {
-  const g=ARENA_GEAR.find(x=>x.id===id);
-  if(!g || p.fight?.status==='active' || p.coins<g.price || p.gear[g.slot]===id) return p;
-  return {...p,coins:p.coins-g.price,gear:{...p.gear,[g.slot]:id}};
+  const g=ARENA_GEAR.find(x=>x.id===id);if(!g||p.fight?.status==='active'||gearUnlock(g)>p.wins||p.gear[g.slot]===id)return p;
+  const cost=arenaOwns(p,id)?0:g.price;if(p.coins<cost)return p;
+  const owned=ARENA_GEAR.filter(item=>arenaOwns(p,item.id)||item.id===id).map(item=>item.id);
+  return {...p,coins:p.coins-cost,gear:{...p.gear,[g.slot]:id},owned};
 }
 export function opponentIndex(p:ArenaProgress):number {
-  return p.fight?.replay ?? Math.min(3,p.fight?.status==='won'?Math.max(0,p.wins-1):p.wins);
+  return p.fight?.replay ?? Math.min(ARENA_ENEMIES.length-1,p.fight?.status==='won'?Math.max(0,p.wins-1):p.wins);
 }
 export function beginDuel(id:ArenaHero,p:ArenaProgress,replay?:number):ArenaProgress {
   if (replay!==undefined && !integer(replay,0,p.wins-1)) return p;
@@ -87,8 +124,19 @@ export function beginDuel(id:ArenaHero,p:ArenaProgress,replay?:number):ArenaProg
   return {...p,fight:{round:1,p:1,e:5,hp:stats.maxHp,enemyHp:enemy.hp,stamina:6,enemyStamina:6,dragon:null,status:'active',...(replay === undefined ? {} : {replay}),log:'Дуэль началась. Читай намерение соперника перед ходом.'}};
 }
 export function incoming(p:ArenaProgress):Intent {
-  const f=p.fight!, slot=opponentIndex(p), enemy=ARENA_ENEMIES[slot], gap=f.e-f.p, enraged=slot===3 && f.enemyHp<=enemy.hp/2;
-  const range=enraged ? 2 : enemy.range, damage=enemy.damage+(enraged?3:0);
+  const f=p.fight!, slot=opponentIndex(p), enemy=ARENA_ENEMIES[slot], gap=f.e-f.p, enraged=(slot===3||enemy.pattern==='captain'||enemy.pattern==='legend') && f.enemyHp<=enemy.hp/2;
+  const range=enraged ? 2 : enemy.range, damage=enemy.damage+(enraged?slot===3?3:4:0);
+  if(enemy.pattern){
+    const pat=enemy.pattern;
+    if(gap>range)return {type:'advance',range,damage:0,cost:0,...(pat==='shadow'?{steps:2}:{})};
+    if((pat==='lancer'||pat==='shadow')&&gap===1&&f.e<6&&f.round%2!==0)return {type:'retreat',range,damage:0,cost:0};
+    if((pat==='sentinel'||pat==='iron'||pat==='legend')&&f.round%3===0)return {type:'guard',range,damage:0,cost:0,counter:pat==='sentinel'?18:pat==='iron'?24:28};
+    if(pat==='rune'&&f.round%2!==0)return {type:'guard',range,damage:0,cost:0};
+    const heavy=pat==='rune'?f.round%2===0:enraged?f.round%2===0:pat==='iron'?f.round%4===0:f.round%3===0;
+    if(f.enemyStamina>=3&&heavy)return {type:'heavy',range,damage:damage+(pat==='legend'?20:slot>=8?16:12),cost:3,...(pat==='alchemist'||pat==='rune'||pat==='legend'&&enraged?{drain:pat==='legend'?2:3}:{})};
+    if(f.enemyStamina<1)return {type:'guard',range,damage:0,cost:0};
+    return {type:'quick',range,damage,cost:1};
+  }
   if (gap>range) return {type:'advance',range,damage:0,cost:0};
   if (slot===1 && gap===1 && f.e<6 && f.round%2!==0) return {type:'retreat',range,damage:0,cost:0};
   if (f.enemyStamina>=3 && (enraged ? f.round%2===0 : f.round%3===0)) return {type:'heavy',range,damage:damage+8,cost:3};
@@ -136,16 +184,22 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   };
   if(damage) wound(damage,ignore);
   if(f.enemyHp>0) {
-    if(intent.type==='advance' && f.e-f.p>1) f.e--;
+    if(intent.type==='advance' && f.e-f.p>1) f.e-=Math.min(intent.steps??1,f.e-f.p-1);
     if(intent.type==='retreat' && f.e<6) f.e++;
     if(intent.type==='quick' || intent.type==='heavy') {
       f.enemyStamina-=intent.cost;
       if(f.e-f.p<=intent.range) {
         const hit=defense?Math.ceil(intent.damage/2):intent.damage;
         f.hp=Math.max(0,f.hp-hit); log.push(`Враг: −${hit} ОЗ тебе.`);
+        if(intent.drain){const drained=defense?Math.ceil(intent.drain/2):intent.drain;f.stamina=Math.max(0,f.stamina-drained);log.push(`Потеря сил: −${drained} выносливости.`);}
       } else log.push('Враг не достал.');
     }
-    if(intent.type==='guard') f.enemyStamina++;
+    if(intent.type==='guard'){
+      f.enemyStamina++;
+      if(intent.counter&&damage&&!ignore&&f.e-f.p<=intent.range){
+        const hit=defense?Math.ceil(intent.counter/2):intent.counter;f.hp=Math.max(0,f.hp-hit);log.push(`Контратака: −${hit} ОЗ тебе.`);
+      }
+    }
   }
   if(f.hp>0 && f.enemyHp>0 && f.dragon) {
     if(Math.abs(f.dragon.cell-f.e)<=1) { wound(10); log.push('Удар дракончика.'); }
@@ -156,9 +210,11 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   f.log=log.join(' ') || 'Дистанция изменилась.';
   if(!f.enemyHp) {
     f.status='won';
-    if(f.replay!==undefined) {f.log+=' Тренировочная победа, без наград.';return {...p,fight:f};}
+    const index=opponentIndex(p),record={rounds:f.round,hp:Math.round(f.hp/stats.maxHp*100)},oldRecord=p.records?.[index];
+    const records=!oldRecord||record.rounds<oldRecord.rounds||record.rounds===oldRecord.rounds&&record.hp>oldRecord.hp?{...p.records,[index]:record}:p.records;
+    if(f.replay!==undefined) {f.log+=' Тренировочная победа, без наград.';return {...p,fight:f,records};}
     f.log+=` +${opponent.coins} жетонов · +${opponent.xp} мастерства.`;
-    return {...p,fight:f,wins:p.wins+1,coins:p.coins+opponent.coins,xp:p.xp+opponent.xp};
+    return {...p,fight:f,wins:p.wins+1,coins:p.coins+opponent.coins,xp:p.xp+opponent.xp,records};
   }
   if(!f.hp) {f.status='lost'; return {...p,fight:f};}
   if(f.round===60) {f.status='draw';return {...p,fight:f};}

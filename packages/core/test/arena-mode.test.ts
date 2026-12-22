@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { ARENA_HEROES, ARENA_ENEMIES, MASTERY_UNLOCK, allowed, beginDuel, canAim, duelTurn, freshArena, incoming, purchaseGear, readArena,
-  type ArenaAction, type ArenaHero, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
+  arenaOwns, type ArenaAction, type ArenaHero, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
 
 it('does not spend or change state for illegal moves, and previews the actual enemy turn', () => {
   const p = beginDuel('warrior',freshArena().heroes.warrior);
@@ -60,7 +60,7 @@ function win(id:ArenaHero,p:ArenaProgress):ArenaProgress|null {
 for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]) it(`${id}: the four-duel ladder is winnable and unlocks a second style`,()=>{
   let p=freshArena().heroes[id];
   const buy:GearId[]=['blade','vest','ring','axe'];
-  for(let i=0;i<ARENA_ENEMIES.length;i++){
+  for(let i=0;i<4;i++){
     p=purchaseGear(p,buy[i]);
     const v=win(id,p);
     expect(v,`${id}, opponent ${i+1}`).not.toBeNull();
@@ -70,7 +70,7 @@ for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]) it(`${id}: the four-du
   }
   expect(p.alt).toBe(true);
   expect(p.xp).toBe(255);
-  expect(beginDuel(id,p)).toBe(p);
+  expect(beginDuel(id,p).fight?.enemyHp).toBe(ARENA_ENEMIES[4].hp);
 });
 
 it('replays only defeated opponents and preserves ladder, coins and mastery even after reload', () => {
@@ -88,4 +88,71 @@ it('replays only defeated opponents and preserves ladder, coins and mastery even
   const after=duelTurn('warrior',resumed,'quick');
   expect(after).toMatchObject({wins:4,coins:220,xp:255,fight:{status:'won',replay:1}});
   expect(duelTurn('warrior',after,'quick')).toBe(after);
+});
+
+for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]) it(`${id}: extended twelve-duel tournament is winnable with earned coins only`,()=>{
+ let p=freshArena().heroes[id];
+ const buy:(GearId|undefined)[]=['blade','vest','ring','axe',undefined,'fang','wall','sigil',undefined,'legend_blade','legend_plate','legend_charm'];
+ for(let i=0;i<ARENA_ENEMIES.length;i++){
+   if(buy[i])p=purchaseGear(p,buy[i]!);
+   const v=win(id,p);expect(v,`${id}, opponent ${i+1}, gear ${JSON.stringify(p.gear)}, coins ${p.coins}`).not.toBeNull();p=v!;
+   if(p.xp>=MASTERY_UNLOCK)p={...p,alt:true};
+   expect(p.wins).toBe(i+1);expect(p.records?.[i]?.rounds).toBeGreaterThan(0);
+   const save=freshArena();save.heroes[id]=p;expect(readArena(JSON.stringify(save)).heroes[id]).toEqual(p);
+ }
+ expect(p.xp).toBe(ARENA_ENEMIES.reduce((n,e)=>n+e.xp,0));expect(beginDuel(id,p)).toBe(p);
+});
+it('collection retains old purchases, equips free between fights and locks advanced tiers',()=>{
+ let p={...freshArena().heroes.warrior,coins:740,wins:4,xp:255};
+ expect(purchaseGear(p,'legend_blade')).toBe(p);
+ p=purchaseGear(p,'blade');p=purchaseGear(p,'fang');expect(arenaOwns(p,'blade')).toBe(true);
+ const gold=p.coins;p=purchaseGear(p,'blade');expect(p.coins).toBe(gold);expect(p.gear.weapon).toBe('blade');
+ const active=beginDuel('warrior',p);expect(purchaseGear(active,'fang')).toBe(active);
+ const old=freshArena();old.heroes.warrior={...old.heroes.warrior,wins:4,xp:255,coins:180,gear:{weapon:'axe',armor:'vest',charm:'ring'}};
+ const restored=readArena(JSON.stringify(old)).heroes.warrior;expect(restored.wins).toBe(4);expect(restored.gear.weapon).toBe('axe');expect(arenaOwns(restored,'axe')).toBe(true);
+ expect(beginDuel('warrior',restored).fight?.enemyHp).toBe(ARENA_ENEMIES[4].hp);
+});
+it('counter, drain and two-cell advance are telegraphed and execute exactly; piercing cancels counter',()=>{
+ const initial=freshArena().heroes.warrior,p=beginDuel('warrior',{...initial,wins:4});
+ const guard={...p,fight:{...p.fight!,p:3,e:4,round:3}};
+ expect(incoming(guard)).toMatchObject({type:'guard',counter:18});
+ expect(duelTurn('warrior',guard,'quick').fight!.hp).toBe(guard.fight.hp-18);
+ expect(duelTurn('warrior',guard,'skill').fight!.hp).toBe(guard.fight.hp);
+ expect(duelTurn('warrior',guard,'guard').fight!.hp).toBe(guard.fight.hp);
+ const alchemist=beginDuel('warrior',{...initial,wins:6});
+ const drain={...alchemist,fight:{...alchemist.fight!,p:2,e:4,round:3,stamina:5}};
+ expect(incoming(drain)).toMatchObject({type:'heavy',drain:3});
+ expect(duelTurn('warrior',drain,'retreat').fight!.stamina).toBe(3);
+ const dodge={...drain,fight:{...drain.fight,p:1,e:4}};
+ expect(duelTurn('warrior',dodge,'retreat').fight!.stamina).toBe(6);
+ const shadow=beginDuel('warrior',{...initial,wins:8});
+ expect(incoming(shadow)).toMatchObject({type:'advance',steps:2});
+ expect(duelTurn('warrior',shadow,'guard').fight!.e).toBe(shadow.fight!.e-2);
+});
+
+for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]) it(`${id}: original style can also finish the legendary division`,()=>{
+ let p=freshArena().heroes[id];
+ const buy:(GearId|undefined)[]=['blade','vest','ring','axe',undefined,'fang','wall','sigil',undefined,'legend_blade','legend_plate','legend_charm'];
+ for(let i=0;i<ARENA_ENEMIES.length;i++){
+  if(buy[i])p=purchaseGear(p,buy[i]!);
+  const v=win(id,p);expect(v,`${id}, original style opponent ${i+1}`).not.toBeNull();p=v!;
+ }
+ expect(p.alt).toBe(false);expect(p.wins).toBe(ARENA_ENEMIES.length);
+});
+it('careless heavy/quick spam no longer wins the entire tournament, while planned play does',()=>{
+ const buy:(GearId|undefined)[]=['blade','vest','ring','axe',undefined,'fang','wall','sigil',undefined,'legend_blade','legend_plate','legend_charm'];
+ for(const id of ['archer','ravna','mirra','lera'] as ArenaHero[]){
+  let p=freshArena().heroes[id];
+  for(let i=0;i<ARENA_ENEMIES.length;i++){
+   if(buy[i])p=purchaseGear(p,buy[i]!);
+   p=beginDuel(id,p);
+   for(let j=0;j<60&&p.fight?.status==='active';j++){
+    const a=allowed(id,p,'heavy')?'heavy':allowed(id,p,'quick')?'quick':p.fight.e-p.fight.p>ARENA_HEROES[id].range&&allowed(id,p,'advance')?'advance':'guard';
+    p=duelTurn(id,p,a);
+   }
+   if(p.fight?.status!=='won')break;
+  }
+  expect(p.wins).toBeGreaterThanOrEqual(4);
+  expect(p.wins).toBeLessThan(12);
+ }
 });

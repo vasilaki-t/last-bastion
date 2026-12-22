@@ -2,6 +2,7 @@
 // the browser simulation does not provide authoritative server-side scores.
 import { chapters, content, legacyDifficulty } from '@lb/content';
 import {readContractId,type ContractId,type ContractTier} from '@lb/core';
+import {ARENA_ENEMIES} from './arena';
 export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
@@ -17,7 +18,7 @@ const modes: Mode[] = ['solo','endless','coop','coop-endless','arena','expeditio
 export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;
 function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
-    && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=4
+    && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
       : chapters.some(c=>c.id===r.chapter)&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
     && validInt(r.wave,1e6) && validInt(r.kills,1e8) && validInt(r.level,1e6) && validInt(r.seconds,9e6)
     && typeof r.won==='boolean' && validInt(r.at, 253402300799999)
