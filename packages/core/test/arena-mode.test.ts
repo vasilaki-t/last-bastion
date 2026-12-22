@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { ARENA_HEROES, ARENA_ENEMIES, MASTERY_UNLOCK, allowed, beginDuel, canAim, duelTurn, freshArena, incoming, purchaseGear, readArena,
-  arenaOwns, type ArenaAction, type ArenaHero, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
+import { ARENA_HEROES, ARENA_ENEMIES, ARENA_CUPS, arenaCupXp, beginCup, combatStats, MASTERY_UNLOCK, allowed, beginDuel, canAim, duelTurn, freshArena, incoming, purchaseGear, readArena,
+  arenaOwns, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
 
 it('does not spend or change state for illegal moves, and previews the actual enemy turn', () => {
   const p = beginDuel('warrior',freshArena().heroes.warrior);
@@ -32,8 +32,8 @@ it('isolates equipment and rewards per hero and can restore a duel exactly', () 
 });
 
 const actions:ArenaAction[]=['quick','heavy','skill','guard','advance','retreat'];
-function win(id:ArenaHero,p:ArenaProgress):ArenaProgress|null {
-  let beam=[beginDuel(id,p)];
+function win(id:ArenaHero,p:ArenaProgress,cup?:ArenaCupId):ArenaProgress|null {
+  let beam=[cup?beginCup(id,p,cup):beginDuel(id,p)];
   const seen=new Set<string>();
   const score=(s:ArenaProgress)=>{
     const f=s.fight!;
@@ -52,7 +52,7 @@ function win(id:ArenaHero,p:ArenaProgress):ArenaProgress|null {
         seen.add(key);next.push(v);
       }
     }
-    beam=next.sort((a,b)=>score(b)-score(a)).slice(0,80);
+    beam=next.sort((a,b)=>score(b)-score(a)).slice(0,cup?160:80);
     if(!beam.length)return null;
   }
   return null;
@@ -196,4 +196,45 @@ it('Niva heal is capped and stoneguard piercing cancels counter; Vera charge mov
  expect(duelTurn('stoneguard',counter,'skill').fight!.hp).toBe(counter.fight.hp);
  const v=beginDuel('vera',freshArena().heroes.vera),charge={...v,fight:{...v.fight!,p:2,e:4}};
  expect(duelTurn('vera',charge,'skill').fight).toMatchObject({p:3,e:4});
+});
+
+it('cups unlock only after their division and use fixed equipment without consuming personal items',()=>{
+ const base=freshArena().heroes.warrior,locked=beginCup('warrior',base,'discipline');expect(locked).toBe(base);
+ const p={...base,wins:4,gear:{weapon:'axe' as const},coins:999};
+ const c=beginCup('warrior',p,'discipline');
+ expect(c.gear).toEqual(p.gear);expect(c.coins).toBe(p.coins);
+ expect(combatStats('warrior',c).damage).toBe(ARENA_HEROES.warrior.damage+4);
+ const close={...c,fight:{...c.fight!,p:2,e:3}};
+ expect(allowed('warrior',close,'heavy')).toBe(false);expect(duelTurn('warrior',close,'heavy')).toBe(close);
+ expect(beginCup('warrior',c,'tempo')).toBe(c);
+});
+it('tempo removes passive stamina recovery and legend has real enemy and turn-limit modifiers',()=>{
+ const base={...freshArena().heroes.warrior,wins:12};
+ const tempo=beginCup('warrior',base,'tempo'),close={...tempo,fight:{...tempo.fight!,p:2,e:3,stamina:5}};
+ expect(duelTurn('warrior',close,'quick').fight!.stamina).toBe(4);
+ expect(duelTurn('warrior',close,'guard').fight!.stamina).toBe(7);
+ const champion=beginCup('warrior',base,'legend'),enemy=ARENA_ENEMIES[11];
+ expect(champion.fight!.enemyHp).toBe(Math.round(enemy.hp*1.08));
+ expect(champion.fight!.hp).toBe(Math.floor(combatStats('warrior',champion).maxHp*.75));
+ const limit={...champion,fight:{...champion.fight!,round:35}};
+ expect(duelTurn('warrior',limit,'guard').fight?.status).toBe('draw');
+});
+it('first cup victory grants only dedicated mastery, repeat improves record without currency or ladder rewards',()=>{
+ const state=freshArena(),p={...state.heroes.warrior,wins:4,coins:220,xp:255};
+ let c=beginCup('warrior',p,'discipline');c.fight={...c.fight!,enemyHp:1,p:2,e:3,round:8};
+ state.heroes.warrior=c;const resumed=readArena(JSON.stringify(state)).heroes.warrior;expect(resumed).toEqual(c);
+ const victory=duelTurn('warrior',resumed,'quick');expect(victory.wins).toBe(4);expect(victory.coins).toBe(220);expect(victory.xp).toBe(255);
+ expect(victory.records).toBeUndefined();expect(victory.fight?.cupFirst).toBe(true);expect(arenaCupXp(victory)).toBe(30);expect(victory.cups?.discipline?.rounds).toBe(8);
+ let retry=beginCup('warrior',victory,'discipline');retry.fight={...retry.fight!,enemyHp:1,p:2,e:3,round:5};
+ const better=duelTurn('warrior',retry,'quick');expect(arenaCupXp(better)).toBe(30);expect(better.fight?.cupFirst).toBeUndefined();expect(better.cups?.discipline?.rounds).toBe(5);
+ state.heroes.warrior=better;expect(readArena(JSON.stringify(state)).heroes.warrior).toEqual(better);
+ const raw=JSON.parse(JSON.stringify(state));raw.heroes.warrior.fight.replay=2;expect(readArena(JSON.stringify(raw)).heroes.warrior.fight).toBeNull();
+});
+for(const id of Object.keys(ARENA_HEROES) as ArenaHero[])it(`${id}: all three skill cups are beatable in both styles with the fixed gear`,()=>{
+ for(const cup of ARENA_CUPS)for(const alt of [false,true]){
+  const p={...freshArena().heroes[id],wins:cup.unlock,alt,xp:ARENA_ENEMIES.slice(0,cup.unlock).reduce((n,e)=>n+e.xp,0)};
+  const result=win(id,p,cup.id);expect(result,`${id} ${cup.id} style ${alt}`).not.toBeNull();
+  expect(result!.cups?.[cup.id]?.rounds).toBeLessThanOrEqual(cup.limit);
+  expect(result!.wins).toBe(p.wins);expect(result!.coins).toBe(p.coins);expect(arenaCupXp(result!)).toBe(cup.xp);
+ }
 });

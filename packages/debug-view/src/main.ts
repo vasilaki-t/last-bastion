@@ -25,7 +25,7 @@ import { installLocalization, displayLocale, t } from './localization';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
-import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
+import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
 import { chapters, content, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
@@ -154,7 +154,7 @@ function renderMastery() {
     ${row('story',F('Сюжет · ','Story · ')+m.storyChapters+'/7',m.story,storyGoal,F('К главам','Chapters'))}
     ${row('academy',F('Академия · ','Academy · ')+m.academyCleared+'/3',m.academy,academyGoal,F('К боссам','Bosses'))}
     ${row('expedition',F('Походы · ','Expeditions · ')+m.routeCount+'/5',m.expedition,routeGoal,F('К походам','Routes'))}
-    ${row('arena',F('Арена','Arena'),m.duel,ar?F(`Победы: ${ar.wins}`,`Wins: ${ar.wins}`):F('Этот герой пока не участвует','This hero does not duel yet'),F('К дуэлям','Duels'),!arenaHero)}</div>
+    ${row('arena',F('Арена','Arena'),m.duel,ar?F(`Победы: ${ar.wins} · Кубки: ${ARENA_CUPS.filter(c=>ar.cups?.[c.id]).length}/3`,`Wins: ${ar.wins} · Cups: ${ARENA_CUPS.filter(c=>ar.cups?.[c.id]).length}/3`):F('Этот герой пока не участвует','This hero does not duel yet'),F('К дуэлям','Duels'),!arenaHero)}</div>
     <small>${F('Новые результаты открывают ранги и стили на арене. Повтор одной главы, босса или уже полученного ранга контракта не удваивает награду.','New feats unlock ranks and arena styles. Repeating a chapter, boss or already earned contract tier does not double the reward.')}</small>${style}`;
 }
 function earnMastery(g:Game,cleared:number,won=false) {

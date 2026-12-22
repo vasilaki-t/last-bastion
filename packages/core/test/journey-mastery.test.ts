@@ -45,3 +45,11 @@ describe('Persistent journey across five modes',()=>{
   expect(readArena(JSON.stringify(arena),()=>0).heroes.warrior.alt).toBe(false);
  });
 });
+
+it('cup achievements contribute bounded mastery independently of arena currency and ladder rewards',()=>{
+ const a=freshArena(),h=a.heroes.warrior;
+ h.wins=12;h.coins=400;h.cups={discipline:{rounds:8,hp:80},tempo:{rounds:9,hp:60},legend:{rounds:12,hp:55}};
+ const loaded=readArena(JSON.stringify(a)),journey=mastery(freshProfile(),loaded,'warrior');
+ expect(journey.duel).toBe(loaded.heroes.warrior.xp+130);
+ expect(journey.xp).toBe(journey.duel);expect(loaded.heroes.warrior.coins).toBe(400);
+});

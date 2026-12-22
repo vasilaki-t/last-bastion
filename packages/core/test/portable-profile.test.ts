@@ -67,6 +67,18 @@ describe('portable progress',()=>{
   expect(JSON.parse(b.getItem(STORY_REPLAY_RECORD_KEY)!).scores['mage:3:same']).toEqual({falls:0,ms:2000});
   expect(planBackup(b,backup).changes).toEqual([]);
  });
+ it('merges best unlocked cup records while preserving arena coins and the chosen build',()=>{
+  const a=new Mem(),b=new Mem(),src=freshArena(),local=freshArena();
+  src.heroes.mage={...src.heroes.mage,wins:12,coins:220,cups:{discipline:{rounds:5,hp:70},legend:{rounds:15,hp:50}}};
+  local.heroes.mage={...local.heroes.mage,wins:12,coins:340,cups:{discipline:{rounds:6,hp:95},tempo:{rounds:8,hp:80}}};
+  a.put(ARENA_KEY,src);b.put(ARENA_KEY,local);
+  const backup=readBackup(JSON.stringify(exportBackup(a,1).backup))!;
+  expect(applyBackup(b,planBackup(b,backup))).toBe('ok');
+  const p=readArena(b.getItem(ARENA_KEY)).heroes.mage;
+  expect(p.coins).toBe(340);expect(p.wins).toBe(12);
+  expect(p.cups).toEqual({discipline:{rounds:5,hp:70},tempo:{rounds:8,hp:80},legend:{rounds:15,hp:50}});
+  expect(planBackup(b,backup).changes).toEqual([]);
+ });
  it('does not combine arena currency or invalid gear and retains the coherent higher-ladder build',()=>{
   const a=incoming(),b=new Mem(),local=freshArena();local.heroes.mage.coins=999;b.put(ARENA_KEY,local);
   const plan=planBackup(b,readBackup(JSON.stringify(exportBackup(a,1).backup))!);
