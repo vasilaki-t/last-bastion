@@ -10,6 +10,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
+import {laneSnapshot} from './laneDispatch';
 import { enemyPriority,enemyMarkerContains,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
@@ -876,8 +877,9 @@ function targetHeldWave(){
   const name=t(g.c.enemies[g.enemyTypes[w.type[target]]].name);
   tip(F('Цель: ','Target: ')+name,2.5);
 }
-$('cTimer').addEventListener('click',targetHeldWave);
-$('cTimer').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&$('cTimer').getAttribute('role')==='button'){e.preventDefault();e.stopPropagation();targetHeldWave();}});
+function timerAction(){const g=game;if(g&&g.waveHold()&&g.nextWaveIn<=g.dt*2&&g.enemyCountAlive()>0){targetHeldWave();return;}openLanePanel();}
+$('cTimer').addEventListener('click',timerAction);
+$('cTimer').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&$('cTimer').getAttribute('role')==='button'){e.preventDefault();e.stopPropagation();timerAction();}});
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave') || game.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t)) return;
   if(c.t==='callWave'){const hold=game.waveHold();if(hold){tip(waveHoldText(hold),2.5);return;}}
@@ -1935,7 +1937,7 @@ function setBigMap(on:boolean){
  if(on===mapExpanded)return;
  mapExpanded=on;mapExpandedGame=on?g:null;mapRejectText='';mapRejectUntil=0;
  document.body.classList.toggle('mapExpanded',on);
- $('bigMapShade').hidden=!on;
+ $('bigMapShade').hidden=!on;if(!on)closeLanePanel(false);
  $('bigMapBtn').setAttribute('aria-expanded',String(on));
  // Same canvas and actual game geometry; increase raster resolution when enlarged.
  mm.width=mm.height=on?320:160;lastMinimapAt=-Infinity;
@@ -1948,13 +1950,42 @@ function setBigMap(on:boolean){
   $('legendFarm').hidden=!!g!.c.map.trainingArena||!!g!.c.map.islands;$('legendWater').hidden=!g!.c.map.islands;$('legendCamp').hidden=!g!.camp;
   $('legendObjective').hidden=fifth?.g!==g;
   $('bigMapLegend').setAttribute('aria-label',F('Обозначения карты','Map legend'));
-  minimap();$('bigMapClose').focus({preventScroll:true});
+  $('bigMapLanes').hidden=!laneAvailable(g);$('bigMapLanes').textContent=F('Линии','Lanes');minimap();$('bigMapClose').focus({preventScroll:true});
  }
  else if(g?.state==='playing'&&!shopOpen)$('bigMapBtn').focus({preventScroll:true});
 }
 $('bigMapBtn').onclick=()=>setBigMap(!mapExpanded);
 $('bigMapClose').onclick=()=>setBigMap(false);
 $('bigMapShade').addEventListener('pointerdown',e=>e.stopPropagation());
+let laneLast=-Infinity,laneMarkup='';
+function laneAvailable(g:Game|null){return !!g&&g.state==='playing'&&!g.c.map.trainingArena&&fifth?.g!==g&&!g.finalBossTotal&&!paused&&!shopOpen&&!!g.w.alive[g.heroId];}
+function laneName(id:string){return ({north:F('Север','North'),east:F('Восток','East'),south:F('Юг','South'),west:F('Запад','West')} as Record<string,string>)[id]??id;}
+function closeLanePanel(focus=true){$('lanePanel').hidden=true;laneLast=-Infinity;laneMarkup='';if(focus&&mapExpanded)$('bigMapLanes').focus({preventScroll:true});}
+function renderLanePanel(force=false){
+ const g=game,panel=$('lanePanel');if(panel.hidden)return;
+ if(!g||!laneAvailable(g)||!mapExpanded){closeLanePanel(false);return;}
+ const now=performance.now();if(!force&&now-laneLast<120)return;laneLast=now;
+ const rows=laneSnapshot(g);
+ const html=rows.map(row=>{
+  const live=!!row.target,go=live?'attack':(row.next||row.queued>0)&&row.intercept?'intercept':'';
+  const info=[F('Врагов ','Foes ')+row.alive,F('ожидают выхода ','queued ')+row.queued,...(row.siege?[F('Катапульты ','Siege ')+row.siege]:[]),...(row.healers?[F('Лекари ','Healers ')+row.healers]:[]),...(row.bosses?[F('Боссы ','Bosses ')+row.bosses]:[])].join(' · ');
+  return '<div class="laneRow" data-live="'+live+'"><div><b>'+escapeHtml(laneName(row.id))+'</b><small>'+F('Следующая: ','Next: ')+(row.next?F('открыта','open'):F('закрыта','closed'))+'</small></div><small>'+escapeHtml(info)+'</small><button data-lane="'+row.index+'" data-lane-action="'+go+'" '+(!go?'disabled':'')+'>'+escapeHtml(live?F('К цели: ','Target: ')+t(row.target!.name):go?F('К рубежу обороны','Go to defense point'):F('Нет угрозы','No threat'))+'</button></div>';
+ }).join('');
+ if(html!==laneMarkup){const old=(document.activeElement as HTMLElement|null)?.dataset.lane;laneMarkup=html;$('laneRows').innerHTML=html;if(old!==undefined)$('laneRows').querySelector<HTMLElement>('[data-lane="'+old+'"]:not(:disabled)')?.focus({preventScroll:true});}
+}
+function openLanePanel(){const g=game;if(!laneAvailable(g))return;if(!mapExpanded)setBigMap(true);if(!mapExpanded)return;
+ $('laneTitle').textContent=F('Линии обороны','Defense lanes');$('laneHint').textContent=F('Бой продолжается. Враги сгруппированы по реальным воротам. Следующая волна показывает возможные направления, а не прогноз состава.','Battle continues. Foes are grouped by their actual gates. The next wave shows eligible directions, not predicted unit counts.');
+ $('laneClose').setAttribute('aria-label',F('К карте','Back to map'));$('lanePanel').hidden=false;renderLanePanel(true);$('laneClose').focus({preventScroll:true});
+}
+$('bigMapLanes').onclick=openLanePanel;$('laneClose').onclick=()=>closeLanePanel();
+$('lanePanel').addEventListener('pointerdown',e=>e.stopPropagation());
+$('laneRows').addEventListener('click',e=>{const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-lane]'),g=game;if(!button||button.disabled||!g||!laneAvailable(g)||!mapExpanded)return;
+ const row=laneSnapshot(g).find(x=>x.index===Number(button.dataset.lane));if(!row)return;
+ if(button.dataset.laneAction==='attack'&&row.target&&g.w.alive[row.target.id]&&g.w.gen[row.target.id]===row.target.gen){shopWant=null;groundGuide=null;sendCmd({t:'attack',target:row.target.id});tip(F('Линия: ','Lane: ')+laneName(row.id)+' · '+t(row.target.name),3);setBigMap(false);}
+ else if(button.dataset.laneAction==='intercept'&&!row.target&&(row.next||row.queued>0)&&row.intercept&&moveToGround(g,row.intercept)){tip(F('Рубеж: ','Defense point: ')+laneName(row.id),3);setBigMap(false);}
+ else renderLanePanel(true);
+});
+
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160,lastBastionMarkRadius=5;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
 let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null;half:number}[]=[];
@@ -1999,8 +2030,7 @@ function minimap() {
   else{drawIslandLayout(mmc,g.c.map,P,k);mmc.drawImage(minimapObstacleLayer(g,S),0,0);}
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
-  const next = g.wave + 1, dirs = [...g.c.waves.directions].reverse().find(d => next >= d.fromWave);
-  const open = new Set(fifth?.g!==g&&dirs&&(g.endless||g.wave<g.lastWave)?g.c.map.gateOrder.slice(0,dirs.count):[]);
+  const open = new Set(fifth?.g!==g?g.laneForecast().filter(l=>l.next).map(l=>l.id):[]);
   const imminent=g.nextWaveIn<=8;
   for (const gt of g.c.map.trainingArena?[]:(game?.c.map ?? content.map).gates) {
     if(!g.c.map.islands){mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();}
@@ -2564,7 +2594,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  if(mapExpanded){if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target')));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
+  if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target')));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
@@ -2626,7 +2656,7 @@ function hud() {
   const holdText=waveHold?waveHoldText(waveHold):'';
   const targetable=holding&&enemies>0,timer=$('cTimer');
   timer.classList.toggle('holding',holding);
-  if(targetable){timer.setAttribute('role','button');timer.tabIndex=0;}
+  const laneTap=laneAvailable(g)&&!targetable;timer.classList.toggle('lane-tap',laneTap);if(targetable||laneTap){timer.setAttribute('role','button');timer.tabIndex=0;}
   else{timer.removeAttribute('role');timer.removeAttribute('tabindex');}
   if(!storyBattle){
     for(const id of ['wave','sgWave']){
@@ -2642,7 +2672,7 @@ function hud() {
     preparing?F('Передышка','Prep time')+` · ${seconds}`+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     first&&next?F('Старт через ','Starts in ')+seconds+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     F(`Врагов ${enemies}`,`${enemies} foes`)+(next?F(` · Далее ${seconds}`,` · Next ${seconds}`)+(threat?` · ${threat}`:''):F(' · последняя',' · final wave')));
-  const timerLabel=storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):holding?holdText+(targetable?F('. Нажми, чтобы выбрать оставшегося врага.','. Select to target a remaining enemy.'):''):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`);
+  const timerLabel=(storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):holding?holdText+(targetable?F('. Нажми, чтобы выбрать оставшегося врага.','. Select to target a remaining enemy.'):''):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`))+(laneTap?F(' · Нажми для выбора линии',' · Select to choose a lane'):'');
   if(!same('timer-label',timerLabel)){$('cTimer').title=timerLabel;$('cTimer').setAttribute('aria-label',timerLabel);}
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   const gearNote=F(`Золото ${Math.floor(g.gold)}`,`Gold ${Math.floor(g.gold)}`)+(g.autoGear?' · '+F(`Снабженец включён · резерв ${g.gearReserve(g.autoGear.reserve)} з.`,`Quartermaster on · reserve ${g.gearReserve(g.autoGear.reserve)} g`):'');

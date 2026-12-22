@@ -987,6 +987,17 @@ export class Game {
     return this.state === 'playing' && (this.endless || this.wave < this.lastWave)
       ? this.waveObjective(this.wave + 1) : undefined;
   }
+  private waveOpenGateIndices(wave:number):number[]{
+    const dirs=[...this.c.waves.directions].reverse().find(d=>wave>=d.fromWave);
+    return dirs?this.c.map.gateOrder.slice(0,dirs.count).map(id=>this.c.map.gates.findIndex(g=>g.id===id)):[];
+  }
+  /** Read-only lane forecast. The next wave's open gates are fixed by the same
+   * rule used to spawn it. Only the current wave's already queued foes are counted. */
+  laneForecast():{id:string;next:boolean;queued:number}[]{
+    const next=new Set(this.state==='playing'&&(this.endless||this.wave<this.lastWave)?this.waveOpenGateIndices(this.wave+1):[]);
+    const counts=this.c.map.gates.map(()=>0);for(const s of this.queue)if(s.gate>=0&&s.gate<counts.length)counts[s.gate]++;
+    return this.c.map.gates.map((g,i)=>({id:g.id,next:next.has(i),queued:counts[i]}));
+  }
   private startWave() {
     const c = this.c, ec = c.economy;
     const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1;
@@ -1005,8 +1016,7 @@ export class Game {
     this.waveBastionHp = this.w.hp[this.bastionId]; this.waveDeaths = 0; this.waveSpawnedTick = -1; this.waveClearTick = -1;
     const w = ++this.wave;
     this.nextWaveIn = w < this.lastWave || this.endless ? this.diff.waveInterval : Infinity;
-    const dirs = [...c.waves.directions].reverse().find(d => w >= d.fromWave)!;
-    const open = c.map.gateOrder.slice(0, dirs.count).map(id => c.map.gates.findIndex(g => g.id === id));
+    const open = this.waveOpenGateIndices(w);
     const pool = this.enemyTypes.map((id, i) => ({ i, d: c.enemies[id] })).filter(e => !e.d.boss && e.d.fromWave <= w);
     const total = pool.reduce((a, e) => a + e.d.weight, 0);
     const ee = this.diff.extraEliteEvery;
