@@ -502,6 +502,7 @@ function tapAt(cx: number, cy: number) {
     const h = game.heroId, l = Math.hypot(w.x[h] - s.x, w.y[h] - s.y) || 1, k = Math.max(0, s.r - 1.2) / l;
     shopWant = s.id; sendCmd({ t: 'moveTo', x: s.x + (w.x[h] - s.x) * k, y: s.y + (w.y[h] - s.y) * k }); return;
   }
+  if(best<0&&!checkWalkableTap(game.c.map,p))return;
   shopWant = null;
   sendCmd(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
   if (best < 0 && view3d) r3d?.showMarker(p.x, p.y);
@@ -1502,6 +1503,11 @@ function minimap() {
   if (g.playerCount > 1) for (const id of g.heroIds()) if (id !== g.heroId && w.alive[id]) { mmc.fillStyle = '#5ab0ff'; mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), 3.5, 0, 7); mmc.fill(); }
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
 }
+function checkWalkableTap(map:MapDef,point:{x:number;y:number}):boolean{
+  if(landAt(map,point.x,point.y))return true;
+  tip(F('Здесь вода. Нажми на сушу или мост.','This is water. Tap land or a bridge.'),2.5);
+  return false;
+}
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation();
   const g=game;
@@ -1519,9 +1525,7 @@ mm.addEventListener('pointerdown', e => {
     r3d?.showMarker(goal.x,goal.y);
     return;
   }
-  if(map.islands&&!landAt(map,goal.x,goal.y)){
-    tip(F('Здесь вода. Нажми на сушу или мост.','This is water. Tap land or a bridge.'),2.5);return;
-  }
+  if(!checkWalkableTap(map,goal))return;
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
   if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){visitFarm(g);return;}
