@@ -1869,10 +1869,19 @@ importFile.onchange=async()=>{
   try{
     const imported=f.size<=800_000?parseExpedition(await f.text()):null;
     if(!imported){$('realmMsg').textContent='Это не резервная копия героев.';return;}
-    const keep=mergeExpedition(loadExpedition(),imported);
+    const before=loadExpedition();
+    const upgrades=Object.keys(imported.heroes).filter(id=>heroBuild(imported,id).xp>heroBuild(before,id).xp);
+    const details=upgrades.map(id=>`${t(content.heroes[id].name)}: ${heroBuild(before,id).xp} → ${heroBuild(imported,id).xp}`).join('\n');
+    const question=F('Импорт копии героев','Import hero backup')+'\n\n'+
+      (details?F('Будут заменены опыт и характеристики:','XP and attributes will be replaced:')+'\n'+details:F('Нет героев с большим опытом в копии.','No heroes have higher XP in the backup.'))+'\n\n'+
+      F('При равном или меньшем опыте остаётся местная сборка. Опыт не складывается. Незавершённый поход не переносится. Продолжить?','Equal or lower XP keeps the local build. XP is not combined. Unfinished expeditions are not transferred. Continue?');
+    if(!confirm(question)){$('realmMsg').textContent=F('Импорт отменён. Профиль не изменён.','Import cancelled. Profile unchanged.');return;}
+    const current=loadExpedition();
+    if(JSON.stringify(current)!==JSON.stringify(before)){$('realmMsg').textContent=F('Профиль изменился. Выберите копию ещё раз.','Profile changed. Choose the backup again.');return;}
+    const keep=mergeExpedition(current,imported);
     if(!writeExpedition(keep))throw new Error();
     if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
-    renderRealm();$('realmMsg').textContent='Копия загружена. Имеющийся прогресс не уменьшился.';
+    renderRealm();$('realmMsg').textContent=F(`Копия загружена. Улучшено героев: ${upgrades.length}.`,`Backup imported. Heroes upgraded: ${upgrades.length}.`);
   }catch{$('realmMsg').textContent='Не удалось прочитать или сохранить копию.';}
 };
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('realmOv').hidden){e.preventDefault();e.stopImmediatePropagation();closeRealm();}},{capture:true});

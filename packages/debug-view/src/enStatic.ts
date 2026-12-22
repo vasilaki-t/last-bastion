@@ -61,7 +61,7 @@ export const enStatic: Record<string, string> = {
   "Сбросить забег, не героя": "Reset run, keep hero",
   "Скачать резервную копию": "Download backup",
   "Загрузить копию": "Restore backup",
-  "Профиль хранится в этом браузере. Резервная копия переносит героев на другое устройство, но не синхронизирует их автоматически.": "Your profile is saved in this browser. Use a backup to transfer your heroes to another device. Progress does not sync automatically.",
+  "Профиль хранится в этом браузере. Копия переносит опыт и характеристики героев, но не незавершённый поход. При равном опыте остаётся местная сборка; опыт устройств не суммируется.": "Your profile is stored in this browser. The backup transfers hero XP and attributes, not unfinished expeditions. Equal XP keeps the local build; XP from different devices is not added together.",
   "Создать комнату": "Create room",
   "Код друга": "Friend’s room code",
   "Войти": "Join",
