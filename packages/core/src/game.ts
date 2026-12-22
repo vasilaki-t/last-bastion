@@ -7,11 +7,13 @@ import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilit
 import type { StatKey, ItemDef } from '@lb/content';
 import { chapterEquipment } from './itemRoutes';
 import { islandRoute, landAt, landCrossing, obstacles, type Obstacle } from './props';
+import {terrainPath} from './terrainPath';
 import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
 import {evaluateContract,contractTier,type ContractProgress} from './expeditionContracts';
+import {expeditionRouteChapter} from './expeditionRoutes';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean }
@@ -230,7 +232,7 @@ export class Game {
     if(this.expeditionHeroTuning) c={...c,heroes:expeditionHeroes};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
-    this.chapter = chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0];
+    this.chapter = this.expedition?expeditionRouteChapter(this.expedition.route):(chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0]);
     if(opts.storyMap&&!this.expedition)c={...c,map:opts.storyMap};
     else if (this.chapter.map !== 'map') c = { ...c, map: maps[this.chapter.map] ?? c.map };
     this.c = c;
@@ -507,6 +509,7 @@ export class Game {
   }
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
   private bridgeRoute:{x:number;y:number}[]=[];
+  private terrainSample:{x:number;y:number;tick:number}|null=null;
   /** A read-only copy for a route drawn on the story minimap. */
   /** The explicitly selected enemy, never an automatically acquired or recycled entity. */
   focusedEnemy():number {
@@ -646,6 +649,7 @@ export class Game {
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
       else if (c.t === 'moveTo') {
         if(this.c.map.islands){this.bridgeRoute=islandRoute(this.c.map,this.w.x[this.heroId],this.w.y[this.heroId],c.x,c.y);this.heroMoveTo=this.bridgeRoute.shift()??null;}
+        else if(this.expedition?.route){this.bridgeRoute=terrainPath(this.c.map,{x:this.w.x[this.heroId],y:this.w.y[this.heroId]},{x:c.x,y:c.y},this.w.r[this.heroId]);this.heroMoveTo=this.bridgeRoute.shift()??{x:c.x,y:c.y};}
         else {this.bridgeRoute=[];this.heroMoveTo={x:c.x,y:c.y};}
         this.focus=-1;
       }
@@ -653,7 +657,7 @@ export class Game {
         if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) {
           const gen=this.w.gen[c.target];
           // Repeated taps on the same enemy must not restart an island crossing.
-          if(!this.c.map.islands||this.focus!==c.target||this.focusGen!==gen){
+          if((!this.c.map.islands&&!this.expedition?.route)||this.focus!==c.target||this.focusGen!==gen){
             this.heroMoveTo=null;this.bridgeRoute=[];
           }
           this.focus=c.target;this.focusGen=gen;
@@ -1147,6 +1151,16 @@ export class Game {
     if (w.stun[h] > 0) { w.stun[h] -= this.dt; return; }
 
     let { dx, dy } = this.heroMove, moving = false;
+    // Collision or a moving enemy may push a hero off an otherwise valid detour.
+    // Replan only when a real move order has made no progress for a full second.
+    if(this.expedition?.route&&!c.map.islands&&this.tick%20===0){
+      const sample=this.terrainSample;this.terrainSample={x:w.x[h],y:w.y[h],tick:this.tick};
+      if(!dx&&!dy&&this.heroMoveTo&&sample&&this.tick-sample.tick===20&&Math.hypot(w.x[h]-sample.x,w.y[h]-sample.y)<.25){
+        const goal=this.bridgeRoute[this.bridgeRoute.length-1]??this.heroMoveTo;
+        const path=terrainPath(c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h]);
+        if(path.length){this.bridgeRoute=path;this.heroMoveTo=this.bridgeRoute.shift()!;}
+      }
+    }
     const l = Math.hypot(dx, dy);
     if (l > 0) {
       if (l > 1) { dx /= l; dy /= l; }
@@ -1169,7 +1183,7 @@ export class Game {
     const riftWarning=t<0?this.storyRiftMark():null;
     const holdOutsideRift=!!riftWarning&&Math.hypot(w.x[h]-riftWarning.x,w.y[h]-riftWarning.y)>riftWarning.r+w.r[h];
     if (t < 0) {
-      if(this.focus>=0&&c.map.islands){this.heroMoveTo=null;this.bridgeRoute=[];}
+      if(this.focus>=0&&(c.map.islands||this.expedition?.route)){this.heroMoveTo=null;this.bridgeRoute=[];}
       this.focus = -1;
       const look = (moving || holdAfterDodge || holdOutsideRift) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
@@ -1184,8 +1198,9 @@ export class Game {
       return;
     }
     const islandFocus=this.focus===t&&!!c.map.islands;
+    const terrainFocus=this.focus===t&&!!this.expedition?.route&&!c.map.islands;
     if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) {
-      if(islandFocus){this.heroMoveTo=null;this.bridgeRoute=[];}
+      if(islandFocus||terrainFocus){this.heroMoveTo=null;this.bridgeRoute=[];}
       if (w.atkCd[h] <= 0) this.attack(h, t);
     } else if (!moving && !holdAfterDodge) {
       if(islandFocus&&!landCrossing(c.map,w.x[h],w.y[h],w.x[t],w.y[t])){
@@ -1193,6 +1208,12 @@ export class Game {
           this.bridgeRoute=islandRoute(c.map,w.x[h],w.y[h],w.x[t],w.y[t]);
           this.heroMoveTo=this.bridgeRoute.shift()??null;
         }
+      }else if(terrainFocus){
+        if(this.tick%20===0){
+          this.bridgeRoute=terrainPath(c.map,{x:w.x[h],y:w.y[h]},{x:w.x[t],y:w.y[t]},w.r[h]);
+          if(this.bridgeRoute.length>1||(this.bridgeRoute.length===1&&Math.hypot(this.bridgeRoute[0].x-w.x[t],this.bridgeRoute[0].y-w.y[t])>.1))this.heroMoveTo=this.bridgeRoute.shift()??null;else this.bridgeRoute=[];
+        }
+        if(!this.heroMoveTo)this.moveToward(h,w.x[t],w.y[t],runSpeed);
       }else this.moveToward(h,w.x[t],w.y[t],runSpeed);
     }
   }
