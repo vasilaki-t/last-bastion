@@ -2011,6 +2011,7 @@ function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoi
     button.onclick=()=>{
       fifthRoute.value=value;
       $('fifthRouteCards').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+      if(route&&p){$('fifthMapArt').innerHTML=fifthMapBriefing(p.stage,displayLocale()!=='ru-RU',{...p,path:value==='sheltered'?'sheltered':'short'});($('fifthMapBrief') as HTMLDetailsElement).open=true;}
     };
     return button;
   }):[]));
@@ -2168,7 +2169,7 @@ function openFifth(){
   const isKeep=!!p?.sunken, english=displayLocale()!=='ru-RU';
   $('fifthMapTitle').textContent=isKeep?F('Карта: Затопленная крепость','Map: Sunken Keep'):
     F('Карта текущего этапа: ','Current mission map: ')+t(mapChapter?.name??'');
-  $('fifthMapArt').innerHTML=$('fifthMapBrief').hidden?'':isKeep?sunkenKeepBriefing(english):fifthMapBriefing(stage,english);
+  $('fifthMapArt').innerHTML=$('fifthMapBrief').hidden?'':isKeep?sunkenKeepBriefing(english):fifthMapBriefing(stage,english,p?{...p,path:pickRoute?(p.path??'short'):p.path}:undefined);
   $('fifthKeepBrief').hidden=isKeep||stage<SUNKEN_STAGE||!!fifthBreak||!!fifthPracticeRetry||!!fifthLastReplay;
   $('fifthKeepTitle').textContent=F('Дополнительная карта: Затопленная крепость','Optional map: Sunken Keep');
   $('fifthKeepArt').innerHTML=$('fifthKeepBrief').hidden?'':sunkenKeepBriefing(english);

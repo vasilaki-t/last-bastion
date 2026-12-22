@@ -1,4 +1,4 @@
-import { content, sunkenKeep } from '@lb/content';
+import { content, sunkenKeep, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
 
@@ -64,6 +64,20 @@ type EnemyRef={id:number;gen:number};
 type RescueSpot=Point&{key:Rescue;guards:EnemyRef[];rescued:boolean};
 const d=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const xy=(p:readonly number[]):Point=>({x:p[0],y:p[1]});
+export type FifthRouteName='short'|'sheltered'|'ridge';
+export function fifthRouteName(p:Pick<FifthCheckpoint,'smith'|'healer'|'path'>):FifthRouteName{
+  return p.smith&&p.healer&&p.path?p.path:p.smith?'short':p.healer?'sheltered':'ridge';
+}
+/** Actual wagon waypoints; also used by the pre-mission map. */
+export function fifthEscortRoute(stage:number,map:MapDef,name:FifthRouteName):Point[]{
+  if(stage===2){
+    const road=map.gates[name==='short'?1:name==='sheltered'?0:2].road;
+    return road.slice(name==='short'?3:2,-1).map(xy);
+  }
+  const mission=fifthMission(stage);
+  return mission?.kind==='escort'?map.gates[mission.escortGate??1].road.slice(1,-1).map(xy):[];
+}
+
 const lateAttackSites=[[-20,0],[0,20],[21,0],[0,-21]];
 const safeDefense=[{x:-16,y:0},{x:0,y:16},{x:17,y:0}];
 export function lastConvoyAid(p:FifthCheckpoint):Rescue|null{
@@ -256,7 +270,7 @@ export class FifthBattle {
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
     this.chapter=fifthMapChapterId(stage);
-    this.routeName=this.smith&&this.healer&&checkpoint.path?checkpoint.path:this.smith?'short':this.healer?'sheltered':'ridge';
+    this.routeName=fifthRouteName(checkpoint);
     this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.storyShopChapter=Math.min(5,this.mission?.chapter??this.chapter);
@@ -284,8 +298,7 @@ export class FifthBattle {
         this.bonusActive=true;
         this.startMissionEncounter(keepEncounters[0]);
       } else if(this.mission.kind==='escort'){
-        const road=g.c.map.gates[this.mission.escortGate??1].road;
-        this.route.push(...road.slice(1,-1).map(xy));
+        this.route.push(...fifthEscortRoute(stage,g.c.map,this.routeName));
         Object.assign(this.wagon,this.route[0]);
         g.w.x[g.heroId]=this.wagon.x+(this.wagon.x>0?-2:2);
         g.w.y[g.heroId]=this.wagon.y;
@@ -309,9 +322,7 @@ export class FifthBattle {
         if(!g.hero.items.includes(checkpoint.openingReward)&&!g.hero.backpack.includes(checkpoint.openingReward))g.buy(checkpoint.openingReward,true);
       }
     } else if(stage===2){
-      const points=g.c.map.gates[this.routeName==='short'?1:this.routeName==='sheltered'?0:2].road;
-      const first=this.routeName==='short'?3:2;
-      this.route.push(...points.slice(first,-1).map(xy));
+      this.route.push(...fifthEscortRoute(stage,g.c.map,this.routeName));
       Object.assign(this.wagon,this.route[0]);
       const h=g.heroId;
       g.w.x[h]=this.wagon.x>0?this.wagon.x-3:this.wagon.x+3;g.w.y[h]=this.wagon.y;

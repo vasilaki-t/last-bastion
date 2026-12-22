@@ -18,3 +18,18 @@ it('draws the real battlefield geometry in the briefing for every main mission',
   }
   expect(fifthMapBriefing(FIFTH_TOTAL,true)).toBe('');
 });
+
+it('highlights the exact wagon waypoints for every escort and alternate pass route',()=>{
+  const root:FifthCheckpoint={version:1,hero:'warrior',seed:19,stage:0,smith:true,healer:true};
+  const carry=new FifthBattle(root).g.carryOut();
+  const choices=[{smith:true,healer:true,path:'short' as const},{smith:true,healer:true,path:'sheltered' as const},{smith:false,healer:false}];
+  for(let stage=0;stage<FIFTH_TOTAL;stage++)for(const choice of choices){
+    const battle=new FifthBattle({...root,stage,carry,...choice});
+    const svg=fifthMapBriefing(stage,true,choice);
+    if(battle.route.length){
+      expect(svg).toContain(`data-stage-escort points="${battle.route.map(p=>`${p.x},${p.y}`).join(' ')}"`);
+      expect(svg).toContain('data-escort-legend');
+    }else expect(svg).not.toContain('data-stage-escort');
+  }
+  expect(fifthMapBriefing(2,true,choices[0])).not.toEqual(fifthMapBriefing(2,true,choices[1]));
+});
