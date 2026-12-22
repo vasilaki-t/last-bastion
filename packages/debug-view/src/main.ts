@@ -1415,9 +1415,8 @@ function atFarm(g: Game) {
 function visitFarm(g: Game) {
   if (g.farmLocked) { tip(farmLabel(g),4); return; }
   shopWant = null;
-  sendCmd({ t: 'moveTo', ...g.farm });
-  r3d?.showMarker(g.farm.x, g.farm.y);
-  tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Следующая группа вступает в бой сразу и будет сильнее. Волны продолжаются.`, 4);
+  if(moveToGround(g,g.farm))
+    tip(g.farmCooldown > 0 ? farmLabel(g) : `Ферма: побеждайте слабых врагов за ${g.farmGold} золота. Следующая группа вступает в бой сразу и будет сильнее. Волны продолжаются.`, 4);
 }
 $('farmBtn').onclick = () => { if (game?.state === 'playing' && game.w.alive[game.heroId]) visitFarm(game); };
 $('farmReturn').onclick = () => {
@@ -1425,11 +1424,10 @@ $('farmReturn').onclick = () => {
   if (!g || g.state !== 'playing' || !g.w.alive[g.heroId] || !atFarm(g)) return;
   const w = g.w, b = g.bastionId;
   const dx = g.farm.x - w.x[b], dy = g.farm.y - w.y[b], length = Math.hypot(dx, dy) || 1;
-  const distance = w.r[b] + w.r[g.heroId] + 1;
+  const distance = w.r[b] + w.r[g.heroId] + 1.5;
   const x = w.x[b] + dx / length * distance, y = w.y[b] + dy / length * distance;
   shopWant = null; // Return ready to fight, without opening a shop over the battlefield.
-  sendCmd({ t: 'moveTo', x, y });
-  r3d?.showMarker(x, y);
+  moveToGround(g,{x,y});
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
@@ -1586,10 +1584,10 @@ function checkWalkableTap(map:MapDef,point:{x:number;y:number}):boolean{
 }
 // Free ground clicks are unchanged. Obstacle targets snap to nearby open ground, preserving normal recorded commands.
 function moveToGround(g:Game,p:{x:number;y:number}){
-  if(!checkWalkableTap(g.c.map,p))return;
+  if(!checkWalkableTap(g.c.map,p))return false;
   const h=g.heroId,w=g.w;
   const goal=groundTapGoal(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
-  if(!goal){tip(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'),2.5);return;}
+  if(!goal){tip(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'),2.5);return false;}
   shopWant=null;
   if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2);
   const path=!net&&!g.c.map.islands?storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h]):null;
@@ -1598,7 +1596,7 @@ function moveToGround(g:Game,p:{x:number;y:number}){
     groundGuide=plan;issueGuideWaypoint(plan);
     tip(F('Обхожу препятствие.','Going around the obstacle.'),2);
   }else sendCmd({t:'moveTo',x:goal.x,y:goal.y});
-  r3d?.showMarker(goal.x,goal.y);
+  r3d?.showMarker(goal.x,goal.y);return true;
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation();
