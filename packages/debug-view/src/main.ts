@@ -1408,9 +1408,13 @@ $('farmReturn').onclick = () => {
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
-let mmT = 0;
+let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null;
 function minimap() {
-  const g = game; if (!g || ++mmT % 3) return;
+  const g=game;
+  if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;return;}
+  const now=performance.now();
+  if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
+  lastMinimapAt=now;lastMinimapGame=g;
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
   const winter = g.chapter.theme === 'winter';
   const ash = g.chapter.theme === 'ash';
@@ -1615,7 +1619,7 @@ function bossHud() {
   $('bossHp').style.width = percent.toFixed(1) + '%';
 }
 // DOM writes only when a value changes (writing every frame costs layout/parse time on phones).
-const domLast = new Map<string, string>(); let mmTick = 0;
+const domLast = new Map<string, string>();
 const same = (k: string, v: string) => { if (domLast.get(k) === v) return true; domLast.set(k, v); return false; };
 const T = (id: string, v: string) => { if (!same('t' + id, v)) $(id).textContent = v; };
 const Hh = (id: string, v: string) => { if (!same('h' + id, v)) $(id).innerHTML = v; };
@@ -1636,7 +1640,7 @@ function hud() {
   const storyBattle=fifth?.g===g ? fifth : null;
   if(storyBattle) renderFifthHud(storyBattle);
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
-  renderShop(); renderGrow(); renderBoons(); if ((mmTick += 1) % 6 === 0) minimap(); // the minimap at ~10 fps is plenty
+  renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
   const objective = g.nextWaveObjective(), threat = objective === 'rush' ? 'Гончие' : objective === 'siege' ? 'Катапульты' : '';
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
