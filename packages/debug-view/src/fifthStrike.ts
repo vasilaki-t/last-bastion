@@ -1,6 +1,7 @@
 import { content, sunkenKeep, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
+import {marchDef,marchChoice,marchEnemies,validMarches,type MarchChoices} from './fifthMarches';
 
 export const SUNKEN_STAGE=9;
 export const SUNKEN_NAME={ru:'Затопленная крепость',en:'Sunken Keep'};
@@ -23,7 +24,7 @@ export const FIFTH_TOTAL=stages.length+chronicle.length, FIFTH_BONUSES=chronicle
 export function fifthMission(stage:number):ChronicleMission|undefined{return chronicle[stage-stages.length];}
 export const fifthMapChapterId=(stage:number)=>fifthMission(stage)?.map??(stage<2?1:2);
 export type FifthCheckpoint={
-  version:1; guided?:true; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; carry?:Carry[];
+  version:1; guided?:true; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; marches?:MarchChoices; carry?:Carry[];
 };
 export function readFifth(raw:string|null):FifthCheckpoint|null {
   try{
@@ -32,6 +33,7 @@ export function readFifth(raw:string|null):FifthCheckpoint|null {
       !Number.isInteger(p.stage)||p.stage<0||p.stage>FIFTH_TOTAL||typeof p.smith!=='boolean'||typeof p.healer!=='boolean'||(p.path!==undefined&&p.path!=='short'&&p.path!=='sheltered')||(p.tactic!==undefined&&p.tactic!=='provisions'&&p.tactic!=='scouts'))return null;
     if((p.bonusRequested!==undefined&&typeof p.bonusRequested!=='boolean')||(p.stars!==undefined&&(!Array.isArray(p.stars)||p.stars.length>FIFTH_TOTAL||p.stars.some(i=>!Number.isInteger(i)||i<4||i>=p.stage))))return null;
     if((p.guided!==undefined&&p.guided!==true)||(p.openingReward!==undefined&&(!p.guided||p.openingReward!=='boots'&&p.openingReward!=='iron_helm')))return null;
+    if(p.marches!==undefined&&!validMarches(p.marches,p.stage))return null;
     if(p.sunken!==undefined&&(p.sunken!==true||p.stage!==SUNKEN_STAGE||!p.bonusRequested))return null;
     if(p.stage>0&&(!p.carry?.[0]||p.carry[0].heroClass!==p.hero||!Array.isArray(p.carry[0].hero?.items)||
       !Array.isArray(p.carry[0].hero?.backpack)))return null;
@@ -41,23 +43,33 @@ export function readFifth(raw:string|null):FifthCheckpoint|null {
 export function fifthReplayCheckpoint(current:FifthCheckpoint|null,stage:number):FifthCheckpoint|null{
   if(!current?.carry?.length||current.sunken||!Number.isInteger(stage)||stage<2||stage>=current.stage||stage>=FIFTH_TOTAL)return null;
   return {...current,stage,tactic:undefined,bonusRequested:undefined,sunken:undefined,
-    stars:current.stars?.filter(value=>value<stage)};
+    stars:current.stars?.filter(value=>value<stage),...(current.marches?{marches:Object.fromEntries(Object.entries(current.marches).filter(([key])=>Number(key)<stage))}:{})};
 }
-export type FifthReplayChoice='same'|'short'|'sheltered'|'provisions'|'scouts';
+export type FifthReplayChoice='same'|'short'|'sheltered'|'provisions'|'scouts'|'flank'|'flank-provisions'|'flank-scouts';
 export function fifthReplayChoices(p:FifthCheckpoint):FifthReplayChoice[]{
   if(p.stage===2&&p.smith&&p.healer)return ['short','sheltered'];
+  if(marchDef(p.stage))return fifthMission(p.stage)?.choice?['provisions','scouts','flank-provisions','flank-scouts']:['same','flank'];
   if(fifthMission(p.stage)?.choice)return ['provisions','scouts'];
   return ['same'];
 }
 export function fifthReplayWithChoice(p:FifthCheckpoint,choice:FifthReplayChoice):FifthCheckpoint{
   if(!fifthReplayChoices(p).includes(choice))return p;
+  if(marchDef(p.stage)){
+    const flank=choice==='flank'||choice==='flank-provisions'||choice==='flank-scouts';
+    return {...p,marches:{...p.marches,[p.stage]:flank?'flank':'main'},
+      ...(fifthMission(p.stage)?.choice?{tactic:choice==='scouts'||choice==='flank-scouts'?'scouts' as const:'provisions' as const}:{})};
+  }
   return choice==='short'||choice==='sheltered'?{...p,path:choice}:
     choice==='provisions'||choice==='scouts'?{...p,tactic:choice}:p;
+}
+export function fifthReplaySelected(p:FifthCheckpoint):FifthReplayChoice{
+  if(marchDef(p.stage)&&marchChoice(p.stage,p.marches)==='flank')return fifthMission(p.stage)?.choice?p.tactic==='scouts'?'flank-scouts':'flank-provisions':'flank';
+  return p.stage===2?p.path??'same':p.tactic??'same';
 }
 export function fifthReplayFollowups(p:FifthCheckpoint):FifthReplayChoice[]{
   const options=fifthReplayChoices(p);
   if(options.length<2)return options;
-  const selected=p.stage===2?p.path:p.tactic;
+  const selected=fifthReplaySelected(p);
   return selected&&options.includes(selected)?[selected,...options.filter(choice=>choice!==selected)]:options;
 }
 type EnemyRef={id:number;gen:number};
@@ -69,13 +81,19 @@ export function fifthRouteName(p:Pick<FifthCheckpoint,'smith'|'healer'|'path'>):
   return p.smith&&p.healer&&p.path?p.path:p.smith?'short':p.healer?'sheltered':'ridge';
 }
 /** Actual wagon waypoints; also used by the pre-mission map. */
-export function fifthEscortRoute(stage:number,map:MapDef,name:FifthRouteName):Point[]{
+export function fifthEscortRoute(stage:number,map:MapDef,name:FifthRouteName,marches?:MarchChoices):Point[]{
   if(stage===2){
     const road=map.gates[name==='short'?1:name==='sheltered'?0:2].road;
     return road.slice(name==='short'?3:2,-1).map(xy);
   }
   const mission=fifthMission(stage);
-  return mission?.kind==='escort'?map.gates[mission.escortGate??1].road.slice(1,-1).map(xy):[];
+  if(mission?.kind!=='escort')return [];
+  const flank=marchChoice(stage,marches)==='flank',def=marchDef(stage);
+  const road=map.gates[flank&&def?def.gate:mission.escortGate??1].road;
+  const points=road.slice(1,-1).map(xy);
+  // The detour begins farther out on the actual road, not in unwalkable terrain.
+  if(flank)points.unshift({x:(road[0][0]+road[1][0])/2,y:(road[0][1]+road[1][1])/2});
+  return points;
 }
 
 const lateAttackSites=[[-20,0],[0,20],[21,0],[0,-21]];
@@ -146,7 +164,7 @@ export class FifthBattle {
       !this.g.w.alive[this.g.heroId]||this.wait<=0||this.remaining())return null;
     const spec=m.encounters[this.wave];if(!spec)return null;
     return {...xy(spec.at??lateAttackSites[this.wave%4]),label:spec.label??m.title,
-      siege:brokeSiegeReserve(this.checkpoint)&&this.wave+1===FINALE_SIEGE_WAVE?0:spec.enemies.filter(id=>id==='catapult').length,boss:spec.boss};
+      siege:brokeSiegeReserve(this.checkpoint)&&this.wave+1===FINALE_SIEGE_WAVE?0:marchEnemies(this.checkpoint.stage,this.wave+1,this.checkpoint.marches,spec.enemies).filter(id=>id==='catapult').length,boss:spec.boss};
   }
   callIncomingAttack(){
     if(!this.incomingAttack)return false;
@@ -298,7 +316,7 @@ export class FifthBattle {
         this.bonusActive=true;
         this.startMissionEncounter(keepEncounters[0]);
       } else if(this.mission.kind==='escort'){
-        this.route.push(...fifthEscortRoute(stage,g.c.map,this.routeName));
+        this.route.push(...fifthEscortRoute(stage,g.c.map,this.routeName,checkpoint.marches));
         Object.assign(this.wagon,this.route[0]);
         g.w.x[g.heroId]=this.wagon.x+(this.wagon.x>0?-2:2);
         g.w.y[g.heroId]=this.wagon.y;
@@ -322,7 +340,7 @@ export class FifthBattle {
         if(!g.hero.items.includes(checkpoint.openingReward)&&!g.hero.backpack.includes(checkpoint.openingReward))g.buy(checkpoint.openingReward,true);
       }
     } else if(stage===2){
-      this.route.push(...fifthEscortRoute(stage,g.c.map,this.routeName));
+      this.route.push(...fifthEscortRoute(stage,g.c.map,this.routeName,checkpoint.marches));
       Object.assign(this.wagon,this.route[0]);
       const h=g.heroId;
       g.w.x[h]=this.wagon.x>0?this.wagon.x-3:this.wagon.x+3;g.w.y[h]=this.wagon.y;
@@ -450,7 +468,8 @@ export class FifthBattle {
     this.boss=null;this.ward=null;this.wardGuards=[];this.bossWardOff=false;g.storyWard=undefined;g.storyStorm=undefined;g.storyRift=undefined;g.storyBog=undefined;g.storyCaptainEcho=undefined;this.lightningOpenedUntil=0;
     const suppressSiege=!override&&(roadHomeScouts(this.checkpoint)&&this.wave===3||
       brokeSiegeReserve(this.checkpoint)&&this.wave===FINALE_SIEGE_WAVE);
-    const enemies=suppressSiege?spec.enemies.map(id=>id==='catapult'?'crossbow':id):spec.enemies;
+    const original=suppressSiege?spec.enemies.map(id=>id==='catapult'?'crossbow':id):spec.enemies;
+    const enemies=this.bonusActive||this.checkpoint.sunken?original:marchEnemies(this.checkpoint.stage,this.wave,this.checkpoint.marches,original);
     this.waveGuards=enemies.filter(id=>g.enemyTypes.includes(id)).map((id,i)=>{
       const a=i*2.399, r=3+i*.5;
       const ref=this.spawn(id,x+Math.cos(a)*r,y+Math.sin(a)*r,0.38), e=ref.id;

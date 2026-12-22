@@ -8,7 +8,7 @@ export function fifthMapChapter(stage:number){
   return chapters.find(c=>c.id===fifthMapChapterId(stage))??chapters[0];
 }
 
-export function fifthMapBriefing(stage:number,english:boolean,choice?:Pick<FifthCheckpoint,'smith'|'healer'|'path'>):string {
+export function fifthMapBriefing(stage:number,english:boolean,choice?:Pick<FifthCheckpoint,'smith'|'healer'|'path'|'marches'>):string {
   const chapter=fifthMapChapter(stage);
   if(!chapter)return '';
   const map=maps[chapter.map]??content.map,half=map.size/2;
@@ -17,7 +17,7 @@ export function fifthMapBriefing(stage:number,english:boolean,choice?:Pick<Fifth
     ash:['#402e2c','#bb7254'],swamp:['#35453d','#9c9271'],desert:['#816c47','#e7cb8b']
   }[chapter.theme]??['#33483c','#b7a477'];
   const road=map.gates.map(g=>`<polyline data-stage-road="${g.id}" points="${g.road.map(q=>q.join(',')).join(' ')}" stroke="${theme[1]}" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`).join('');
-  const route=fifthEscortRoute(stage,map,fifthRouteName(choice??{smith:false,healer:false}));
+  const route=fifthEscortRoute(stage,map,fifthRouteName(choice??{smith:false,healer:false}),choice?.marches);
   const routeLength=Math.round(route.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-route[i].x,p.y-route[i].y),0));
   const routeArt=route.length>1?`<polyline data-stage-escort points="${route.map(p=>`${p.x},${p.y}`).join(' ')}" stroke="#222d3c" stroke-width="5.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${route.map(p=>`${p.x},${p.y}`).join(' ')}" stroke="#a4ebff" stroke-width="2.7" stroke-dasharray="3 1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${route.map((p,i)=>`<g transform="translate(${p.x} ${p.y})"><circle r="3.2" fill="${i===route.length-1?'#d4f0af':'#223e52'}" stroke="#d2f7ff" stroke-width=".65"/><text text-anchor="middle" y="1" fill="${i===route.length-1?'#243322':'#eefcff'}" font-size="2.9" font-weight="bold">${i+1}</text></g>`).join('')}`:'';
   const gates=map.gates.map(g=>`<circle data-stage-gate="${g.id}" cx="${g.road[0][0]}" cy="${g.road[0][1]}" r="3.5" fill="#6a4a8a" stroke="#dec5f1" stroke-width=".8"/>`).join('');

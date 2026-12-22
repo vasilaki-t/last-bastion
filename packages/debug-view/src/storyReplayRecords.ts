@@ -1,13 +1,13 @@
 import {content} from '@lb/content';
-import {FIFTH_TOTAL,fifthReplayChoices,type FifthCheckpoint} from './fifthStrike';
+import {FIFTH_TOTAL,fifthReplayChoices,fifthReplaySelected,type FifthCheckpoint} from './fifthStrike';
 
 export const STORY_REPLAY_RECORD_KEY='lb_fifth_replay_records_v1';
 export type ReplayScore={falls:number;ms:number};
 export type ReplayRecords=Partial<Record<string,ReplayScore>>;
-const modes=new Set(['short','sheltered','provisions','scouts','same']);
+const modes=new Set(['short','sheltered','provisions','scouts','same','flank','flank-provisions','flank-scouts']);
 export function replayRecordId(p:FifthCheckpoint){
   const options=fifthReplayChoices(p);
-  const selected=p.stage===2?p.path:p.tactic;
+  const selected=fifthReplaySelected(p);
   return `${p.hero}:${p.stage}:${selected&&options.includes(selected)?selected:'same'}`;
 }
 const validId=(key:string)=>{

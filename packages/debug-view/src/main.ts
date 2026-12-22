@@ -16,6 +16,7 @@ import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replay
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { fifthMapBriefing,fifthMapChapter } from './fifthMapBriefing';
+import {marchDef,marchChoice,marchAid} from './fifthMarches';
 import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
@@ -2457,6 +2458,23 @@ function renderStoryStarters(){
   syncStarterChoice();
 }
 fifthHero.addEventListener('change',syncStarterChoice);
+let selectedMarch:'main'|'flank'='main';
+function renderFifthMarch(p:FifthCheckpoint|null){
+ const stage=p?.stage??0,def=marchDef(stage),section=$('fifthMarchLabel'),cards=$('fifthMarchCards');
+ section.hidden=!p||!def||!!p.sunken;
+ selectedMarch=marchChoice(stage,p?.marches);
+ if(section.hidden){cards.replaceChildren();return;}
+ T('fifthMarchPrompt',F('Выбери маршрут обоза','Choose the convoy route'));
+ const rows=[['main',F('Основная дорога','Main road'),F('Быстрее, меньше врагов. Следующий отряд в полном составе.','Faster, fewer enemies. The next enemy force stays intact.')],['flank',fifthText(def!.name),fifthText(def!.detail)]] as const;
+ cards.replaceChildren(...rows.map(([value,title,detail])=>{
+   const b=document.createElement('button');b.type='button';b.dataset.march=value;b.setAttribute('aria-pressed',String(selectedMarch===value));
+   const name=document.createElement('b');name.textContent=title;const note=document.createElement('small');note.textContent=detail;b.append(name,note);
+   b.onclick=()=>{selectedMarch=value;cards.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+    $('fifthMapArt').innerHTML=fifthMapBriefing(stage,displayLocale()!=='ru-RU',{...p!,marches:{...p!.marches,[stage]:value}});
+    ($('fifthMapBrief') as HTMLDetailsElement).open=true;
+   };return b;
+ }));
+}
 function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoint|null,route:boolean){
   const tactical=!!m?.choice;
   const rows=tactical?[
@@ -2543,7 +2561,8 @@ function renderReplayFollowups(){
   parent.setAttribute('aria-label',F('Ещё раз пройти этап','Replay this stage again'));
   const labels={
     same:F('Повторить этот этап','Replay this stage'),short:F('Короткая тропа','Shortcut'),
-    sheltered:F('Укрытая тропа','Sheltered route'),provisions:F('Припасы','Supplies'),scouts:F('Разведка','Scouts')
+    sheltered:F('Укрытая тропа','Sheltered route'),provisions:F('Припасы','Supplies'),scouts:F('Разведка','Scouts'),flank:F('Обход','Flank'),
+    'flank-provisions':F('Обход: припасы','Flank: supplies'),'flank-scouts':F('Обход: разведка','Flank: scouts')
   };
   parent.replaceChildren(...fifthReplayFollowups(p).map((choice,i)=>{
     const button=document.createElement('button');button.type='button';button.dataset.followup=choice;
@@ -2642,6 +2661,7 @@ function openFifth(){
   renderFifthEnding(p);
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
   $('fifthIntro').textContent=p?.sunken?fifthText(SUNKEN_NAME)+'\n'+F('Три острова занял осадный резерв. Иди по мостам и зачисти все метки.','The siege reserve holds three islands. Cross the bridges and clear every marked site.'):(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');
+  const routeAid=p?marchAid(stage,p.marches):null;if(routeAid)$('fifthIntro').textContent+='\n\n'+fifthText(routeAid.description);
   const finaleAid=p?lastConvoyAid(p):null;
   if(finaleAid)$('fifthIntro').textContent+='\n\n'+(finaleAid==='smith'?
     F('Спасённый кузнец укрепил колёса: обоз идёт на 20% быстрее.','The rescued blacksmith reinforced the wheels: the convoy moves 20% faster.'):
@@ -2690,13 +2710,15 @@ function openFifth(){
       status.textContent=i<stage?F('Пройдено','Completed'):i===stage?F('Далее','Next'):F('Впереди','Upcoming');
       if(i===stage)row.setAttribute('aria-current','step');
       if(p?.stars?.includes(i))status.textContent+=' ★';
+      if(i<stage&&marchChoice(i,p?.marches)==='flank')status.textContent+=' · '+fifthText(marchDef(i)!.name);
       row.append(title,status);
       const replay=fifthReplayCheckpoint(p,i);
       if(replay){
         const names={
           same:F('Повторить','Replay'),short:F('Повтор: короткая тропа','Replay: shortcut'),
           sheltered:F('Повтор: укрытая тропа','Replay: sheltered route'),
-          provisions:F('Повтор: припасы','Replay: supplies'),scouts:F('Повтор: разведка','Replay: scouts')
+          provisions:F('Повтор: припасы','Replay: supplies'),scouts:F('Повтор: разведка','Replay: scouts'),flank:F('Повтор: обход','Replay: flank'),
+          'flank-provisions':F('Обход: припасы','Flank: supplies'),'flank-scouts':F('Обход: разведка','Flank: scouts')
         };
         const variants=fifthReplayChoices(replay);
         const buttons=variants.map(choice=>{
@@ -2737,7 +2759,7 @@ function openFifth(){
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
   $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
-  renderFifthRouteCards(m,p,pickRoute);
+  renderFifthRouteCards(m,p,pickRoute);renderFifthMarch(p);
   $('fifthPlay').hidden=stage>=FIFTH_TOTAL;
   $('fifthPlay').textContent=fifthBreak?(fifthBreak.outcome==='lost'?F('Повторить этап','Retry stage'):F('Продолжить','Continue')):
     stage===0?F('Играть: спасение кузнеца','Play: rescue the blacksmith'):F('Начать этап','Start stage');
@@ -2758,7 +2780,7 @@ function openFifth(){
     $('fifthProgress').hidden=best===undefined;
     if(best!==undefined)T('fifthProgress',F('Личный рекорд: ','Personal best: ')+frostTime(best));
     T('fifthClose',F('К главам','Back to chapters'));
-    for(const id of ['fifthPractice','fifthSiegePractice','fifthRiftPractice','fifthExplore','fifthMapBrief','fifthJournal','fifthPlay','fifthReset','fifthRouteLabel','fifthRewardLabel','fifthBonusLabel'])
+    for(const id of ['fifthPractice','fifthSiegePractice','fifthRiftPractice','fifthExplore','fifthMapBrief','fifthJournal','fifthPlay','fifthReset','fifthRouteLabel','fifthMarchLabel','fifthRewardLabel','fifthBonusLabel'])
       $(id).hidden=true;
   }
   $('fifthOv').hidden=false;$('start').inert=true;showFifthCountdown();
@@ -2790,7 +2812,7 @@ function showFifthCountdown(){
 }
 function showFifthBreak(outcome:'won'|'lost'|'replay'){
   const p=fifthMemory,stage=p?.stage??0, incoming=fifthMission(stage);
-  const decision=(p?.guided&&stage===1&&(p.smith||p.healer))||(stage===2&&p?.smith&&p.healer)||!!incoming?.choice||!!incoming?.bonus;
+  const decision=(p?.guided&&stage===1&&(p.smith||p.healer))||(stage===2&&p?.smith&&p.healer)||!!incoming?.choice||!!incoming?.bonus||!!marchDef(stage);
   // Hold for a choice or a chapter boundary. Within a chapter, keep the action moving.
   const sameChapter=fifth&&p&&fifthChapter(fifth.checkpoint.stage)===fifthChapter(stage);
   fifthBreak={outcome,remaining:outcome==='won'&&stage<FIFTH_TOTAL&&!decision&&sameChapter?5:null};
@@ -3106,6 +3128,7 @@ function continueFifth(){
   if(p.stage>=FIFTH_TOTAL||!Object.hasOwn(content.heroes,p.hero))return;
   if(p.stage===1&&p.guided&&(p.smith||p.healer))p={...p,openingReward:($('fifthReward') as HTMLSelectElement).value==='iron_helm'?'iron_helm':'boots'};
   if(p.stage===2&&p.smith&&p.healer)p={...p,path:fifthRoute.value==='sheltered'?'sheltered':'short'};
+  if(!p.sunken&&marchDef(p.stage))p={...p,marches:{...p.marches,[p.stage]:selectedMarch}};
   if(!p.sunken&&fifthMission(p.stage)?.choice)p={...p,tactic:fifthRoute.value==='scouts'?'scouts':'provisions'};
   if(!p.sunken&&fifthMission(p.stage)?.bonus)p={...p,bonusRequested:fifthBonus.checked};
   fifthReplayReturn=null;rememberFifth(p);runFifth(p);
