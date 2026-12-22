@@ -470,7 +470,7 @@ addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTo
 cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function goStoryObjective(p:{x:number;y:number},preferred?:readonly {x:number;y:number}[]){
   const g=game;if(!g||fifth?.g!==g||paused||shopOpen)return;
-  shopWant=null;
+  shopWant=null;groundGuide=null;
   const last=g.displayedHeroRoute().at(-1);if(last&&Math.hypot(last.x-p.x,last.y-p.y)<.05)return;
   const w=g.w,h=g.heroId;
   const path=preferred??storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
@@ -675,7 +675,35 @@ function vib(p: number | number[], gap = 0) { const now = performance.now(); if 
 let desyncShown = false;
 let net: Lockstep | null = null, me = 0, transport: Transport | null = null, netPub = 0, waitT = 0;
 /** Every UI command goes through here: straight into the game alone, through lockstep in co-op. */
-function sendCmd(c: Command) { if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return; if (net) net.send(c); else game.push(c); }
+type GroundGuide={game:Game;points:{x:number;y:number}[];tick:number;lastDistance:number;lastProgress:number};
+let groundGuide:GroundGuide|null=null;
+function sendCmd(c: Command,guide=false) {
+  if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return;
+  if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='cast'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy))))groundGuide=null;
+  if (net) net.send(c); else game.push(c);
+}
+function issueGuideWaypoint(guide:GroundGuide){
+  const g=guide.game,p=guide.points[0],h=g.heroId,w=g.w;
+  guide.tick=g.tick;guide.lastProgress=g.tick;guide.lastDistance=Math.hypot(p.x-w.x[h],p.y-w.y[h]);
+  // Regular recorded move commands: no new save format or lockstep command.
+  sendCmd({t:'moveTo',x:p.x,y:p.y},true);
+}
+function pumpGroundGuide(){
+  const guide=groundGuide,g=game;
+  if(!guide)return;
+  if(!g||guide.game!==g||net||g.state!=='playing'||!g.w.alive[g.heroId]||shopOpen){groundGuide=null;return;}
+  if(paused||g.tick<=guide.tick)return;
+  const p=guide.points[0],h=g.heroId,w=g.w,distance=Math.hypot(p.x-w.x[h],p.y-w.y[h]);
+  if(distance<=.29){
+    guide.points.shift();if(!guide.points.length){groundGuide=null;return;}
+    issueGuideWaypoint(guide);return;
+  }
+  if(distance<guide.lastDistance-.15){guide.lastDistance=distance;guide.lastProgress=g.tick;}
+  if((g.tick-guide.lastProgress)*g.dt>2.5){
+    groundGuide=null;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});
+    tip(F('Путь перекрыт. Выбери другую точку.','Path blocked. Choose another point.'),2.5);
+  }
+}
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
@@ -866,6 +894,7 @@ function frame(now: number) {
     acc += dt * speed;
     while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn)fifthPrimarySaved=rememberFifth(primary); const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } }
   }
+  pumpGroundGuide();
   if(fifthBreak?.remaining!=null&&!document.hidden){
     fifthBreak.remaining=Math.max(0,fifthBreak.remaining-dt);
     showFifthCountdown();
@@ -1527,10 +1556,11 @@ function minimap() {
     todo.forEach((q,i)=>i?mmc.lineTo(P(q.x),P(q.y)):mmc.moveTo(P(q.x),P(q.y)));mmc.stroke();mmc.restore();
   }
   {
-    const path=g.displayedHeroRoute();
+    const planned=groundGuide?.game===g?groundGuide.points:null;
+    const path=planned??g.displayedHeroRoute();
     if(path.length&&w.alive[g.heroId]){
       mmc.save();mmc.strokeStyle='#a4ebff';mmc.lineWidth=2;mmc.setLineDash([3,2]);mmc.beginPath();
-      if(fifth?.g===g||g.c.map.islands){mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
+      if(planned||fifth?.g===g||g.c.map.islands){mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
         for(const point of path)mmc.lineTo(P(point.x),P(point.y));mmc.stroke();}
       else{const target=path[path.length-1];mmc.setLineDash([]);mmc.beginPath();mmc.arc(P(target.x),P(target.y),3.5,0,Math.PI*2);mmc.stroke();}
       mmc.restore();
@@ -1562,7 +1592,13 @@ function moveToGround(g:Game,p:{x:number;y:number}){
   if(!goal){tip(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'),2.5);return;}
   shopWant=null;
   if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2);
-  sendCmd({t:'moveTo',x:goal.x,y:goal.y});r3d?.showMarker(goal.x,goal.y);
+  const path=!net&&!g.c.map.islands?storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h]):null;
+  if(path&&path.length>1){
+    const plan:GroundGuide={game:g,points:path,tick:g.tick,lastDistance:Infinity,lastProgress:g.tick};
+    groundGuide=plan;issueGuideWaypoint(plan);
+    tip(F('Обхожу препятствие.','Going around the obstacle.'),2);
+  }else sendCmd({t:'moveTo',x:goal.x,y:goal.y});
+  r3d?.showMarker(goal.x,goal.y);
 }
 mm.addEventListener('pointerdown', e => {
   e.stopPropagation();
