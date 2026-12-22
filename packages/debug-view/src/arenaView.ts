@@ -2,6 +2,8 @@ import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, MASTERY_UNLOCK, rea
   duelTurn, allowed, canAim, incoming, opponentIndex, type ArenaHero, type ArenaAction, type GearId } from './arena';
 
 import { getLocale, t } from './localization';
+import { itemIcon } from './itemIcons';
+const GEAR_ART:Record<GearId,string>={blade:'iron_sword',axe:'battle_axe',vest:'tunic',plate:'titan_plate',ring:'iron_ring',amulet:'amulet_vigor'};
 
 // Turn logs may contain several sentences, each with its own translation pattern.
 const arenaLog=(raw:string)=>{
@@ -86,7 +88,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         const delta=changes.filter(([n])=>n!==0).map(([n,label])=>`${n>0?'+':'−'}${Math.abs(n)} ${label}`).join(' · ');
         const replaces=owned&&!current?`<small class="ar-gear-replace">${en?'Replaces':'Заменяет'}: ${escape(t(owned.name))}</small><small class="ar-net ${changes.some(([n])=>n<0)?'worse':'better'}" data-net="true">${en?'Net change':'Изменение'}: ${delta||(en?'no change':'без изменений')}</small>`:'';
         const shortfall=!current&&p.coins<g.price?`<small class="ar-shortfall">${en?`Need ${g.price-p.coins} more tokens`:`Не хватает ${g.price-p.coins} жет.`}</small>`:'';
-        return `<button type="button" data-ar="buy:${g.id}" data-equipped="${!!current}" ${current||p.coins<g.price?'disabled':''}><b>${g.name}</b><small>${gearText(g)}</small>${replaces}<small>${current?'Надето':g.price+(en?' tokens':' жет.')}</small>${shortfall}</button>`;
+        return `<button type="button" data-ar="buy:${g.id}" data-equipped="${!!current}" ${current||p.coins<g.price?'disabled':''}><span class="ar-item-art" aria-hidden="true">${itemIcon(GEAR_ART[g.id])}</span><b>${g.name}</b><small>${gearText(g)}</small>${replaces}<small>${current?'Надето':g.price+(en?' tokens':' жет.')}</small>${shortfall}</button>`;
       }).join('');
       screen=`${summary}${ladder}
         ${next?`<div class="ar-next">${portrait(ENEMY_ART[p.wins])}<div><small>Дуэль ${p.wins+1} из 4</small><b>${next.name}</b><p>${next.plan}</p></div></div><button type="button" data-ar="fight" class="ar-go">${f?.status==='lost'||f?.status==='draw'?'Реванш':'Начать дуэль'}</button>`:'<div class="ar-next"><div><b>Турнир пройден</b><p>Испытай другого героя: у каждого отдельное снаряжение и мастерство.</p></div></div>'}
@@ -116,6 +118,12 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-shop button:disabled .ar-net.better{color:#b5e6a8}
       #arena .ar-shop button:disabled .ar-net.worse{color:#ffc099}
       #arena .ar-shop button:disabled .ar-shortfall{color:#e9bd91}
+      #arena .ar-shop .ar-gear button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px}
+      #arena .ar-item-art{width:56px;height:56px;max-width:100%;display:grid;place-items:center;border:1px solid #7b6347;border-radius:10px;background:radial-gradient(ellipse at 50% 38%,#62503c,#241f25)}
+      #arena .ar-item-art .ico{display:block;width:100%;height:100%;max-width:54px;max-height:54px;object-fit:contain;margin:0;vertical-align:baseline}
+      #arena .ar-item-art svg.ico{width:35px;height:35px;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+      #arena button[data-equipped=true] .ar-item-art{border-color:#8dad75;background:radial-gradient(ellipse at 50% 38%,#50614c,#1c2620)}
+      @media(max-width:360px){#arena .ar-item-art{width:47px;height:47px}}
       #arena .ar-hit{position:absolute;z-index:1;top:3px;left:50%;transform:translateX(-50%);
         max-width:100%;white-space:nowrap;padding:1px 4px;color:#fff2d2;background:#863c33e8;border:1px solid #ffb79b;border-radius:6px;font:800 14px/1.25 system-ui;pointer-events:none}
       #arena .is-enemy .ar-hit{color:#fff2d2;background:#4f3d20ec;border-color:#ffdd8f}
