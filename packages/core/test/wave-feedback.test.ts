@@ -1,6 +1,6 @@
 import { expect,it } from 'vitest';
 import { Game } from '../src/index';
-import { waveCash } from '../../debug-view/src/waveFeedback';
+import { localWave,waveCash } from '../../debug-view/src/waveFeedback';
 it('shows paid wave income rather than a hypothetical reward on wave-clear',()=>{
  const g=new Game(17,'warrior',undefined,{difficulty:'easy'});
  expect(waveCash([{t:'waveCleared',wave:1},{t:'gold',reason:'kill',amount:20}]).total).toBe(0);
@@ -10,4 +10,16 @@ it('shows paid wave income rather than a hypothetical reward on wave-clear',()=>
  const later=g.gold;g.step();const second=waveCash(g.events);
  expect(second.wave).toBeGreaterThan(0);expect(second.total).toBe(g.gold-later);
  expect(second.total).toBe(second.wave+second.interest+second.early);
+});
+
+it('counts local waves consistently for all maps and supports nonzero offsets',()=>{
+ expect(localWave(51,50)).toBe(1);
+ for(let chapter=1;chapter<=5;chapter++){
+  const g=new Game(17,'warrior',undefined,{chapter});
+  const off=g.chapter.waveOffset,total=g.lastWave-off;
+  expect(localWave(off,off)).toBe(0);
+  expect(localWave(off+1,off)).toBe(1);
+  expect(localWave(g.lastWave,off)).toBe(total);
+  expect(total).toBeGreaterThan(0);
+ }
 });

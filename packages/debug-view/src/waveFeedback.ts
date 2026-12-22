@@ -11,3 +11,6 @@ export function waveCash(events:readonly GameEvent[]){
   }
   return {wave,interest,early,total:wave+interest+early};
 }
+
+/** Campaign simulation keeps a global wave number; the map counter uses its local number. */
+export function localWave(globalWave:number,offset:number){return Math.max(0,globalWave-offset);}

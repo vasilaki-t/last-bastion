@@ -5,7 +5,7 @@ import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import { enemyPriority, type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
-import { waveCash } from './waveFeedback';
+import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint } from './storyMinimap';
 import { groundTapGoal } from './groundTap';
@@ -618,7 +618,8 @@ function handle(ev: GameEvent[]) {
         : e.objective === 'siege' ? (g.guards.size ? 'Голем держит строй. Разбейте катапульту!' : 'Прорвитесь к катапульте!') : '';
       const details=[income.wave?F(`бонус ${Math.round(income.wave)}`,`bonus ${Math.round(income.wave)}`):'',income.interest?F(`проценты ${Math.round(income.interest)}`,`interest ${Math.round(income.interest)}`):'',income.early?F(`ранний вызов ${Math.round(income.early)}`,`early call ${Math.round(income.early)}`):''].filter(Boolean).join(' · ');
       const reward=income.total?F(`+${Math.round(income.total)} з. · ${details}`,`+${Math.round(income.total)} gold · ${details}`):'';
-      banner(F(`Волна ${e.wave}`,`Wave ${e.wave}`), task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''),reward);
+      const wave=localWave(e.wave,g.chapter.waveOffset);
+      banner(F(`Волна ${wave}`,`Wave ${wave}`), task || (e.boss ? 'Идёт босс: ' + (content.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''),reward);
       if (af) tip(`${af.name}: ${af.desc}`, 4);
       if (e.boss && BOSS_HINT[e.boss]) tip(BOSS_HINT[e.boss], 5);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
@@ -655,7 +656,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'waveCleared') {
       const xp=g.expedition?earnExpedition(g,e.wave):earnMastery(g,e.wave);
       if(fifth?.g!==g&&!started&&!g.finalBossTotal){
-        const w=e.wave+g.chapter.waveOffset,prep=(g.endless||g.wave<g.lastWave)&&g.nextWaveIn>0;
+        const w=e.wave,prep=(g.endless||g.wave<g.lastWave)&&g.nextWaveIn>0;
         banner(F(`Волна ${w} отбита!`,`Wave ${w} cleared!`),
           prep?F('Передышка: улучши героя','Prep time: upgrade your hero'):'',
           xp?(g.expedition?F(`+${xp} опыта походов`,`+${xp} expedition XP`):F(`+${xp} мастерства героя`,`+${xp} hero mastery`)):'',true);
@@ -1939,16 +1940,28 @@ function hud() {
   const w = g.w, h = g.heroId;
   if(storyBattle?.practice)T('cWave',F('Дуэль с боссом','Boss duel'));
   else if(storyBattle) T('cWave',F('Этап','Stage')+' '+(storyBattle.checkpoint.stage+1)+'/'+FIFTH_TOTAL);
-  else Hh('cWave', `${g.chapter.id > 1 ? '<i class="chn" title="Карта ' + g.chapter.id + '">' + ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][g.chapter.id] + '</i>' : ''}Волна <b>${g.wave}</b>${g.endless ? ' ∞' : '/' + (g.lastWave - g.chapter.waveOffset)}`);
+  else {
+    const local=localWave(g.wave,g.chapter.waveOffset),total=g.lastWave-g.chapter.waveOffset;
+    Hh('cWave',`${g.chapter.id>1?'<i class="chn" title="'+F('Карта ','Map ')+g.chapter.id+'">'+['','I','II','III','IV','V','VI'][g.chapter.id]+'</i>':''}${F('Волна','Wave')} <b>${local}</b>${g.endless?' ∞':'/'+total}`);
+    const overall=g.chapter.waveOffset>0?F(` · Общая волна ${g.wave}`,` · Overall wave ${g.wave}`):'';
+    const waveLabel=F(`Карта ${g.chapter.id} · Волна ${local}${g.endless?'':' из '+total}`,`Map ${g.chapter.id} · Wave ${local}${g.endless?'':' of '+total}`)+overall;
+    if(!same('wave-label',waveLabel)){$('cWave').title=waveLabel;$('cWave').setAttribute('aria-label',waveLabel);}
+  }
+  if(storyBattle&&!same('wave-label','story')){$('cWave').removeAttribute('title');$('cWave').removeAttribute('aria-label');}
   { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); T('buffB',t);el.hidden=!t; }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
   const preparing=!storyBattle&&!g.finalBossTotal&&g.state==='playing'&&g.clearedWave>0&&
     g.clearedWave>=g.wave-g.chapter.waveOffset&&(g.endless||g.wave<g.lastWave)&&g.nextWaveIn>0;
   $('cTimer').classList.toggle('preparing',preparing);
-  T('cTimer',storyBattle?(storyBattle.practice?F('Тренировка','Practice'):F('Сюжет','Story')):g.finalBossTotal?`Боссы: ${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
-    preparing?F('Передышка','Prep time')+` · ${Math.ceil(g.nextWaveIn)} ${F('с','s')}`+(threat?` · ${threat}`:''):
-    (g.endless || g.wave < g.lastWave ? `${Math.ceil(g.nextWaveIn)} с` : 'последняя') + ` · врагов ${g.enemyCountAlive()}` + (threat ? ` · ${threat}` : ''));
+  const left=Math.max(0,Math.ceil(g.nextWaveIn)),seconds=F(`${left} с`,`${left}s`),enemies=g.enemyCountAlive();
+  const next=g.endless||g.wave<g.lastWave,first=g.wave<=g.chapter.waveOffset;
+  T('cTimer',storyBattle?(storyBattle.practice?F('Тренировка','Practice'):F('Сюжет','Story')):g.finalBossTotal?F('Боссы: ','Bosses: ')+`${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
+    preparing?F('Передышка','Prep time')+` · ${seconds}`+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
+    first&&next?F('Старт через ','Starts in ')+seconds+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
+    F(`Врагов ${enemies}`,`${enemies} foes`)+(next?F(` · Далее ${seconds}`,` · Next ${seconds}`)+(threat?` · ${threat}`:''):F(' · последняя',' · final wave')));
+  const timerLabel=storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`);
+  if(!same('timer-label',timerLabel)){$('cTimer').title=timerLabel;$('cTimer').setAttribute('aria-label',timerLabel);}
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   const bastionHealth = Math.max(0, Math.min(1, w.hp[g.bastionId] / w.maxHp[g.bastionId]));
   Wd('bastBar', bastionHealth);
