@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionCurvePressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionCurvePressure, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -210,6 +210,7 @@ export class Game {
   private partyAbsorbed=Array(4).fill(0) as number[];
   partyProtected(player:number){return this.partyBond?Math.round(this.partyAbsorbed[player]??0):0;}
   get partyBond(){return this.expedition?.bond===1&&this.playerCount>1;}
+  get groupCurve(){return this.expedition?.groupCurve===1&&!this.legacyBalance;}
   partyBarrier(player:number){
     const b=this.partyBarriers.get(player);
     return this.partyBond&&b&&b.end>this.tick&&b.amount>0?{source:b.source,amount:b.amount,seconds:(b.end-this.tick)*this.dt}:undefined;
@@ -398,7 +399,8 @@ export class Game {
       const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
-      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles,this.raidGear);
+      const groupSize=opts.coop?.length??1;
+      const pressure=()=>this.groupCurve?expeditionGroupPressure(base,this.difficultyId,this.wave,this.expedition?.route,groupSize,this.raidSupport,this.raidRoles,this.raidGear):expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles,this.raidGear);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -825,6 +827,7 @@ export class Game {
       for(const row of this.partyWaves.slice(0,this.playerCount))for(const credit of row)put(credit);
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
+    if(this.groupCurve){mix(22122611);mix(this.playerCount);}
     if(this.partyBond){mix(22122610);for(const amount of this.partyAbsorbed.slice(0,this.playerCount))put(amount);for(const [p,b] of [...this.partyBarriers.entries()].sort((a,b)=>a[0]-b[0]))if(b.end>this.tick&&b.amount>0){mix(p);mix(b.source);put(b.amount);mix(b.end);}}
     if(this.partyRescue){
       mix(22122609);for(const retry of this.rescueRetry.slice(0,this.playerCount))mix(retry);

@@ -28,7 +28,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true))}</option>`).join('')
@@ -230,18 +231,24 @@ $('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</
 function renderJournal(){
   let rows=historyMemory;
   try { const actual=readHistory(store().getItem(HISTORY_KEY));rows=[...actual,...historyMemory.filter(x=>!actual.some(y=>y.id===x.id))]; } catch { /* use current session */ }
-  const mode=selectValue('journalMode') as Mode, arena=mode==='arena';
+  const mode=selectValue('journalMode') as Mode, arena=mode==='arena',groupMode=mode==='expedition-coop',expMode=groupMode||mode==='expedition';
+  const diffSelect=$('journalDiff') as HTMLSelectElement;
+  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10)-/.test(o.value),groupOnly=/^exp(?:8|9|10)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode;}
+  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+  const diff=diffSelect.value,teamRank=groupMode&&diff.startsWith('exp10-');
+  $('journalTeamLabel').firstChild!.textContent=F('Отряд ','Party ');
+  for(const o of Array.from(($('journalTeam') as HTMLSelectElement).options))o.textContent=F(o.value+' игрока',o.value+' players');
   $('journalFilters').hidden=!rankMode;
-  $('journalDiffLabel').hidden=$('journalMapLabel').hidden=arena;
+  $('journalDiffLabel').hidden=$('journalMapLabel').hidden=arena;$('journalTeamLabel').hidden=!teamRank;
   $('journalRecent').setAttribute('aria-pressed',String(!rankMode));
   $('journalBest').setAttribute('aria-pressed',String(rankMode));
-  const shown=rankMode ? localRanking(rows,{mode,chapter:arena?0:Number(selectValue('journalMap')),difficulty:arena?'arena':selectValue('journalDiff')}) : rows.slice(0,35);
+  const shown=rankMode ? localRanking(rows,{mode,chapter:arena?0:Number(selectValue('journalMap')),difficulty:arena?'arena':diff,...(teamRank?{partySize:Number(selectValue('journalTeam')) as 2|3|4}:{})}) : rows.slice(0,35);
   $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
     const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
     const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
     const defense=r.protected!==undefined?' <small class="journalContract">'+F('Защита союзников: ','Ally protection: ')+r.protected.toLocaleString(displayLocale())+'</small>':'';
     const contract=r.contract?' <small class="journalContract">'+escapeHtml(contractName(r.contract.id)+' · '+(r.contract.completed?F('выполнен','completed'):F('не выполнен','not completed')))+ '</small>':'';
-    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+'</div>';
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+(r.partySize?F(' · Отряд ',' · Party ')+r.partySize:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+'</div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
@@ -249,10 +256,10 @@ const journalClose=()=>{$('journal').hidden=true;$('start').inert=false;$('journ
 $('journalClose').onclick=journalClose;
 $('journalRecent').onclick=()=>{rankMode=false;renderJournal();};
 $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
-for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
+for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp[23456789]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[23456789]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp(?:[2-9]|10)-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp(?:[2-9]|10)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -786,10 +793,10 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
-      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
+      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(g.groupCurve?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
       const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
@@ -881,7 +888,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 31;
+const COOP_RULES = 32;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -898,7 +905,7 @@ function ownGroupPlan():GroupPlan{
  const contract=lobbyExpeditionContract&&contractUnlocked(lobbyExpeditionContract,h.medals??{})?lobbyExpeditionContract:undefined;
  return {route,difficulty:lobbyExpeditionDiff,...(contract?{contract}:{})};
 }
-const planKey=(p:GroupPlan|undefined)=>p? p.route+'|'+(p.contract??'')+'|'+p.difficulty:'';
+const planKey=(p:GroupPlan|undefined,size:number)=>p&&size>=2&&size<=4?p.route+'|'+(p.contract??'')+'|'+p.difficulty+'|'+size:'';
 function hostGroupPlan():GroupPlan|undefined{
  if(!transport)return;
  return transport.me===hostId()?ownGroupPlan():groupPlan((lobbyPeers().find(p=>p.id===hostId())?.state.lobby as {plan?:unknown}|undefined)?.plan);
@@ -907,7 +914,7 @@ function canAcceptPlan(p:GroupPlan|undefined){
  return !!p&&(!p.contract||contractUnlocked(p.contract,heroBuild(loadExpedition(),lobbyHero).medals??{}));
 }
 
-let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
+let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0,lobbyReconfirmUntil=0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
 function hostId(): string { if (transport?.lead) return transport.lead; const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
@@ -923,11 +930,12 @@ function renderLobby() {
   const wrongMode=ps.some(p=>!!(p.state.lobby as {expedition?:boolean}).expedition!==lobbyExpedition);
   const activeStart=ps.find(p=>p.id===host)?.state.start as Start | undefined;
   const blockedByGame=!!activeStart && !activeStart.players.includes(transport.me);
-  const iAmHost=transport.me===host,plan=lobbyExpedition?hostGroupPlan():undefined,key=planKey(plan);
-  if(lobbyExpedition&&lobbyReady&&(lobbyAccepted!==key||!canAcceptPlan(plan))){lobbyReady=false;lobbyAccepted='';lobbyPublish();}
+  const iAmHost=transport.me===host,plan=lobbyExpedition?hostGroupPlan():undefined,key=planKey(plan,ps.length);
+  if(lobbyExpedition&&lobbyReady&&(lobbyAccepted!==key||!canAcceptPlan(plan))){lobbyReady=false;lobbyAccepted='';lobbyReconfirmUntil=performance.now()+5000;lobbyPublish();}
   const mission=$('coopMission');mission.hidden=!lobbyExpedition;
   if(lobbyExpedition){
     mission.textContent=plan?F('Поход: ','Expedition: ')+routeName(plan.route)+' · '+t(content.difficulty[plan.difficulty].name)+(plan.contract?' · '+contractName(plan.contract)+' · '+contractRule(plan.contract)+(plan.contract==='undying'||plan.contract==='champion'?F(' (все игроки)',' (all players)'):''):F(' · Без контракта',' · No contract')):F('Ожидаем выбор ведущего…','Waiting for host settings…');
+    if(plan&&ps.length>=2&&ps.length<=4){const pressure=expeditionGroupFactors(plan.difficulty,ps.length,10),hp=Math.round((pressure.hp-1)*100),dmg=Math.round((pressure.damage-1)*100);mission.textContent+=F(` · Отряд ${ps.length}: на волнах 4–10 рост сложности до +${hp}% ОЗ / +${dmg}% урона. Цель ${WIN_TARGET[plan.difficulty as keyof typeof WIN_TARGET]}% побед (ориентир, не статистика).`,` · Party ${ps.length}: waves 4–10 scale up to +${hp}% HP / +${dmg}% damage. ${WIN_TARGET[plan.difficulty as keyof typeof WIN_TARGET]}% target wins (not measured player data).`);}
     if(plan)mission.textContent+=F(' · Павшего союзника можно поднять за 3 с. Защитные умения делятся щитом с ближайшим раненым товарищем в 6 м.',' · Revive a fallen ally in 3s. Shield skills protect a nearby wounded ally within 6m.');
     if(plan&&!canAcceptPlan(plan))mission.textContent+=F(' · Сначала откройте испытание чемпиона этим героем.',' · Unlock Champion Trial for this hero first.');
   }
@@ -935,7 +943,7 @@ function renderLobby() {
 
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
   $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
-  ($('coopReady') as HTMLButtonElement).disabled=blockedByGame || ps.length>4 || (lobbyExpedition&&!canAcceptPlan(plan));
+  ($('coopReady') as HTMLButtonElement).disabled=blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
   $('roomLeave').hidden = false;
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
   const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
@@ -946,6 +954,7 @@ function renderLobby() {
     : canAuto ? `Все готовы — старт через ${left}…`
     : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
+  if(lobbyExpedition&&performance.now()<lobbyReconfirmUntil)$('coopMsg').textContent+=F(' · Состав или план изменился: подтвердите готовность заново.',' · Party size or plan changed: ready up again.');
   $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : transport.kind==='relay'?F('сервер','relay'):'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
@@ -962,8 +971,8 @@ function beginCoop(st: Start) {
   if(!Array.isArray(st.heroes)||st.heroes.length!==st.players.length||st.heroes.some(id=>!Object.prototype.hasOwnProperty.call(content.heroes,id)))return;
   const realm=readExpedition(st.expedition,st.players.length);
   if (!!realm!==lobbyExpedition || !!st.expedition!==!!realm) return;
-  if(realm&&(realm.party!==1||realm.bond!==1))return;
-  if(realm&&(!canAcceptPlan(hostGroupPlan())||planKey({route:realm.route??'meadow',contract:realm.contract,difficulty:st.diff})!==lobbyAccepted))return;
+  if(realm&&(realm.party!==1||realm.bond!==1||realm.groupCurve!==1))return;
+  if(realm&&(!canAcceptPlan(hostGroupPlan())||planKey({route:realm.route??'meadow',contract:realm.contract,difficulty:st.diff},st.players.length)!==lobbyAccepted))return;
   if(realm&&JSON.stringify(realm.bonus[st.players.indexOf(transport!.me)])!==JSON.stringify(heroBuild(loadExpedition(),st.heroes[st.players.indexOf(transport!.me)]).bonus)){
     $('coopMsg').textContent='Характеристики изменились после готовности. Обновите их и снова нажмите «Готов».';
     lobbyReady=false;lobbyPublish();return;
@@ -997,7 +1006,7 @@ const setJoining=(on:boolean)=>{
 };
 function leaveRoom() {
   roomAttempt++; setJoining(false);
-  const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;
+  const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;lobbyReconfirmUntil=0;
   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
   $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
   $('inviteLink').hidden=true; $('roomCopy').textContent='Ссылка';
@@ -1074,17 +1083,17 @@ $('coopBtn').onclick=()=>void openCoop(inviteIsExpedition());
 if(parseInvite()) setTimeout(()=>$('coopBtn').click(),0);
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
 $('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyReady=false;lobbyAccepted='';lobbyPublish(); renderLobby(); });
-$('coopReady').onclick = () => {const plan=hostGroupPlan();if(lobbyExpedition&&!canAcceptPlan(plan))return;lobbyReady = !lobbyReady;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan):''; lobbyPublish(); renderLobby(); };
+$('coopReady').onclick = () => {const plan=hostGroupPlan(),size=lobbyPeers().length;if(lobbyExpedition&&(size<2||!canAcceptPlan(plan)))return;lobbyReady = !lobbyReady;lobbyReconfirmUntil=0;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan,size):''; lobbyPublish(); renderLobby(); };
 $('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
 $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
-  const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan);
+  const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan,ps.length);
   if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,groupCurve:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);

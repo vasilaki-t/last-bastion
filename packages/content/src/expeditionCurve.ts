@@ -14,6 +14,25 @@ export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wav
  const peakHp=Math.max(base.enemyHp,peak[0]*factor),peakDmg=Math.max(base.enemyDmg,peak[1]*factor);
  return {enemyHp:base.enemyHp+(peakHp-base.enemyHp)*k,enemyDmg:base.enemyDmg+(peakDmg-base.enemyDmg)*k};
 }
+/** Fixed group-only late-wave multipliers (HP, damage). Separate from
+ * the solo curve: the shared repair economy and party abilities change survival.
+ * Three-member groups use an independently tested profile. No adaptive nudging. */
+export const EXPEDITION_GROUP_PEAK:Record<string,readonly [readonly[number,number],readonly[number,number],readonly[number,number]]>={
+ easy:[[1.10,1.08],[1.10,1.08],[1.20,1.15]],
+ normal:[[1.10,1.08],[1.25,1.18],[1.30,1.22]],
+ hard:[[1.13,1.12],[1.28,1.24],[1.30,1.25]],
+ hell:[[1.12,1.12],[1.19,1.17],[1.50,1.35]],
+};
+export function expeditionGroupFactors(difficulty:string,players:number,wave:number):{hp:number;damage:number}{
+ const peak=Number.isInteger(players)&&players>=2&&players<=4?EXPEDITION_GROUP_PEAK[difficulty]?.[players-2]:undefined;
+ if(!peak)return {hp:1,damage:1};
+ const k=Math.min(1,Math.max(0,(wave-3)/7));
+ return {hp:1+(peak[0]-1)*k,damage:1+(peak[1]-1)*k};
+}
+export function expeditionGroupPressure(base:DifficultyDef,difficulty:string,wave:number,route:string|undefined,players:number,support=false,roles=false,gear=false){
+ const p=expeditionCurvePressure(base,difficulty,wave,route,support,roles,gear),f=expeditionGroupFactors(difficulty,players,wave);
+ return {enemyHp:p.enemyHp*f.hp,enemyDmg:p.enemyDmg*f.damage};
+}
 /** Successive awakenings rise in pressure rather than opening with four
  * equally over-scaled bosses. The order is chosen by the player, not the hero. */
 export const EXPEDITION_FINAL_STAGES=[{hp:.62,damage:.68},{hp:.83,damage:.85},{hp:1,damage:1},{hp:1.18,damage:1.13}] as const;
