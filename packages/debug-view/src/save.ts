@@ -26,6 +26,11 @@ const BUILD = fingerprint(), PRE_DODGE=3682988999, PRE_HERO_TUNING=2178102133, P
 /** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
 const memStore = new Map<string, string>();
 const mem = { getItem: (k: string) => memStore.get(k) ?? null, setItem: (k: string, v: string) => { memStore.set(k, v); }, removeItem: (k: string) => { memStore.delete(k); } };
+// Some embedded/anonymous browsers allow the game but deny durable storage.
+export function canPersistRun():boolean{
+  const key='lb_storage_probe_v1';
+  try{const s=globalThis.localStorage;s.setItem(key,'1');const ok=s.getItem(key)==='1';s.removeItem(key);return ok;}catch{return false;}
+}
 function store(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> { try { const s = globalThis.localStorage; s.getItem('x'); return s; } catch { return mem; } }
 
 // ---------- cloud copy (claude.ai artifact db, private to the player) ----------

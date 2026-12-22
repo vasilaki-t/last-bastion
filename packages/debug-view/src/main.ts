@@ -35,10 +35,11 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 
 import { getRecord, submitRecord, syncRecords } from './records';
+import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, rankDifficultyName, type RunEntry, type Mode } from './history';
 import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
-import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, type SaveMeta } from './save';
+import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
@@ -137,6 +138,8 @@ addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY)renderM
 renderMastery();
 $('heroes').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+  const endless=($('endless') as HTMLInputElement).checked;
+  if((savedRun()||(!endless&&nextRun()))&&!confirm(F('Начать новую игру? Текущий незавершённый бой будет заменён.'+(!endless?' Контрольная точка кампании тоже заменится.':' Сохранённая глава кампании останется.'),'Start a new game? The unfinished battle will be replaced.'+(!endless?' The campaign checkpoint will also be replaced.':' The campaign checkpoint will stay.'))))return;
   unlockAudio();
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn() });
@@ -146,6 +149,8 @@ $('heroes').addEventListener('click', e => {
 function startRun(meta: SaveMeta) {
   game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
   track(game, meta);
+  const cp=chapterEntry(game,meta);if(cp){rememberChapter(cp);if(!$('chapterStorageWarning').hidden)tip(F('Сохранение недоступно: не закрывайте вкладку.','Saving is unavailable: keep this tab open.'),7);}
+  persist(true); // make a new chapter resumable before the first tick
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
   if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
@@ -154,7 +159,6 @@ function startRun(meta: SaveMeta) {
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
 $('nextMap').onclick = () => {
   if (!game || game.state !== 'won') return;
-  try { store().removeItem(NEXT_KEY); } catch { /* ignore */ }
   if (net) { doCoopNext(); return; }
   const g = game, diff = g.difficultyId;
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
@@ -213,16 +217,27 @@ $('again').onclick = () => { const wasCoop = !!net, realm=!!game?.expedition; if
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
-const NEXT_KEY = 'lb_next_v1';
-type NextRun = { hero: string; difficulty: string; chapter: number; carry: SaveMeta['carry']; level: number; adaptive?: boolean; waves?: number; legacyBalance?:boolean };
-function nextRun(): NextRun | null { try { const r = store().getItem(NEXT_KEY); return r ? JSON.parse(r) as NextRun : null; } catch { return null; } }
-function showNextRun() {
-  const n = nextRun(), el = $('nextRun'), ch = n && chapters.find(c => c.id === n.chapter);
-  if (!n || !ch) { el.hidden = true; return; }
-  el.hidden = false;
-  el.innerHTML = `<button id="nextGo" class="go">${ui('play')}${escapeHtml(ch.name)}: продолжить героем ${escapeHtml(content.heroes[n.hero]?.name ?? n.hero)} · ур. ${n.level}</button>`;
-  document.getElementById('nextGo')!.onclick = () => { unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now(); try { store().removeItem(NEXT_KEY); } catch { /* ignore */ } startRun({ seed: (Math.random() * 1e9) | 0, hero: n.hero, difficulty: n.difficulty, legacyBalance:n.legacyBalance??true, endless: false, chapter: n.chapter, carry: n.carry, adaptive: n.adaptive ?? adaptOn(), waves: n.waves ?? wavesOn() }); };
+// A chapter checkpoint is kept after starting it; the active command log is saved separately.
+let sessionChapter:ChapterCheckpoint|null=null;
+function nextRun():ChapterCheckpoint|null{return sessionChapter??readChapterCheckpoint(store());}
+function rememberChapter(cp:ChapterCheckpoint){sessionChapter=writeChapterCheckpoint(store(),cp)?null:cp;updateChapterStorageWarning();}
+function forgetChapter(){sessionChapter=null;clearChapterCheckpoint(store());}
+function startChapter(cp:ChapterCheckpoint){
+  unlockAudio();run.dmg=0;run.gold=0;run.deaths=0;run.start=performance.now();
+  startRun(checkpointMeta(cp,(Math.random()*1e9)|0,adaptOn(),wavesOn()));
 }
+function updateChapterStorageWarning(){
+  $('chapterStorageWarning').hidden=canPersistRun()&&!sessionChapter;
+}
+function showNextRun() {
+  updateChapterStorageWarning();
+  const n=nextRun(), el=$('nextRun'),ch=n&&chapters.find(c=>c.id===n.chapter),d=savedRun();
+  if(!n||!ch||(d?.compatible&&!d.endless&&d.hero===n.hero&&(d.chapter??1)===n.chapter&&d.difficulty===n.difficulty)){el.hidden=true;return;}
+  el.hidden=false;
+  el.innerHTML=`<button id="nextGo" class="go">${ui('play')}${escapeHtml(ch.name)}: ${n.phase==='retry'?F('повторить главу','retry chapter'):F('продолжить','continue')} · ${escapeHtml(content.heroes[n.hero]?.name??n.hero)} · ${F('ур.','Lv.')} ${n.level}</button><small>${F('Герой, экипировка и золото на входе в главу сохранены.','Hero, gear and gold at the chapter entrance are saved.')}</small>`;
+  document.getElementById('nextGo')!.onclick=()=>{if(savedRun()&&!confirm(F('Начать с контрольной точки вместо незавершённого боя?','Start from the chapter checkpoint instead of the unfinished battle?')))return;startChapter(n);};
+}
+$('retryChapter').onclick=()=>{const cp=nextRun();if(game&&game.state==='lost'&&cp&&chapterMatches(cp,game))startChapter(cp);};
 function showResume() {
   showNextRun();
   const d = savedRun(), el = $('resume');
@@ -238,6 +253,7 @@ function showResume() {
     unlockAudio(); go.setAttribute('disabled', ''); go.textContent = 'Загрузка… 0%';
     const g = await resume(k => { go.textContent = `Загрузка… ${Math.round(k * 100)}%`; });
     if (!g) { showResume(); return; }
+    const cp=chapterEntry(g,d);if(cp)rememberChapter(cp);
     game = g; earnMastery(g,g.clearedWave); float = []; run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
     $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(true);
   };
@@ -683,7 +699,12 @@ function handle(ev: GameEvent[]) {
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
       const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));
-      persist(true); // drop the save of a finished run right away
+      if(!net&&!g.expedition&&!g.endless&&e.won){
+        const cp=nextChapterCheckpoint(g);
+        if(cp)rememberChapter(cp);
+        else if(nextRun()&&chapterMatches(nextRun()!,g))forgetChapter();
+      }
+      persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
       const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
@@ -698,9 +719,10 @@ function handle(ev: GameEvent[]) {
       const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
       $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
       if (next) $('nextMap').textContent = guest ? `${nextCh!.name}: следующую карту начинает ведущий` : `Дальше: ${nextCh!.name} →`;
-      $('again').classList.toggle('go', !next); // the way forward is the main button
-      // Remember the way forward, so the next map can also be started later from the start screen.
-      if (next && !net) { try { store().setItem(NEXT_KEY, JSON.stringify({ hero: cls, difficulty: diffId, legacyBalance:g.legacyBalance, chapter: nextCh!.id, carry: g.carryOut(), level: g.hero.level, adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset, at: Date.now() })); } catch { /* storage full: the button above still works */ } }
+      const retry=!!(!net&&!e.won&&nextRun()&&chapterMatches(nextRun()!,g));
+      $('retryChapter').hidden=!retry;
+      $('again').textContent=retry||next?F('В меню','Main menu'):F('Ещё раз','Play again');
+      $('again').classList.toggle('go', !next&&!retry);
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       if(!g.expedition)storyOnEnd(g,e.won);
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
@@ -2121,7 +2143,7 @@ fitCombatHud();
 let catapultSeen: Game | null = null;
 /** First catapult of the game: tell the player it outranges the Bastion and has to be broken by the hero. */
 function warnCatapult(g: Game) {
-  if (catapultSeen === g || g.tick % 10) return;
+  if (g.state!=='playing'||catapultSeen === g || g.tick % 10) return;
   const w = g.w, t = g.enemyTypes.indexOf('catapult'); if (t < 0) return;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy && w.type[i] === t) { catapultSeen = g; banner('Катапульта!', 'бьёт Бастион издалека — сломайте её героем'); tip('Катапульта стреляет дальше Бастиона. Нажмите на неё — герой пойдёт ломать.', 5); return; }
 }
@@ -2549,9 +2571,10 @@ function wavesOn() { return Number(($('wavesSel') as HTMLSelectElement).value) |
 { const sel = $('wavesSel') as HTMLSelectElement; try { const v = localStorage.getItem('lb_waves'); if (v) sel.value = v; } catch { /* default */ } sel.onchange = () => { try { localStorage.setItem('lb_waves', sel.value); } catch { /* ignore */ } }; }
 
 installLocalization();
+addEventListener('lb-language-change',()=>{if(!game)showNextRun();});
 
 // The Fifth Strike: checkpointed story battles, intentionally separate from regular saves and rankings.
-const F=(ru:string,en:string)=>displayLocale()==='ru-RU'?ru:en;
+function F(ru:string,en:string){return displayLocale()==='ru-RU'?ru:en;}
 const fifthHero=$('fifthHero') as HTMLSelectElement, fifthRoute=$('fifthRoute') as HTMLSelectElement, fifthBonus=$('fifthBonus') as HTMLInputElement;
 const fifthText=(v:{ru:string;en:string})=>F(v.ru,v.en);
 const fifthName=(stage:number)=>{const m=fifthMission(stage);return m?fifthText(m.title):stages[stage]?fifthText(stages[stage]):'';};

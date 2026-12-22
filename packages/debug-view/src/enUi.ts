@@ -15,6 +15,9 @@ export const enUi=pairs(`
 Кошмар|Nightmare
 Подстройка включена: фиксированный баланс не действует.|Adaptive difficulty is on. Fixed balance does not apply.
 Кампания|Campaign
+Повторить главу|Retry chapter
+Сохранение недоступно: прогресс останется только в этой вкладке. Не закрывайте её.|Saving is unavailable: progress remains in this tab only. Do not close it.
+Герой, экипировка и золото на входе в главу сохранены.|Hero, gear and gold at the chapter entrance are saved.
 Бесконечный|Endless
 Кооператив|Co-op
 Кооп: бесконечный|Co-op: Endless
