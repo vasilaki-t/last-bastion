@@ -3,7 +3,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
-import { enemyPriority, type EnemyPriority } from './enemyPriority';
+import { enemyPriority,enemyMarkerContains,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
@@ -1556,7 +1556,7 @@ $('farmReturn').onclick = () => {
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160;
 // Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
-let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null}[]=[];
+let minimapEnemies:{id:number;gen:number;x:number;y:number;role:EnemyPriority|null;half:number}[]=[];
 
 // Cache the actual collision footprints, rather than redraw hundreds of trees at 10 Hz.
 const minimapProps=new WeakMap<MapDef,Map<string,HTMLCanvasElement>>();
@@ -1670,13 +1670,13 @@ function minimap() {
       if(w.flags[i]&FLAG.neutral)continue;
       const x=P(w.x[i]),y=P(w.y[i]),s=w.flags[i]&FLAG.boss?6:3;
       const role=w.flags[i]&FLAG.boss?null:enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);
-      minimapEnemies.push({id:i,gen:w.gen[i],x,y,role});
+      minimapEnemies.push({id:i,gen:w.gen[i],x,y,role,half:role?5.8:s/2});
       if(!role){mmc.fillStyle=w.flags[i]&FLAG.boss?'#ff3aff':'#ff5a3a';mmc.fillRect(x-s/2,y-s/2,s,s);}
     }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
   // Draw special enemies above the swarm so healers and siege can't be hidden by red dots.
-  for(const m of minimapEnemies)if(m.role)drawEnemyPriority(mmc,m.role,m.x,m.y,5.8);
+  for(const m of minimapEnemies)if(m.role)drawEnemyPriority(mmc,m.role,m.x,m.y,m.half);
   for(const m of g.finalBossMarkers()){
     if(!m.alive)continue;
     const {x,y}=finalBossMinimapPoint(g,m.id);
@@ -1768,18 +1768,21 @@ mm.addEventListener('pointerdown', e => {
     shopWant=null;sendCmd({t:'attack',target:boss.id});
     tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);return;
   }
-  // The priority symbols are drawn above the shop squares. If the tap is
-  // inside an actual symbol, it wins over the underlying shop marker.
+  // Match the actual drawn stack first; a red enemy covers the shop/farm beneath it.
   const radiusEnemy=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
-  const enemyPick=lastMinimapGame===g?minimapEnemies.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
-    .filter(({m,d})=>d<=Math.max(radiusEnemy,m.role?6:0)&&g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral))
-    .sort((a,b)=>Number(!!b.m.role&&b.d<=5.8)-Number(!!a.m.role&&a.d<=5.8)||a.d-b.d)[0]:undefined;
+  const liveMarkers=lastMinimapGame===g?minimapEnemies.filter(m=>g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral)):[];
+  // Roles are drawn after all ordinary enemies. Within a layer the last paint is on top.
+  const painted=liveMarkers.slice().reverse().filter(m=>enemyMarkerContains(m,bx,by));
+  const exact=painted.find(m=>m.role)??painted[0];
+  const enemyPick=liveMarkers.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
+    .filter(({m,d})=>d<=Math.max(radiusEnemy,m.role?m.half:0))
+    .sort((a,b)=>a.d-b.d)[0];
   const chooseEnemy=(target:typeof minimapEnemies[number])=>{
     const name=g.c.enemies[g.enemyTypes[g.w.type[target.id]]]?.name??F('враг','enemy');
     const reason=target.role==='healer'?F(' · лечит врагов',' · heals enemies'):target.role==='siege'?F(' · бьёт Бастион издалека',' · attacks the Bastion from afar'):'';
     sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`)+reason,2.5);
   };
-  if(enemyPick?.m.role&&enemyPick.d<=5.8){chooseEnemy(enemyPick.m);return;}
+  if(exact){chooseEnemy(exact);return;}
   // Hit only the visible shop square, including its outline, at any HUD size.
   const halfMarker=lastMinimapGame===g?lastShopHalf:minimapShopHalf(mm.width,map.size,Math.min(mm.clientWidth,mm.clientHeight));
   const selected=minimapShopPick(bx,by,map.shops.map(sh=>{
