@@ -376,7 +376,7 @@ r3d?.setQualityMode(settings.q);
 function renderSettings() {
   $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
-  $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave);
+  $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave) || !!game.waveHold();
   mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0'); renderStoryLog();
 }
 let pausedBySettings = false;
@@ -727,8 +727,30 @@ let net: Lockstep | null = null, me = 0, transport: Transport | null = null, net
 /** Every UI command goes through here: straight into the game alone, through lockstep in co-op. */
 type GroundGuide={game:Game;points:{x:number;y:number}[];tick:number;lastDistance:number;lastProgress:number};
 let groundGuide:GroundGuide|null=null;
+function waveHoldText(hold:NonNullable<ReturnType<Game['waveHold']>>){
+  return hold.reason==='deploying'?F(`Выход врагов: ещё ${hold.remaining}`,`Deploying: ${hold.remaining} left`):
+    hold.reason==='boss'?F(`Зачистить волну босса: ${hold.remaining}`,`Clear boss wave: ${hold.remaining}`):
+    F(`Добить ещё ${hold.remaining} врагов`,`Defeat ${hold.remaining} more foes`);
+}
+function targetHeldWave(){
+  const g=game;if(!g||paused||shopOpen||g.state!=='playing'||!g.w.alive[g.heroId]||!g.waveHold()||g.nextWaveIn>g.dt*2)return;
+  const w=g.w,h=g.heroId,b=g.bastionId;let target=-1,best=Infinity;
+  for(let i=0;i<w.n;i++){
+    if(!w.alive[i]||w.kind[i]!==KIND.enemy||(w.flags[i]&FLAG.neutral))continue;
+    const role=enemyPriority(g.c.enemies[g.enemyTypes[w.type[i]]]);
+    const score=w.dist(h,i)+w.dist(b,i)*.35-(role==='healer'?15:role==='siege'?9:0);
+    if(score<best){best=score;target=i;}
+  }
+  if(target<0)return;
+  sendCmd({t:'attack',target});
+  const name=t(g.c.enemies[g.enemyTypes[w.type[target]]].name);
+  tip(F('Цель: ','Target: ')+name,2.5);
+}
+$('cTimer').addEventListener('click',targetHeldWave);
+$('cTimer').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&$('cTimer').getAttribute('role')==='button'){e.preventDefault();e.stopPropagation();targetHeldWave();}});
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return;
+  if(c.t==='callWave'){const hold=game.waveHold();if(hold){tip(waveHoldText(hold),2.5);return;}}
   if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) {if(waitT<2&&!net.desync)net.send(c);} else game.push(c);
 }
@@ -757,7 +779,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 15;
+const COOP_RULES = 16;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -2169,11 +2191,27 @@ function hud() {
   $('cTimer').classList.toggle('preparing',preparing);
   const left=Math.max(0,Math.ceil(g.nextWaveIn)),seconds=F(`${left} с`,`${left}s`),enemies=g.enemyCountAlive();
   const next=g.endless||g.wave<g.lastWave,first=g.wave<=g.chapter.waveOffset;
+  const waveHold=storyBattle?null:g.waveHold(enemies),holding=!!waveHold&&g.nextWaveIn<=g.dt*2;
+  const holdText=waveHold?waveHoldText(waveHold):'';
+  const targetable=holding&&enemies>0,timer=$('cTimer');
+  timer.classList.toggle('holding',holding);
+  if(targetable){timer.setAttribute('role','button');timer.tabIndex=0;}
+  else{timer.removeAttribute('role');timer.removeAttribute('tabindex');}
+  if(!storyBattle){
+    for(const id of ['wave','sgWave']){
+      const b=$(id) as HTMLButtonElement;
+      b.disabled=!next||!!waveHold||g.state!=='playing';
+      const label=holdText||F('Вызвать следующую волну раньше','Call next wave early');
+      if(b.title!==label){b.title=label;b.setAttribute('aria-label',label);}
+    }
+  }
+
   T('cTimer',storyBattle?(storyBattle.practice?F('Тренировка','Practice'):F('Сюжет','Story')):g.finalBossTotal?F('Боссы: ','Bosses: ')+`${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
+    holding?holdText+(targetable?' ↗':''):
     preparing?F('Передышка','Prep time')+` · ${seconds}`+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     first&&next?F('Старт через ','Starts in ')+seconds+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     F(`Врагов ${enemies}`,`${enemies} foes`)+(next?F(` · Далее ${seconds}`,` · Next ${seconds}`)+(threat?` · ${threat}`:''):F(' · последняя',' · final wave')));
-  const timerLabel=storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`);
+  const timerLabel=storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):holding?holdText+(targetable?F('. Нажми, чтобы выбрать оставшегося врага.','. Select to target a remaining enemy.'):''):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`);
   if(!same('timer-label',timerLabel)){$('cTimer').title=timerLabel;$('cTimer').setAttribute('aria-label',timerLabel);}
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   Wd('bastBar', bastionHealth);

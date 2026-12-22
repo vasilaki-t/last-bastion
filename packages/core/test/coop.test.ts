@@ -1,6 +1,6 @@
 // Co-op: several heroes in one deterministic simulation, each player with their own state.
 import { describe, expect, it } from 'vitest';
-import { Game, KIND, type Command } from '../src/index';
+import { Game, KIND, FLAG, type Command } from '../src/index';
 
 const two = () => new Game(11, 'warrior', undefined, { coop: ['warrior', 'mage'] });
 
@@ -22,7 +22,10 @@ describe('co-op', () => {
   it('each player has their own gold; wave bonus goes to everyone', () => {
     const g = two(); g.view(0); const g0 = g.gold; g.view(1); const g1 = g.gold;
     g.view(1); g.gold += 500; g.view(0); expect(g.gold).toBe(g0);
-    g.push({ t: 'callWave' }); g.step(); g.push({ t: 'callWave' }); g.step();
+    g.push({ t: 'callWave' }); g.step();
+    (g as unknown as {queue:unknown[]}).queue.length=0;
+    for(let i=0;i<g.w.n;i++)if(g.w.alive[i]&&g.w.kind[i]===KIND.enemy&&!(g.w.flags[i]&FLAG.neutral))g.w.remove(i);
+    g.push({ t: 'callWave' }); g.step();
     g.view(0); expect(g.gold).toBeGreaterThan(g0); g.view(1); expect(g.gold).toBeGreaterThan(g1 + 500);
   });
   it('enemies go for the nearest hero', () => {

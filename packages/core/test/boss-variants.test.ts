@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { BOSS_VARIANT_IDS, content, pickBossVariant } from '@lb/content';
-import { Game } from '../src';
+import { Game,KIND,FLAG } from '../src';
 
 it('boss variants have distinct mechanics and preserve canonical selection in old rule content',()=>{
   const enemies=Object.fromEntries(Object.entries(content.enemies).filter(([id])=>!BOSS_VARIANT_IDS.includes(id)));
@@ -16,6 +16,7 @@ it('boss variants have distinct mechanics and preserve canonical selection in ol
   for(let i=0;i<10;i++){
     g.push({t:'callWave'});g.step();
     bosses.push(...g.events.flatMap(e=>e.t==='waveStarted'&&e.boss?[e.boss]:[]));g.events.length=0;
+    (g as unknown as {queue:unknown[]}).queue.length=0;for(let j=0;j<g.w.n;j++)if(g.w.alive[j]&&g.w.kind[j]===KIND.enemy&&!(g.w.flags[j]&FLAG.neutral))g.w.remove(j);
   }
   expect(bosses).toContain('siege_breaker');
 });

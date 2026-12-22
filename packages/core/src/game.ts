@@ -678,7 +678,7 @@ export class Game {
           this.focus=c.target;this.focusGen=gen;
         }
       }
-      else if (c.t === 'callWave' && (this.endless || this.wave < this.lastWave)) {
+      else if (c.t === 'callWave' && (this.endless || this.wave < this.lastWave) && !this.waveHold()) {
         const bonus = E.earlyCallBonus(this.nextWaveIn, this.c.economy);
         if (bonus) { this.gold += bonus; this.events.push({ t: 'gold', amount: bonus, reason: 'earlyCall' }); }
         this.nextWaveIn = 0;
@@ -710,6 +710,26 @@ export class Game {
   }
 
   // ---------- waves (GDD §6) ----------
+  // Preserve old deterministic command logs through their recorded ticks, and
+  // leave bespoke five-wave story battles, tuned expeditions and endless mode alone.
+  campaignPacingThroughTick=-1;
+  get campaignWavePacing(){
+    return !this.expedition&&!this.endless&&this.lastWave-this.chapter.waveOffset>=10&&this.tick>this.campaignPacingThroughTick;
+  }
+  /** A new wave can begin only once its predecessor has really entered the map.
+   * Boss waves must be completely cleared; higher difficulties permit a bounded tail of ordinary enemies.
+   */
+  waveHold(alive?:number):{reason:'deploying'|'boss'|'crowd';remaining:number;allowed:number}|null{
+    if(!this.campaignWavePacing||this.wave<=this.chapter.waveOffset||this.wave>=this.lastWave||this.state!=='playing')return null;
+    if(this.queue.length)return {reason:'deploying',remaining:this.queue.length,allowed:0};
+    const count=alive??this.enemyCountAlive();
+    if(!count)return null;
+    if(E.isBossWave(this.wave,this.c.economy))return {reason:'boss',remaining:count,allowed:0};
+    for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.w.kind[i]===KIND.enemy&&(this.w.flags[i]&FLAG.boss)&&!(this.w.flags[i]&FLAG.neutral))return {reason:'boss',remaining:count,allowed:0};
+    const [max,ratio]=this.difficultyId==='easy'?[0,0]:this.difficultyId==='normal'?[8,.15]:this.difficultyId==='hard'?[12,.25]:[20,.35];
+    const allowed=max?Math.min(max,Math.max(1,Math.floor(this.waveSize*ratio))):0;
+    return count>allowed?{reason:'crowd',remaining:count-allowed,allowed}:null;
+  }
   private waves() {
     const c = this.c;
     if (this.adaptive && this.wave > this.chapter.waveOffset) this.adaptCrisis();
@@ -729,7 +749,12 @@ export class Game {
         if (this.wave > this.chapter.waveOffset && E.isBossWave(this.wave, c.economy) && this.finalStage === 0) this.offerBoons();
       }
     }
-    if (pending && this.nextWaveIn <= 1e-8) this.startWave();
+    if (pending && this.nextWaveIn <= 1e-8) {
+      // Keep the automatic timer distinct from an explicit early-call (exactly zero).
+      // The regular clear event can still award its full preparation window.
+      if(this.waveHold())this.nextWaveIn=this.dt;
+      else this.startWave();
+    }
     if (!this.queue.length) return;
     for (const s of this.queue) s.at -= this.dt;
     let alive = this.enemyCountAlive();

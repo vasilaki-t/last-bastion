@@ -13,9 +13,10 @@ describe('stage 1 acceptance: headless game', () => {
   }, 60_000);
   it('a core tick with ~120 enemies stays fast', () => {
     const c = JSON.parse(JSON.stringify(content)); c.bastion.hp = 1e12; // keep the game running while measuring
-    const g = new Game(5, 'archer', c);
+    const g = new Game(5, 'archer', c);g.campaignPacingThroughTick=1e9; // intentional legacy backlog stress, not a normal match
     for (let w = 0; w < 14; w++) { g.push({ t: 'callWave' }); g.run(40); } // stack many waves at once
     g.run(400);
+    expect(g.enemyCountAlive()).toBeGreaterThanOrEqual(80);
     const t0 = performance.now(); let k = 0;
     for (; k < 200 && g.state === 'playing'; k++) { for (const c of botCommands(g)) g.push(c); g.step(); g.events.length = 0; }
     const ms = (performance.now() - t0) / k;

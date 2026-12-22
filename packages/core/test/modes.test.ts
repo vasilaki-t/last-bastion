@@ -1,9 +1,15 @@
 // Campaign of 50 waves, endless mode, difficulty levels (spec 09, spec 03 §8).
 import { describe, expect, it } from 'vitest';
 import { content, DIFFICULTY_IDS, WIN_TARGET, BOSS_VARIANT_IDS } from '@lb/content';
-import { Game, KIND } from '../src/index';
+import { Game, KIND, FLAG } from '../src/index';
 
-const jump = (g: Game, wave: number) => { while (g.wave < wave) { g.push({ t: 'callWave' }); g.step(); } };
+const jump = (g: Game, wave: number) => {
+  for(let tick=0;g.wave<wave&&tick<100000&&g.state==='playing';tick++){
+    for(let i=0;i<g.w.n;i++)if(g.w.alive[i]&&g.w.kind[i]===KIND.enemy&&!(g.w.flags[i]&FLAG.neutral))g.w.remove(i);
+    if(!g.waveHold())g.push({t:'callWave'});g.step();g.events.length=0;
+  }
+  expect(g.wave).toBe(wave);
+};
 
 describe('modes', () => {
   it('the campaign has 50 waves with bosses at 40 and 50', () => {
