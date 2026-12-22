@@ -47,7 +47,7 @@ function win(id:ArenaHero,p:ArenaProgress):ArenaProgress|null {
         const v=duelTurn(id,p,a,t), f=v.fight!;
         if(f.status==='won')return v;
         if(f.status!=='active')continue;
-        const key=[f.round,f.p,f.e,f.hp,f.enemyHp,f.stamina,f.enemyStamina,f.dragon?.cell,f.dragon?.turns].join(':');
+        const key=[f.round,f.p,f.e,f.hp,f.enemyHp,f.stamina,f.enemyStamina,f.dragon?.cell,f.dragon?.turns,f.cooldown].join(':');
         if(seen.has(key))continue;
         seen.add(key);next.push(v);
       }
@@ -155,4 +155,45 @@ it('careless heavy/quick spam no longer wins the entire tournament, while planne
   expect(p.wins).toBeGreaterThanOrEqual(4);
   expect(p.wins).toBeLessThan(12);
  }
+});
+
+it('migrates the old five-hero profile without changing its active duel and creates 17 independent arena profiles',()=>{
+ const original=freshArena();original.heroes.lera=beginDuel('lera',purchaseGear(original.heroes.lera,'vest'));
+ const legacy={version:1,hero:'lera',heroes:Object.fromEntries(['warrior','archer','ravna','mirra','lera'].map(id=>[id,original.heroes[id as ArenaHero]]))};
+ const migrated=readArena(JSON.stringify(legacy));
+ expect(Object.keys(migrated.heroes)).toHaveLength(22);
+ expect(migrated.heroes.lera).toEqual(original.heroes.lera);
+ expect(migrated.heroes.roma).toEqual(freshArena().heroes.roma);
+ migrated.heroes.roma=purchaseGear(migrated.heroes.roma,'blade');
+ expect(migrated.heroes.niva.coins).toBe(150);
+});
+it('Roma pulls from three cells, freezes movement, and cooldown survives reload and clears after one other action',()=>{
+ const state=freshArena();state.hero='roma';const p=state.heroes.roma=beginDuel('roma',state.heroes.roma);
+ const near={...p,fight:{...p.fight!,e:4,round:1}};
+ expect(allowed('roma',near,'skill')).toBe(true);
+ const hooked=duelTurn('roma',near,'skill');
+ expect(hooked.fight).toMatchObject({p:1,e:2,cooldown:1});
+ expect(hooked.fight!.enemyHp).toBe(p.fight!.enemyHp-ARENA_HEROES.roma.damage-8);
+ expect(duelTurn('roma',hooked,'skill')).toBe(hooked);
+ state.heroes.roma=hooked;const resumed=readArena(JSON.stringify(state)).heroes.roma;
+ expect(resumed).toEqual(hooked);
+ expect(allowed('roma',duelTurn('roma',resumed,'guard'),'skill')).toBe(true);
+});
+it('Chronist interrupts a heavy strike, but light strikes still land; Druid roots movement only',()=>{
+ const create=(id:ArenaHero,round:number,p=2,e=4)=>{const s=beginDuel(id,{...freshArena().heroes[id],wins:6});return {...s,fight:{...s.fight!,round,p,e}};};
+ const hard=create('chronist',3);expect(incoming(hard).type).toBe('heavy');
+ expect(duelTurn('chronist',hard,'skill').fight!.hp).toBe(hard.fight!.hp);
+ const light=create('chronist',2);expect(incoming(light).type).toBe('quick');
+ expect(duelTurn('chronist',light,'skill').fight!.hp).toBeLessThan(light.fight!.hp);
+ const rooted=beginDuel('druid',freshArena().heroes.druid);
+ const near={...rooted,fight:{...rooted.fight!,e:4}};
+ expect(duelTurn('druid',near,'skill').fight!.e).toBe(4);
+});
+it('Niva heal is capped and stoneguard piercing cancels counter; Vera charge moves and guards',()=>{
+ const n=beginDuel('niva',freshArena().heroes.niva),p={...n,fight:{...n.fight!,p:2,e:3,hp:n.fight!.hp-2}};
+ expect(duelTurn('niva',p,'skill').fight!.hp).toBe(n.fight!.hp-6);
+ const base=beginDuel('stoneguard',{...freshArena().heroes.stoneguard,wins:4}),counter={...base,fight:{...base.fight!,p:3,e:4,round:3}};
+ expect(duelTurn('stoneguard',counter,'skill').fight!.hp).toBe(counter.fight.hp);
+ const v=beginDuel('vera',freshArena().heroes.vera),charge={...v,fight:{...v.fight!,p:2,e:4}};
+ expect(duelTurn('vera',charge,'skill').fight).toMatchObject({p:3,e:4});
 });

@@ -6,8 +6,51 @@ export const ARENA_HEROES = {
   ravna: { name: 'Равна', role: 'Атакует из стойки', hp: 110, damage: 13, range: 1, skill: 'Щитовой выпад', alt: 'Стойка с ответом' },
   mirra: { name: 'Мирра', role: 'Бьёт разрядом издали', hp: 98, damage: 12, range: 2, skill: 'Дальняя искра', alt: 'Пробойный разряд' },
   lera: { name: 'Лера', role: 'Контролирует клетки', hp: 100, damage: 12, range: 2, skill: 'Дракончик', alt: 'Огненная искра' },
+  mage: {"name":"Варна","nameEn":"Varna","role":"Руны и заклинания","roleEn":"Runes and spells","hp":98,"damage":13,"range":2,"group":"magic","skill":"Рунный взрыв","alt":"Печать огня"},
+  assassin: {"name":"Тень","nameEn":"Shadow","role":"Быстрые выпады","roleEn":"Swift strikes","hp":98,"damage":15,"range":1,"group":"agile","skill":"Теневой шаг","alt":"Удар в спину"},
+  paladin: {"name":"Аурелия","nameEn":"Aurelia","role":"Защита и лечение","roleEn":"Protection and healing","hp":115,"damage":13,"range":1,"group":"front","skill":"Светлый клинок","alt":"Священный щит"},
+  necromancer: {"name":"Мортис","nameEn":"Mortis","role":"Похищение жизни","roleEn":"Life theft","hp":100,"damage":12,"range":2,"group":"magic","skill":"Похищение жизни","alt":"Костяная клетка"},
+  berserk: {"name":"Гримхольд","nameEn":"Grimhold","role":"Ярость при ранениях","roleEn":"Rage when wounded","hp":120,"damage":15,"range":1,"group":"front","skill":"Кровавая ярость","alt":"Дикий натиск"},
+  shaman: {"name":"Сайра","nameEn":"Saira","role":"Духи и истощение","roleEn":"Spirits and exhaustion","hp":104,"damage":12,"range":2,"group":"magic","skill":"Гром духов","alt":"Оберег предков"},
+  engineer: {"name":"Брок","nameEn":"Brock","role":"Гаджеты и точность","roleEn":"Gadgets and precision","hp":102,"damage":12,"range":2,"group":"magic","skill":"Удар капкана","alt":"Бронебойный болт"},
+  druid: {"name":"Эльвин","nameEn":"Elvin","role":"Корни и восстановление","roleEn":"Roots and recovery","hp":104,"damage":12,"range":2,"group":"magic","skill":"Цепкие корни","alt":"Восстановление рощи"},
+  huntress: {"name":"Кайра","nameEn":"Kyra","role":"Дальний бой и ловушки","roleEn":"Ranged traps","hp":96,"damage":12,"range":3,"group":"agile","skill":"Стрела-капкан","alt":"Залп охотницы"},
+  chronist: {"name":"Эон","nameEn":"Aeon","role":"Управление темпом","roleEn":"Tempo control","hp":100,"damage":12,"range":2,"group":"magic","skill":"Разрыв времени","alt":"Возврат времени"},
+  lancer: {"name":"Корвин","nameEn":"Corvin","role":"Дальние выпады","roleEn":"Long lunges","hp":104,"damage":12,"range":2,"group":"agile","skill":"Выпад копьём","alt":"Отталкивающий удар"},
+  frostwitch: {"name":"Ильва","nameEn":"Ylva","role":"Лёд и замедление","roleEn":"Ice and control","hp":98,"damage":12,"range":3,"group":"magic","skill":"Морозная цепь","alt":"Ледяной осколок"},
+  stoneguard: {"name":"Горм","nameEn":"Gorm","role":"Тяжёлая защита","roleEn":"Heavy defense","hp":125,"damage":13,"range":1,"group":"front","skill":"Каменный кулак","alt":"Горный обвал"},
+  roma: {"name":"Рома","nameEn":"Roma","role":"Крюк и натиск","roleEn":"Hook and brawl","hp":118,"damage":14,"range":1,"group":"front","skill":"Якорный крюк","alt":"Удар якорем"},
+  vera: {"name":"Вера","nameEn":"Vera","role":"Натиск и щит","roleEn":"Charge and shield","hp":115,"damage":14,"range":1,"group":"front","skill":"Таран","alt":"Разворот щита"},
+  sokol: {"name":"Сокол","nameEn":"Sokol","role":"Точные дальние удары","roleEn":"Precise ranged strikes","hp":96,"damage":11,"range":3,"group":"agile","skill":"Перекрёстный залп","alt":"Отскок сокола"},
+  niva: {"name":"Нива","nameEn":"Niva","role":"Роща и поддержка","roleEn":"Grove and support","hp":103,"damage":12,"range":2,"group":"magic","skill":"Сила рощи","alt":"Живые лозы"},
 } as const;
 export type ArenaHero = keyof typeof ARENA_HEROES;
+type ArenaSkill = {bonus:number;reach?:number;advance?:number;retreat?:number;push?:number;pull?:boolean;defend?:boolean;pierce?:boolean;heal?:number;drain?:number;restore?:number;root?:boolean;interrupt?:boolean;lowBonus?:number;guardBonus?:number};
+type ArenaSkillEntry = {nameEn:string;hint:string;hintEn:string;effect:ArenaSkill};
+const EXPANDED_STYLES:Partial<Record<ArenaHero,readonly [ArenaSkillEntry,ArenaSkillEntry]>> = {
+  mage: [{"nameEn":"Rune Blast","hint":"Разряд на три клетки, пробивает защиту.","hintEn":"Piercing blast with three-cell reach.","effect":{"bonus":7,"reach":1,"pierce":true}},{"nameEn":"Fire Seal","hint":"Сильный удар на две клетки, лишает врага сил.","hintEn":"Powerful two-cell strike drains enemy stamina.","effect":{"bonus":11,"drain":3}}],
+  assassin: [{"nameEn":"Shadow Step","hint":"Выпад на две клетки и удар, враг теряет силы.","hintEn":"Dash from two cells and drain enemy stamina.","effect":{"bonus":9,"reach":1,"advance":1,"drain":2}},{"nameEn":"Backstab","hint":"Пробивает стойку, особенно силён против защищающегося врага.","hintEn":"Pierces guard; extra damage against guarding foes.","effect":{"bonus":7,"pierce":true,"guardBonus":7}}],
+  paladin: [{"nameEn":"Radiant Blade","hint":"Удар с восстановлением 10 ОЗ.","hintEn":"Strike that restores 10 HP.","effect":{"bonus":6,"heal":10}},{"nameEn":"Sacred Shield","hint":"Удар под защитой и восстановление 6 ОЗ.","hintEn":"Guarded strike that restores 6 HP.","effect":{"bonus":3,"defend":true,"heal":6}}],
+  necromancer: [{"nameEn":"Life Drain","hint":"Удар и восстановление до 14 ОЗ.","hintEn":"Strike that restores up to 14 HP.","effect":{"bonus":5,"heal":14}},{"nameEn":"Bone Cage","hint":"Пробивающий удар, останавливает шаг врага и отнимает силы.","hintEn":"Piercing strike blocks enemy movement and drains stamina.","effect":{"bonus":6,"pierce":true,"root":true,"drain":2}}],
+  berserk: [{"nameEn":"Blood Rage","hint":"Удар сильнее на 12 при половине здоровья или меньше.","hintEn":"Strike gains 12 damage at half HP or less.","effect":{"bonus":8,"lowBonus":12}},{"nameEn":"Wild Rush","hint":"Выпад с двух клеток, отбрасывает соперника.","hintEn":"Lunge from two cells and push enemy back.","effect":{"bonus":8,"reach":1,"advance":1,"push":1}}],
+  shaman: [{"nameEn":"Spirit Thunder","hint":"Удар на три клетки, отнимает 3 выносливости врага.","hintEn":"Strike from three cells, drains 3 enemy stamina.","effect":{"bonus":8,"reach":1,"drain":3}},{"nameEn":"Ancestors Ward","hint":"Удар под защитой, возвращает 1 выносливость.","hintEn":"Guarded strike restores 1 stamina.","effect":{"bonus":3,"defend":true,"restore":1}}],
+  engineer: [{"nameEn":"Trap Strike","hint":"Механизм бьёт на три клетки и останавливает шаг врага.","hintEn":"Mechanism hits from three cells and stops enemy movement.","effect":{"bonus":7,"reach":1,"root":true}},{"nameEn":"Armor-piercing Bolt","hint":"Разряд пробивает стойку и отбрасывает врага.","hintEn":"Piercing bolt pushes enemy back.","effect":{"bonus":6,"pierce":true,"push":1}}],
+  druid: [{"nameEn":"Grasping Roots","hint":"Удар на три клетки, останавливает шаг врага.","hintEn":"Three-cell strike stops enemy movement.","effect":{"bonus":8,"reach":1,"root":true}},{"nameEn":"Grove Renewal","hint":"Удар с лечением до 15 ОЗ.","hintEn":"Strike restores up to 15 HP.","effect":{"bonus":5,"heal":15}}],
+  huntress: [{"nameEn":"Snare Arrow","hint":"Стрела останавливает движение врага.","hintEn":"Arrow stops enemy movement.","effect":{"bonus":9,"root":true}},{"nameEn":"Huntress Volley","hint":"Сильный дальний удар, слабее против стойки.","hintEn":"Powerful ranged strike, weaker into guard.","effect":{"bonus":14}}],
+  chronist: [{"nameEn":"Time Break","hint":"Удар на три клетки отменяет тяжёлый удар врага.","hintEn":"Three-cell strike interrupts an incoming heavy attack.","effect":{"bonus":7,"reach":1,"interrupt":true}},{"nameEn":"Time Rewind","hint":"Удар восстанавливает 1 силу и 5 ОЗ.","hintEn":"Strike restores 1 stamina and 5 HP.","effect":{"bonus":5,"restore":1,"heal":5}}],
+  lancer: [{"nameEn":"Spear Lunge","hint":"С трёх клеток делает шаг вперёд и пробивает стойку.","hintEn":"Advance from three cells and pierce guard.","effect":{"bonus":6,"reach":1,"advance":1,"pierce":true}},{"nameEn":"Repelling Strike","hint":"Удар на две клетки с отбрасыванием врага.","hintEn":"Two-cell strike pushes enemy back.","effect":{"bonus":8,"push":1}}],
+  frostwitch: [{"nameEn":"Frost Chain","hint":"Замораживает шаг врага и отнимает 2 силы.","hintEn":"Freezes enemy movement and drains 2 stamina.","effect":{"bonus":7,"root":true,"drain":2}},{"nameEn":"Ice Shard","hint":"Пробивающий удар на три клетки.","hintEn":"Piercing strike from three cells.","effect":{"bonus":9,"pierce":true}}],
+  stoneguard: [{"nameEn":"Stone Fist","hint":"Удар пробивает стойку и прикрывает героя.","hintEn":"Piercing strike guards the hero.","effect":{"bonus":5,"pierce":true,"defend":true}},{"nameEn":"Mountain Fall","hint":"Удар отбрасывает врага и отнимает силы.","hintEn":"Strike pushes enemy back and drains stamina.","effect":{"bonus":9,"push":1,"drain":3}}],
+  roma: [{"nameEn":"Anchor Hook","hint":"Притягивает врага с трёх клеток, останавливает его шаг.","hintEn":"Pulls an enemy from three cells and stops its movement.","effect":{"bonus":8,"reach":2,"pull":true,"root":true}},{"nameEn":"Anchor Smash","hint":"Удар якорем пробивает стойку и отнимает 2 силы.","hintEn":"Anchor strike pierces guard and drains 2 stamina.","effect":{"bonus":8,"pierce":true,"drain":2}}],
+  vera: [{"nameEn":"Battering Charge","hint":"Выпад с двух клеток и удар под защитой.","hintEn":"Two-cell lunge with a guarded strike.","effect":{"bonus":7,"reach":1,"advance":1,"defend":true}},{"nameEn":"Shield Sweep","hint":"Удар отбрасывает врага и защищает героя.","hintEn":"Strike pushes enemy back and guards the hero.","effect":{"bonus":5,"push":1,"defend":true}}],
+  sokol: [{"nameEn":"Crossfire","hint":"Точный залп с пробоем стойки.","hintEn":"Precise volley pierces guard.","effect":{"bonus":8,"pierce":true}},{"nameEn":"Falcon Step","hint":"Стрела и шаг назад с восстановлением 1 силы.","hintEn":"Arrow, step back and recover 1 stamina.","effect":{"bonus":6,"retreat":1,"restore":1}}],
+  niva: [{"nameEn":"Grove Power","hint":"Удар лечит до 10 ОЗ и прикрывает от ответа.","hintEn":"Strike heals up to 10 HP and guards.","effect":{"bonus":3,"heal":10,"defend":true}},{"nameEn":"Living Vines","hint":"Удар на три клетки мешает шагу и истощает врага.","hintEn":"Three-cell strike blocks movement and drains stamina.","effect":{"bonus":7,"reach":1,"root":true,"drain":2}}],
+};
+export const expandedStyle = (id:ArenaHero,alt:boolean)=>EXPANDED_STYLES[id]?.[alt?1:0];
+export type ArenaGroup='front'|'agile'|'magic';
+export function arenaGroup(id:ArenaHero):ArenaGroup {
+  const h=ARENA_HEROES[id];return 'group' in h?h.group:id==='warrior'||id==='ravna'?'front':id==='archer'?'agile':'magic';
+}
 type ArenaPattern='sentinel'|'lancer'|'alchemist'|'captain'|'shadow'|'rune'|'iron'|'legend';
 type ArenaEnemy={name:string;plan:string;hp:number;damage:number;range:number;coins:number;xp:number;nameEn?:string;planEn?:string;art?:string;pattern?:ArenaPattern};
 export const ARENA_ENEMIES:readonly ArenaEnemy[] = [
@@ -51,7 +94,7 @@ export type ArenaAction = 'advance' | 'retreat' | 'quick' | 'heavy' | 'guard' | 
 type BattleStatus = 'active' | 'won' | 'lost' | 'draw';
 export type Fight = {
   round: number; p: number; e: number; hp: number; enemyHp: number; stamina: number; enemyStamina: number;
-  dragon: { cell: number; turns: number } | null; status: BattleStatus; log: string; replay?: number;
+  dragon: { cell: number; turns: number } | null; cooldown?:number; status: BattleStatus; log: string; replay?: number;
 };
 export type DuelRecord={rounds:number;hp:number};
 export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null; owned?:GearId[]; records?:Partial<Record<number,DuelRecord>> };
@@ -60,7 +103,7 @@ export type Intent = { type: Exclude<ArenaAction,'skill'>; range: number; damage
 const actions = ['advance','retreat','quick','heavy','guard','skill'] as const;
 const heroIds = Object.keys(ARENA_HEROES) as ArenaHero[];
 const fresh = (): ArenaProgress => ({ wins:0, coins:150, xp:0, alt:false, gear:{}, fight:null });
-export const freshArena = (): ArenaSave => ({ version:1,hero:'warrior',heroes:{warrior:fresh(),archer:fresh(),lera:fresh(),ravna:fresh(),mirra:fresh()} });
+export const freshArena = (): ArenaSave => ({ version:1,hero:'warrior',heroes:Object.fromEntries(heroIds.map(id=>[id,fresh()])) as ArenaSave['heroes'] });
 const hasHero = (v: unknown): v is ArenaHero => typeof v === 'string' && heroIds.includes(v as ArenaHero);
 const integer = (v:unknown, min:number, max:number):v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => number = () => 0): ArenaSave {
@@ -96,7 +139,7 @@ export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => n
         if(!opponent||f.enemyHp>opponent.hp)continue;
         n.fight = { round:f.round,p:f.p,e:f.e,hp:f.hp,enemyHp:f.enemyHp,stamina:f.stamina,enemyStamina:f.enemyStamina,
           dragon: f.dragon && integer(f.dragon.cell,0,6) && integer(f.dragon.turns,1,2) ? { cell:f.dragon.cell,turns:f.dragon.turns } : null,
-          status:f.status,...(replay === undefined ? {} : {replay}),log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
+          status:f.status,...(integer(f.cooldown,1,1)?{cooldown:1}:{}),...(replay === undefined ? {} : {replay}),log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
       }
     }
   } catch { /* Local storage is optional; start a separate Arena profile. */ }
@@ -151,7 +194,7 @@ export function allowed(id:ArenaHero,p:ArenaProgress,action:ArenaAction) {
   if(action==='retreat') return f.p>0;
   if(action==='quick') return gap<=range && f.stamina>=1;
   if(action==='heavy') return gap<=range && f.stamina>=3;
-  if(action==='skill') return f.stamina>=3 && (id==='lera' ? !f.dragon : gap<=range+((id==='archer'&&p.alt)||(id==='mirra'&&!p.alt)?1:0));
+  if(action==='skill') return !f.cooldown && f.stamina>=3 && (id==='lera' ? !f.dragon : gap<=range+(expandedStyle(id,p.alt)?.effect.reach??((id==='archer'&&p.alt)||(id==='mirra'&&!p.alt)?1:0)));
   return action==='guard';
 }
 export function canAim(p:ArenaProgress,cell:number) {
@@ -162,13 +205,27 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   if (!allowed(id,p,action) || action==='skill' && id==='lera' && (cell===undefined || !canAim(p,cell))) return p;
   const old=p.fight!, stats=combatStats(id,p), opponent=ARENA_ENEMIES[opponentIndex(p)], intent=incoming(p);
   const f:Fight={...old,dragon:old.dragon?{...old.dragon}:null}, log:string[]=[];
-  let defense=false, damage=0, ignore=false;
+  let defense=false, damage=0, ignore=false, root=false, interrupt=false;
   if (action==='advance') f.p++;
   if (action==='retreat') f.p--;
   if (action==='guard') { defense=true; f.stamina++; log.push('Стойка: меньше урона, больше сил.'); }
   if (action==='quick' || action==='heavy') { const heavy=action==='heavy'; damage=stats.damage+(heavy?9:0); f.stamina-=heavy?3:1; }
   if (action==='skill') {
-    f.stamina-=3;
+    f.stamina-=3; f.cooldown=2;
+    const style=expandedStyle(id,p.alt)?.effect;
+    if(style){
+      damage=stats.damage+style.bonus+(style.lowBonus&&old.hp<=stats.maxHp/2?style.lowBonus:0)+(style.guardBonus&&intent.type==='guard'?style.guardBonus:0);
+      defense=!!style.defend;ignore=!!style.pierce;root=!!style.root;interrupt=!!style.interrupt;
+      if(style.advance)f.p=Math.min(f.e-1,f.p+style.advance);
+      if(style.retreat)f.p=Math.max(0,f.p-style.retreat);
+      if(style.pull)f.e=f.p+1;
+      if(style.push)f.e=Math.min(6,f.e+style.push);
+      if(style.heal){const healed=Math.min(style.heal,stats.maxHp-f.hp);f.hp+=healed;if(healed)log.push(`Лечение: +${healed} ОЗ.`);}
+      if(style.drain){const drained=Math.min(style.drain,f.enemyStamina);f.enemyStamina-=drained;if(drained)log.push(`Враг теряет силы: −${drained}.`);}
+      if(style.restore)f.stamina=Math.min(stats.maxStamina,f.stamina+style.restore);
+      if(root&&(intent.type==='advance'||intent.type==='retreat'))log.push('Движение врага остановлено.');
+      if(interrupt&&intent.type==='heavy')log.push('Тяжёлый удар прерван.');
+    }
     if(id==='warrior') { damage=stats.damage+(p.alt?3:8); defense=p.alt; ignore=!p.alt; }
     if(id==='ravna') { damage=stats.damage+(p.alt?2:6); defense=true; if(p.alt&&(intent.type==='quick'||intent.type==='heavy')) damage+=6; }
     if(id==='mirra') { damage=stats.damage+(p.alt?9:5); ignore=p.alt; }
@@ -184,11 +241,12 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   };
   if(damage) wound(damage,ignore);
   if(f.enemyHp>0) {
-    if(intent.type==='advance' && f.e-f.p>1) f.e-=Math.min(intent.steps??1,f.e-f.p-1);
-    if(intent.type==='retreat' && f.e<6) f.e++;
+    if(!root && intent.type==='advance' && f.e-f.p>1) f.e-=Math.min(intent.steps??1,f.e-f.p-1);
+    if(!root && intent.type==='retreat' && f.e<6) f.e++;
     if(intent.type==='quick' || intent.type==='heavy') {
-      f.enemyStamina-=intent.cost;
-      if(f.e-f.p<=intent.range) {
+      f.enemyStamina=Math.max(0,f.enemyStamina-intent.cost);
+      if(interrupt&&intent.type==='heavy') { /* The telegraphed attack is interrupted. */ }
+      else if(f.e-f.p<=intent.range) {
         const hit=defense?Math.ceil(intent.damage/2):intent.damage;
         f.hp=Math.max(0,f.hp-hit); log.push(`Враг: −${hit} ОЗ тебе.`);
         if(intent.drain){const drained=defense?Math.ceil(intent.drain/2):intent.drain;f.stamina=Math.max(0,f.stamina-drained);log.push(`Потеря сил: −${drained} выносливости.`);}
@@ -205,6 +263,7 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
     if(Math.abs(f.dragon.cell-f.e)<=1) { wound(10); log.push('Удар дракончика.'); }
     f.dragon.turns--; if(!f.dragon.turns) f.dragon=null;
   }
+  if(f.cooldown){f.cooldown--;if(!f.cooldown)delete f.cooldown;}
   f.stamina=Math.min(stats.maxStamina,f.stamina+1);
   f.enemyStamina=Math.min(8,f.enemyStamina+1);
   f.log=log.join(' ') || 'Дистанция изменилась.';

@@ -339,6 +339,8 @@ export const enUi=pairs(`
 Враг не достал.|The enemy couldn't reach you.
 Удар дракончика.|The dragon struck.
 Дистанция изменилась.|Distance changed.
+Движение врага остановлено.|Enemy movement stopped.
+Тяжёлый удар прерван.|Heavy attack interrupted.
 Тренировочная победа, без наград.|Practice victory, no rewards.
 `);
 export const enFragments=pairs(`
@@ -572,6 +574,8 @@ export const uiPatterns: [RegExp,string][]=[
  [/^Навык (.+)$/u,'Skill $1'],
  [/^Турнир · бой (.+) из (.+)$/u,'Tournament · Match $1 of $2'],
  [/^Контратака: −(.+) ОЗ тебе\.$/u,'Counterattack: $1 damage to you.'],
+ [/^Лечение: \+(.+) ОЗ\.$/u,'Healing: +$1 HP.'],
+ [/^Враг теряет силы: −(.+)\.$/u,'Enemy loses $1 stamina.'],
  [/^Потеря сил: −(.+) выносливости\.$/u,'Drained $1 stamina.'],
  [/^Ты: −(.+) ОЗ врагу\.$/u,'You dealt $1 damage.'],
  [/^Враг: −(.+) ОЗ тебе\.$/u,'The enemy dealt $1 damage.'],

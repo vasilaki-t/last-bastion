@@ -1,5 +1,5 @@
 import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, MASTERY_UNLOCK, readArena, combatStats, beginDuel, purchaseGear,
-  duelTurn, allowed, canAim, incoming, opponentIndex, arenaDivision, arenaOwns, gearUnlock, type ArenaHero, type ArenaAction, type GearId } from './arena';
+  duelTurn, allowed, canAim, incoming, opponentIndex, arenaDivision, arenaOwns, gearUnlock, expandedStyle, arenaGroup, type ArenaGroup, type ArenaHero, type ArenaAction, type GearId } from './arena';
 
 import { getLocale, t } from './localization';
 import { itemIcon } from './itemIcons';
@@ -18,13 +18,17 @@ const enemyPlan=(index:number)=>{const e=ARENA_ENEMIES[index];return getLocale()
 const divisionName=(index:number)=>arenaDivision(index)[getLocale()==='en'?'en':'ru'];
 const gearName=(g:typeof ARENA_GEAR[number])=>getLocale()==='en'&&'nameEn' in g?g.nameEn:t(g.name);
 const escape = (s:string) => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const SKILL_HINT = {
+const SKILL_HINT:Partial<Record<ArenaHero,readonly [string,string]>> = {
   warrior: ['Удар по соседу пробивает стойку.', 'Удар слабее, зато прикрывает от ответа.'],
   archer: ['Стрела и шаг назад, если есть место.', 'Удар сильнее и дальше, но без отскока.'],
   ravna: ['Атакует соседа и защищается.', 'Подставляет щит: сильнее бьёт в ответ на атаку.'],
   mirra: ['Разряд достаёт на три клетки.', 'Пробивает стойку с двух клеток.'],
   lera: ['Выбери свободную клетку: дракон бьёт рядом два хода.', 'Выбери клетку рядом с врагом: одна вспышка вместо призыва.'],
-} as const;
+};
+const heroName=(id:ArenaHero)=>{const h=ARENA_HEROES[id];return getLocale()==='en'&&'nameEn' in h?h.nameEn:t(h.name);};
+const heroRole=(id:ArenaHero)=>{const h=ARENA_HEROES[id];return getLocale()==='en'&&'roleEn' in h?h.roleEn:t(h.role);};
+const skillName=(id:ArenaHero,alt:boolean)=>getLocale()==='en'?(expandedStyle(id,alt)?.nameEn??t(alt?ARENA_HEROES[id].alt:ARENA_HEROES[id].skill)):(alt?ARENA_HEROES[id].alt:ARENA_HEROES[id].skill);
+const skillHint=(id:ArenaHero,alt:boolean)=>{const s=expandedStyle(id,alt);return s?(getLocale()==='en'?s.hintEn:s.hint):t(SKILL_HINT[id]?.[alt?1:0]??'');};
 const gearText = (g:typeof ARENA_GEAR[number]) => {
  const en=getLocale()==='en';
  return [g.damage?'+ '+g.damage+(en?' damage':' урон'):'',g.hp?'+ '+g.hp+(en?' HP':' ОЗ'):'',g.stamina?'+ '+g.stamina+(en?' stamina':' выносливость'):''].filter(Boolean).join(' · ');
@@ -38,12 +42,14 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
   function render(keepFocus?:string) {
     const id=profile.hero, p=profile.heroes[id], h=ARENA_HEROES[id], f=p.fight, active=f?.status==='active';
     const slot=opponentIndex(p), rival=ARENA_ENEMIES[slot], stats=combatStats(id,p);
-    const mode=p.alt?1:0, skill=p.alt?h.alt:h.skill, extra=campaignXp(id), total=p.xp+extra;
-    const pick=HEROES.map(k=>{const hh=ARENA_HEROES[k],s=profile.heroes[k];return `<button type="button" data-ar="hero:${k}" aria-pressed="${k===id}" class="ar-hero">${portrait(k)}<span><b>${hh.name}</b><small>${hh.role}</small><small>${s.wins}/${ARENA_ENEMIES.length} ${getLocale()==='en'?'wins':'побед'}</small></span></button>`;}).join('');
+    const skill=skillName(id,p.alt), skillTip=skillHint(id,p.alt), effect=expandedStyle(id,p.alt)?.effect, extra=campaignXp(id), total=p.xp+extra;
+    const en=getLocale()==='en';
+    const groupNames:Record<ArenaGroup,string>=en?{front:'Vanguard',agile:'Skirmishers',magic:'Spellcasters'}:{front:'Передовой отряд',agile:'Ловкачи',magic:'Маги и поддержка'};
+    const pick=(['front','agile','magic'] as ArenaGroup[]).map(group=>`<h3 class="ar-roster-group">${groupNames[group]}</h3><div class="ar-roster">${HEROES.filter(k=>arenaGroup(k)===group).map(k=>{const s=profile.heroes[k];return `<button type="button" data-ar="hero:${k}" aria-pressed="${k===id}" class="ar-hero">${portrait(k)}<span><b>${heroName(k)}</b><small>${s.wins}/${ARENA_ENEMIES.length} ${en?'wins':'побед'}</small></span></button>`;}).join('')}</div>`).join('');
+    const selected=`<div class="ar-selected">${portrait(id)}<div><b>${heroName(id)}</b><small>${heroRole(id)}</small><small>${stats.maxHp} ${en?'HP':'ОЗ'} · ${stats.damage} ${en?'damage':'урон'} · ${en?'reach':'дальность'} ${h.range}</small><small class="ar-selected-skill">${skill}: ${skillTip}</small></div></div>`;
     let screen='';
     if (active && f) {
       const now=incoming(p);
-      const en=getLocale()==='en';
       const intent=(en?{quick:'Quick Strike',heavy:'Heavy Strike',guard:'Guard',advance:'Advance',retreat:'Retreat'}:
         {quick:'Быстрый удар',heavy:'Тяжёлый удар',guard:'Уйдёт в защиту',advance:'Шагнёт вперёд',retreat:'Отступит'})[now.type];
       const gap=f.e-f.p;
@@ -57,7 +63,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       const list: [ArenaAction,string,string,()=>boolean][] = [
         ['advance','Вперёд','на 1 клетку',()=>allowed(id,p,'advance')],['retreat','Назад','на 1 клетку',()=>allowed(id,p,'retreat')],
         ['quick','Быстрый удар',attackHint(1,stats.damage),()=>allowed(id,p,'quick')],['heavy','Тяжёлый удар',attackHint(3,stats.damage+9),()=>allowed(id,p,'heavy')],
-        ['guard','Защита','½ урона, +1 выносл.',()=>true],['skill',aim?'Отменить прицел':skill,f.stamina<3?'Не хватает сил':f.dragon?'Дракончик уже в бою':!allowed(id,p,'skill')?'Слишком далеко':'3 силы',()=>allowed(id,p,'skill')],
+        ['guard','Защита','½ урона, +1 выносл.',()=>true],['skill',aim?'Отменить прицел':skill,f.cooldown?(en?'Ready next turn':'Готов через ход'):f.stamina<3?'Не хватает сил':f.dragon?'Дракончик уже в бою':!allowed(id,p,'skill')?'Слишком далеко':'3 силы',()=>allowed(id,p,'skill')],
       ];
       const meter=(name:string,val:number,m:number)=>`<div class="ar-meter"><span>${name} <b>${val}/${m}</b></span><progress max="${m}" value="${val}"></progress></div>`;
       const row=Array.from({length:7},(_,i)=>{
@@ -69,13 +75,13 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         return target?`<button type="button" ${attrs} data-ar="aim:${i}" aria-label="Цель: клетка ${i+1}">${token}<small>${i+1}</small></button>`:`<div ${attrs}>${token}<small>${i+1}</small></div>`;
       }).join('');
       screen=`<div class="ar-duel-head">
-        ${meter(h.name,f.hp,stats.maxHp)} ${meter(enemyName(slot),f.enemyHp,rival.hp)}
+        ${meter(heroName(id),f.hp,stats.maxHp)} ${meter(enemyName(slot),f.enemyHp,rival.hp)}
       </div><div class="ar-intent"><b>${en?'Enemy':'Враг'}: ${intent}</b>${now.damage?` · ${now.damage} ${en?'damage':'урона'} · ${en?'range':'дальность'} ${now.range}`:''}${now.counter?` · ${en?'counter':'контратака'} ${now.counter}`:''}${now.drain?` · −${now.drain} ${en?'stamina':'выносл.'}`:''}${now.steps?` · ${now.steps} ${en?'cells':'клетки'}`:''}</div>
       <div class="ar-track" aria-label="Семь клеток арены">${row}</div>
       <div class="ar-round"><span>Ход ${f.round} · дистанция ${f.e-f.p}</span><span>Выносливость <b>${f.stamina}/${stats.maxStamina}</b></span></div>
       <div class="ar-actions-help">${advice}</div>
-      <div class="ar-actions">${list.map(([act,name,hint,ok])=>`<button type="button" data-ar="act:${act}" ${ok()?'':'disabled'} title="${act==='skill'?SKILL_HINT[id][mode]:hint}">${name}<small>${hint}</small></button>`).join('')}</div>
-      ${allowed(id,p,'skill')?'<p class="ar-skill-help">'+SKILL_HINT[id][mode]+'</p>':''}
+      <div class="ar-actions">${list.map(([act,name,hint,ok])=>`<button type="button" data-ar="act:${act}" ${ok()?'':'disabled'} title="${act==='skill'?skillTip:hint}">${name}<small>${hint}</small></button>`).join('')}</div>
+      <p class="ar-skill-help">${skillTip}${effect?` · ${en?'Base hit':'Базовый удар'}: ${stats.damage+effect.bonus} ${en?'damage':'урона'}`:''}</p>
       <p class="ar-log" role="status">${escape(arenaLog(f.log))}</p>`;
     } else {
       const next=ARENA_ENEMIES[p.wins],en=getLocale()==='en';
@@ -106,6 +112,27 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         <details class="ar-shop"><summary>Снаряжение · ${p.coins} жетонов</summary><p>${en?'Bought gear stays in your collection. Switch it for free between fights.':'Купленные вещи остаются в коллекции. Меняй их бесплатно между боями.'}</p><div class="ar-gear">${shop}</div>${future}</details>`;
     }
     root.innerHTML=`<style>
+      #arena .ar-selected{display:flex;align-items:center;gap:10px;background:#29231f;border:1px solid #8d6841;border-radius:10px;padding:9px}
+      #arena .ar-selected>img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+      #arena .ar-selected small{display:block;font-size:12px;color:#ead6b5;line-height:1.3}
+      #arena .ar-selected .ar-selected-skill{color:#e4c282;margin-top:4px}
+      #arena .ar-roster-detail{border:1px solid #74583c;border-radius:8px;padding:9px;background:#30251b}
+      #arena .ar-roster-detail summary{cursor:pointer;color:#f3d6a5;font-weight:700;padding:4px}
+      #arena .ar-roster-group{font-size:13px;margin:12px 0 5px;color:#e6c78d}
+      #arena .ar-roster .ar-hero{min-height:58px;padding:6px;min-width:0}
+      #arena .ar-roster .ar-hero span{min-width:0;overflow-wrap:anywhere}
+      @media(max-width:520px){#arena .ar-roster{grid-template-columns:repeat(2,minmax(0,1fr))}#arena .ar-roster .ar-hero img{display:block;width:40px;height:40px}}
+      @media(max-width:360px) and (max-height:650px){
+        #arena .ar-shell:not(.ar-fight){gap:5px}
+        #arena .ar-shell:not(.ar-fight) .ar-selected{padding:6px;gap:7px}
+        #arena .ar-shell:not(.ar-fight) .ar-selected>img{width:48px;height:48px}
+        #arena .ar-shell:not(.ar-fight) .ar-selected small{font-size:11px}
+        #arena .ar-shell:not(.ar-fight) .ar-roster-detail{padding:3px 7px}
+        #arena .ar-shell:not(.ar-fight) .ar-profile{padding:4px 7px}
+        #arena .ar-shell:not(.ar-fight) .ar-next{padding:6px;gap:7px}
+        #arena .ar-shell:not(.ar-fight) .ar-next img{width:48px;height:62px}
+        #arena .ar-shell:not(.ar-fight) .ar-next p{font-size:12px}
+      }
       #arena .ar-head,#arena .ar-track,#arena .ar-round,#arena .ar-intent {min-width:0}
       #arena .ar-fight .ar-head h1{font-size:clamp(20px,5vw,30px)}
       #arena .ar-actions-help{color:#fff1cc;font-size:.9rem;line-height:1.3}
@@ -206,13 +233,14 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         #arena .ar-fight .ar-skill-help{grid-area:skill;font-size:12px}
       }
     </style><div class="ar-shell ${active?'ar-fight':''}"><header class="ar-head"><div><small>${active?(f?.replay!==undefined?'Тренировка · без наград':divisionName(slot)+' · '+(getLocale()==='en'?'Duel ':'Бой ')+(slot+1)+'/'+ARENA_ENEMIES.length):'Последний бастион · отдельный режим'}</small><h1 id="arTitle">Арена чемпионов</h1></div><button type="button" data-ar="close">В меню</button></header>
-      ${!active?`<div class="ar-roster">${pick}</div>
+      ${!active?`${selected}<details class="ar-roster-detail"><summary>${en?'Choose hero':'Выбрать героя'} · ${HEROES.length}</summary>${pick}</details>
       <div class="ar-profile"><span>Мастерство <b>${total}</b> ${total<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}<small>Кампания ${extra} · Арена ${p.xp}</small></span><span>${p.coins} жет.</span>
-        ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${SKILL_HINT[id][mode]}">${getLocale()==='en'?'Style':'Стиль'}: ${t(skill)}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>` : ''}
+        ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active?'disabled':''} title="${skillTip}">${getLocale()==='en'?'Style':'Стиль'}: ${t(skill)}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>` : ''}
       ${!active && total>=MASTERY_UNLOCK ? '<p class="ar-notice">Доступны два стиля. Нажми «Стиль», чтобы сменить приём до дуэли.</p>' : ''}
       ${unavailable?'<p class="ar-notice" role="status">Браузер не даёт сохранить прогресс. Не закрывай вкладку.</p>':''}
       ${screen}</div>`;
-    if (keepFocus) root.querySelector<HTMLElement>(`[data-ar="${keepFocus}"]:not([disabled])`)?.focus({preventScroll:true});
+    if(keepFocus?.startsWith('hero:'))root.querySelector<HTMLElement>('.ar-roster-detail summary')?.focus({preventScroll:true});
+    else if (keepFocus) root.querySelector<HTMLElement>(`[data-ar="${keepFocus}"]:not([disabled])`)?.focus({preventScroll:true});
   }
   function open() {
     profile=readArena(read()??(unavailable?JSON.stringify(profile):null),campaignXp); aim=false;impact=null; root.hidden=false;menu.inert=true;root.scrollTop=0;render('close');
@@ -241,6 +269,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       if(player||enemy)impact={hero:id,player,enemy};
     }
     persist();render(keyboard?key:undefined);
+    if(cmd==='hero')root.scrollTop=0;
     if(cmd==='fight'||cmd==='replay') {
       root.scrollTop=0;
       if(keyboard) root.querySelector<HTMLElement>('[data-ar="act:advance"]:not([disabled])')?.focus({preventScroll:true});
