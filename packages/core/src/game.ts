@@ -105,12 +105,12 @@ type GameEventBody =
   | {t:'raidOpening';id:number;x:number;y:number}
   | { t: 'gameOver'; won: boolean; wave: number };
 
-interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
+interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number; quickTarget?:number }
 type SkillBuff={t:number;attackSpeed:number;damage:number;move:number;armor:number;lifesteal:number;splash:number;splashR:number};
 const emptySkillBuff=():SkillBuff=>({t:0,attackSpeed:0,damage:0,move:0,armor:0,lifesteal:0,splash:0,splashR:0});
 interface Missile { x: number; y: number; vx: number; vy: number; left: number; dmg: number; hitR: number; pierce: boolean; explodeR: number; hit: Set<number>; slow?: number; slowT?: number }
 interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean; heal: number; healAllies?:boolean }
-interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
+interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx; landing?:boolean; landed?:boolean }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number>; avoid?: boolean }
 const DASH_SPEED = 35;
 export const DODGE_COOLDOWN = 8, DODGE_DISTANCE = 5.2;
@@ -207,6 +207,7 @@ export class Game {
   facing = { x: 0, y: -1 };
   private dash: Dash | null = null;
   private dodgeAt = 0;
+  private escapeHoldUntil=0;
   get dodgeCooldown() { return Math.max(0,this.dodgeAt-this.tick)*this.dt; }
   canDodge() { return this.state==='playing' && !!this.w.alive[this.heroId] && this.w.stun[this.heroId]<=0 && !this.dash && this.dodgeAt<=this.tick; }
   private missiles: Missile[] = [];
@@ -219,7 +220,7 @@ export class Game {
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
   private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
-    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'skillBuffs', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
+    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'skillBuffs', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'escapeHoldUntil', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
   cur = 0;
@@ -246,7 +247,7 @@ export class Game {
   private freshPlayer(c: Content) {
     Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
-      skillBuffs:{}, heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
+      skillBuffs:{}, heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, escapeHoldUntil:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
 
   readonly expedition: ExpeditionRun | undefined;
@@ -701,6 +702,7 @@ export class Game {
       if(e.raidShield){put(e.raidShield.dx);put(e.raidShield.dy);}
       for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
     }}
+    if(this.raidAim){mix(22122607);const states=this.slots.length>1?this.slots:[{escapeHoldUntil:this.escapeHoldUntil,delayed:this.delayed,dash:this.dash}];for(const st of states){mix(st.escapeHoldUntil as number);const dash=st.dash as Dash|null;mix(dash?1:0);if(dash){put(dash.dx);put(dash.dy);put(dash.left);for(const id of dash.hit)mix(id);}for(const d of st.delayed as Delayed[])if(d.landing){put(d.ctx.x);put(d.ctx.y);put(d.t);mix(d.landed?1:0);}}}
     if(this.raidGear)mix(22122606);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
@@ -1003,6 +1005,8 @@ export class Game {
   get raidSupport(){return this.expedition?.support===1;}
   get raidRoles(){return this.expedition?.roles===1;}
   get raidGear(){return this.expedition?.gear===1;}
+  get raidAim(){return this.expedition?.aim===1;}
+  get escapeHoldSeconds(){return this.raidAim?Math.max(0,this.escapeHoldUntil-this.tick)*this.dt:0;}
   private raidBoss(id:number){return this.raidTactics&&!!(this.w.flags[id]&FLAG.boss)&&!!this.w.alive[id];}
   raidBossStatus(id:number){
     if(!this.raidBoss(id))return null;
@@ -1242,7 +1246,8 @@ export class Game {
     } else if (w.kind[id] === KIND.hero) {
       if(this.expedition?.contract)this.contractDeaths++;
       w.alive[id] = 0; // the hero id is never reused
-      if (this.dash?.avoid) this.dash=null;
+      if (this.dash?.avoid||this.raidAim) this.dash=null;
+      if(this.raidAim){this.delayed=this.delayed.filter(d=>!d.landing);this.escapeHoldUntil=0;}
       if(this.raidRoles){this.skillBuffs={};this.mergeSkillBuffs();}
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');
       this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;
@@ -1346,7 +1351,7 @@ export class Game {
       (moving || !a || Math.hypot(w.x[e] - a.x, w.y[e] - a.y) - w.r[e] <= leash);
     let t = this.focus >= 0 && w.alive[this.focus] && w.gen[this.focus] === this.focusGen ? this.focus : -1;
     // Don't auto-chase back into the mark immediately after a dodge. Explicit targets still work.
-    const holdAfterDodge = t < 0 && this.dodgeCooldown > DODGE_COOLDOWN - DODGE_HOLD;
+    const holdAfterDodge = t < 0 && (this.dodgeCooldown > DODGE_COOLDOWN - DODGE_HOLD||this.raidAim&&this.escapeHoldUntil>this.tick);
     const riftWarning=t<0?this.storyRiftMark():null;
     const holdOutsideRift=!!riftWarning&&Math.hypot(w.x[h]-riftWarning.x,w.y[h]-riftWarning.y)>riftWarning.r+w.r[h];
     if (t < 0) {
@@ -1525,9 +1530,9 @@ export class Game {
   private bestCluster(range: number): { x: number; y: number } | null {
     const w = this.w, h = this.heroId; let best = -1, bs = 0;
     this.grid.query(w.x[h], w.y[h], range + 3, i => {
-      if (!w.alive[i] || w.team[i] !== TEAM.enemies || w.dist(h, i) > range) return;
+      if (!w.alive[i] || w.team[i] !== TEAM.enemies || w.dist(h, i) > range || this.raidAim&&this.waitingBosses.has(i)) return;
       let s = w.flags[i] & FLAG.boss ? 4 : 1;
-      this.grid.query(w.x[i], w.y[i], 4, j => { if (j !== i && w.alive[j] && w.team[j] === TEAM.enemies && w.dist(i, j) <= 4) s++; });
+      this.grid.query(w.x[i], w.y[i], 4, j => { if (j !== i && w.alive[j] && w.team[j] === TEAM.enemies && w.dist(i, j) <= 4 && (!this.raidAim||!this.waitingBosses.has(j))) s++; });
       if (s > bs) { bs = s; best = i; }
     });
     return best >= 0 ? { x: w.x[best], y: w.y[best] } : null;
@@ -1541,11 +1546,15 @@ export class Game {
     if (this.cds[key] > 0) return fail('cooldown');
     if (this.mana < this.manaCost(key)) return fail('mana');
     const hx = w.x[h], hy = w.y[h];
-    let x = hx, y = hy, dx = this.facing.x, dy = this.facing.y;
+    let x = hx, y = hy, dx = this.facing.x, dy = this.facing.y,quickTarget:number|undefined;
+    const quick=ax===undefined||ay===undefined,escapeSkill=this.raidAim&&quick&&a.botUse==='escape'&&a.effects.some(e=>e.type==='blink'||e.type==='dash');
+    const escapeThreat=escapeSkill?this.nearest(h,a.target==='away'?8:12,TEAM.enemies):-1;
+    const escape=escapeSkill&&(a.target==='away'||escapeThreat>=0);
     const aimAt = (tx: number, ty: number) => { const l = Math.hypot(tx - hx, ty - hy); if (l > 1e-3) { dx = (tx - hx) / l; dy = (ty - hy) / l; } };
     if (a.target === 'direction') {
       if (ax !== undefined && ay !== undefined) aimAt(ax, ay);
-      else { const t = this.nearest(h, 12, TEAM.enemies); if (t >= 0) aimAt(w.x[t], w.y[t]); }
+      else if(escape){const t=escapeThreat;if(t>=0)aimAt(2*hx-w.x[t],2*hy-w.y[t]);}
+      else { const t=this.raidAim?this.selectedSkillTarget(12):this.nearest(h,12,TEAM.enemies);if(t>=0){aimAt(w.x[t],w.y[t]);if(this.raidAim&&t===this.focusedEnemy())quickTarget=t;} }
     } else if (a.target === 'away') {
       const t = this.nearest(h, 8, TEAM.enemies);
       if (t >= 0) aimAt(2 * hx - w.x[t], 2 * hy - w.y[t]); else { dx = -dx; dy = -dy; }
@@ -1558,15 +1567,18 @@ export class Game {
       y = Math.max(-half, Math.min(half, hy + ty * k));
     } else if (a.target === 'cluster') {
       const range = a.range ?? 12;
-      const p = ax !== undefined && ay !== undefined ? { x: ax, y: ay } : this.bestCluster(range) ?? { x: hx + dx * 4, y: hy + dy * 4 };
+      const target=this.raidAim?this.focusedEnemy():-1;
+      const selected=target>=0&&!this.waitingBosses.has(target)&&w.dist(h,target)<=range?{x:w.x[target],y:w.y[target]}:null;
+      const p = ax !== undefined && ay !== undefined ? { x: ax, y: ay } : selected??this.bestCluster(range)??{ x: hx + dx * 4, y: hy + dy * 4 };
       const l = Math.hypot(p.x - hx, p.y - hy), k = l > range ? range / l : 1;
       x = hx + (p.x - hx) * k; y = hy + (p.y - hy) * k;
     }
+    if(escape){this.focus=-1;this.focusGen=0;this.heroMoveTo=null;this.bridgeRoute=[];this.anchor=null;w.setTarget(h,-1);this.escapeHoldUntil=this.tick+Math.ceil(1.1/this.dt);}
     this.mana -= this.manaCost(key);
     this.cds[key] = a.cooldown![level - 1] * (1 - this.stats.cdr) * Math.max(0.2, 1 + talentAbilityMods(this.hero, key).cooldown);
     this.facing = { x: dx, y: dy };
     this.events.push({ t: 'cast', key, x, y });
-    this.runEffects(a.effects, { a, level, x, y, dx, dy });
+    this.runEffects(a.effects, { a, level, x, y, dx, dy,...(quickTarget!==undefined?{quickTarget}:{}) });
     return true;
   }
   private runEffects(effects: EffectDef[], ctx: Ctx) {
@@ -1578,7 +1590,7 @@ export class Game {
       switch (e.type) {
         case 'damage_area': { const d = this.lv(e.amount, ctx) * sp; this.forEnemiesIn(cx, cy, e.radius!, j => this.damage(j, d, h, false, true)); break; }
         case 'stun_area': { const d = this.lv(e.duration, ctx); this.forEnemiesIn(cx, cy, e.radius!, j => this.applyStun(j, d)); break; }
-        case 'slow_area': { const a = this.lv(e.amount, ctx), d = this.lv(e.duration, ctx); this.forEnemiesIn(cx, cy, e.radius!, j => this.applySlow(j, a, d)); break; }
+        case 'slow_area': { if(this.raidAim&&ctx.a.id==='vera_wake'&&this.dash){this.queueLanding([e],ctx,0);break;}const a = this.lv(e.amount, ctx), d = this.lv(e.duration, ctx); this.forEnemiesIn(cx, cy, e.radius!, j => this.applySlow(j, a, d)); break; }
         case 'hook': { // chain hook: the first enemy along the line is hit, dragged up to the hero and stunned
           const len = this.lv(e.distance, ctx), wd = e.width ?? 0.8, hx = w.x[h], hy = w.y[h];
           let best = -1, bt = Infinity;
@@ -1599,7 +1611,17 @@ export class Game {
           if (w.team[best] === TEAM.enemies) w.setTarget(h, best);
           break;
         }
-        case 'dash': this.anchor = null; this.dash = { dx: ctx.dx, dy: ctx.dy, left: this.lv(e.distance, ctx), dmg: this.lv(e.amount, ctx) * sp, width: e.width ?? 1, hit: new Set() }; this.heroMoveTo = null; break;
+        case 'dash': {
+          let distance=this.lv(e.distance,ctx);
+          if(this.raidAim&&ctx.quickTarget!==undefined&&w.alive[ctx.quickTarget]&&!this.waitingBosses.has(ctx.quickTarget)){
+            // Tap attacks close the gap, while a dragged/manual cast keeps its
+            // full travel range and can deliberately pass behind the enemy.
+            distance=Math.min(distance,Math.max(.6,w.gap(h,ctx.quickTarget)+.25));
+          }
+          this.anchor=null;this.dash={dx:ctx.dx,dy:ctx.dy,left:distance,dmg:this.lv(e.amount,ctx)*sp,width:e.width??1,hit:new Set()};this.heroMoveTo=null;
+          if(this.raidAim)this.bridgeRoute=[];
+          break;
+        }
         case 'blink': { this.anchor = null; // the new spot becomes the hero's post
           const half = this.c.map.size / 2 - 1, d = this.lv(e.distance, ctx);
           w.x[h] = Math.max(-half, Math.min(half, w.x[h] + ctx.dx * d)); w.y[h] = Math.max(-half, Math.min(half, w.y[h] + ctx.dy * d));
@@ -1672,9 +1694,15 @@ export class Game {
           break;
         }
         case 'heal_bastion': { const b = this.bastionId; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); break; }
-        case 'delayed': this.delayed.push({ t: e.delay!, effects: e.effects!, ctx: { ...ctx, a: { ...ctx.a, target: 'cluster' } } }); break;
+        case 'delayed': if(this.raidAim&&ctx.a.id==='berserk_leap'&&this.dash)this.queueLanding(e.effects!,ctx,e.delay!);
+          else this.delayed.push({ t:e.delay!,effects:e.effects!,ctx:{...ctx,a:{...ctx.a,target:'cluster'}}});break;
       }
     }
+  }
+  private queueLanding(effects:EffectDef[],ctx:Ctx,t:number){
+    const dash=this.dash!,w=this.w,h=this.heroId,half=this.c.map.size/2-1;
+    this.delayed.push({t,effects,landing:true,landed:false,ctx:{...ctx,a:{...ctx.a,target:'cluster'},
+      x:Math.max(-half,Math.min(half,w.x[h]+dash.dx*dash.left)),y:Math.max(-half,Math.min(half,w.y[h]+dash.dy*dash.left))}});
   }
   private mergeSkillBuffs(){
     const result=emptySkillBuff();
@@ -1733,7 +1761,10 @@ export class Game {
     w.x[h] = Math.max(-half, Math.min(half, w.x[h] + d.dx * s)); w.y[h] = Math.max(-half, Math.min(half, w.y[h] + d.dy * s));
     d.left -= s;
     if (d.dmg > 0) this.forEnemiesIn(w.x[h], w.y[h], d.width, j => { if (!d.hit.has(j)) { d.hit.add(j); this.damage(j, d.dmg, h, false, true); } });
-    if (d.left <= 1e-6) this.dash = null;
+    if (d.left <= 1e-6){
+      this.dash=null;
+      if(this.raidAim)for(const pending of this.delayed)if(pending.landing&&!pending.landed){pending.ctx.x=w.x[h];pending.ctx.y=w.y[h];pending.landed=true;}
+    }
   }
   private updateSkills() {
     const w = this.w, h = this.heroId;
@@ -1767,8 +1798,9 @@ export class Game {
     }
     this.zones = this.zones.filter(z => z.pulses > 0);
     for (const d of this.delayed) d.t -= this.dt;
-    const due = this.delayed.filter(d => d.t <= 0); this.delayed = this.delayed.filter(d => d.t > 0);
-    for (const d of due) this.runEffects(d.effects, d.ctx);
+    const ready=(d:Delayed)=>d.t<=0&&(!d.landing||d.landed);
+    const due=this.delayed.filter(ready);this.delayed=this.delayed.filter(d=>!ready(d));
+    for(const d of due)if(!d.landing||w.alive[h])this.runEffects(d.effects,d.ctx);
   }
 
   // ---------- enemy abilities (spec 02 §2–3) ----------

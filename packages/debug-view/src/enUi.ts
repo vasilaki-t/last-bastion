@@ -452,6 +452,7 @@ export const enFragments=pairs(`
 рикошет наносит|ricochet deals
 шанс крита|critical chance
 скорость атаки|attack speed
+походы v7|expedition v7
 походы v6|expedition v6
 походы v5|expedition v5
 походы v4|expedition v4
