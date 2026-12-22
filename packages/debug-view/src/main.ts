@@ -1409,6 +1409,10 @@ $('farmReturn').onclick = () => {
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null;
+const finalBossMinimapPoint=(g:Game,id:number)=>{
+ const S=mm.width,scale=S/g.c.map.size,clamp=(n:number)=>Math.max(10,Math.min(S-10,n));
+ return {x:clamp(S/2+g.w.x[id]*scale),y:clamp(S/2+g.w.y[id]*scale)};
+};
 function minimap() {
   const g=game;
   if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;return;}
@@ -1495,7 +1499,7 @@ function minimap() {
   }
   for(const m of g.finalBossMarkers()){
     if(!m.alive)continue;
-    const x=Math.max(10,Math.min(S-10,P(w.x[m.id]))),y=Math.max(10,Math.min(S-10,P(w.y[m.id])));
+    const {x,y}=finalBossMinimapPoint(g,m.id);
     mmc.beginPath();mmc.arc(x,y,8,0,Math.PI*2);
     mmc.fillStyle=g.waitingBosses.has(m.id)?'#2b1c36':'#8a283a';mmc.fill();
     mmc.strokeStyle=g.waitingBosses.has(m.id)?'#f4ce7e':'#ffb29b';mmc.lineWidth=2;mmc.stroke();
@@ -1549,6 +1553,16 @@ mm.addEventListener('pointerdown', e => {
     else goStoryObjective(goal,path??undefined);
     r3d?.showMarker(goal.x,goal.y);
     return;
+  }
+  // Final bosses have their own numbered symbols, including near the map's clipped edges.
+  const bx=mm.width*(goal.x/map.size+.5),by=mm.width*(goal.y/map.size+.5);
+  const hitRadius=Math.max(8,4.5*mm.width/Math.max(1,Math.min(mm.clientWidth,mm.clientHeight)));
+  const boss=g.finalBossMarkers().filter(m=>m.alive).map(m=>{
+    const {x,y}=finalBossMinimapPoint(g,m.id);return {m,dist:Math.hypot(bx-x,by-y)};
+  }).filter(q=>q.dist<=hitRadius).sort((a,b)=>a.dist-b.dist)[0]?.m;
+  if(boss){
+    shopWant=null;sendCmd({t:'attack',target:boss.id});
+    tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);return;
   }
   // A colored shop square is a deliberate interaction, like its house on the field.
   // The visible pixel bounds are converted using the same world scale as drawing.
