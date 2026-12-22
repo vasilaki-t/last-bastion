@@ -147,7 +147,7 @@ $('heroes').addEventListener('click', e => {
   if(game)beginTutorial(game);
 });
 function startRun(meta: SaveMeta) {
-  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
+  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
   track(game, meta);
   const cp=chapterEntry(game,meta);if(cp){rememberChapter(cp);if(!$('chapterStorageWarning').hidden)tip(F('Сохранение недоступно: не закрывайте вкладку.','Saving is unavailable: keep this tab open.'),7);}
   persist(true); // make a new chapter resumable before the first tick
@@ -162,13 +162,14 @@ $('nextMap').onclick = () => {
   if (net) { doCoopNext(); return; }
   const g = game, diff = g.difficultyId;
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
 };
 const modeNames:Record<Mode,string>={solo:'Кампания',endless:'Бесконечный',coop:'Кооператив','coop-endless':'Кооп: бесконечный',arena:'Арена',expedition:'Поход','expedition-coop':'Поход с друзьями'};
 function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
-$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('')
+$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
+  +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}">${rankDifficultyName(balanceRankId(id,false))}</option>`).join('')
   +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
 $('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('');
 function renderJournal(){
@@ -192,21 +193,28 @@ const journalClose=()=>{$('journal').hidden=true;$('start').inert=false;$('journ
 $('journalClose').onclick=journalClose;
 $('journalRecent').onclick=()=>{rankMode=false;renderJournal();};
 $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
-for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',renderJournal);
+for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
+  if(id==='journalMode'){
+    const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
+    if(/^v[23]-/.test(diff.value))diff.value=balanceRankId(diff.value.slice(3),false,mode==='solo'||mode==='coop');
+  }renderJournal();
+});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
 addEventListener('storage',e=>{if(e.key===HISTORY_KEY&&!$('journal').hidden)renderJournal();});
 $('diff').innerHTML = diffOptions;
 function describeDifficulty() {
   const id=DIFFICULTY_IDS.find(k=>k===selectValue('diff'))??'normal';
-  $('diffTarget').textContent=adaptOn()?'Подстройка включена: фиксированный баланс не действует.':`Цель баланса: около ${WIN_TARGET[id]}% побед.`;
+  $('diffTarget').textContent=adaptOn()?'Подстройка включена: фиксированный баланс не действует.':F(`Цель (не статистика): ${WIN_TARGET[id]}% побед.`,`Target, not measured: ${WIN_TARGET[id]}% wins.`);
 }
 $('diff').addEventListener('change',describeDifficulty);
 /** Per-hero personal best for the chosen difficulty and mode, under each hero card. */
 function renderRecords() {
   const diff = ($('diff') as HTMLSelectElement).value, endless = ($('endless') as HTMLInputElement).checked;
   document.querySelectorAll<HTMLElement>('#heroes .rec').forEach(el => {
-    const r = getRecord(el.dataset.rec!, balanceRankId(diff,false), endless) ?? getRecord(el.dataset.rec!,diff,endless);
-    el.textContent = r ? (r.won ? `★ Победа · ур. ${r.level}` : `Рекорд: волна ${r.wave}`) : '';
+    const revision=!endless&&wavesOn()>=10;
+    const r=getRecord(el.dataset.rec!,balanceRankId(diff,false,revision),endless);
+    const old=!r&&(getRecord(el.dataset.rec!,balanceRankId(diff,false),endless)??getRecord(el.dataset.rec!,diff,endless));
+    el.textContent = r ? (r.won ? `★ Победа · ур. ${r.level}` : `Рекорд: волна ${r.wave}`) : old?F('Старый рекорд: волна ','Previous record: wave ')+old.wave:'';
     el.classList.toggle('won', !!r?.won);
   });
 }
@@ -711,7 +719,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance);
+      const diffId = g.difficultyId, rankDiff=balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -806,7 +814,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 18;
+const COOP_RULES = 19;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -892,7 +900,7 @@ function beginCoop(st: Start) {
   startedGid = st.gid; desyncShown=false; waitT=0;$('netWait').hidden=true;$('netLeave').textContent=F('Выйти из матча','Leave match');lastMove=''; netPub=0; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
-  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves, expedition:realm }); game.view(me); float = [];
+  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true, expedition:realm }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
@@ -997,7 +1005,7 @@ function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan);
   if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
-  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),
+  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
     if(!plan)return;st.expedition={id:expeditionId(),bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
@@ -2607,7 +2615,7 @@ addEventListener('storage',e=>{if(e.key===EXPEDITION_KEY&&!$('realmOv').hidden)r
 
 // ---------- wave count (start screen; remembered) ----------
 function wavesOn() { return Number(($('wavesSel') as HTMLSelectElement).value) || 50; }
-{ const sel = $('wavesSel') as HTMLSelectElement; try { const v = localStorage.getItem('lb_waves'); if (v) sel.value = v; } catch { /* default */ } sel.onchange = () => { try { localStorage.setItem('lb_waves', sel.value); } catch { /* ignore */ } }; }
+{ const sel = $('wavesSel') as HTMLSelectElement; try { const v = localStorage.getItem('lb_waves'); if (v) sel.value = v; } catch { /* default */ } sel.onchange = () => { try { localStorage.setItem('lb_waves', sel.value); } catch { /* ignore */ } renderRecords(); };renderRecords(); }
 
 installLocalization();
 addEventListener('lb-language-change',()=>{if(!game)showNextRun();});

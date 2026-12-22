@@ -9,7 +9,7 @@ export interface Transport { kind: 'claude' | 'local' | 'p2p' | 'relay'; lead?: 
 
 export const DELAY = 8; // ticks of input delay (0.4 s at 20 Hz): hides network latency
 type Wire = [number, number, Command]; // [seq, tick, command]
-export interface Start { expedition?: import('@lb/core').ExpeditionRun; rules?: number; gid: string; seed: number; diff: string; endless: boolean; players: string[]; heroes: string[]; chapter?: number; carryFrom?: string; adaptive?: boolean; waves?: number }
+export interface Start { expedition?: import('@lb/core').ExpeditionRun; rules?: number; gid: string; seed: number; diff: string; endless: boolean; players: string[]; heroes: string[]; chapter?: number; carryFrom?: string; adaptive?: boolean; waves?: number; campaignHeroTuning?:boolean }
 
 /** Presence packets contain a contiguous command log suffix and a sequence watermark.
  * A missing command never grants permission to simulate past it. */

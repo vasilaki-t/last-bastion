@@ -8,9 +8,10 @@ export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
 export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; contract?:{id:ContractId;tier:ContractTier;completed:boolean} };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter'>;
-export const balanceRankId = (id:string, legacy:boolean) => legacy ? id : 'v2-'+id;
+export const balanceRankId = (id:string, legacy:boolean,tuned=false) => legacy ? id : (tuned?'v3-':'v2-')+id;
 export function rankDifficultyName(key:string):string {
-  if (key.startsWith('v2-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name : '';
+  if (key.startsWith('v3-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name+' (v3)' : '';
+  if (key.startsWith('v2-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name+' (v2)' : '';
   return Object.hasOwn(legacyDifficulty,key) ? legacyDifficulty[key].name+' (старый баланс)' : '';
 }
 const validInt = (n:unknown, max:number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;

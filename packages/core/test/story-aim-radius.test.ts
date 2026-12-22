@@ -18,11 +18,11 @@ it('directional previews match volley angles, hook range and leveled blink dista
 
 import { Game } from '../src/index';
 it('uses the live mode-specific radius so expedition targeting shows its actual larger damage zone',()=>{
-  for(const expedition of [false,true]){
-    const g=new Game(51,'mirra',undefined,expedition?{expedition:{id:'aimcheck22',bonus:[{str:0,agi:0,int:0}]}}:{});
+  for(const mode of ['legacy','campaign','expedition']){
+    const g=new Game(51,'mirra',undefined,mode==='expedition'?{expedition:{id:'aimcheck22',bonus:[{str:0,agi:0,int:0}]}}:{campaignHeroTuning:mode==='campaign'});
     g.hero.skills.W=1;
     const a=g.ability('W')!,r=storyClusterRadius(a,1);
-    expect(r).toBe(expedition?5.6:4.7);
+    expect(r).toBe(mode==='expedition'?5.6:mode==='campaign'?5.5:4.7);
     const h=g.heroId,x=g.w.x[h]+3,y=g.w.y[h]-2;
     expect(g.cast('W',x,y)).toBe(true);
     expect(g.debugShapes().zones).toContainEqual({x,y,r});

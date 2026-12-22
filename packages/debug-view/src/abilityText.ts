@@ -21,7 +21,7 @@ export function describeAbility(a: Ability, level: number): string {
     const pm = A.passiveMods as Any[] | undefined;
     if (pm) { const m = pm[Math.min(L, pm.length - 1)] as Record<string, number>;
       if (m.damage) parts.push(`+${m.damage} к урону`); if (m.attackSpeed) parts.push(`+${pct(m.attackSpeed)} скорость атаки`);
-      if (m.hpRegen) parts.push(`+${m.hpRegen} регенерация здоровья`); if (m.bastionArmorAura) parts.push(`+${m.bastionArmorAura} броня Бастиона`); }
+      if (m.hpRegen) parts.push(`+${m.hpRegen} регенерация здоровья`); if(m.manaRegen)parts.push(`+${num(m.manaRegen)} регенерация маны`);if(m.spellPower)parts.push(`+${pct(m.spellPower)} сила заклинаний`);if(m.moveSpeed)parts.push(`+${num(m.moveSpeed)} скорость движения`); if (m.bastionArmorAura) parts.push(`+${m.bastionArmorAura} броня Бастиона`); }
     return 'Пассивное. ' + parts.join(', ') + '.';
   }
   const walk = (list: Any[]) => {
@@ -35,7 +35,7 @@ export function describeAbility(a: Ability, level: number): string {
         case 'dash': parts.push(`рывок на ${num(v('distance'))} м${v('amount') ? `, урон ${num(v('amount'))}` : ''}`); break;
         case 'blink': parts.push(`телепорт на ${num(v('distance'))} м`); break;
         case 'projectiles': parts.push(`${e.count && v('count') > 1 ? v('count') + ' снарядов, ' : 'снаряд, '}урон ${num(v('amount'))}${e.explodeRadius ? `, взрыв r${num(v('explodeRadius'))}` : ''}`); break;
-        case 'zone': parts.push(`${e.heal ? 'лечащая' : 'опасная'} зона r${num(v('radius'))} на ${num(v('duration'))} с${e.amount !== undefined && !e.heal && v('amount') ? `, урон ${num(v('amount'))}${e.perSecond ? '/с' : ''}` : ''}${e.slow ? `, замедление ${pct(v('slow'))}` : ''}${e.healAllies ? ', союзники получают 60% лечения' : ''}`); break;
+        case 'zone': parts.push(`${e.heal ? 'лечащая' : 'опасная'} зона r${num(v('radius'))} на ${num(v('duration'))} с${e.amount !== undefined && v('amount') ? `, урон ${num(v('amount'))}${e.perSecond ? '/с' : ''}` : ''}${e.heal ? `, лечение ${num(v('heal'))}/с` : ''}${e.slow ? `, замедление ${pct(v('slow'))}` : ''}${e.healAllies ? ', союзники получают 60% лечения' : ''}`); break;
         case 'delayed': { const before = parts.length; walk(e.effects as Any[]); if (parts.length > before) parts[before] = `через ${num(v('delay'))} с — ${parts[before]}`; break; }
         case 'empower_attack': parts.push(`следующая атака ×${num(v('amount'))} урона`); break;
         case 'mark': parts.push(`метка: +${pct(v('amount'))} урона по цели ${num(v('duration'))} с`); break;
