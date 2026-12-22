@@ -1,4 +1,4 @@
-import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_VERSION_CHANGED,academyMerge,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
+import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -26,7 +26,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, story, farm, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -110,7 +110,7 @@ const storyMastery=(p:FifthCheckpoint|null,showReward=false)=>{
 };
 const readMastery = () => storyMastery(readFifth(store().getItem(FIFTH_KEY)));
 const readJourneySources=():JourneySources=>({
-  academy:readAcademy(store().getItem(ACADEMY_KEY)),previousAcademy:readAcademy(store().getItem(ACADEMY_OLD_KEY)),
+  academy:readAcademy(store().getItem(ACADEMY_KEY)),previousAcademy:academyHistory(readAcademy(store().getItem(ACADEMY_OLD_KEY)),readAcademy(store().getItem(ACADEMY_V2_KEY))),
   expedition:parseExpedition(store().getItem(EXPEDITION_KEY))??emptyExpedition()
 });
 const sharedHeroXp=(id:string)=>journeyProgress(readMastery(),id,readJourneySources()).shared;
@@ -173,7 +173,7 @@ $('masteryDetail').addEventListener('click',e=>{
     case 'campaign':{const tag=$('heroes').querySelector<HTMLElement>(`button[data-h="${id}"]`);tag?.scrollIntoView({block:'center',behavior:'smooth'});tag?.focus({preventScroll:true});break;}
   }
 });
-addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY)renderMastery();});
+addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===ACADEMY_V2_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY)renderMastery();});
 addEventListener('lb-menu-refresh',renderMastery);
 renderMastery();
 $('heroes').addEventListener('click', e => {
@@ -1233,6 +1233,20 @@ function drawIslandLayout(c:CanvasRenderingContext2D,map:MapDef,project:(n:numbe
   }
   c.restore();
 }
+const courtHex=(n:number)=>'#'+n.toString(16).padStart(6,'0');
+function drawCourt2d(c:CanvasRenderingContext2D,m:MapDef,project:(n:number)=>number=(n)=>n,unit=1,mini=false){
+  if(!m.trainingArena)return;
+  const p=academyCourtPalette[m.trainingArena],h=m.size/2,edge=project(-h),size=m.size*unit;
+  c.save();c.fillStyle=courtHex(p.ground);c.fillRect(edge,edge,size,size);
+  if(!mini){c.fillStyle=courtHex(p.tiles);c.globalAlpha=.40;
+    for(let x=-h;x<h;x+=4)for(let y=-h;y<h;y+=4)c.fillRect(project(x+.06),project(y+.06),3.88*unit,3.88*unit);c.globalAlpha=1;}
+  c.strokeStyle=courtHex(p.inlay);c.lineWidth=Math.max(.5,.12*unit);
+  for(const radius of [8,14]){
+    c.beginPath();for(let i=0;i<=8;i++){const a=i*Math.PI/4+Math.PI/8,x=project(Math.cos(a)*radius),y=project(Math.sin(a)*radius);if(i)c.lineTo(x,y);else c.moveTo(x,y);}c.stroke();
+  }
+  c.strokeStyle=courtHex(p.wall);c.lineWidth=Math.max(1,.65*unit);c.strokeRect(edge+c.lineWidth/2,edge+c.lineWidth/2,size-c.lineWidth,size-c.lineWidth);
+  c.restore();
+}
 function draw() {
   const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a18'; c.fillRect(0, 0, W, H);
   if (!game) return;
@@ -1240,6 +1254,8 @@ function draw() {
   c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - hx * s), dpr * (H / 2 - hy * s));
   const m = g.c.map, half=m.size/2;
   c.fillStyle='#243520';c.fillRect(-half,-half,m.size,m.size);
+  if(m.trainingArena)drawCourt2d(c,m);
+  else{
   drawIslandLayout(c,m);
   // These are the same collision props used in every mode, not just story battles.
   drawStoryGround(c,m,g.chapter.theme);
@@ -1251,6 +1267,7 @@ function draw() {
   c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
   for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
+  }
   const sh = g.debugShapes();
   for (const mark of g.telegraphs()) {
     c.strokeStyle = '#ff564c'; c.lineWidth = .24; c.beginPath(); c.arc(mark.x, mark.y, mark.r, 0, 7); c.stroke();
@@ -1303,6 +1320,7 @@ function draw() {
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
+    if(m.trainingArena&&k===KIND.bastion)continue;
     if(i===focused){c.save();c.strokeStyle='#ffed9b';c.lineWidth=.24;c.beginPath();c.arc(x,y,r+.45,0,Math.PI*2);c.stroke();c.restore();}
     if (k === KIND.hero && g.stealthT > 0) c.globalAlpha = 0.35;
     drawUnit2d(c,g,i); c.globalAlpha=1;
@@ -1819,11 +1837,12 @@ function setBigMap(on:boolean){
  // Same canvas and actual game geometry; increase raster resolution when enlarged.
  mm.width=mm.height=on?320:160;lastMinimapAt=-Infinity;
  if(on){
-  $('bigMapTitle').textContent=F('Карта: ','Map: ')+(g!.c.map.islands?fifthText(SUNKEN_NAME):t(g!.chapter.name));
+  $('bigMapTitle').textContent=F('Карта: ','Map: ')+(g!.c.map.trainingArena?F('Арена Академии','Academy court'):g!.c.map.islands?fifthText(SUNKEN_NAME):t(g!.chapter.name));
   $('bigMapHint').textContent=F('Бой продолжается. Нажми на землю или цель.','Battle continues. Tap ground or a target.');
   const labels:Record<string,string>={bastion:F('Бастион','Bastion'),forge:F('Кузница','Forge'),arcane:F('Таверна','Arcane'),training:F('Статы','Stats'),xp:F('Опыт','XP'),fountain:F('Фонтан','Fountain'),farm:g!.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm'),hero:F('Герой','Hero'),enemy:F('Враг','Enemy'),healer:F('Знахарь','Healer'),siege:F('Катапульта','Siege'),boss:F('Босс','Boss'),objective:F('Цель','Objective'),water:F('Вода','Water'),camp:F('Лагерь','Camp'),camera:F('Камера','Camera'),route:F('Маршрут','Route')};
   for(const node of Array.from($('bigMapLegend').querySelectorAll<HTMLElement>('[data-label]')))node.textContent=labels[node.dataset.label!]??'';
-  $('legendFarm').hidden=!!g!.c.map.islands;$('legendWater').hidden=!g!.c.map.islands;$('legendCamp').hidden=!g!.camp;
+  for(const span of Array.from($('mapLandmarks').querySelectorAll<HTMLElement>('span')))span.hidden=!!g!.c.map.trainingArena;
+  $('legendFarm').hidden=!!g!.c.map.trainingArena||!!g!.c.map.islands;$('legendWater').hidden=!g!.c.map.islands;$('legendCamp').hidden=!g!.camp;
   $('legendObjective').hidden=fifth?.g!==g;
   $('bigMapLegend').setAttribute('aria-label',F('Обозначения карты','Map legend'));
   minimap();$('bigMapClose').focus({preventScroll:true});
@@ -1865,7 +1884,7 @@ function minimap() {
   if(!g||(!settings.mm&&!mapExpanded)){lastMinimapAt=-Infinity;lastMinimapGame=null;minimapEnemies=[];return;}
   const now=performance.now();
   if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
-  const legend=F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта; золотой круг — ремонт Бастиона. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult, gold circle Bastion repair. Tap a target.');
+  const legend=g.c.map.trainingArena?F('Арена: белый — герой, красный — враг, ромб — босс. Нажми цель.','Arena: white hero, red enemy, diamond boss. Tap a target.'):F('Миникарта: красный — враг; зелёный крест — знахарь; оранжевый ромб — катапульта; золотой круг — ремонт Бастиона. Нажми на цель.','Minimap: red enemy, green cross healer, orange diamond catapult, gold circle Bastion repair. Tap a target.');
   if(!same('map-legend',legend)){mm.title=legend;mm.setAttribute('aria-label',legend);}
   lastMinimapAt=now;lastMinimapGame=g;minimapEnemies=[];lastMarkerDisplaySize=Math.min(mm.clientWidth,mm.clientHeight);
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
@@ -1873,14 +1892,14 @@ function minimap() {
   const ash = g.chapter.theme === 'ash';
   const swamp = g.chapter.theme === 'swamp', desert = g.chapter.theme === 'desert';
   mmc.fillStyle = desert ? '#8a7448' : swamp ? '#2a3624' : winter ? '#5a6a7e' : ash ? '#3a2e2c' : '#2f4a26'; mmc.fillRect(0, 0, S, S);
-  drawIslandLayout(mmc,g.c.map,P,k);
-  mmc.drawImage(minimapObstacleLayer(g,S),0,0);
+  if(g.c.map.trainingArena)drawCourt2d(mmc,g.c.map,P,k,true);
+  else{drawIslandLayout(mmc,g.c.map,P,k);mmc.drawImage(minimapObstacleLayer(g,S),0,0);}
   mmc.strokeStyle = desert ? '#e8cc8a' : swamp ? '#8a7a4a' : winter ? '#c8d2de' : ash ? '#c0602a' : '#a08a5a'; mmc.lineWidth = 4 * k * 1.2; mmc.lineCap = 'round';
   // Gates of the next wave pulse red (GDD §6: directions are shown before the wave).
   const next = g.wave + 1, dirs = [...g.c.waves.directions].reverse().find(d => next >= d.fromWave);
   const open = new Set(fifth?.g!==g&&dirs&&(g.endless||g.wave<g.lastWave)?g.c.map.gateOrder.slice(0,dirs.count):[]);
   const imminent=g.nextWaveIn<=8;
-  for (const gt of (game?.c.map ?? content.map).gates) {
+  for (const gt of g.c.map.trainingArena?[]:(game?.c.map ?? content.map).gates) {
     if(!g.c.map.islands){mmc.beginPath(); gt.road.forEach(([x, y], i) => i ? mmc.lineTo(P(x), P(y)) : mmc.moveTo(P(x), P(y))); mmc.stroke();}
     const [gx, gy] = gt.road[0];
     const active=open.has(gt.id);
@@ -1909,7 +1928,9 @@ function minimap() {
     }
   }
   // Fixed landmarks use the same coordinates as the terrain, collision and buildings.
+  const w=g.w,b=g.bastionId,hit=recentBastionHit(g);
   const {fountain,shops}=g.c.map;
+  if(!g.c.map.trainingArena){
   mmc.fillStyle='#69bffd';mmc.strokeStyle='#203e51';mmc.lineWidth=1;
   mmc.beginPath();mmc.arc(P(fountain.x),P(fountain.y),Math.max(2,fountain.radius*k),0,Math.PI*2);mmc.fill();mmc.stroke();
   const shopHalf=lastShopHalf=minimapShopHalf(mm.width,g.c.map.size,Math.min(mm.clientWidth,mm.clientHeight));
@@ -1919,7 +1940,7 @@ function minimap() {
     mmc.fillStyle=shopColors[sh.id]??'#ead3a7';mmc.strokeStyle='#3a2d26';
     mmc.fillRect(sx-sr,sy-sr,2*sr,2*sr);mmc.strokeRect(sx-sr,sy-sr,2*sr,2*sr);
   }
-  const w = g.w, b = g.bastionId, bx = P(w.x[b]), by = P(w.y[b]), hit = recentBastionHit(g);
+  const bx = P(w.x[b]), by = P(w.y[b]);
   const bastionMarkRadius=lastBastionMarkRadius=Math.max(5,3.2*S/Math.max(1,lastMarkerDisplaySize));
   mmc.fillStyle = hit ? '#ffe0ce' : '#f2c14e'; mmc.beginPath(); mmc.arc(bx, by, bastionMarkRadius, 0, Math.PI * 2); mmc.fill();
   if (hit) {
@@ -1938,6 +1959,7 @@ function minimap() {
   if(!g.c.map.islands){mmc.fillStyle = g.farmLocked || g.farmCooldown > 0 ? '#897d53' : '#ffda54'; mmc.strokeStyle = '#362108'; mmc.lineWidth = 2*k;
   mmc.beginPath(); mmc.arc(P(g.farm.x), P(g.farm.y), 7*k, 0, Math.PI * 2); mmc.fill(); mmc.stroke();
   mmc.fillStyle = '#362108'; mmc.font = `bold ${11*k}px system-ui`; mmc.textAlign = 'center'; mmc.fillText(g.farmLocked ? '×' : (displayLocale()==='ru-RU'?'Ф':'F'), P(g.farm.x), P(g.farm.y) + 4*k);}
+  }
   { const cp=g.camp,contract=g.expeditionContract();
     if(cp){
       const on=g.campAlive()>0,goal=!!contract&&!contract.failed&&contract.camps===0&&(contract.id==='scout'||contract.id==='champion');
@@ -2042,7 +2064,8 @@ mm.addEventListener('pointerdown', e => {
   if(story&&mark){
     shopWant=null;
     const siege=story.defenseSiege,path=mark.label==='healer'?story.optionalHealer:null;
-    if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
+    if(story.academy&&mark.label==='boss'&&story.boss)sendCmd({t:'attack',target:story.boss.id});
+    else if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
     else goStoryObjective(goal,path??undefined);
     r3d?.showMarker(goal.x,goal.y);accepted=true;
     return;
@@ -2080,11 +2103,11 @@ mm.addEventListener('pointerdown', e => {
   }),halfMarker)?.sh;
   if(selected){accepted=approachShop({id:selected.id,x:selected.x,y:selected.y,r:selected.radius});return;}
   const b=g.bastionId;
-  if(g.w.alive[b]&&Math.hypot(bx-mm.width*(g.w.x[b]/map.size+.5),by-mm.width*(g.w.y[b]/map.size+.5))<=lastBastionMarkRadius){accepted=approachBastionShop();return;}
+  if(!map.trainingArena&&g.w.alive[b]&&Math.hypot(bx-mm.width*(g.w.x[b]/map.size+.5),by-mm.width*(g.w.y[b]/map.size+.5))<=lastBastionMarkRadius){accepted=approachBastionShop();return;}
   if(!checkWalkableTap(map,goal))return;
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
-  if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){accepted=visitFarm(g);return;}
+  if(!map.trainingArena&&!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){accepted=visitFarm(g);return;}
   // Other live markers retain the priority of shop squares and the farm.
   if(enemyPick){chooseEnemy(enemyPick.m);accepted=true;return;}
   accepted=moveToGround(g,{x,y});
@@ -2243,7 +2266,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  if(mapExpanded){if(!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `)+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target')));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
+  if(mapExpanded){if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target')));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
@@ -3132,8 +3155,8 @@ function finishFifth(){
   if(fifth.academy){
     const stage=academyStage(fifth.checkpoint.stage)!,hero=fifth.checkpoint.hero;
     if(fifth.result==='won'){
-      const before=journeyProgress(readMastery(),hero,readJourneySources()).academy,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCombined(),hero,stage,ms);
-      if(next){academyMemory=next;try{store().setItem(ACADEMY_KEY,JSON.stringify({version:2,best:next}));}catch{academyStorageFailed=true;}}
+      const before=journeyProgress(readMastery(),hero,readJourneySources()).academy,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCurrent(),hero,stage,ms);
+      if(next){academyMemory=next;try{store().setItem(ACADEMY_KEY,JSON.stringify({version:3,best:next}));}catch{academyStorageFailed=true;}}
       academyNotice=F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');
       const gained=journeyProgress(readMastery(),hero,readJourneySources()).academy-before;if(gained>0)academyNotice+=F(` · Путь героя +${gained} ОМ`,` · Hero journey +${gained} MP`);
     }else academyNotice=fifth.result==='lost'?F('Испытание не пройдено. Попробуй другую тактику.','Trial failed. Try a different tactic.'):F('Испытание прервано. Рекорд не изменился.','Trial left. Your record is unchanged.');
@@ -3410,6 +3433,7 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   for(const m of fifth.markers()){
     const {at,x,y}=fifthMarkerScreen(m,project);
     const off=Math.hypot(x-at.x,y-at.y)>8;
+    if(fifth.academy&&m.label==='boss'&&!off)continue; // the boss model and HUD already name the target
     if(off){
       const a=Math.atan2(at.y-y,at.x-x),ux=Math.cos(a),uy=Math.sin(a);
       c.fillStyle=m.color;c.strokeStyle='#18131f';
@@ -3432,9 +3456,9 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
 }
 let academyMemory:AcademyRecords={},academyNotice='',academyStorageFailed=false;
 const academyPicker=$('academyHero') as HTMLSelectElement;
-function readAcademyOld(){try{return readAcademy(store().getItem(ACADEMY_OLD_KEY));}catch{academyStorageFailed=true;return {};}}
-function readAcademyCombined(){
-  let saved:AcademyRecords={};try{saved=academyMerge(readAcademyOld(),readAcademy(store().getItem(ACADEMY_KEY)));}catch{academyStorageFailed=true;}
+function readAcademyOld(){try{return academyHistory(readAcademy(store().getItem(ACADEMY_OLD_KEY)),readAcademy(store().getItem(ACADEMY_V2_KEY)));}catch{academyStorageFailed=true;return {};}}
+function readAcademyCurrent(){
+  let saved:AcademyRecords={};try{saved=readAcademy(store().getItem(ACADEMY_KEY));}catch{academyStorageFailed=true;}
   for(const [id,ms] of Object.entries(academyMemory))saved[id]=Math.min(saved[id]??Infinity,ms);
   return saved;
 }
@@ -3442,28 +3466,28 @@ function renderAcademy(){
   const previous=academyPicker.value;
   academyPicker.replaceChildren(...ACADEMY_HEROES.map(id=>new Option(t(content.heroes[id].name),id)));
   academyPicker.value=ACADEMY_HEROES.includes(previous)?previous:ACADEMY_HEROES[0];
-  const h=academyPicker.value,records=readAcademyCombined(),old=readAcademyOld(),count=ACADEMY_BOSSES.filter(s=>records[academyId(h,s)]).length;
-  const total=Object.keys(records).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length,oldCount=ACADEMY_BOSSES.filter(s=>old[academyId(h,s)]).length;
+  const h=academyPicker.value,records=readAcademyCurrent(),old=readAcademyOld(),cleared={...old,...records},count=ACADEMY_BOSSES.filter(s=>cleared[academyId(h,s)]).length;
+  const total=Object.keys(cleared).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length,oldCount=ACADEMY_BOSSES.filter(s=>old[academyId(h,s)]&&!records[academyId(h,s)]).length;
   T('academyTitle',F('Академия героев','Hero Academy'));
-  T('academyIntro',F('Три босса для каждого героя. Фиксированные уровень и экипировка, одна жизнь и три минуты. Рекорды отдельные от сюжета и походов.','Three bosses for every hero. Fixed level and gear, one life and three minutes. Records are separate from story and expeditions.'));
+  T('academyIntro',F('Три босса для каждого героя на отдельных площадках без построек. Одна жизнь, три минуты, одинаковое стартовое снаряжение. Прежние победы и рекорды сохранены.','Three bosses for every hero in separate open courts. One life, three minutes, fixed starting gear. Previous wins and records are preserved.'));
   T('academyHeroLabel',F('Герой','Hero'));
   ($('academyPortrait') as HTMLImageElement).src=previews[h];
   T('academyHeroName',t(content.heroes[h].name)+' · '+F('Уровень 12','Level 12'));
   const build=academyCheckpoint(h,3).carry![0].hero;
   T('academyHeroBuild',build.items.map(id=>t(content.items.find(it=>it.id===id)?.name??id)).join(' · '));
   T('academySkills',F('Ранги умений: ','Skill ranks: ')+Object.entries(build.skills).map(([k,v])=>k+' '+v).join(' · '));
-  T('academyProgress',F(`Герой: ${count}/3 · Академия: ${total}/${max}`,`Hero: ${count}/3 · Academy: ${total}/${max}`)+(count===3?F(' · Знак мастера',' · Master seal'):'')+(ACADEMY_VERSION_CHANGED.has(h)&&oldCount?F(` · Прежний баланс: ${oldCount}/3`,` · Previous balance: ${oldCount}/3`):''));
+  T('academyProgress',F(`Герой: ${count}/3 · Академия: ${total}/${max}`,`Hero: ${count}/3 · Academy: ${total}/${max}`)+(count===3?F(' · Знак мастера',' · Master seal'):'')+(oldCount?F(` · Прежняя арена: ${oldCount}/3`,` · Previous court: ${oldCount}/3`):''));
   const track=$('academyTrack') as HTMLProgressElement;track.max=max;track.value=total;
   const icons={3:'❄',6:'◈',9:'◉'};
   $('academyTrials').replaceChildren(...ACADEMY_BOSSES.map(stage=>{
     const details=practiceResultDetails(stage),best=records[academyId(h,stage)];
-    const button=document.createElement('button');button.type='button';button.dataset.stage=String(stage);button.dataset.cleared=best?'1':'0';
+    const button=document.createElement('button');button.type='button';button.dataset.stage=String(stage);button.dataset.cleared=cleared[academyId(h,stage)]?'1':'0';
     const icon=document.createElement('span');icon.className='trialIcon';icon.textContent=icons[stage];icon.setAttribute('aria-hidden','true');
     const text=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
-    title.textContent=details.title;tip.textContent=details.tip;record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Начать испытание','Start trial');
+    title.textContent=details.title;tip.textContent=details.tip+(stage===6?F(' Сначала разбери призванную свиту.',' Clear summoned guards first.'):'')+(h==='assassin'&&stage!==3?F(' При низком здоровье отступи и используй невидимость для восстановления.',' When low on health, disengage and use stealth to recover.'):'');record.className='trialBest';record.textContent=best?F('Рекорд арены: ','Court best: ')+frostTime(best):F('Начать испытание','Start trial');
     text.append(title,tip,record);
-    const oldBest=ACADEMY_VERSION_CHANGED.has(h)?old[academyId(h,stage)]:undefined;
-    if(oldBest){const previousBest=document.createElement('small');previousBest.textContent=F('Прежний рекорд: ','Previous best: ')+frostTime(oldBest);text.append(previousBest);}
+    const oldBest=old[academyId(h,stage)];
+    if(oldBest){const previousBest=document.createElement('small');previousBest.textContent=F('Рекорд прежней арены: ','Previous court best: ')+frostTime(oldBest);text.append(previousBest);}
     button.append(icon,text);button.onclick=()=>{
       academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(academyCheckpoint(h,stage),true,null,true);
     };return button;

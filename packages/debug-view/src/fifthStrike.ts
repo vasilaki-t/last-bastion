@@ -1,4 +1,4 @@
-import { content, campaignHeroesV4, sunkenKeep, type MapDef } from '@lb/content';
+import { content, campaignHeroesV4, sunkenKeep, academyCourt, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
 import { ACADEMY_LIMIT, academyCheckpoint, academyStage } from './academy';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
@@ -297,7 +297,7 @@ export class FifthBattle {
     this.mission=fifthMission(stage);
     this.chapter=fifthMapChapterId(stage);
     this.routeName=fifthRouteName(checkpoint);
-    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:campaignHeroesV4}:undefined,{academy,chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
+    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:campaignHeroesV4}:undefined,{academy,chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:academy?academyCourt(stage):checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.storyShopChapter=Math.min(5,this.mission?.chapter??this.chapter);
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
@@ -324,7 +324,7 @@ export class FifthBattle {
         w.armor[b]=stage===9?16:12;
         g.storyEnemyAbilityScale=1;
         // Begin within aggro distance of the boss, not in the fountain or behind a building.
-        w.x[h]=w.x[b]-6;w.y[h]=w.y[b];g.gold=0;
+        w.x[b]=3;w.y[b]=0;w.x[h]=-3;w.y[h]=0;g.gold=0;
         w.xp[b]=w.gold[b]=0;
       }
     } else if(this.mission){

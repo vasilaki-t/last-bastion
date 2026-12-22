@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { addSunkenScenery } from './sunkenScenery';
 import { landAt, roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
-import { content, farm, maps, type MapDef } from '@lb/content';
+import { content, farm, maps, academyCourtPalette, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
 import { merge } from './chibi';
 import { glowTexture, runeTexture } from './fx';
@@ -208,7 +208,7 @@ export class Renderer3D {
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
-    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];
+    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];
     this.buildMap();
     const winter = theme === 'winter';
     const ash = theme === 'ash';
@@ -217,6 +217,37 @@ export class Renderer3D {
   }
   private buildMap() {
     const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash', swamp = this.theme === 'swamp', desert = this.theme === 'desert'; this.scene.add(G);
+    if(m.trainingArena){
+      // Flat, open octagonal-inlay court: no foreground building can hide an actor.
+      const p=academyCourtPalette[m.trainingArena],n=m.size,h=n/2, palette=new THREE.MeshStandardMaterial({color:p.tiles,roughness:.95});
+      const ground=new THREE.Mesh(new THREE.PlaneGeometry(n+90,n+90).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:p.outer}));ground.position.y=-.08;G.add(ground);
+      const floor=new THREE.Mesh(new THREE.PlaneGeometry(n,n).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:p.ground,roughness:.95}));floor.receiveShadow=true;G.add(floor);
+      const grid=new THREE.InstancedMesh(new THREE.BoxGeometry(3.88,.025,3.88),palette,144);
+      let k=0;for(let x=-h+2;x<h;x+=4)for(let z=-h+2;z<h;z+=4){
+        this.m.compose(this.v.set(x,.009,z),this.q.identity(),this.s.setScalar(1));grid.setMatrixAt(k,this.m);
+        grid.setColorAt(k++,new THREE.Color().setScalar(.83+(((x+z+96)%12)/12)*.16));
+      }
+      grid.receiveShadow=true;G.add(grid);
+      const gold=new THREE.MeshBasicMaterial({color:p.inlay,transparent:true,opacity:.78,depthWrite:false});
+      const edge=new THREE.MeshStandardMaterial({color:p.wall,roughness:.9});
+      const box=(a:number,b:number,d:number,x:number,y:number,z:number,mat:THREE.Material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(a,b,d),mat);mesh.position.set(x,y,z);mesh.receiveShadow=true;G.add(mesh);};
+      for(const sign of [-1,1]){
+        box(n+2,.45,1.15,0,.20,sign*(h+.6),edge);box(1.15,.45,n+2,sign*(h+.6),.20,0,edge);
+        box(n-.6,.025,.15,0,.035,sign*(h-.35),gold);box(.15,.025,n-.6,sign*(h-.35),.035,0,gold);
+      }
+      for(const radius of [8,14]){
+        const ring=new THREE.Mesh(new THREE.RingGeometry(radius-.12,radius,8).rotateX(-Math.PI/2),gold);ring.rotation.y=Math.PI/8;ring.position.y=.04;G.add(ring);
+      }
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2+Math.PI/4;const glyph=new THREE.Mesh(new THREE.RingGeometry(.64,.90,4).rotateX(-Math.PI/2),gold);
+        glyph.position.set(Math.cos(a)*11,.045,Math.sin(a)*11);G.add(glyph);
+      }
+      for(const x of [-h-1,h+1])for(const z of [-h-1,h+1]){
+        box(1.8,1.45,1.8,x,.7,z,edge);box(1.95,.16,1.95,x,1.49,z,edge);
+        const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.52,0),new THREE.MeshBasicMaterial({color:p.badge}));gem.position.set(x,2.0,z);G.add(gem);
+      }
+      return;
+    }
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
     const field = farm.positions[Object.keys(maps).find(key => maps[key] === m) as keyof typeof farm.positions] ?? farm.positions.map;
     const onFarm = (x: number, y: number) => Math.hypot(x - field.x, y - field.y) < farm.radius + 1;
@@ -729,7 +760,7 @@ export class Renderer3D {
 
   render(g: Game, dt: number) {
     this.time += dt; this.uTime.value = this.time;
-    const w = g.w, h = g.heroId;
+    const w = g.w, h = g.heroId;this.bastion.visible=!g.c.map.trainingArena;
     const tx = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sx[h] : w.x[h]) : 0, ty = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sy[h] : w.y[h]) : 0;
     // Camera: frame-rate independent follow, leading a little in the direction of travel so you see where you go.
     if (dt > 0) {

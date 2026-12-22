@@ -387,7 +387,7 @@ export class Game {
   readonly affixOf = new Int8Array(CAPACITY).fill(-1);
   private campT = 0; private campHome = new Map<number, { x: number; y: number }>();
   static readonly CAMP_BUFF = 60; static readonly CAMP_RESPAWN = 120;
-  get camp() { return (this.c.map as { camp?: { x: number; y: number; radius: number } }).camp; }
+  get camp() { return this.c.map.trainingArena?undefined:(this.c.map as { camp?: { x: number; y: number; radius: number } }).camp; }
   campAlive() { let k = 0; for (const id of this.campHome.keys()) if (this.w.alive[id]) k++; return k; }
   readonly farmHome = new Map<number, { x: number; y: number }>();
   farmCooldown = 0;
@@ -1333,21 +1333,23 @@ export class Game {
     slow *= def.slowMult ?? 1;
     const sp = w.speed[id] * (1 - slow) * (1 + this.auraSpd[id]) * (this.stormT > 0 ? this.chapter.storm!.enemySpeed : 1);
     const buildingsOnly = (w.flags[id] & FLAG.buildingsOnly) !== 0;
+    const court=!!c.map.trainingArena, aggro=court?c.map.size*1.5:c.combat.enemyAggroRadius;
     let t = w.validTarget(id);
-    if (t >= 0 && t !== b && w.gap(id, t) > c.combat.enemyAggroRadius + 3) t = -1; // lost the hero
+    if(court&&t===b)t=-1;
+    if (t >= 0 && t !== b && w.gap(id, t) > aggro + 3) t = -1; // lost the hero
     if (t >= 0 && w.kind[t] === KIND.hero && this.heroHidden(t)) t = -1; // the hero vanished
     // Heroes come first: an enemy busy with the Bastion or a summon turns on any hero (any player's) within reach;
     // the Bastion is hit only while no hero is near.
     if (!buildingsOnly && (t < 0 || w.kind[t] !== KIND.hero)) {
-      const hh = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => w.kind[j] === KIND.hero && !this.heroHidden(j));
+      const hh = this.nearest(id, aggro, TEAM.defenders, j => w.kind[j] === KIND.hero && !this.heroHidden(j));
       if (hh >= 0) { t = hh; w.setTarget(id, t); }
       else if (t === b) t = -1; // reconsider summons before keeping the wall
     }
     if (this.vulnT[id] > 0) this.vulnT[id] -= this.dt;
     if (this.armorDownT[id] > 0) this.armorDownT[id] -= this.dt;
     if (t < 0) {
-      if (!buildingsOnly) t = this.nearest(id, c.combat.enemyAggroRadius, TEAM.defenders, j => w.kind[j] === KIND.summon);
-      if (t < 0 && w.gap(id, b) <= w.range[id] + 1) t = b;
+      if (!buildingsOnly) t = this.nearest(id, aggro, TEAM.defenders, j => w.kind[j] === KIND.summon);
+      if (!court&&t < 0 && w.gap(id, b) <= w.range[id] + 1) t = b;
       w.setTarget(id, t);
     }
     const braced=this.storySiege?.id===id&&this.storySiege.gen===w.gen[id]&&(this.ext[id]?.hard??0)>0;
@@ -1356,8 +1358,8 @@ export class Game {
       else if(!braced)this.moveToward(id, w.x[t], w.y[t], sp);
       return;
     }
-    if(braced)return;
-    const road = this.roads[w.gate[id]], p = road[w.wp[id]];
+    if(braced||court)return;
+    const road = this.roads[w.gate[id]], p = road?.[w.wp[id]];
     if (p) { if (this.moveToward(id, p[0], p[1], sp) < 1) w.wp[id]++; }
     else if(!this.c.map.islands) this.moveToward(id, w.x[b], w.y[b], sp);
   }

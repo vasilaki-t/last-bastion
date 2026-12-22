@@ -117,8 +117,21 @@ export type EnemyAbility =
   | { type: 'marked_strike'; every: number; range: number; radius: number; windup: number; damageMult: number; slow?: number };
 export type Island = {x:number;y:number;rx:number;ry:number};
 export type Bridge = {from:number[];to:number[];width:number};
-export type MapDef = typeof mapJson & {islands?:Island[];bridges?:Bridge[];water?:{level:number;color:number}};
+export type MapDef = typeof mapJson & {islands?:Island[];bridges?:Bridge[];water?:{level:number;color:number};trainingArena?:'ice'|'rift'|'iron'};
 export const map: MapDef = mapJson;
+/** The academy is its own bounded, obstacle-free court. Off-court bookkeeping
+ * landmarks are never rendered or targeted. One dummy road supports enemy spawning. */
+export function academyCourt(stage:number):MapDef{
+  const trainingArena=stage===3?'ice':stage===6?'rift':'iron',size=48,away=size*3;
+  return {...map,size,trainingArena,plazaRadius:0,shops:[],gateOrder:[],gates:[{id:'practice',road:[[0,0],[0,1]]}],
+    heroSpawn:{x:-3,y:0},bastion:{...map.bastion,x:away,y:away},
+    fountain:{...map.fountain,x:away,y:-away},camp:{...map.camp,x:-away,y:away}};
+}
+export const academyCourtPalette = {
+ ice:{ground:0x485f78,tiles:0x60778c,inlay:0x9bd1e2,wall:0x8eafc2,outer:0x253b50,badge:0xb9ecff},
+ rift:{ground:0x4a3c56,tiles:0x655369,inlay:0xc79eea,wall:0x8e779d,outer:0x2d263e,badge:0xebbcff},
+ iron:{ground:0x61564a,tiles:0x7b6c59,inlay:0xd5b77e,wall:0xa29b87,outer:0x35302a,badge:0xffd68b}
+} as const;
 export const sunkenKeep: MapDef = map6Json as MapDef;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
 export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; storm?: { every: number; duration: number; enemySpeed: number; bastionSlow: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
