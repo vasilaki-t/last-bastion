@@ -148,13 +148,13 @@ function renderMastery() {
     `<button type="button" class="journeySource" data-journey="${key}" ${disabled?'disabled':''}><span><b>${title}</b><small>${detail}</small></span><span><strong>${score} ${F('ОМ','MP')}</strong><small>${label}</small></span></button>`;
   const storyGoal=m.storyChapters>=STORY_CHAPTER_ENDS.length?F('Все главы пройдены','All chapters complete'):F(`Следующая глава +${STORY_CHAPTER_XP} ОМ`,`Next chapter +${STORY_CHAPTER_XP} MP`);
   const academyGoal=m.academyCleared>=3?F('Знак мастера получен','Master seal earned'):F(`Победи нового босса +${ACADEMY_BOSS_XP} ОМ`,`Beat a new boss +${ACADEMY_BOSS_XP} MP`);
-  const routeGoal=m.routeCount>=5?F('Все маршруты открыты','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier');
+  const routeGoal=m.routeCount>=EXPEDITION_ROUTES.length?F('Все маршруты пройдены','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier');
   const ar=arenaHero?arena.heroes[id as keyof typeof arena.heroes]:null;
   $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ${F('ОМ','MP')}</b><progress aria-label="${F('До следующего ранга','Until next rank')}" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b}</small>
     <div class="journeySources">${row('campaign',F('Оборона Бастиона','Bastion defense'),m.campaign,goal,F('К герою','Hero'))}
     ${row('story',F('Сюжет · ','Story · ')+m.storyChapters+'/7',m.story,storyGoal,F('К главам','Chapters'))}
     ${row('academy',F('Академия · ','Academy · ')+m.academyCleared+'/3',m.academy,academyGoal,F('К боссам','Bosses'))}
-    ${row('expedition',F('Походы · ','Expeditions · ')+m.routeCount+'/5',m.expedition,routeGoal,F('К походам','Routes'))}
+    ${row('expedition',F('Походы · ','Expeditions · ')+m.routeCount+'/'+EXPEDITION_ROUTES.length,m.expedition,routeGoal,F('К походам','Routes'))}
     ${row('arena',F('Арена','Arena'),m.duel,ar?F(`Победы: ${ar.wins} · Кубки: ${ARENA_CUPS.filter(c=>ar.cups?.[c.id]).length}/3`,`Wins: ${ar.wins} · Cups: ${ARENA_CUPS.filter(c=>ar.cups?.[c.id]).length}/3`):F('Этот герой пока не участвует','This hero does not duel yet'),F('К дуэлям','Duels'),!arenaHero)}</div>
     <small>${F('Новые результаты открывают ранги и стили на арене. Повтор одной главы, босса или уже полученного ранга контракта не удваивает награду.','New feats unlock ranks and arena styles. Repeating a chapter, boss or already earned contract tier does not double the reward.')}</small>${style}`;
 }
@@ -227,12 +227,16 @@ $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankI
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true)}">${rankDifficultyName(balanceRankId(id,false,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}">${rankDifficultyName(balanceRankId(id,false))}</option>`).join('')
   +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
-$('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('');
+$('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('')+'<option value="6">Затопленная крепость</option>';
 function renderJournal(){
   let rows=historyMemory;
   try { const actual=readHistory(store().getItem(HISTORY_KEY));rows=[...actual,...historyMemory.filter(x=>!actual.some(y=>y.id===x.id))]; } catch { /* use current session */ }
   const mode=selectValue('journalMode') as Mode, arena=mode==='arena',groupMode=mode==='expedition-coop',expMode=groupMode||mode==='expedition';
   const diffSelect=$('journalDiff') as HTMLSelectElement;
+  const mapSelect=$('journalMap') as HTMLSelectElement,extra=mapSelect.querySelector<HTMLOptionElement>('option[value="6"]')!;
+  extra.textContent=F('Затопленная крепость','Sunken Keep');extra.hidden=extra.disabled=!expMode;
+  if(mapSelect.value==='6'&&!expMode)mapSelect.value='1';
+
   for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10)-/.test(o.value),groupOnly=/^exp(?:8|9|10)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode;}
   if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   const diff=diffSelect.value,teamRank=groupMode&&diff.startsWith('exp10-');
@@ -244,7 +248,7 @@ function renderJournal(){
   $('journalBest').setAttribute('aria-pressed',String(rankMode));
   const shown=rankMode ? localRanking(rows,{mode,chapter:arena?0:Number(selectValue('journalMap')),difficulty:arena?'arena':diff,...(teamRank?{partySize:Number(selectValue('journalTeam')) as 2|3|4}:{})}) : rows.slice(0,35);
   $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
-    const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
+    const location=r.chapter===6?F('Затопленная крепость','Sunken Keep'):chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
     const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
     const defense=r.protected!==undefined?' <small class="journalContract">'+F('Защита союзников: ','Ally protection: ')+r.protected.toLocaleString(displayLocale())+'</small>':'';
     const contract=r.contract?' <small class="journalContract">'+escapeHtml(contractName(r.contract.id)+' · '+(r.contract.completed?F('выполнен','completed'):F('не выполнен','not completed')))+ '</small>':'';
@@ -283,7 +287,7 @@ function renderRecords() {
 }
 $('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
 renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
-$('again').onclick = () => { const wasCoop = !!net, realm=!!game?.expedition; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=game.expedition?.route??'meadow';showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm)openRealm(); };
+$('again').onclick = () => { const wasCoop = !!net, realm=!!game?.expedition; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm)openRealm(); };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
@@ -889,7 +893,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired','autoBuilt']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 34;
+const COOP_RULES = 35;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -2742,24 +2746,29 @@ function expeditionGoal(g:Game){
 }
 let selectedContract:ContractId|undefined;
 let selectedRoute:ExpeditionRouteId='meadow';
-function routeName(id:ExpeditionRouteId){return t(expeditionRouteChapter(id).name);}
+function routeName(id:ExpeditionRouteId){return id==='sunken'?F('Затопленная крепость','Sunken Keep'):t(expeditionRouteChapter(id).name);}
 function routeHazard(id:ExpeditionRouteId){
  const c=expeditionRouteChapter(id),boss=t((c.mainBoss?content.enemies[c.mainBoss]?.name:undefined)??'');
  return (id==='meadow'?F('Обычная местность','Classic terrain'):
  id==='winter'?F('Холод: замедление 15% на 0,8 с при попадании','Cold: hits slow by 15% for 0.8s'):
  id==='ash'?F('Извилистые огненные дороги','Winding volcanic roads'):
  id==='swamp'?F('Тина: замедление 30% на 1,2 с при попадании','Mire: hits slow by 30% for 1.2s'):
+ id==='sunken'?F('Шесть островов, узкие мосты и лагерь. Фермы нет: золото за волны и лагерь.','Six islands, narrow bridges and a camp. No farm: earn gold from waves and camp.'):
  F('Буря: враги +25% скорости, Бастион стреляет медленнее','Storm: enemies +25% speed, Bastion fires slower'))+F(' · Босс: ',' · Boss: ')+boss;
 }
+let sunkenUnlockGame:Game|null=null;
 function earnRoute(g:Game){
  if(!g.expedition||g.state!=='won')return {improved:false,saved:true};
- const a=awardRouteVictory(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.route??'meadow',g.difficultyId,true,g.playerCount>1);
- return {improved:a.improved,saved:!a.improved||writeExpedition(a.profile)};
+ const p=loadExpedition(),wasOpen=realmWorldProgress(p).frontier;
+ const a=awardRouteVictory(p,g.heroClassOf(net?me:0),g.expedition.route??'meadow',g.difficultyId,true,g.playerCount>1);
+ const saved=!a.improved||writeExpedition(a.profile),opened=saved&&a.improved&&!wasOpen&&realmWorldProgress(a.profile).frontier;
+ if(opened)sunkenUnlockGame=g;
+ return {improved:a.improved,saved,opened};
 }
-function renderRouteResult(g:Game,receipt:{improved:boolean;saved:boolean}){
+function renderRouteResult(g:Game,receipt:{improved:boolean;saved:boolean;opened?:boolean}){
  const el=$('endRoute');el.hidden=!g.expedition;if(el.hidden)return;
  const id=g.expedition!.route??'meadow',profile=loadExpedition(),world=realmWorldProgress(profile),open=EXPEDITION_ROUTES.filter(r=>routeUnlocked(r.id,world)).length,cleared=EXPEDITION_ROUTES.filter(r=>heroBuild(profile,g.heroClassOf(net?me:0)).routes?.[r.id]).length;
- el.textContent=routeName(id)+' · '+(receipt.improved?receipt.saved?F('Новый рекорд региона!','New region record!'):F('Победа, рекорд не сохранился','Won, record could not be saved'):g.state==='won'?F('Регион пройден','Region cleared'):F('Регион не пройден','Region not cleared'))+' · '+F(`Мир ${open}/5 · пройдено героем ${cleared}/5`,`World ${open}/5 · hero cleared ${cleared}/5`);
+ el.textContent=routeName(id)+' · '+(receipt.improved?receipt.saved?F('Новый рекорд региона!','New region record!'):F('Победа, рекорд не сохранился','Won, record could not be saved'):g.state==='won'?F('Регион пройден','Region cleared'):F('Регион не пройден','Region not cleared'))+' · '+F(`Мир ${open}/${EXPEDITION_ROUTES.length} · пройдено героем ${cleared}/${EXPEDITION_ROUTES.length}`,`World ${open}/${EXPEDITION_ROUTES.length} · hero cleared ${cleared}/${EXPEDITION_ROUTES.length}`)+(receipt.opened?F(' · Открыта Затопленная крепость!',' · Sunken Keep unlocked!'):g.state==='won'&&cleared===EXPEDITION_ROUTES.length?F(' · Все шесть земель пройдены!',' · All six lands cleared!'):'');
 }
 
 function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial'),watch:F('Дозор братства','Brotherhood Watch'),raid:F('Слаженный рейд','United Raid'),fortifier:F('Зодчий крепости','Fortress Architect'),arsenal:F('Мастер арсенала','Arsenal Master')}[id];}
@@ -2817,19 +2826,19 @@ function renderRealmWorld(){
  if(!routeUnlocked(selectedRoute,world))selectedRoute='meadow';
  const current=saved?(saved.expedition?.route??'meadow'):selectedRoute,open=EXPEDITION_ROUTES.filter(r=>routeUnlocked(r.id,world)).length;
  showRealmTarget();
- T('realmWorldTitle',F(`Карта мира · ${open}/5 · `,`World map · ${open}/5 · `)+routeName(current));
+ T('realmWorldTitle',F(`Карта мира · ${open}/${EXPEDITION_ROUTES.length} · `,`World map · ${open}/${EXPEDITION_ROUTES.length} · `)+routeName(current));
  const cleared=EXPEDITION_ROUTES.filter(r=>h.routes?.[r.id]).length;
- T('realmRouteProgress',F(`Лучший герой: ${world.seals} печатей · ${world.xp} опыта. Этим героем пройдено ${cleared}/5. Регионы открываются для всех.`,`Best hero: ${world.seals} seals · ${world.xp} XP. This hero cleared ${cleared}/5. Unlocks apply to all heroes.`));
+ T('realmRouteProgress',F(`Лучший герой: ${world.seals} печатей · ${world.xp} опыта. Этим героем пройдено ${cleared}/${EXPEDITION_ROUTES.length}. Регионы открываются для всех.`,`Best hero: ${world.seals} seals · ${world.xp} XP. This hero cleared ${cleared}/${EXPEDITION_ROUTES.length}. Unlocks apply to all heroes.`));
  $('realmRouteChoices').innerHTML=EXPEDITION_ROUTES.map(r=>{
   const unlocked=routeUnlocked(r.id,world),best=h.routes?.[r.id]??0;
-  const note=unlocked?(best?F('Пройдено: ','Cleared: ')+t(content.difficulty[DIFFICULTY_IDS[best-1]].name):F('Ещё не пройдено','Not cleared yet')):(best?F('Пройдено с друзьями · ','Cleared with friends · '):'')+F(`${r.seals} печатей или ${r.xp} XP`,`${r.seals} seals or ${r.xp} XP`);
+  const note=unlocked?(best?F('Пройдено: ','Cleared: ')+t(content.difficulty[DIFFICULTY_IDS[best-1]].name):F('Ещё не пройдено','Not cleared yet')):(best?F('Пройдено с друзьями · ','Cleared with friends · '):'')+(r.id==='sunken'?F('Пройти пять земель одним героем: '+world.cleared+'/5','Clear five regions with one hero: '+world.cleared+'/5'):F(`${r.seals} печатей или ${r.xp} XP`,`${r.seals} seals or ${r.xp} XP`));
   return `<button type="button" data-route="${r.id}" data-theme="${r.id}" aria-pressed="${r.id===current}" ${!unlocked||saved?'disabled':''}><b>${escapeHtml(routeName(r.id))}</b><small>${escapeHtml(note)}</small></button>`;
  }).join('');
  $('realmRoutePreview').innerHTML=expeditionMapArt(current,displayLocale()!=='ru-RU');
  T('realmRouteHazard',routeHazard(current));
  $('realmRouteLegend').innerHTML=[
   ['#b69cda',F('Враги','Enemy gates')],['#f1ce75',F('Бастион','Bastion')],['#69bffd',F('Фонтан','Fountain')],['#ffda54',F('Ферма','Farm')],['#ffb04a',F('Лагерь','Camp')],['#8ddd98',F('Магазины','Shops')]
- ].map(([color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('');
+ ].filter(([color])=>current!=='sunken'||color!=='#ffda54').concat(current==='sunken'?[['#25475f',F('Вода','Water')],['#b4a48b',F('Мосты','Bridges')]]:[]).map(([color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('');
  T('realmRouteInfo',F('Регионы меняют дороги, врагов и условия боя. Экономика и постоянные характеристики сохраняются. Ведущий может взять друзей в открытый регион.','Regions change routes, bosses and conditions. Economy and permanent attributes stay the same. A host can take friends to an unlocked region.'));
 }
 $('realmRouteChoices').addEventListener('click',e=>{

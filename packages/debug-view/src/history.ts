@@ -31,7 +31,7 @@ export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.w
 function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
-      : chapters.some(c=>c.id===r.chapter)&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
+      : (chapters.some(c=>c.id===r.chapter)||(r.chapter===6&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
     && (!/^exp(?:[2-9]|10)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
     && (!/^exp(?:8|9|10)-/.test(r.difficulty)||r.mode==='expedition-coop')
     && (r.protected===undefined||(r.mode==='expedition-coop'&&/^exp(?:9|10)-/.test(r.difficulty)&&validInt(r.protected,1e8)))

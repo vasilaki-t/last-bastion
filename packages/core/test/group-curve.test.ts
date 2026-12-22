@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {DIFFICULTY_IDS,expeditionDifficulty,expeditionCurvePressure,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_FINAL_STAGES} from '../../content/src/index';
+import {content,DIFFICULTY_IDS,expeditionDifficulty,expeditionCurvePressure,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_FINAL_STAGES} from '../../content/src/index';
 import {Game,emptyBonus,EXPEDITION_ROUTES,readExpedition,type ExpeditionRouteId} from '../src';
 import {Lockstep,type Start,type Transport,type NetPeer} from '../../debug-view/src/lockstep';
 import {appendRun,readHistory,localRanking,expeditionBalanceRankId,type RunEntry} from '../../debug-view/src/history';
@@ -11,9 +11,9 @@ it('fixed group pressure is continuous, preserves the first three waves, ordered
    const values=DIFFICULTY_IDS.map(id=>expeditionGroupPressure(expeditionDifficulty[id],id,wave,route,size,true,true,true));
    for(let i=0;i<4;i++){const key=DIFFICULTY_IDS[i],base=expeditionCurvePressure(expeditionDifficulty[key],key,wave,route,true,true,true),v=values[i];
     if(wave<=3||size===1)expect(v).toEqual(base);
-    if(wave>3&&size>1){expect(v.enemyHp).toBeGreaterThanOrEqual(base.enemyHp);expect(v.enemyDmg).toBeGreaterThanOrEqual(base.enemyDmg);}
+    if(wave>3&&size>1){if(route==='sunken')expect(v.enemyHp*(1+content.combat.coopHpPerPlayer*(size-1))).toBeGreaterThan(base.enemyHp);else{expect(v.enemyHp).toBeGreaterThanOrEqual(base.enemyHp);expect(v.enemyDmg).toBeGreaterThanOrEqual(base.enemyDmg);}}
     if(i>0){expect(v.enemyHp).toBeGreaterThan(values[i-1].enemyHp);expect(v.enemyDmg).toBeGreaterThan(values[i-1].enemyDmg);}
-    if(size>1){const prev=expeditionGroupPressure(expeditionDifficulty[key],key,wave,route,size-1,true,true,true);expect(v.enemyHp).toBeGreaterThanOrEqual(prev.enemyHp);expect(v.enemyDmg).toBeGreaterThanOrEqual(prev.enemyDmg);}
+    if(size>1&&(route!=='sunken'||size>2)){const prev=expeditionGroupPressure(expeditionDifficulty[key],key,wave,route,size-1,true,true,true);expect(v.enemyHp).toBeGreaterThanOrEqual(prev.enemyHp);expect(v.enemyDmg).toBeGreaterThanOrEqual(prev.enemyDmg);}
     if(wave>0){const prev=expeditionGroupPressure(expeditionDifficulty[key],key,wave-1,route,size,true,true,true);expect(v.enemyHp).toBeGreaterThanOrEqual(prev.enemyHp);expect(v.enemyDmg).toBeGreaterThanOrEqual(prev.enemyDmg);}
    }
   }

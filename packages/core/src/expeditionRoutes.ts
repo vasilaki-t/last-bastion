@@ -8,6 +8,7 @@ export const EXPEDITION_ROUTES=[
  {id:'ash',chapter:3,seals:3,xp:90},
  {id:'swamp',chapter:4,seals:5,xp:200},
  {id:'desert',chapter:5,seals:8,xp:370},
+ {id:'sunken',chapter:6,seals:0,xp:0},
 ] as const;
 export type ExpeditionRouteId=typeof EXPEDITION_ROUTES[number]['id'];
 export type RouteRecords=Partial<Record<ExpeditionRouteId,ContractTier>>;
@@ -18,14 +19,17 @@ export function routeInfo(id:ExpeditionRouteId|undefined){
  return EXPEDITION_ROUTES.find(r=>r.id===id)??EXPEDITION_ROUTES[0];
 }
 export function expeditionRouteChapter(id:ExpeditionRouteId|undefined):ChapterDef {
- const base=chapters[0],target=chapters.find(c=>c.id===routeInfo(id).chapter)??base;
+ const base=chapters[0];
+ if(id==='sunken')return {...base,map:'map6',name:'Затопленная крепость',theme:'swamp',mainBoss:chapters[3].mainBoss};
+ const target=chapters.find(c=>c.id===routeInfo(id).chapter)??base;
  if(target===base)return base;
  // No later-chapter damage, HP, armor, gold, XP, shop tiers or wave offset.
  // Existing route hazards and herald make the expedition tactically distinct.
  return {...base,map:target.map,name:target.name,theme:target.theme,mainBoss:target.mainBoss,
    ...(target.onHit?{onHit:target.onHit}:{}),...(target.storm?{storm:target.storm}:{})};
 }
-export function routeUnlocked(id:ExpeditionRouteId,progress:{seals:number;xp:number}){
+export function routeUnlocked(id:ExpeditionRouteId,progress:{seals:number;xp:number;frontier?:boolean}){
+ if(id==='sunken')return progress.frontier===true;
  const r=routeInfo(id);return progress.seals>=r.seals||progress.xp>=r.xp;
 }
 export function readRouteRecords(raw:unknown):RouteRecords {

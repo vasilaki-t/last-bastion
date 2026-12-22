@@ -1,5 +1,5 @@
 import type {MapDef} from '@lb/content';
-import {obstacles, type Obstacle} from './props';
+import {obstacles,landAt, type Obstacle} from './props';
 type Point={x:number;y:number};
 const cache=new WeakMap<MapDef,Obstacle[]>();
 const buckets=new WeakMap<MapDef,Map<string,Obstacle[]>>();
@@ -11,15 +11,24 @@ function segmentGap(a:Point,b:Point,o:Point){
 }
 /** Terrain path for new expedition orders. Exact collision geometry, deterministic grid detours.
  * Start points touching a tree may escape, but may never travel through its interior. */
-export function terrainPath(map:MapDef,from:Point,to:Point,radius:number):Point[]{
- if(map.islands||![from.x,from.y,to.x,to.y,radius].every(Number.isFinite))return [];
+export function terrainPath(map:MapDef,from:Point,to:Point,radius:number,allowIslands=false):Point[]{
+ if(map.islands&&!allowIslands||![from.x,from.y,to.x,to.y,radius].every(Number.isFinite))return [];
  const obs=props(map),half=map.size/2-1,step=2,pad=Math.max(0,radius)+.04;
  let indexed=buckets.get(map);
  if(!indexed){indexed=new Map();for(const o of obs){const r=o.r+3;for(let x=Math.floor((o.x-r)/8);x<=Math.floor((o.x+r)/8);x++)for(let y=Math.floor((o.y-r)/8);y<=Math.floor((o.y+r)/8);y++){const k=x+','+y,l=indexed.get(k)??[];l.push(o);indexed.set(k,l);}}buckets.set(map,indexed);}
  const local=(a:Point,b:Point)=>{if(pad>3||Math.hypot(b.x-a.x,b.y-a.y)>9)return obs;const set=new Set<Obstacle>();for(let x=Math.floor(Math.min(a.x,b.x)/8);x<=Math.floor(Math.max(a.x,b.x)/8);x++)for(let y=Math.floor(Math.min(a.y,b.y)/8);y<=Math.floor(Math.max(a.y,b.y)/8);y++)for(const o of indexed!.get(x+','+y)??[])set.add(o);return set;};
- const pass=(a:Point,b:Point)=>Array.from(local(a,b)).every(o=>segmentGap(a,b,o)>=o.r+pad-.001 ||
+ // Sub-half-metre concave water gaps at bridge joins can be skipped by the
+ // old coarse segment sample. New island routes test at .1m, including the
+ // first step, so a hero standing at the very edge can actually follow it.
+ const dry=(a:Point,b:Point)=>{
+  if(!map.islands)return true;
+  const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/.1));
+  for(let i=1;i<=n;i++)if(!landAt(map,a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
+  return true;
+ };
+ const pass=(a:Point,b:Point)=>dry(a,b)&&Array.from(local(a,b)).every(o=>segmentGap(a,b,o)>=o.r+pad-.001 ||
    (Math.hypot(a.x-o.x,a.y-o.y)<o.r+pad && (a.x-o.x)*(b.x-a.x)+(a.y-o.y)*(b.y-a.y)>=-1e-5 && Math.hypot(b.x-o.x,b.y-o.y)>=o.r+pad));
- const free=(p:Point)=>Math.abs(p.x)<=half&&Math.abs(p.y)<=half&&Array.from(local(p,p)).every(o=>Math.hypot(p.x-o.x,p.y-o.y)>=o.r+pad+.015);
+ const free=(p:Point)=>Math.abs(p.x)<=half&&Math.abs(p.y)<=half&&(!map.islands||landAt(map,p.x,p.y))&&Array.from(local(p,p)).every(o=>Math.hypot(p.x-o.x,p.y-o.y)>=o.r+pad+.015);
  // Exact destination if possible. If clicked inside a wall, resolve to its nearest
  // walkable rim, not the closest coarse-grid node (which can miss the shop radius).
  if(!free(to)){
@@ -35,7 +44,7 @@ export function terrainPath(map:MapDef,from:Point,to:Point,radius:number):Point[
  const cells=grids.get(map)??new Map<number,Map<string,boolean>>();grids.set(map,cells);
  const known=cells.get(pad)??new Map<string,boolean>();cells.set(pad,known);
  const key=(x:number,y:number)=>x+','+y;
- const open=(x:number,y:number)=>{const k=key(x,y),v=known.get(k);if(v!==undefined)return v;const a=Math.abs(x)<=half&&Math.abs(y)<=half&&Array.from(local({x,y},{x,y})).every(o=>Math.hypot(x-o.x,y-o.y)>=o.r+pad);known.set(k,a);return a;};
+ const open=(x:number,y:number)=>{const k=key(x,y),v=known.get(k);if(v!==undefined)return v;const a=Math.abs(x)<=half&&Math.abs(y)<=half&&(!map.islands||landAt(map,x,y))&&Array.from(local({x,y},{x,y})).every(o=>Math.hypot(x-o.x,y-o.y)>=o.r+pad);known.set(k,a);return a;};
  const nearby=(p:Point)=>{
   const a:Point[]=[];const x0=Math.round(p.x/step)*step,y0=Math.round(p.y/step)*step;
   for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){const x=x0+i*step,y=y0+j*step;if(open(x,y))a.push({x,y});}

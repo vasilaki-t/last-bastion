@@ -7,7 +7,7 @@ it('all routes use authentic campaign map data and tactical differences without 
  const baseline=new Game(18,'warrior',undefined,{expedition:{id,bonus:[emptyBonus()]}});
  for(const r of EXPEDITION_ROUTES){
   const g=new Game(18,'warrior',undefined,{expedition:{id,bonus:[emptyBonus()],route:r.id}});
-  const original=chapters[r.chapter-1];
+  const original=r.id==='sunken'?expeditionRouteChapter('sunken'):chapters[r.chapter-1];
   expect(g.c.map).toBe(maps[original.map]);
   expect(g.chapter.map).toBe(original.map);expect(g.chapter.theme).toBe(original.theme);
   expect(g.chapter.mainBoss).toBe(original.mainBoss);

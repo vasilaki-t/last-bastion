@@ -88,7 +88,7 @@ export function awardContract(p:ExpeditionProfile,hero:string,result:ContractPro
 
 // Account-wide access: build one favorite hero or combine existing progression, not grind every class again.
 export function realmWorldProgress(p:ExpeditionProfile){
- return Object.values(p.heroes).reduce((v,h)=>({seals:Math.max(v.seals,contractSeals(h?.medals??{})),xp:Math.max(v.xp,h?.xp??0)}),{seals:0,xp:0});
+ return Object.values(p.heroes).reduce((v,h)=>({seals:Math.max(v.seals,contractSeals(h?.medals??{})),xp:Math.max(v.xp,h?.xp??0),frontier:v.frontier||EXPEDITION_ROUTES.filter(r=>r.id!=='sunken').every(r=>!!h?.routes?.[r.id]),cleared:Math.max(v.cleared,EXPEDITION_ROUTES.filter(r=>r.id!=='sunken'&&!!h?.routes?.[r.id]).length)}),{seals:0,xp:0,frontier:false,cleared:0});
 }
 export function awardRouteVictory(p:ExpeditionProfile,hero:string,route:ExpeditionRouteId,difficulty:string,won:boolean,viaGroup=false){
  const tier=contractTier(difficulty);

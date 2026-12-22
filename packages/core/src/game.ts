@@ -545,12 +545,13 @@ export class Game {
     return this.tick <= this.previousThroughTick ? 120 : this.tick <= this.soloGuardThroughTick ? 4 : farm.respawnSeconds;
   }
   onFarm(h = this.heroId) {
+    if(this.sunkenRouted)return false;
     return !!this.w.alive[h] && Math.hypot(this.w.x[h] - this.farm.x, this.w.y[h] - this.farm.y) <= farm.radius + 3;
   }
   private farmActive() {
     return this.playerCount > 1 ? this.heroIds().some(h => this.onFarm(h)) : this.onFarm();
   }
-  get farm() { return farm.positions[this.chapter.map as keyof typeof farm.positions]; }
+  get farm() { return farm.positions[this.chapter.map as keyof typeof farm.positions]??farm.positions.map; }
   get farmGold() {
     const classic = this.farmClears && this.tick > this.previousThroughTick ? 2 : 35;
     const reward = farm.gold + Math.floor(farm.goldPerDoubling * Math.log2(1 + this.farmClears));
@@ -683,8 +684,9 @@ export class Game {
   private bridgeRoute:{x:number;y:number}[]=[];
   /** Older command logs replay their original direct movement through the saved tick. */
   campaignTerrainThroughTick=-1;
+  get sunkenRouted(){return this.expedition?.route==='sunken'&&!!this.c.map.islands;}
   get terrainRouted(){
-    return !this.c.map.islands && (!!this.expedition?.route ||
+    return this.sunkenRouted||!this.c.map.islands && (!!this.expedition?.route ||
       (!this.expedition && this.lastWave-this.chapter.waveOffset>=10 && this.tick>this.campaignTerrainThroughTick));
   }
   private terrainSample:{x:number;y:number;tick:number}|null=null;
@@ -868,8 +870,8 @@ export class Game {
       if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
       else if (c.t === 'moveTo') {
-        if(this.c.map.islands){this.bridgeRoute=islandRoute(this.c.map,this.w.x[this.heroId],this.w.y[this.heroId],c.x,c.y);this.heroMoveTo=this.bridgeRoute.shift()??null;}
-        else if(this.terrainRouted){this.bridgeRoute=terrainPath(this.c.map,{x:this.w.x[this.heroId],y:this.w.y[this.heroId]},{x:c.x,y:c.y},this.w.r[this.heroId]);this.heroMoveTo=this.bridgeRoute.shift()??{x:c.x,y:c.y};}
+        if(this.c.map.islands&&!this.sunkenRouted){this.bridgeRoute=islandRoute(this.c.map,this.w.x[this.heroId],this.w.y[this.heroId],c.x,c.y);this.heroMoveTo=this.bridgeRoute.shift()??null;}
+        else if(this.terrainRouted){this.bridgeRoute=terrainPath(this.c.map,{x:this.w.x[this.heroId],y:this.w.y[this.heroId]},{x:c.x,y:c.y},this.w.r[this.heroId],this.sunkenRouted);this.heroMoveTo=this.bridgeRoute.shift()??(this.sunkenRouted?null:{x:c.x,y:c.y});}
         else {this.bridgeRoute=[];this.heroMoveTo={x:c.x,y:c.y};}
         this.focus=-1;
       }
@@ -1486,7 +1488,7 @@ export class Game {
       const sample=this.terrainSample;this.terrainSample={x:w.x[h],y:w.y[h],tick:this.tick};
       if(!dx&&!dy&&this.heroMoveTo&&sample&&this.tick-sample.tick===20&&Math.hypot(w.x[h]-sample.x,w.y[h]-sample.y)<.25){
         const goal=this.bridgeRoute[this.bridgeRoute.length-1]??this.heroMoveTo;
-        const path=terrainPath(c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h]);
+        const path=terrainPath(c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h],this.sunkenRouted);
         if(path.length){this.bridgeRoute=path;this.heroMoveTo=this.bridgeRoute.shift()!;}
       }
     }
@@ -1527,7 +1529,7 @@ export class Game {
       if (!moving && a && Math.hypot(w.x[h] - a.x, w.y[h] - a.y) > 0.6) this.moveToward(h, a.x, a.y, runSpeed);
       return;
     }
-    const islandFocus=this.focus===t&&!!c.map.islands;
+    const islandFocus=this.focus===t&&!!c.map.islands&&!this.sunkenRouted;
     const terrainFocus=this.focus===t&&this.terrainRouted;
     if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) {
       if(islandFocus||terrainFocus){this.heroMoveTo=null;this.bridgeRoute=[];}
@@ -1540,7 +1542,7 @@ export class Game {
         }
       }else if(terrainFocus){
         if(this.tick%20===0){
-          this.bridgeRoute=terrainPath(c.map,{x:w.x[h],y:w.y[h]},{x:w.x[t],y:w.y[t]},w.r[h]);
+          this.bridgeRoute=terrainPath(c.map,{x:w.x[h],y:w.y[h]},{x:w.x[t],y:w.y[t]},w.r[h],this.sunkenRouted);
           if(this.bridgeRoute.length>1||(this.bridgeRoute.length===1&&Math.hypot(this.bridgeRoute[0].x-w.x[t],this.bridgeRoute[0].y-w.y[t])>.1))this.heroMoveTo=this.bridgeRoute.shift()??null;else{this.bridgeRoute=[];if(!this.expedition)this.heroMoveTo=null;}
         }
         if(!this.heroMoveTo)this.moveToward(h,w.x[t],w.y[t],runSpeed);
