@@ -4,7 +4,7 @@ import { chronicle, type ChronicleMission, type Encounter } from './fifthChronic
 
 export const SUNKEN_STAGE=9;
 export const SUNKEN_NAME={ru:'Затопленная крепость',en:'Sunken Keep'};
-const keepEncounters:Encounter[]=[
+export const keepEncounters:readonly (Encounter & Required<Pick<Encounter,'at'|'label'>>)[]=[
   {at:[-53,12],label:{ru:'Западная переправа',en:'West Crossing'},enemies:['hound','crossbow','plate','bomber']},
   {at:[-34,44],label:{ru:'Островной дозор',en:'Island Watch'},enemies:['raider','plate','healer','warlock']},
   {at:[11,53],label:{ru:'Крепостная башня',en:'Keep Tower'},enemies:['catapult','plate','warlock'],boss:'siege_breaker'},
