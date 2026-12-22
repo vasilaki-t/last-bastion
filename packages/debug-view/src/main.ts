@@ -553,7 +553,7 @@ function drawJoy(c: CanvasRenderingContext2D) {
   c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 24, 0, 7); c.fill();
 }
 function pushMove() {
-  if (!game) return;
+  if (!game || (net&&(waitT>=2||net.desync))) return;
   let dx = 0, dy = 0;
   if (keys.KeyA || keys.ArrowLeft) dx--; if (keys.KeyD || keys.ArrowRight) dx++; if (keys.KeyW || keys.ArrowUp) dy--; if (keys.KeyS || keys.ArrowDown) dy++;
   if (joy) {
@@ -711,13 +711,13 @@ function handle(ev: GameEvent[]) {
 let paused = false;
 function setPaused(p: boolean) {
   if(fifthBreak)return;
-  if (!game || game.state !== 'playing') p = false;
+  if (!game || game.state !== 'playing' || net) p = false;
   paused = p; setAudioPaused(p); $('pauseOv').hidden = !p; $('pause').textContent = p ? '▶' : '❚❚';
   if (p && joy) joy = null;
 }
 $('pause').onclick = () => setPaused(!paused);
 $('pauseOv').addEventListener('pointerdown', e => { e.preventDefault(); setPaused(false); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if(net){joy=null;for(const k of Object.keys(keys))delete keys[k];lastMove='';pushMove();}else setPaused(true); } });
 let vibT = 0;
 function vib(p: number | number[], gap = 0) { const now = performance.now(); if (!settings.vib || now < vibT || !('vibrate' in navigator)) return; vibT = now + gap; try { navigator.vibrate(p); } catch { /* not allowed */ } }
 // ---------- co-op ----------
@@ -729,7 +729,7 @@ let groundGuide:GroundGuide|null=null;
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return;
   if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
-  if (net) net.send(c); else game.push(c);
+  if (net) {if(waitT<2&&!net.desync)net.send(c);} else game.push(c);
 }
 function issueGuideWaypoint(guide:GroundGuide){
   const g=guide.game,p=guide.points[0],h=g.heroId,w=g.w;
@@ -756,7 +756,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 12;
+const COOP_RULES = 13;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -839,7 +839,7 @@ function beginCoop(st: Start) {
     lobbyReady=false;lobbyPublish();return;
   }
   stopTracking();
-  startedGid = st.gid; desyncShown=false; waitT=0; netPub=0; me = st.players.indexOf(transport!.me);
+  startedGid = st.gid; desyncShown=false; waitT=0;$('netWait').hidden=true;$('netLeave').textContent=F('Выйти из матча','Leave match');lastMove=''; netPub=0; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
   game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves, expedition:realm }); game.view(me); float = [];
@@ -957,7 +957,21 @@ function doCoopNext() {
   const st: Start = { ...prev, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, endless: false, chapter: game.chapter.id + 1, carryFrom: prev.gid };
   transport.set({ start: st }); beginCoop(st);
 }
-function endCoop() { net = null; me = 0; transport?.set({ net: null, start: null }); lobbyReady = false; lobbyPublish(); $('pause').style.display = ''; r3d?.setPlayer(0); }
+function endCoop() { net = null; me = 0; waitT=0;$('netWait').hidden=true;transport?.set({ net: null, start: null }); lobbyReady = false;lobbyAccepted='';lobbyPublish(); $('pause').style.display = ''; r3d?.setPlayer(0); }
+function abandonCoop(){
+  if(!net||!game)return;
+  if(!confirm(F('Выйти из совместного матча? Уже полученный опыт останется у героя; незавершённое испытание не засчитается.','Leave this co-op match? Earned XP stays with your hero; unfinished challenges will not count.')))return;
+  const realm=!!game.expedition;
+  if(realm){realmHero.value=game.heroClassOf(me);realmDiff.value=game.difficultyId;selectedRoute=game.expedition?.route??'meadow';selectedContract=game.expedition?.contract;}
+  // Do not finish the game, claim a win or clear an independent single-player save.
+  stopTracking();game=null;acc=0;joy=null;shopOpen=shopWant=null;shopKey='';groundGuide=null;lastMove='';
+  for(const k of Object.keys(keys))delete keys[k];
+  endCoop();leaveRoom();setBigMap(false);$('shop').hidden=true;$('boonOv').hidden=true;$('storyOv').hidden=true;
+  $('coopOv').hidden=true;$('start').hidden=false;$('end').hidden=true;$('banner').style.opacity='0';bannerT=0;
+  setPaused(false);showResume();if(realm)openRealm();
+}
+$('netLeave').onclick=abandonCoop;
+
 
 function frame(now: number) {
   const fdt = now - last, dt = Math.min(0.1, fdt / 1000); last = now; const tStart = performance.now(), steps0 = game?.tick ?? 0;
@@ -965,13 +979,25 @@ function frame(now: number) {
     // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
     pushMove(); net.receive(transport!.peers());
     acc += dt * game.speed; const lim = net.limit(); let steps = 0;
-    while (acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); if(!rendererOffline)r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; if(!rendererOffline)r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
+    while (!net.desync && acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); if(!rendererOffline)r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; if(!rendererOffline)r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
     if (game.tick >= lim) acc = Math.min(acc, game.dt);
-    if (steps > 0) waitT = 0; else waitT += dt; // "waiting" only when the game has not moved at all (a slower partner just sets the pace)
+    const wasWaiting=waitT>=2;
+    if (steps > 0&&!net.desync) {waitT=0;if(wasWaiting){lastMove='';joy=null;for(const k of Object.keys(keys))delete keys[k];pushMove();}} else waitT += dt;
+
     if (lim - game.tick > DELAY) acc += game.dt; // others are ahead: catch up
-    $('netWait').hidden = waitT < 2; if (waitT >= 2) $('netWait').textContent = !transport!.connected() ? 'Связь с ведущим потеряна' : `Ожидание: ${net.waitingFor.map(p => 'игрок ' + (p + 1)).join(', ') || 'связь'}… (у него свёрнута игра или слабая связь)`;
+    const waiting=waitT>=2||net.desync;$('netWait').hidden=!waiting;
+    if(waiting){
+      const players=net.waitingFor.map(p=>F('игрок ','player ')+(p+1)).join(', ');
+      const msg=net.desync?F('Матч остановлен: рассинхронизация.','Match stopped: synchronization mismatch.'):
+        !transport!.connected()||net.missingPlayers.length?F('Связь с игроком потеряна.','Connection to a player lost.'):
+        F('Ожидание: ','Waiting for: ')+(players||F('связь','connection'))+'…';
+      const help=net.desync?F('Начните новый матч. Незавершённая победа не засчитывается.','Start a new match. Unfinished victory does not count.'):
+        F('Игра приостановлена для всех. Если друг вернётся в ту же вкладку и связь восстановится, бой продолжится.','The match waits for all players. It resumes if your friend returns to the same tab and the connection recovers.');
+      if($('netStatus').textContent!==msg)$('netStatus').textContent=msg;
+      if($('netHelp').textContent!==help)$('netHelp').textContent=help;
+    }
     if (++netPub % (game.speed > 1 ? 1 : 2) === 0) net.publish();
-    if (net.desync && !desyncShown) { desyncShown = true; tip('Рассинхронизация с другим игроком — начните заново', 5); }
+    if (net.desync && !desyncShown) { desyncShown = true;net.publish(); }
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;

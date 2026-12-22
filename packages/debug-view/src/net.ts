@@ -1,12 +1,7 @@
-// Co-op networking: a presence-only transport and lockstep on top of the deterministic core.
-// Each player publishes (as presence, absolute state) the commands they issued, each scheduled DELAY ticks ahead,
-// plus `upTo`: the last tick for which all their commands are published. Every page steps the same Game and only
-// up to the smallest `upTo` among players, so all pages apply the same commands on the same ticks.
-import type { Command, Game } from '@lb/core';
-
-export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
-export interface Transport { kind: 'claude' | 'local' | 'p2p'; lead?: string; me: string; connected(): boolean; close?(): void; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
-
+// Browser presence transports; deterministic protocol lives in the testable lockstep module.
+import type {NetPeer,Transport} from './lockstep';
+export {DELAY,Lockstep} from './lockstep';
+export type {NetPeer,Transport,Start} from './lockstep';
 /** claude.ai room: the page's shared room (everyone who has this artifact open). null when this view cannot use rooms at all. */
 /** Why the last claudeTransport() returned null (shown in the lobby). */
 export let roomWhy = '';
@@ -104,70 +99,4 @@ export async function p2pTransport(code: string, create: boolean, server?: strin
     onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
     peers: list,
   };
-}
-
-export const DELAY = 8; // ticks of input delay (0.4 s at 20 Hz): hides network latency
-type Wire = [number, number, Command]; // [seq, tick, command]
-export interface Start { expedition?: import('@lb/core').ExpeditionRun; rules?: number; gid: string; seed: number; diff: string; endless: boolean; players: string[]; heroes: string[]; chapter?: number; carryFrom?: string; adaptive?: boolean; waves?: number }
-
-/** Lockstep driver for one co-op game. */
-export class Lockstep {
-  private seq = 0; private lastTick = 0; private promised = 0;
-  private delay() { return DELAY * Math.max(1, this.game.speed); }
-  private mine: Wire[] = [];
-  private inbox: Wire[][]; private seen: number[]; private upTo: number[];
-  private gone: boolean[]; private ackFrom: number[]; private lastSeen: number[];
-  hashes = new Map<number, string>(); desync = false; waitingFor: number[] = [];
-  constructor(readonly game: Game, readonly start: Start, readonly me: number, private t: Transport) {
-    const n = start.players.length;
-    this.inbox = Array.from({ length: n }, () => []); this.seen = Array(n).fill(0); this.upTo = Array(n).fill(0); this.gone = Array(n).fill(false); this.ackFrom = Array(n).fill(0); this.lastSeen = Array(n).fill(Date.now());
-  }
-  /** Queue one of my commands DELAY ticks ahead (never earlier than one already queued). */
-  send(c: Command) {
-    // Never at or before a tick already promised as complete (the delay grows with the shared speed).
-    const tick = Math.max(this.game.tick + this.delay(), this.lastTick, this.promised + 1); this.lastTick = tick;
-    const w: Wire = [++this.seq, tick, { ...c, p: this.me }];
-    this.mine.push(w); this.inbox[this.me].push(w); this.seen[this.me] = this.seq;
-  }
-  /** Read the others' published state. */
-  receive(peers: NetPeer[]) {
-    const byId = new Map(peers.map(p => [p.id, p]));
-    this.start.players.forEach((id, p) => {
-      if (p === this.me) return;
-      const peer = byId.get(id);
-      if (!peer) { if (Date.now() - this.lastSeen[p] > 4000) this.gone[p] = true; return; } // away for 4 s: left, no longer waited for
-      this.lastSeen[p] = Date.now(); this.gone[p] = false;
-      const net = peer.state.net as { gid: string; upTo: number; cmds: Wire[]; ack?: Record<string, number>; h?: [number, string] } | undefined;
-      if (!net || net.gid !== this.start.gid) return;
-      this.ackFrom[p] = Math.max(this.ackFrom[p], net.ack?.[this.start.players[this.me]] ?? 0);
-      for (const w of net.cmds) if (w[0] > this.seen[p]) { this.inbox[p].push(w); this.seen[p] = w[0]; }
-      this.upTo[p] = Math.max(this.upTo[p], net.upTo);
-      if (net.h) { const mineH = this.hashes.get(net.h[0]); if (mineH && mineH !== net.h[1]) this.desync = true; }
-    });
-  }
-  /** Highest tick every player has fully published. */
-  limit() {
-    let m = this.game.tick + this.delay() - 1;
-    this.waitingFor = [];
-    this.upTo.forEach((u, p) => { if (p !== this.me && !this.gone[p]) { if (u <= this.game.tick) this.waitingFor.push(p); m = Math.min(m, u); } });
-    return m;
-  }
-  /** Feed this tick's commands (all players, fixed order) before stepping. */
-  feed() {
-    const t = this.game.tick;
-    for (let p = 0; p < this.inbox.length; p++) {
-      const q = this.inbox[p]; q.sort((a, b) => a[0] - b[0]);
-      while (q.length && q[0][1] <= t) { const w = q.shift()!; this.game.push(w[2]); }
-    }
-  }
-  /** After a step: remember the state hash now and then, to spot a desync. */
-  stepped() { if (this.game.tick % 100 === 0) { this.hashes.set(this.game.tick, this.game.stateHash()); if (this.hashes.size > 20) this.hashes.delete(this.hashes.keys().next().value!); } }
-  /** Publish my commands that some player may not have yet, and my upTo. */
-  publish() {
-    const minAck = Math.min(...this.start.players.map((_, p) => p === this.me || this.gone[p] ? Infinity : this.ackFrom[p]));
-    this.mine = this.mine.filter(w => w[0] > minAck); // keep everything someone may still miss
-    const last = [...this.hashes].pop();
-    const seen: Record<string, number> = {}; this.start.players.forEach((id, p) => { if (p !== this.me) seen[id] = this.seen[p]; });
-    this.t.set({ net: { gid: this.start.gid, upTo: (this.promised = Math.max(this.promised, this.game.tick + this.delay() - 1)), cmds: this.mine, ack: seen, ...(last ? { h: last } : {}) } });
-  }
 }
