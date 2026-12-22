@@ -1,0 +1,133 @@
+import {ARENA_HEROES,expandedStyle,type ArenaHero,type ArenaAction} from './arena';
+import {FriendlyDuelNet,readFriendlyStart,type FriendlyStart} from './friendlyDuelNet';
+import {DUEL_ACTIONS,FRIENDLY_RULES,FRIENDLY_ROUNDS,duelStats,duelSkill,friendlyAllowed,friendlyCost,readDuelKit,type DuelKit,type DuelPlayer,type FriendlyDuel,type Side} from './friendlyDuel';
+import {p2pTransport,type NetPeer,type Transport} from './net';
+import {relayTransport,readRelayUrl} from './relayTransport';
+import {getLocale,t} from './localization';
+const f=(ru:string,en:string)=>getLocale()==='en'?en:ru;
+const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const heroName=(id:ArenaHero)=>{const h=ARENA_HEROES[id];return getLocale()==='en'&&'nameEn'in h?h.nameEn:t(h.name);};
+const skillName=(k:DuelKit)=>getLocale()==='en'?(expandedStyle(k.hero,k.alt)?.nameEn??t(k.alt?ARENA_HEROES[k.hero].alt:ARENA_HEROES[k.hero].skill)):(k.alt?ARENA_HEROES[k.hero].alt:ARENA_HEROES[k.hero].skill);
+const actName=(a:ArenaAction)=>({advance:f('Вперёд','Advance'),retreat:f('Назад','Retreat'),quick:f('Быстрый удар','Quick strike'),heavy:f('Тяжёлый удар','Heavy strike'),guard:f('Стойка','Guard'),skill:f('Умение','Skill')})[a];
+const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
+const HERO_IDS=Object.keys(ARENA_HEROES) as ArenaHero[];
+type Lobby={mode:'friendly';rules:number;ready:boolean;kit:DuelKit};
+const readLobby=(raw:unknown):Lobby|undefined=>{if(!raw||typeof raw!=='object')return;const v=raw as Partial<Lobby>,kit=readDuelKit(v.kit);return v.mode==='friendly'&&v.rules===FRIENDLY_RULES&&typeof v.ready==='boolean'&&kit?{mode:'friendly',rules:FRIENDLY_RULES,ready:v.ready,kit}:undefined;};
+const HISTORY='lb_friendly_duel_v1';
+type Entry={gid:string;hero:ArenaHero;opponent:ArenaHero;result:'win'|'loss'|'draw';rounds:number;at:number};
+function history():Entry[]{try{const raw=JSON.parse(localStorage.getItem(HISTORY)||'[]');return Array.isArray(raw)?raw.filter((x:Entry)=>x&&typeof x.gid==='string'&&HERO_IDS.includes(x.hero)&&HERO_IDS.includes(x.opponent)&&['win','loss','draw'].includes(x.result)&&Number.isInteger(x.rounds)&&Number.isFinite(x.at)).slice(0,50):[];}catch{return [];}}
+function skillBrief(k:DuelKit){
+ const h=duelStats(k),s=duelSkill(k);
+ const parts=[f('Дальность ','Reach ')+(h.range+(s.reach??0))];
+ if(s.summon)parts.push(f('Дракон: 12 урона в радиусе 1 клетки, 2 хода','Dragon: 12 damage within 1 cell for 2 rounds'));
+ else parts.push(f('Урон ','Damage ')+(s.fixed??h.damage+s.bonus));
+ if(s.advance)parts.push(f('выпад +','lunge +')+s.advance);
+ if(s.retreat)parts.push(f('отскок','step back'));
+ if(s.push)parts.push(f('отбрасывает','pushes'));
+ if(s.pull)parts.push(f('притягивает','pulls'));
+ if(s.pierce)parts.push(f('пробивает стойку','pierces guard'));
+ if(s.defend)parts.push(f('защита −25% урона','25% damage protection'));
+ if(s.heal)parts.push(f('лечит до ','heals up to ')+Math.min(s.defend?5:10,s.heal));
+ if(s.drain)parts.push(f('силы врага −','enemy stamina −')+Math.min(2,s.drain));
+ if(s.restore)parts.push(f('свои силы +','own stamina +')+s.restore);
+ if(s.root)parts.push(f('останавливает шаг','stops movement'));
+ if(s.interrupt)parts.push(f('прерывает тяжёлый удар','interrupts heavy strike'));
+ if(s.lowBonus)parts.push(f('при ≤50% ОЗ +','at ≤50% HP +')+s.lowBonus);
+ if(s.guardBonus)parts.push(f('против стойки +','against guard +')+s.guardBonus);
+ if(s.attackBonus)parts.push(f('против атаки +','against attack +')+s.attackBonus);
+ return parts.join(' · ');
+}
+function actionBrief(s:FriendlyDuel,me:Side,a:ArenaAction){
+ const p=s.players[me],h=duelStats(p),gap=s.players[1].cell-s.players[0].cell;
+ const detail=({advance:f('Клеток: ','Cells: ')+(h.range===1&&gap>=3?2:1),retreat:f('1 клетка','1 cell'),quick:f('Урон ','DMG ')+h.damage+' · '+f('силы ','STA ')+friendlyCost(a),heavy:f('Урон ','DMG ')+(h.damage+9)+' · '+f('силы ','STA ')+friendlyCost(a),guard:p.guardStreak>=3?f('Нужен другой ход','Change action'):f('Защита ','Guard ')+Math.round((.5-.15*Math.min(2,p.guardStreak))*100)+'% · +'+(p.guardStreak>=2?1:3),skill:skillName(p)+' · '+f('силы 3','STA 3')})[a];
+ return detail;
+}
+export function installFriendlyDuel(root:HTMLElement,button:HTMLButtonElement,menu:HTMLElement,art:Record<string,string>){
+ let transport:Transport|null=null,net:FriendlyDuelNet|null=null,code='',relay='',ready=false,kit:DuelKit={hero:'warrior',alt:false},attempt=0,busy=false,message='',timer=0,recorded='',lastGid='',markup='',copyFallback=false,historyOpen=false,historySaved=true;
+ const peers=()=>transport?.peers()??[],host=()=>transport?.lead??peers().map(p=>p.id).sort()[0];
+ const publish=()=>transport?.set({lobby:{mode:'friendly',rules:FRIENDLY_RULES,ready,kit}});
+ const invite=()=>{const url=new URL(location.href);url.search='';url.hash='duel-'+code+(relay?'&relay='+encodeURIComponent(relay):'');return url.href;};
+ const closeRoom=()=>{attempt++;busy=false;const prev=transport;net?.leave();net=null;transport=null;ready=false;message='';code='';relay='';copyFallback=false;lastGid='';if(prev){prev.set({lobby:null});setTimeout(()=>prev.close?.(),250);}clearInterval(timer);};
+ function onPeers(){
+  if(!transport)return;
+  if(!net){
+   const start=readFriendlyStart(peers().find(p=>p.id===host())?.state.start);
+   if(start&&start.gid!==lastGid&&start.players[0]===host()&&start.players.includes(transport.me)&&start.players.every((id,i)=>{const l=readLobby(peers().find(p=>p.id===id)?.state.lobby);return !!l?.ready&&l.kit.hero===start.kits[i].hero&&l.kit.alt===start.kits[i].alt;})){
+    net=new FriendlyDuelNet(transport,start,render);recorded='';historySaved=true;lastGid=start.gid;
+   }
+  }render();
+ }
+ function start(){
+  if(!transport||!transport.connected()||transport.me!==host()||net)return;
+  const list=peers();if(list.length!==2||list.some(p=>!readLobby(p.state.lobby)?.ready))return;
+  const ordered=[list.find(p=>p.id===host())!,list.find(p=>p.id!==host())!] as [NetPeer,NetPeer];
+  const st:FriendlyStart={mode:'friendly',rules:FRIENDLY_RULES,gid:crypto.randomUUID(),players:ordered.map(p=>p.id) as [string,string],kits:ordered.map(p=>readLobby(p.state.lobby)!.kit) as [DuelKit,DuelKit]};
+  lastGid=st.gid;transport.set({start:st});net=new FriendlyDuelNet(transport,st,render);recorded='';historySaved=true;render();
+ }
+ function rematch(){
+  if(!net||net.state.winner===null||!transport)return;
+  lastGid=net.start.gid;net.leave();net=null;ready=false;
+  // Let the old controller stop; its final presence is no longer relevant.
+  transport.set({net:null,...(transport.me===host()?{start:null}:{})});publish();render();
+ }
+ async function connect(raw:string,isCreate:boolean,rawRelay:string){
+  if(busy||transport)return;
+  const c=raw.trim().toUpperCase(),r=readRelayUrl(rawRelay);code=c;relay=rawRelay;
+  if(!/^[A-Z0-9]{6}$/.test(c)||rawRelay.trim()&&!r){message=f('Проверьте код из 6 символов и адрес WSS.','Check the six-character code and WSS address.');render();return;}
+  relay=r??'';busy=true;const n=++attempt;message=f('Подключаюсь…','Connecting…');render();
+  try{const next=r?await relayTransport(r,c,isCreate):await p2pTransport(c,isCreate);if(n!==attempt){next.close?.();return;}transport=next;ready=false;publish();transport.onPeers(onPeers);timer=window.setInterval(render,700);message='';}
+  catch(e){if(n===attempt){const why=String((e as {type?:string}).type??(e as Error).message??e);message=why==='room-not-found'||why==='peer-unavailable'?f('Комната не найдена. Проверьте код.','Room not found. Check the code.'):why==='room-full'||why==='match-in-progress'?f('Комната занята. Создайте новую.','Room occupied. Create another.'):f('Связь не установилась. Попробуйте другую сеть или свой WSS-сервер.','Connection failed. Try another network or your own WSS relay.');}}
+  finally{if(n===attempt){busy=false;render();}}
+ }
+ function render(){
+  if(root.hidden)return;
+  const portrait=(id:ArenaHero)=>art[id]?'<img src="'+esc(art[id])+'" alt="">':'';
+  let body='';
+  if(net){
+   const s=net.state,me=net.side,p=s.players[me],e=s.players[net.other],h=duelStats(p),g=duelStats(e);
+   if(s.winner!==null&&recorded!==net.start.gid){recorded=net.start.gid;ready=false;publish();const rows=history();if(!rows.some(x=>x.gid===recorded))try{localStorage.setItem(HISTORY,JSON.stringify([{gid:recorded,hero:p.hero,opponent:e.hero,result:s.winner==='draw'?'draw':s.winner===me?'win':'loss',rounds:s.round,at:Date.now()},...rows].slice(0,50)));historySaved=true;}catch{historySaved=false;}}
+   const result=s.winner===null?'':s.winner==='draw'?f('Ничья','Draw'):s.winner===me?f('Победа','Victory'):f('Поражение','Defeat');
+   const conn=transport?.connectionInfo?.(),lost=conn?.phase==='failed'||transport?.kind==='p2p'&&!net.peerPresent;
+   const status=result||(net.error?f('Ошибка проверки хода. Бой остановлен.','Turn verification failed. Duel stopped.'):net.peerLeft||lost?f('Связь завершена. Результат не засчитан.','Connection ended. No result recorded.'):!transport?.connected()||!net.peerPresent?f('Ждём восстановления связи.','Waiting for reconnect.')+(conn?.waiting?.length?' '+Math.max(...conn.waiting.map(x=>x.seconds))+' '+f('сек.','sec.'):conn?.seconds?' '+conn.seconds+' '+f('сек.','sec.'):''):net.waiting?f('Ход зафиксирован. Ждём друга…','Move locked. Waiting for friend…'):f('Выбери ход. Друг не видит твой выбор.','Choose a move. Your friend cannot see it.'));
+   body='<div class="fd-fighters">'+[p,e].map((x,i)=>'<div>'+portrait(x.hero)+'<small>'+f(i?'Друг':'Вы',i?'Friend':'You')+'</small><b>'+heroName(x.hero)+'</b><small>'+x.hp+'/'+(i?g.hp:h.hp)+' HP · '+x.stamina+'/8 '+f('сил','stamina')+'</small><progress aria-label="'+f('Здоровье','Health')+'" value="'+x.hp+'" max="'+(i?g.hp:h.hp)+'"></progress><progress class="fd-stamina" aria-label="'+f('Выносливость','Stamina')+'" value="'+x.stamina+'" max="8"></progress><small>'+esc(skillName(x))+(x.cooldown?' · '+f('перезарядка','cooldown'):'')+'</small></div>').join('')+'</div><p class="fd-round" tabindex="-1" role="status" aria-live="polite">'+f('Ход','Round')+' '+s.round+'/'+FRIENDLY_ROUNDS+' · '+esc(status)+'</p><small>'+f('Дистанция: ','Distance: ')+(s.players[1].cell-s.players[0].cell)+(net.peerCommitted&&!net.waiting&&s.winner===null?f(' · Друг выбрал ход',' · Friend chose a move'):'')+'</small><div class="fd-grid" aria-label="'+f('Поле из семи клеток','Seven-cell field')+'">'+Array.from({length:7},(_,i)=>{const x=me===0?i:6-i;return '<div data-cell="'+x+'" data-occupied="'+(p.cell===x?'you':e.cell===x?'friend':'')+'"><span class="fd-cellNo">'+(i+1)+'</span>'+(p.cell===x?portrait(p.hero):e.cell===x?portrait(e.hero):'')+(p.dragon?.cell===x||e.dragon?.cell===x?'🐉':'')+'</div>';}).join('')+'</div><div class="fd-actions fd-combat">'+DUEL_ACTIONS.map(a=>'<button type="button" data-action="move:'+a+'" '+(!net!.canChoose||!friendlyAllowed(s,me,a)?'disabled':'')+'><b>'+actName(a)+'</b><small>'+esc(actionBrief(s,me,a))+'</small></button>').join('')+'</div>';
+   body+='<details data-fd-details="skill"><summary>'+f('Умение: ','Skill: ')+esc(skillName(p))+'</summary><p>'+esc(skillBrief(p))+' · '+f('3 силы, перезарядка 1 ход.','3 stamina, 1-round cooldown.')+'</p><p>'+f('Сначала оба перемещаются, затем бьют. Если соперник отошёл, удар может промахнуться. Стойка слабеет, после трёх подряд нужен другой ход.','Movement resolves first, attacks second. A retreat may cause a miss. Repeated guard weakens; after three, choose another action.')+'</p></details>';
+   if(s.winner!==null&&s.players.every(x=>x.hp===0))body+='<p>'+f('Оба героя пали одновременно.','Both heroes fell simultaneously.')+'</p>';
+   else if(s.winner!==null&&s.round===FRIENDLY_ROUNDS&&s.players.every(x=>x.hp>0))body+='<p>'+f('Лимит ходов: сравнили долю оставшегося здоровья.','Round limit: compared remaining health percentages.')+'</p>';
+   if(s.last)body+='<p>'+f('Прошлый ход: ','Last round: ')+actName(s.last.actions[me])+' / '+actName(s.last.actions[net.other])+' · '+f('урон ','damage ')+s.last.hits[me]+' / '+s.last.hits[net.other]+(s.last.miss[me]?f(' · Ваш удар не попал',' · Your strike missed'):'')+'</p>';
+   if(s.winner!==null&&!historySaved)body+='<p role="status">'+f('Браузер не сохранил результат.','This browser could not save the result.')+'</p>';
+   if(s.winner!==null&&!net.peerLeft&&!lost&&net.peerPresent)body+='<button data-action="rematch">'+f('Реванш / другой герой','Rematch / change hero')+'</button>';
+   if(net.peerLeft||lost||net.error||s.winner!==null&&!net.peerPresent)body+='<button data-action="leaveRoom">'+f('Новая комната','New room')+'</button>';
+  }else{
+   const h=duelStats(kit);
+   body='<label>'+f('Герой','Hero')+' <select id="fdHero" '+(busy?'disabled':'')+'>'+HERO_IDS.map(id=>'<option value="'+id+'" '+(kit.hero===id?'selected':'')+'>'+heroName(id)+'</option>').join('')+'</select></label><div class="fd-hero-choice">'+portrait(kit.hero)+'<div><b>'+heroName(kit.hero)+'</b><label><input type="checkbox" id="fdAlt" '+(kit.alt?'checked':'')+' '+(busy?'disabled':'')+'> '+f('Второй стиль','Second style')+'</label><small>'+h.hp+' HP · '+h.damage+' '+f('урон','damage')+' · '+h.range+' '+f('дальность','reach')+'</small><p><b>'+esc(skillName(kit))+'</b><br>'+esc(skillBrief(kit))+'</p></div></div>';
+   if(!transport)body+='<p>'+f('Прямое соединение или ваш WSS-сервер. Не обновляйте вкладку во время боя: сеть может переподключиться, но новый вход в текущий матч не поддерживается.','Direct connection or your own WSS relay. Keep the tab open: network reconnect works, but reloading cannot resume an active match.')+'</p><label>'+f('Адрес WSS (необязательно)','WSS address (optional)')+'<input id="fdRelay" value="'+esc(relay)+'" placeholder="wss://…" '+(busy?'disabled':'')+'></label><label>'+f('Код комнаты','Room code')+'<input id="fdCode" value="'+esc(code)+'" maxlength="6" '+(busy?'disabled':'')+'></label><div class="fd-actions"><button data-action="create" '+(busy?'disabled':'')+'>'+f('Создать комнату','Create room')+'</button><button data-action="join" '+(busy?'disabled':'')+'>'+f('Войти','Join')+'</button></div><p role="status">'+esc(message)+'</p>';
+   else{const list=peers(),mixed=list.some(p=>p.state.lobby!==undefined&&!readLobby(p.state.lobby)),tooMany=list.length>2,connected=transport.connected(),hint=tooMany?f('В дуэли только два игрока. Лишний участник должен выйти.','Only two players. Extra participants must leave.'):mixed?f('У друга другая версия или режим. Откройте одну и ту же ссылку.','Friend has a different version or mode. Open the same invite.'):!connected?f('Ожидаем соединения.','Waiting for connection.'):list.length===1?f('Отправьте ссылку другу.','Share the invite with a friend.'):f('Выберите героев и подтвердите готовность.','Choose heroes and confirm readiness.');
+    body+='<p>'+f('Комната ','Room ')+esc(code)+'</p><p role="status">'+esc(hint)+'</p><div class="fd-actions"><button data-action="copy">'+f('Скопировать ссылку','Copy invite')+'</button><button data-action="ready" aria-pressed="'+ready+'" '+(!connected||mixed||tooMany?'disabled':'')+'>'+(ready?f('Не готов','Not ready'):f('Готов','Ready'))+'</button><button data-action="start" '+(!connected||transport.me!==host()||list.length!==2||list.some(p=>!readLobby(p.state.lobby)?.ready)?'disabled':'')+'>'+f('Начать бой','Start duel')+'</button></div><input id="fdInvite" '+(copyFallback?'':'hidden')+' readonly value="'+esc(invite())+'"><p>'+list.map(p=>{const l=readLobby(p.state.lobby);return esc(l?heroName(l.kit.hero)+(l.ready?' ✓':' …'):f('Ожидание','Waiting'));}).join(' · ')+'</p><p>'+esc(message)+'</p><button data-action="leaveRoom">'+f('Выйти из комнаты','Leave room')+'</button>';}
+  }
+  const rows=history(),forHero=rows.filter(x=>x.hero===kit.hero),wins=forHero.filter(x=>x.result==='win').length,loss=forHero.filter(x=>x.result==='loss').length,draws=forHero.length-wins-loss;
+  const html='<div class="fd-card"><header><h2 id="fdTitle">'+f('Дуэль с другом','Friendly duel')+'</h2><button data-action="close" aria-label="'+f('Закрыть','Close')+'">✕</button></header><small>'+f('Равные условия, два стиля открыты. Без жетонов, мастерства и рейтинга.','Fair start, both styles unlocked. No tokens, mastery or rating.')+'</small>'+body+'<details data-fd-details="history" '+(historyOpen?'open':'')+'><summary>'+f('История на этом устройстве','History on this device')+' · '+wins+'/'+forHero.length+'</summary><p>'+esc(heroName(kit.hero))+' · '+f('Побед ','Wins ')+wins+' / '+f('поражений ','losses ')+loss+' / '+f('ничьих ','draws ')+draws+'</p>'+forHero.slice(0,10).map(x=>'<p>'+esc(heroName(x.hero)+' / '+heroName(x.opponent))+' · '+(x.result==='win'?f('Победа','Win'):x.result==='loss'?f('Поражение','Loss'):f('Ничья','Draw'))+' · '+x.rounds+' '+f('ходов','rounds')+'</p>').join('')+'</details></div>';
+  if(html===markup)return;
+  const focus=document.activeElement as HTMLElement|null,action=focus?.dataset.action,inputId=focus?.id,scroll=root.scrollTop,skillOpen=!!root.querySelector<HTMLDetailsElement>('[data-fd-details=skill]')?.open;
+  markup=html;root.innerHTML=html;root.scrollTop=scroll;
+  const skillDetail=root.querySelector<HTMLDetailsElement>('[data-fd-details=skill]');if(skillDetail)skillDetail.open=skillOpen;
+  const next=action?Array.from(root.querySelectorAll<HTMLElement>('[data-action]')).find(x=>x.dataset.action===action):inputId?root.querySelector<HTMLElement>('#'+CSS.escape(inputId)):null;
+  if(next&&!(next as HTMLButtonElement).disabled)next.focus({preventScroll:true});
+  else if(net&&focus&&root!==focus&&(action||inputId))root.querySelector<HTMLElement>('.fd-round')?.focus({preventScroll:true});
+ }
+ root.addEventListener('input',e=>{const el=e.target as HTMLInputElement;if(el.id==='fdRelay')relay=el.value;else if(el.id==='fdCode')code=el.value;});
+ root.addEventListener('toggle',e=>{const el=e.target as HTMLDetailsElement;if(el.dataset.fdDetails==='history')historyOpen=el.open;},true);
+ root.addEventListener('change',e=>{const el=e.target as HTMLInputElement;if(el.id==='fdHero'&&HERO_IDS.includes(el.value as ArenaHero))kit={...kit,hero:el.value as ArenaHero};else if(el.id==='fdAlt')kit={...kit,alt:el.checked};else return;ready=false;publish();render();});
+ root.addEventListener('click',e=>{const a=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]')?.dataset.action;if(!a)return;
+  if(a==='close'){closeRoom();root.hidden=true;menu.inert=false;button.focus();}
+  else if(a==='leaveRoom'){closeRoom();markup='';render();}
+  else if(a==='create'||a==='join'){const raw=(root.querySelector('#fdRelay') as HTMLInputElement).value,c=a==='create'?roomCode():(root.querySelector('#fdCode') as HTMLInputElement).value;void connect(c,a==='create',raw);}
+  else if(a==='ready'){ready=!ready;publish();render();}
+  else if(a==='start')start();
+  else if(a==='rematch')rematch();
+  else if(a==='copy'){const fallback=()=>{copyFallback=true;render();const input=root.querySelector<HTMLInputElement>('#fdInvite');if(input){input.focus();input.select();}};if(navigator.clipboard?.writeText)void navigator.clipboard.writeText(invite()).then(()=>{message=f('Ссылка скопирована','Invite copied');render();},fallback);else fallback();}
+  else if(a.startsWith('move:')){void net?.choose(a.slice(5) as ArenaAction);}
+ });
+ function open(){root.hidden=false;menu.inert=true;markup='';const m=/^#duel-([A-Z0-9]{6})(?:&|$)/i.exec(location.hash);if(m){code=m[1].toUpperCase();relay=readRelayUrl(new URLSearchParams(location.hash.split('&').slice(1).join('&')).get('relay')??'')??'';}render();root.querySelector<HTMLElement>('[data-action=close]')?.focus({preventScroll:true});}
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();(root.querySelector('[data-action=close]') as HTMLButtonElement|null)?.click();}});
+ button.onclick=open;if(/^#duel-[A-Z0-9]{6}/i.test(location.hash))setTimeout(open,0);
+}

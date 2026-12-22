@@ -255,6 +255,8 @@ export const enUi=pairs(`
 Постоянные характеристики · соло и с друзьями|Permanent stats · solo or with friends
 Арена чемпионов|Champions' Arena
 Дуэли один на один|One-on-one duels
+Дуэль с другом|Friendly duel
+Скрытые ходы · равные условия|Hidden moves · fair start
 Играть с друзьями|Play with Friends
 Комната на 2–4 игрока|Room for 2–4 players
 Журнал Бастиона|Bastion Journal

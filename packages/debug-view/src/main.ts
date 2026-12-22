@@ -23,6 +23,7 @@ import {marchDef,marchChoice,marchAid} from './fifthMarches';
 import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
+import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
@@ -118,6 +119,7 @@ const readJourneySources=():JourneySources=>({
 const sharedHeroXp=(id:string)=>journeyProgress(readMastery(),id,readJourneySources()).shared;
 installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, sharedHeroXp, renderMastery,
   (hero, opponent, won, id)=>saveJournal({id,hero,difficulty:'arena',mode:'arena',chapter:0,wave:opponent,level:0,kills:0,won,at:Date.now(),seconds:0}));
+installFriendlyDuel($('friendlyDuel'),$('friendlyBtn') as HTMLButtonElement,$('start'),previews);
 (window as unknown as { __previews?: typeof heroPreviews }).__previews = heroPreviews; // debug: large hero renders (reference sheets)
 (window as unknown as { __ref?: unknown }).__ref = { itemIcon, content, abil: () => ({ ICON, ABIL_ICON, names, describeAbility }) }; // debug: item reference sheets
 $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
@@ -2716,6 +2718,7 @@ const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHT
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 3 босса');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
+menuAction('friendlyBtn','arena','Дуэль с другом','Скрытые ходы · равные условия');
 menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
 menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
 menuAction('cfg2','gear','Настройки','Графика, звук и игра');
