@@ -22,7 +22,7 @@ function valid(r:RunEntry): boolean {
       : chapters.some(c=>c.id===r.chapter)&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
     && validInt(r.wave,1e6) && validInt(r.kills,1e8) && validInt(r.level,1e6) && validInt(r.seconds,9e6)
     && typeof r.won==='boolean' && validInt(r.at, 253402300799999)
-    && (r.contract===undefined||(r.mode==='expedition'&&!!r.contract&&!!readContractId(r.contract.id)&&[1,2,3,4].includes(r.contract.tier)&&typeof r.contract.completed==='boolean'&&(!r.contract.completed||r.won)));
+    && (r.contract===undefined||((r.mode==='expedition'||r.mode==='expedition-coop')&&!!r.contract&&!!readContractId(r.contract.id)&&[1,2,3,4].includes(r.contract.tier)&&typeof r.contract.completed==='boolean'&&(!r.contract.completed||r.won)));
 }
 export function readHistory(raw:string|null):RunEntry[] {
   try {

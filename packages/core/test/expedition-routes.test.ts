@@ -19,7 +19,7 @@ it('all routes use authentic campaign map data and tactical differences without 
   g.push({t:'callWave'});recovered.push({t:'callWave'});g.run(60);recovered.run(60);expect(g.stateHash()).toBe(recovered.stateHash());
  }
  expect(readExpedition({id,bonus:[emptyBonus()],route:'bogus'},1)?.route).toBeUndefined();
- expect(readExpedition({id,bonus:[emptyBonus(),emptyBonus()],route:'desert'},2)?.route).toBeUndefined();
+ expect(readExpedition({id,bonus:[emptyBonus(),emptyBonus()],route:'desert'},2)?.route).toBe('desert');
 });
 it('unlocks territory through existing hero XP or contract seals and remembers only best route tier',()=>{
  let p=emptyExpedition();expect(routeUnlocked('winter',realmWorldProgress(p))).toBe(false);
@@ -68,4 +68,13 @@ it('a route recovers when collision pushes a hero off its initial line',()=>{
  g.w.x[h]=-61.134178;g.w.y[h]=-16.387918;
  g.run(400);
  expect(Math.hypot(g.w.x[h]+72.075386,g.w.y[h]+26.377119)).toBeLessThan(2);
+});
+
+it('a guest can record a won region with friends without unlocking it for solo',()=>{
+ const p=emptyExpedition(),r=awardRouteVictory(p,'mage','desert','hard',true,true);
+ expect(r.improved).toBe(true);expect(heroBuild(r.profile,'mage').routes).toEqual({desert:3});
+ expect(routeUnlocked('desert',realmWorldProgress(r.profile))).toBe(false);
+ expect(awardRouteVictory(r.profile,'mage','desert','normal',true,true).improved).toBe(false);
+ expect(awardRouteVictory(p,'mage','desert','hard',false,true).improved).toBe(false);
+ expect(heroBuild(parseExpedition(JSON.stringify(r.profile))!,'mage').routes).toEqual({desert:3});
 });

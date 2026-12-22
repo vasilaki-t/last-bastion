@@ -25,7 +25,8 @@ export function readExpedition(raw:unknown,players:number):ExpeditionRun | undef
   if(!raw||typeof raw!=='object')return;
   const {id,bonus,contract,route}=raw as Partial<ExpeditionRun>;
   if(typeof id!=='string'||!/^[a-z0-9]{8,36}$/.test(id)||!Array.isArray(bonus)||bonus.length!==players)return;
-  const selected=players===1?readContractId(contract):undefined;
-  const selectedRoute=players===1?readExpeditionRoute(route):undefined;
+  if(!Number.isInteger(players)||players<1||players>4)return;
+  const selected=readContractId(contract);
+  const selectedRoute=readExpeditionRoute(route);
   return {id,bonus:Array.from(bonus,p=>readBonus(p)),...(selected?{contract:selected}:{}),...(selectedRoute?{route:selectedRoute}:{})};
 }

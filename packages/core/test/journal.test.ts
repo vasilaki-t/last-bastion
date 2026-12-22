@@ -29,3 +29,11 @@ it('keeps a completed contract in an expedition journal without changing legacy 
  const invalid=run(17,{mode:'expedition',chapter:1,wave:10,won:false,contract:{id:'warden',tier:1,completed:true}});
  expect(readHistory(JSON.stringify({version:1,runs:[invalid,row]}))).toEqual([row]);
 });
+
+it('group expedition contract records are kept in the correct regional ranking and deduplicated',()=>{
+ const r:RunEntry={id:'group-contract-one',hero:'mage',mode:'expedition-coop',chapter:5,difficulty:'v2-hard',wave:10,level:24,kills:120,won:true,seconds:90,at:1000,contract:{id:'warden',tier:3,completed:true}};
+ const rows=appendRun([],r);expect(rows).toEqual([r]);
+ expect(readHistory(JSON.stringify({version:1,runs:rows}))).toEqual([r]);
+ expect(localRanking(rows,{mode:'expedition-coop',chapter:5,difficulty:'v2-hard'})).toEqual([r]);
+ expect(appendRun(rows,r)).toBe(rows);
+});

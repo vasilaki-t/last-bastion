@@ -90,9 +90,9 @@ export function awardContract(p:ExpeditionProfile,hero:string,result:ContractPro
 export function realmWorldProgress(p:ExpeditionProfile){
  return Object.values(p.heroes).reduce((v,h)=>({seals:Math.max(v.seals,contractSeals(h?.medals??{})),xp:Math.max(v.xp,h?.xp??0)}),{seals:0,xp:0});
 }
-export function awardRouteVictory(p:ExpeditionProfile,hero:string,route:ExpeditionRouteId,difficulty:string,won:boolean){
+export function awardRouteVictory(p:ExpeditionProfile,hero:string,route:ExpeditionRouteId,difficulty:string,won:boolean,viaGroup=false){
  const tier=contractTier(difficulty);
- if(!won||!tier||!names.includes(hero)||!EXPEDITION_ROUTES.some(r=>r.id===route)||!routeUnlocked(route,realmWorldProgress(p)))return {profile:p,improved:false};
+ if(!won||!tier||!names.includes(hero)||!EXPEDITION_ROUTES.some(r=>r.id===route)||(!viaGroup&&!routeUnlocked(route,realmWorldProgress(p))))return {profile:p,improved:false};
  const h=heroBuild(p,hero),routes=h.routes??{};
  if((routes[route]??0)>=tier)return {profile:p,improved:false};
  return {profile:withHero(p,hero,{...h,routes:{...routes,[route]:tier}}),improved:true};

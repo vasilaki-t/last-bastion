@@ -1,4 +1,4 @@
-/** Optional solo expedition challenges. They add objectives, not combat power. */
+/** Optional solo or shared expedition challenges. They add objectives, not combat power. */
 export const CONTRACT_IDS=['warden','undying','scout','champion'] as const;
 export type ContractId=typeof CONTRACT_IDS[number];
 export type ContractTier=1|2|3|4;

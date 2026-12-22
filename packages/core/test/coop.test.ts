@@ -98,3 +98,18 @@ describe('chapters', () => {
     expect(Math.hypot(g.w.x[g.heroId], g.w.y[g.heroId])).toBeGreaterThanOrEqual(g.c.map.bastion.radius + 1.2);
   });
 });
+
+it('all five group expedition regions use the same simulated map and 2–4 distinct permanent hero slots',()=>{
+ const routes=['meadow','winter','ash','swamp','desert'] as const;
+ for(const route of routes)for(const n of [2,3,4]){
+  const heroes=['warrior','mage','niva','roma'].slice(0,n);
+  const opts={coop:heroes,difficulty:'normal',expedition:{id:'grouptest1',route,contract:'warden' as const,bonus:heroes.map((_,i)=>({str:i,agi:0,int:0}))}};
+  const a=new Game(81,heroes[0],undefined,opts),b=new Game(81,heroes[0],undefined,opts);
+  for(const g of [a,b]){
+   expect(g.expedition?.route).toBe(route);expect(g.lastWave).toBe(10);expect(g.playerCount).toBe(n);
+   for(let i=0;i<n;i++){g.view(i);expect(g.hero.bookStats?.str).toBe(i);g.push({t:'moveTo',x:15+i*2,y:-10,p:i});}
+   g.push({t:'callWave'});g.run(200);
+  }
+  expect(a.stateHash()).toBe(b.stateHash());expect(a.expeditionContract()).toEqual(b.expeditionContract());
+ }
+});

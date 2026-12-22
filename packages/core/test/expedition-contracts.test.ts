@@ -9,7 +9,7 @@ it('stores only a valid solo contract and leaves existing saved expeditions unch
  expect(readExpedition(base,1)).toEqual(base);
  expect(readExpedition({...base,contract:'warden'},1)?.contract).toBe('warden');
  expect(readExpedition({...base,contract:'invalid'},1)?.contract).toBeUndefined();
- expect(readExpedition({...base,bonus:[emptyBonus(),emptyBonus()],contract:'warden'},2)?.contract).toBeUndefined();
+ expect(readExpedition({...base,bonus:[emptyBonus(),emptyBonus()],contract:'warden'},2)?.contract).toBe('warden');
 });
 it('challenges require real victory and their specific conditions',()=>{
  expect(result('warden',1,{bastionHealth:.64}).completed).toBe(false);
@@ -72,4 +72,22 @@ it('uses the actual victory wave even if the final clear event was not emitted b
  g.wave=10;g.clearedWave=9;g.state='won';
  expect(g.expeditionContract()?.cleared).toBe(10);
  expect(g.expeditionContract()?.completed).toBe(true);
+});
+
+it('group contract counts all deaths and any shared camp, and per-hero rewards remain separate',()=>{
+ const make=()=>new Game(10,'warrior',undefined,{coop:['warrior','mage','niva'],expedition:{id:run,bonus:[emptyBonus(),emptyBonus(),emptyBonus()],route:'swamp',contract:'champion'}});
+ const a=make(),b=make();
+ for(const g of [a,b]){
+  expect(g.chapter.theme).toBe('swamp');g.run(40);
+  for(let i=0;i<g.w.n;i++)if(g.w.alive[i]&&(g.w.flags[i]&FLAG.neutral))g.damage(i,1e9,g.heroIds()[2]);
+  expect(g.expeditionContract()?.camps).toBe(1);
+  g.damage(g.heroIds()[1],1e9,-1);
+  expect(g.expeditionContract()?.deaths).toBe(1);
+  expect(g.expeditionContract()?.failed).toBe(true);
+ }
+ expect(a.expeditionContract()).toEqual(b.expeditionContract());expect(a.stateHash()).toBe(b.stateHash());
+ const valid=result('scout',3);
+ const host=awardContract(emptyExpedition(),'warrior',valid).profile,guest=awardContract(emptyExpedition(),'niva',valid).profile;
+ expect(heroBuild(host,'warrior').medals).toEqual({scout:3});expect(heroBuild(host,'niva').medals).toBeUndefined();
+ expect(heroBuild(guest,'niva').medals).toEqual({scout:3});expect(heroBuild(guest,'warrior').medals).toBeUndefined();
 });

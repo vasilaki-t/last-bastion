@@ -756,8 +756,32 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 11;
+const COOP_RULES = 12;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
+let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
+type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
+function groupPlan(raw:unknown):GroupPlan|undefined{
+ if(!raw||typeof raw!=='object')return;
+ const v=raw as Partial<GroupPlan>,route=EXPEDITION_ROUTES.find(r=>r.id===v.route)?.id,difficulty=DIFFICULTY_IDS.find(x=>x===v.difficulty);
+ const contract=CONTRACT_IDS.find(c=>c===v.contract);
+ if(!route||!difficulty||(v.contract!==undefined&&!contract))return;
+ return {route,difficulty,...(contract?{contract}:{})};
+}
+function ownGroupPlan():GroupPlan{
+ const profile=loadExpedition(),h=heroBuild(profile,lobbyHero);
+ const route=routeUnlocked(lobbyExpeditionRoute,realmWorldProgress(profile))?lobbyExpeditionRoute:'meadow';
+ const contract=lobbyExpeditionContract&&contractUnlocked(lobbyExpeditionContract,h.medals??{})?lobbyExpeditionContract:undefined;
+ return {route,difficulty:lobbyExpeditionDiff,...(contract?{contract}:{})};
+}
+const planKey=(p:GroupPlan|undefined)=>p? p.route+'|'+(p.contract??'')+'|'+p.difficulty:'';
+function hostGroupPlan():GroupPlan|undefined{
+ if(!transport)return;
+ return transport.me===hostId()?ownGroupPlan():groupPlan((lobbyPeers().find(p=>p.id===hostId())?.state.lobby as {plan?:unknown}|undefined)?.plan);
+}
+function canAcceptPlan(p:GroupPlan|undefined){
+ return !!p&&(!p.contract||contractUnlocked(p.contract,heroBuild(loadExpedition(),lobbyHero).medals??{}));
+}
+
 let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
@@ -771,10 +795,18 @@ function renderLobby() {
   const wrongMode=ps.some(p=>!!(p.state.lobby as {expedition?:boolean}).expedition!==lobbyExpedition);
   const activeStart=ps.find(p=>p.id===host)?.state.start as Start | undefined;
   const blockedByGame=!!activeStart && !activeStart.players.includes(transport.me);
-  const iAmHost = transport.me === host, allReady = !blockedByGame && !mixed && !wrongMode && ps.length > 1 && ps.every(p => (p.state.lobby as { ready?: boolean }).ready);
+  const iAmHost=transport.me===host,plan=lobbyExpedition?hostGroupPlan():undefined,key=planKey(plan);
+  if(lobbyExpedition&&lobbyReady&&(lobbyAccepted!==key||!canAcceptPlan(plan))){lobbyReady=false;lobbyAccepted='';lobbyPublish();}
+  const mission=$('coopMission');mission.hidden=!lobbyExpedition;
+  if(lobbyExpedition){
+    mission.textContent=plan?F('Поход: ','Expedition: ')+routeName(plan.route)+' · '+t(content.difficulty[plan.difficulty].name)+(plan.contract?' · '+contractName(plan.contract)+' · '+contractRule(plan.contract)+(plan.contract==='undying'||plan.contract==='champion'?F(' (все игроки)',' (all players)'):''):F(' · Без контракта',' · No contract')):F('Ожидаем выбор ведущего…','Waiting for host settings…');
+    if(plan&&!canAcceptPlan(plan))mission.textContent+=F(' · Сначала откройте испытание чемпиона этим героем.',' · Unlock Champion Trial for this hero first.');
+  }
+  const allReady = !blockedByGame && !mixed && !wrongMode && ps.length > 1 && (!lobbyExpedition||!!key) && ps.every(p => {const l=p.state.lobby as {ready?:boolean;accepted?:string};return l.ready&&(!lobbyExpedition||l.accepted===key);});
+
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
   $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
-  ($('coopReady') as HTMLButtonElement).disabled=blockedByGame || ps.length>4;
+  ($('coopReady') as HTMLButtonElement).disabled=blockedByGame || ps.length>4 || (lobbyExpedition&&!canAcceptPlan(plan));
   $('roomLeave').hidden = false;
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
   const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
@@ -789,7 +821,7 @@ function renderLobby() {
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
-function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition, ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus}:{}) } }); }
+function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition, ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
 function onPeers(peers: NetPeer[]) {
   if (net && game?.state === 'playing') { net.receive(peers); return; }
   renderLobby();
@@ -801,6 +833,7 @@ function beginCoop(st: Start) {
   if(!Array.isArray(st.heroes)||st.heroes.length!==st.players.length||st.heroes.some(id=>!Object.prototype.hasOwnProperty.call(content.heroes,id)))return;
   const realm=readExpedition(st.expedition,st.players.length);
   if (!!realm!==lobbyExpedition || !!st.expedition!==!!realm) return;
+  if(realm&&(!canAcceptPlan(hostGroupPlan())||planKey({route:realm.route??'meadow',contract:realm.contract,difficulty:st.diff})!==lobbyAccepted))return;
   if(realm&&JSON.stringify(realm.bonus[st.players.indexOf(transport!.me)])!==JSON.stringify(heroBuild(loadExpedition(),st.heroes[st.players.indexOf(transport!.me)]).bonus)){
     $('coopMsg').textContent='Характеристики изменились после готовности. Обновите их и снова нажмите «Готов».';
     lobbyReady=false;lobbyPublish();return;
@@ -815,7 +848,7 @@ function beginCoop(st: Start) {
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!realm)storyOnStart(st.chapter ?? 1, st.heroes[me] ?? st.heroes[0], !!st.endless); else tut.step=-1;
   $('pause').style.display = 'none'; // one shared clock in co-op: no pause; speed is shared (a command)
-  tip(realm?`Поход · ${st.players.length} игрока · ${EXPEDITION_WAVES} волн`:`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
+  tip(realm?routeName(realm.route??'meadow')+' · '+F(`${st.players.length} игрока · ${EXPEDITION_WAVES} волн`,`${st.players.length} players · ${EXPEDITION_WAVES} waves`)+(realm.contract?' · '+contractName(realm.contract):''):`Кооператив: ${st.players.length} игрока. Враги сильнее с каждым игроком.`, 3);
 }
 function lobbyUp(t: Transport) {
   transport = t; $('coopRoom').hidden = true;
@@ -833,7 +866,7 @@ const setJoining=(on:boolean)=>{
 };
 function leaveRoom() {
   roomAttempt++; setJoining(false);
-  const previous=transport; transport=null; lobbyReady=false; autoAt=0;
+  const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;
   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
   $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
   $('inviteLink').hidden=true; $('roomCopy').textContent='Ссылка';
@@ -884,6 +917,7 @@ const inviteIsExpedition=()=>!!parseInvite() && location.hash.split('&').include
 async function openCoop(realm:boolean) {
   if(transport && realm!==lobbyExpedition)leaveRoom();
   lobbyExpedition=realm;
+  $('coopMission').hidden=!realm;$('coopMission').textContent=realm?F('Выберите комнату. План задаёт ведущий.','Choose a room. The host selects the mission.'):'';
   $('coopTitle').textContent=realm?'Поход с друзьями':'Кооператив';
   $('coopOv').hidden = false; $('coopList').innerHTML = ''; $('roomLeave').hidden=!transport;
   if (transport) { lobbyPublish(); renderLobby(); return; }
@@ -901,19 +935,19 @@ async function openCoop(realm:boolean) {
 $('coopBtn').onclick=()=>void openCoop(inviteIsExpedition());
 if(parseInvite()) setTimeout(()=>$('coopBtn').click(),0);
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
-$('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyPublish(); renderLobby(); });
-$('coopReady').onclick = () => { lobbyReady = !lobbyReady; lobbyPublish(); renderLobby(); };
+$('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyReady=false;lobbyAccepted='';lobbyPublish(); renderLobby(); });
+$('coopReady').onclick = () => {const plan=hostGroupPlan();if(lobbyExpedition&&!canAcceptPlan(plan))return;lobbyReady = !lobbyReady;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan):''; lobbyPublish(); renderLobby(); };
 $('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
 $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
-  const ps = lobbyPeers().sort(byLead);
-  if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition;})) return;
+  const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan);
+  if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    st.expedition={id:expeditionId(),bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus))};
-    st.diff=lobbyExpeditionDiff;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
+    if(!plan)return;st.expedition={id:expeditionId(),bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
 }
@@ -2250,13 +2284,13 @@ function routeHazard(id:ExpeditionRouteId){
  F('Буря: враги +25% скорости, Бастион стреляет медленнее','Storm: enemies +25% speed, Bastion fires slower'))+F(' · Босс: ',' · Boss: ')+boss;
 }
 function earnRoute(g:Game){
- if(!g.expedition||g.playerCount!==1||g.state!=='won')return {improved:false,saved:true};
- const a=awardRouteVictory(loadExpedition(),g.heroClassOf(0),g.expedition.route??'meadow',g.difficultyId,true);
+ if(!g.expedition||g.state!=='won')return {improved:false,saved:true};
+ const a=awardRouteVictory(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.route??'meadow',g.difficultyId,true,g.playerCount>1);
  return {improved:a.improved,saved:!a.improved||writeExpedition(a.profile)};
 }
 function renderRouteResult(g:Game,receipt:{improved:boolean;saved:boolean}){
- const el=$('endRoute');el.hidden=!g.expedition||g.playerCount!==1;if(el.hidden)return;
- const id=g.expedition!.route??'meadow',profile=loadExpedition(),world=realmWorldProgress(profile),open=EXPEDITION_ROUTES.filter(r=>routeUnlocked(r.id,world)).length,cleared=EXPEDITION_ROUTES.filter(r=>heroBuild(profile,g.heroClassOf(0)).routes?.[r.id]).length;
+ const el=$('endRoute');el.hidden=!g.expedition;if(el.hidden)return;
+ const id=g.expedition!.route??'meadow',profile=loadExpedition(),world=realmWorldProgress(profile),open=EXPEDITION_ROUTES.filter(r=>routeUnlocked(r.id,world)).length,cleared=EXPEDITION_ROUTES.filter(r=>heroBuild(profile,g.heroClassOf(net?me:0)).routes?.[r.id]).length;
  el.textContent=routeName(id)+' · '+(receipt.improved?receipt.saved?F('Новый рекорд региона!','New region record!'):F('Победа, рекорд не сохранился','Won, record could not be saved'):g.state==='won'?F('Регион пройден','Region cleared'):F('Регион не пройден','Region not cleared'))+' · '+F(`Мир ${open}/5 · пройдено героем ${cleared}/5`,`World ${open}/5 · hero cleared ${cleared}/5`);
 }
 
@@ -2272,7 +2306,7 @@ function contractLiveText(c:ContractProgress){
 }
 function earnContract(g:Game){
  const result=g.expeditionContract();if(!result||!result.completed)return {gain:0,saved:true};
- const next=awardContract(loadExpedition(),g.heroClassOf(0),result);
+ const next=awardContract(loadExpedition(),g.heroClassOf(net?me:0),result);
  return next.gain?{gain:next.gain,saved:writeExpedition(next.profile)}:{gain:0,saved:true};
 }
 function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
@@ -2300,7 +2334,7 @@ function renderRealmWorld(){
  T('realmRouteProgress',F(`Лучший герой: ${world.seals} печатей · ${world.xp} опыта. Этим героем пройдено ${cleared}/5. Регионы открываются для всех.`,`Best hero: ${world.seals} seals · ${world.xp} XP. This hero cleared ${cleared}/5. Unlocks apply to all heroes.`));
  $('realmRouteChoices').innerHTML=EXPEDITION_ROUTES.map(r=>{
   const unlocked=routeUnlocked(r.id,world),best=h.routes?.[r.id]??0;
-  const note=unlocked?(best?F('Пройдено: ','Cleared: ')+t(content.difficulty[DIFFICULTY_IDS[best-1]].name):F('Ещё не пройдено','Not cleared yet')):F(`${r.seals} печатей или ${r.xp} XP`,`${r.seals} seals or ${r.xp} XP`);
+  const note=unlocked?(best?F('Пройдено: ','Cleared: ')+t(content.difficulty[DIFFICULTY_IDS[best-1]].name):F('Ещё не пройдено','Not cleared yet')):(best?F('Пройдено с друзьями · ','Cleared with friends · '):'')+F(`${r.seals} печатей или ${r.xp} XP`,`${r.seals} seals or ${r.xp} XP`);
   return `<button type="button" data-route="${r.id}" data-theme="${r.id}" aria-pressed="${r.id===current}" ${!unlocked||saved?'disabled':''}><b>${escapeHtml(routeName(r.id))}</b><small>${escapeHtml(note)}</small></button>`;
  }).join('');
  $('realmRoutePreview').innerHTML=expeditionMapArt(current,displayLocale()!=='ru-RU');
@@ -2308,7 +2342,7 @@ function renderRealmWorld(){
  $('realmRouteLegend').innerHTML=[
   ['#b69cda',F('Враги','Enemy gates')],['#f1ce75',F('Бастион','Bastion')],['#69bffd',F('Фонтан','Fountain')],['#ffda54',F('Ферма','Farm')],['#ffb04a',F('Лагерь','Camp')],['#8ddd98',F('Магазины','Shops')]
  ].map(([color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('');
- T('realmRouteInfo',F('Регионы меняют дороги, врагов и условия боя. Экономика и постоянные характеристики сохраняются. Пока выбор региона только для соло.','Regions change routes, bosses and conditions. Economy and permanent attributes stay the same. Region selection is solo only for now.'));
+ T('realmRouteInfo',F('Регионы меняют дороги, врагов и условия боя. Экономика и постоянные характеристики сохраняются. Ведущий может взять друзей в открытый регион.','Regions change routes, bosses and conditions. Economy and permanent attributes stay the same. A host can take friends to an unlocked region.'));
 }
 $('realmRouteChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-route]');if(!b||b.disabled)return;
@@ -2330,7 +2364,7 @@ function renderRealmContracts(){
   const medal=id?locked?F('Откроется за три контракта','Unlock: complete all three'):F(`Рекорд ${best}/4 · +${Math.max(0,tier-best)} печатей`,`Best ${best}/4 · +${Math.max(0,tier-best)} seals`):'';
   return `<button type="button" data-contract="${id??''}" aria-pressed="${id===current}" ${locked||saved?'disabled':''}><b>${escapeHtml(name)}</b><small>${escapeHtml(rule)}</small>${medal?'<small>'+escapeHtml(medal)+'</small>':''}</button>`;
  }).join('');
- T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. Контракты только соло.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Solo contracts only.'));
+ T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. В группе условия общие для всех.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Group contracts share objectives across all players.'));
  $('realmSolo').textContent=selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');
 }
 $('realmContractChoices').addEventListener('click',e=>{
@@ -2405,7 +2439,7 @@ $('realmDrop').onclick=()=>{
   clearSave(true);renderRealm();
 };
 $('realmInvite').onclick=()=>{
-  lobbyHero=realmHero.value;lobbyExpeditionDiff=realmDiff.value;lobbyReady=false;
+  lobbyHero=realmHero.value;lobbyExpeditionDiff=realmDiff.value;lobbyExpeditionRoute=selectedRoute;lobbyExpeditionContract=selectedContract;lobbyReady=false;lobbyAccepted='';
   ($('coopHero') as HTMLSelectElement).value=lobbyHero;closeRealm(false);void openCoop(true);
 };
 $('realmExport').onclick=()=>{
