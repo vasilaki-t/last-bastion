@@ -44,7 +44,7 @@ import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true))}</option>`).join('')
@@ -238,8 +239,9 @@ function renderJournal(){
   $('journalRows').innerHTML=shown.length?shown.map((r,i)=>{
     const location=chapters.find(c=>c.id===r.chapter)?.name??'Дуэль', difficulty=rankDifficultyName(r.difficulty);
     const name=escapeHtml(content.heroes[r.hero]?.name??r.hero), score=(r.mode==='arena'?'Дуэль ':'Волна ')+r.wave;
+    const defense=r.protected!==undefined?' <small class="journalContract">'+F('Защита союзников: ','Ally protection: ')+r.protected.toLocaleString(displayLocale())+'</small>':'';
     const contract=r.contract?' <small class="journalContract">'+escapeHtml(contractName(r.contract.id)+' · '+(r.contract.completed?F('выполнен','completed'):F('не выполнен','not completed')))+ '</small>':'';
-    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+'</div>';
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+'</div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
@@ -250,7 +252,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp[2345678]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[2345678]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp[23456789]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[23456789]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -404,7 +406,7 @@ function buildSkills() {
     btn.addEventListener('lostpointercapture',e=>end(e,false));
     btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown && !btn.hasPointerCapture(e.pointerId)) { clearTimeout(hold.timer); cast(k); hold = null; } });
     btn.addEventListener('contextmenu', e => e.preventDefault());
-    btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1); });
+    btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1)+partyShieldHint(g,k); });
   }
 }
 const names: Record<string, string> = { vera_pierce:'Прорыв', vera_crossguard:'Путевой щит', vera_stride:'Лёгкий шаг', vera_wake:'Сквозь строй', sokol_pin:'Меткий выстрел', sokol_roll:'Отскок', sokol_angle:'Угол рикошета', sokol_crossfire:'Перекрёстный обстрел', niva_thorn:'Терновый круг', niva_grove:'Целебная роща', niva_bark:'Живая крепь', niva_seal:'Печать корней', ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
@@ -427,6 +429,7 @@ let bannerT = 0; function banner(s: string, sub = '', reward='',cleared=false) {
 let curAffix = '';
 function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
 let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
+function partyShieldHint(g:Game,k:SkillKey){return g.partyBond&&partyBarrierAbility(g.ability(k))?F(' Отряд: 35% щита ближайшему подходящему союзнику с наименьшей долей ОЗ в 6 м (до 18% его макс. ОЗ, до 4 с). Не складывается.',' Party: grants 35% of shield to an eligible ally with lowest HP within 6m (up to 18% of their max HP, up to 4s). Does not stack.'):'';}
 function showAbilityInfo(k:SkillKey){
   const g=game;if(!g)return;
   const a=g.ability(k)!,lv=g.hero.skills[k]??0;
@@ -436,7 +439,7 @@ function showAbilityInfo(k:SkillKey){
     a.effects.some(e=>e.type==='dash')?F(' Нажатие — рывок к выбранному врагу без перелёта.',' Tap closes on your selected enemy without overshooting.'):
     F(' Нажатие выбирает указанную активную цель.',' Tap prefers your selected active target.'):'';
   const landingHint=g.raidAim&&(a.id==='berserk_leap'||a.id==='vera_wake')?F(' Эффект срабатывает в точке приземления.',' Impact occurs at the landing point.'):'';
-  const text=`${names[a.id]??a.id}${lv?` (ур. ${lv})`:' (не изучено)'}: ${describeAbility(a,lv||1)}`+quickHint+landingHint+
+  const text=`${names[a.id]??a.id}${lv?` (ур. ${lv})`:' (не изучено)'}: ${describeAbility(a,lv||1)}`+quickHint+landingHint+partyShieldHint(g,k)+
     (aimed?F(' Перетащи кнопку на поле для прицеливания.',' Drag the button onto the field to aim.'):'');
   if(ABILITY_ART[a.id])tipHtml(`<img class="tai" src="${ABILITY_ART[a.id]}" alt="">${escapeHtml(text)}`,4.5);
   else tip(text,4.5);
@@ -765,6 +768,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { const c=g.expeditionContract(),goal=c&&(c.id==='scout'||c.id==='champion')&&c.camps===1&&!c.failed;tip(goal?F(`Цель контракта выполнена: лагерь зачищен. +${e.gold} з. Теперь победи в походе.`,`Contract objective complete: camp cleared. +${e.gold} gold. Win the expedition next.`):`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
+    else if(e.t==='partyBarrierGranted'){const id=g.heroIds()[e.targetPlayer];rings.push({x:g.w.x[id],y:g.w.y[id],r:1.35,t:.38,c:'#74e6ff'});if(e.sourcePlayer===me)tip(F(`Щит союзнику ${e.targetPlayer+1}: +${Math.ceil(e.amount)} защиты`,`Shielded ally ${e.targetPlayer+1}: +${Math.ceil(e.amount)} barrier`),2);else if(e.targetPlayer===me)tip(F(`Игрок ${e.sourcePlayer+1} защитил тебя: ${Math.ceil(e.amount)} щита`,`Player ${e.sourcePlayer+1} protected you: ${Math.ceil(e.amount)} barrier`),2);}
     else if(e.t==='rescueStarted'&&e.helper===me)tip(F('Поднимаешь союзника. Не двигайся, не атакуй и избегай урона.','Reviving an ally. Stay still, do not attack, avoid damage.'),3);
     else if(e.t==='rescueCancelled'&&(e.helper===me||e.target===me))tip(F('Спасение прервано. Повтори через 4 с, когда безопасно.','Rescue interrupted. Retry in 4s when safe.'),2.5);
     else if(e.t==='rescueFinished'){const h=g.heroIds()[e.target];rings.push({x:g.w.x[h],y:g.w.y[h],r:2.1,t:.5,c:'#7df5dd'});if(e.target===me||e.helper===me)tip(F('Союзник поднят! 40% здоровья, снова в бою.','Ally revived! 40% HP, back in battle.'),3);}
@@ -782,15 +786,15 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
-      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
+      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
       const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
-      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString(displayLocale())], ['Золото', Math.round(run.gold).toLocaleString(displayLocale())], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : []), ...(realmGain ? [['Опыт походов', '+' + realmGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString(displayLocale())], ['Золото', Math.round(run.gold).toLocaleString(displayLocale())], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(g.partyBond?[[F('Защита союзников','Ally protection'),g.partyProtected(me).toLocaleString(displayLocale())]]:[]), ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : []), ...(realmGain ? [['Опыт походов', '+' + realmGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
       const next = e.won && !g.expedition && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
       const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
       $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
@@ -877,7 +881,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 30;
+const COOP_RULES = 31;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -907,11 +911,14 @@ let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobb
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
 function hostId(): string { if (transport?.lead) return transport.lead; const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
+function groupDefenseLabel(id:string){
+ const h=expeditionHeroesV3[id];return h?.abilities.some(partyBarrierAbility)?F('Щит союзника','Ally barrier'):'';
+}
 function renderLobby() {
   if (!transport) return;
   const ps = lobbyPeers().sort(byLead), host = hostId();
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
-    return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
+    return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '')+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
   const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
   const wrongMode=ps.some(p=>!!(p.state.lobby as {expedition?:boolean}).expedition!==lobbyExpedition);
   const activeStart=ps.find(p=>p.id===host)?.state.start as Start | undefined;
@@ -921,7 +928,7 @@ function renderLobby() {
   const mission=$('coopMission');mission.hidden=!lobbyExpedition;
   if(lobbyExpedition){
     mission.textContent=plan?F('Поход: ','Expedition: ')+routeName(plan.route)+' · '+t(content.difficulty[plan.difficulty].name)+(plan.contract?' · '+contractName(plan.contract)+' · '+contractRule(plan.contract)+(plan.contract==='undying'||plan.contract==='champion'?F(' (все игроки)',' (all players)'):''):F(' · Без контракта',' · No contract')):F('Ожидаем выбор ведущего…','Waiting for host settings…');
-    if(plan)mission.textContent+=F(' · Павшего союзника можно поднять за 3 с.',' · Revive a fallen ally in 3s.');
+    if(plan)mission.textContent+=F(' · Павшего союзника можно поднять за 3 с. Защитные умения делятся щитом с ближайшим раненым товарищем в 6 м.',' · Revive a fallen ally in 3s. Shield skills protect a nearby wounded ally within 6m.');
     if(plan&&!canAcceptPlan(plan))mission.textContent+=F(' · Сначала откройте испытание чемпиона этим героем.',' · Unlock Champion Trial for this hero first.');
   }
   const allReady = !blockedByGame && !mixed && !wrongMode && ps.length > 1 && (!lobbyExpedition||!!key) && ps.every(p => {const l=p.state.lobby as {ready?:boolean;accepted?:string};return l.ready&&(!lobbyExpedition||l.accepted===key);});
@@ -955,7 +962,7 @@ function beginCoop(st: Start) {
   if(!Array.isArray(st.heroes)||st.heroes.length!==st.players.length||st.heroes.some(id=>!Object.prototype.hasOwnProperty.call(content.heroes,id)))return;
   const realm=readExpedition(st.expedition,st.players.length);
   if (!!realm!==lobbyExpedition || !!st.expedition!==!!realm) return;
-  if(realm&&realm.party!==1)return;
+  if(realm&&(realm.party!==1||realm.bond!==1))return;
   if(realm&&(!canAcceptPlan(hostGroupPlan())||planKey({route:realm.route??'meadow',contract:realm.contract,difficulty:st.diff})!==lobbyAccepted))return;
   if(realm&&JSON.stringify(realm.bonus[st.players.indexOf(transport!.me)])!==JSON.stringify(heroBuild(loadExpedition(),st.heroes[st.players.indexOf(transport!.me)]).bonus)){
     $('coopMsg').textContent='Характеристики изменились после готовности. Обновите их и снова нажмите «Готов».';
@@ -1077,7 +1084,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -1230,6 +1237,7 @@ function drawOverlay() {
       const r=w.r[id]+.45;for(let i=0;i<=32;i++){const a=i*Math.PI/16,p=r3d.project(w.x[id]+Math.cos(a)*r,w.y[id]+Math.sin(a)*r);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}
       c.closePath();c.stroke();c.restore();}
   }
+  drawPartyBarrierMarks(c,game,(x,y)=>r3d!.project(x,y,.15));
   drawRescueMarks(c,game,(x,y)=>r3d!.project(x,y,.6));
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>r3d!.project(x,y,1));
   if(game.raidTactics)drawRaidPanels(c,game,(x,y)=>r3d!.project(x,y,0));
@@ -1380,6 +1388,7 @@ function draw() {
   c.font = 'bold 0.9px sans-serif';
   for (const f of float) { c.globalAlpha = Math.min(1, f.t * 2); c.fillStyle = f.c; c.fillText(f.s, f.x, f.y); } c.globalAlpha = 1;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawPartyBarrierMarks(c,g,(x,y)=>({x:W/2+(x-hx)*s,y:H/2+(y-hy)*s}));
   drawRescueMarks(c,g,(x,y)=>({x:W/2+(x-hx)*s,y:H/2+(y-hy)*s}));
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>({x:W/2+(x-hx)*s,y:H/2+(y-hy)*s}));
   if(g.raidTactics)drawRaidPanels(c,g,(x,y)=>({x:W/2+(x-hx)*s,y:H/2+(y-hy)*s}));
@@ -2085,6 +2094,7 @@ function minimap() {
     mmc.save();mmc.strokeStyle='#ffed9b';mmc.lineWidth=2.5;mmc.beginPath();mmc.arc(p.x,p.y,mark?11:6.5,0,Math.PI*2);mmc.stroke();mmc.restore();
   }
   if (g.playerCount > 1) for (const id of g.heroIds()) if (id !== g.heroId && w.alive[id]) { mmc.fillStyle = '#5ab0ff'; mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), 3.5, 0, 7); mmc.fill(); }
+  if(g.partyBond)for(const [p,id] of g.heroIds().entries())if(w.alive[id]&&g.partyBarrier(p)){mmc.save();mmc.strokeStyle='#79e9ff';mmc.lineWidth=2;mmc.beginPath();mmc.arc(P(w.x[id]),P(w.y[id]),6.8,0,Math.PI*2);mmc.stroke();mmc.restore();}
   if(g.partyRescue)for(const f of g.fallenParty())drawRescueIcon(mmc,P(f.x),P(f.y),5.8,f.player,f.progress);
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
 }
@@ -2428,6 +2438,18 @@ function drawRescueIcon(c:CanvasRenderingContext2D,x:number,y:number,r:number,pl
   c.strokeStyle='#d6fff3';c.lineWidth=Math.max(1.6,r*.24);c.lineCap='round';c.beginPath();c.moveTo(x-r*.46,y);c.lineTo(x+r*.46,y);c.moveTo(x,y-r*.46);c.lineTo(x,y+r*.46);c.stroke();
   c.font=`bold ${Math.max(8,r*.86)}px system-ui`;c.textAlign='center';c.strokeStyle='#102a2d';c.lineWidth=3;c.strokeText(String(player+1),x,y+r+8);c.fillStyle='#d6fff3';c.fillText(String(player+1),x,y+r+8);c.restore();
 }
+function drawPartyBarrierMarks(c:CanvasRenderingContext2D,g:Game,project:(x:number,y:number)=>{x:number;y:number}){
+ if(!g.partyBond)return;
+ const w=g.w;
+ for(const [p,id] of g.heroIds().entries()){
+  const shield=g.partyBarrier(p);if(!shield||!w.alive[id])continue;
+  const center=project(w.x[id],w.y[id]);if(!Number.isFinite(center.x)||!Number.isFinite(center.y)||center.x<0||center.y<0||center.x>W||center.y>H)continue;
+  c.save();c.strokeStyle='#76e9ff';c.lineWidth=2.6;c.setLineDash([5,3]);c.beginPath();
+  for(let i=0;i<=32;i++){const a=i*Math.PI/16,r=w.r[id]+.7,q=project(w.x[id]+Math.cos(a)*r,w.y[id]+Math.sin(a)*r);if(i===0)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}
+  c.closePath();c.stroke();c.setLineDash([]);c.lineWidth=2;c.beginPath();c.arc(center.x,center.y-12,9,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,shield.seconds/PARTY_BARRIER_DURATION));c.stroke();
+  c.fillStyle='#143642';c.strokeStyle='#b9f8ff';c.lineWidth=1.5;c.beginPath();c.moveTo(center.x-5,center.y-16);c.lineTo(center.x+5,center.y-16);c.lineTo(center.x+4,center.y-11);c.lineTo(center.x,center.y-7);c.lineTo(center.x-4,center.y-11);c.closePath();c.fill();c.stroke();c.restore();
+ }
+}
 function drawRescueMarks(c:CanvasRenderingContext2D,g:Game,project:(x:number,y:number)=>{x:number;y:number}){
   if(!g.partyRescue)return;
   for(const f of g.fallenParty()){const p=project(f.x,f.y);if(p.x<12||p.y<12||p.x>W-12||p.y>H-12)continue;drawRescueIcon(c,p.x,p.y,11,f.player,f.progress);}
@@ -2530,7 +2552,9 @@ function hud() {
     if(!same('wave-label',waveLabel)){$('cWave').title=waveLabel;$('cWave').setAttribute('aria-label',waveLabel);}
   }
   if(storyBattle&&!same('wave-label','story')){$('cWave').removeAttribute('title');$('cWave').removeAttribute('aria-label');}
-  { const t = g.campBuffT > 0 ? `Сила рощи ${Math.ceil(g.campBuffT)} с` : '', el = $('buffB'); T('buffB',t);el.hidden=!t; }
+  { const b=g.partyBarrier(me),camp=g.campBuffT>0?F(`Сила рощи ${Math.ceil(g.campBuffT)} с`,`Grove power ${Math.ceil(g.campBuffT)}s`):'';
+    const shield=b?F(`Щит отряда ${Math.ceil(b.amount)} · ${Math.ceil(b.seconds)} с`,`Party shield ${Math.ceil(b.amount)} · ${Math.ceil(b.seconds)}s`):'',text=[shield,camp].filter(Boolean).join(' · '),el=$('buffB');T('buffB',text);el.hidden=!text;el.classList.toggle('party-shield',!!b);
+    if(b)el.setAttribute('aria-label',F(`Щит от игрока ${b.source+1}: ${Math.ceil(b.amount)} ОЗ защиты, ${Math.ceil(b.seconds)} с`,`Shield from player ${b.source+1}: ${Math.ceil(b.amount)} barrier, ${Math.ceil(b.seconds)}s`));else el.removeAttribute('aria-label'); }
   { const on = g.adaptive && Math.abs(g.adapt - 1) >= 0.01, el = $('adaptB'), t = on ? `${g.adapt > 1 ? '+' : '−'}${Math.round(Math.abs(g.adapt - 1) * 100)}%` : '';
     if (el.textContent !== t) { el.textContent = t; el.hidden = !on; el.className = g.adapt < 1 ? 'dn' : 'up'; } }
   const preparing=!storyBattle&&!g.finalBossTotal&&g.state==='playing'&&g.clearedWave>0&&
@@ -2610,7 +2634,7 @@ function hud() {
     const noMana=active&&g.mana<cost,learnable=g.hero.points>0&&canLearn(g.hero,k);
     const button=$('sk'+k);
     const buff=activeBuffs.find(b=>b.key===k);
-    T('buff'+k,buff?Math.ceil(buff.seconds)+'s':'');button.classList.toggle('buffing',!!buff);
+    T('buff'+k,buff?Math.ceil(buff.seconds)+'s':'');button.classList.toggle('buffing',!!buff);button.classList.toggle('party-ward',g.partyBond&&partyBarrierAbility(a));
     T('mana'+k,cost>0?String(cost):'');
     button.classList.toggle('nomp',noMana);
     button.classList.toggle('ready',ready);
@@ -2620,7 +2644,8 @@ function hud() {
       g.cds[k]>0?F(`Перезарядка ${Math.ceil(g.cds[k])} с`,`Cooldown ${Math.ceil(g.cds[k])}s`):
       noMana?F('Не хватает маны','Not enough mana'):ready?F('Готово','Ready'):F('Недоступно','Unavailable');
     const label=`${t(names[a.id]??a.id)}, ${lv}/${a.maxLevel}, ${status}${buff?F(`, усиление ещё ${Math.ceil(buff.seconds)} с`,`, buff for ${Math.ceil(buff.seconds)}s`):''}${cost>0?F(`, ${cost} маны`,`, ${cost} mana`):''}`;
-    if(!same('skill-label'+k,label))button.setAttribute('aria-label',label);
+    const partyLabel=g.partyBond&&partyBarrierAbility(a)?F(', щит союзнику',', ally barrier'):'';
+    if(!same('skill-label'+k,label+partyLabel))button.setAttribute('aria-label',label+partyLabel);
   }
 }
 

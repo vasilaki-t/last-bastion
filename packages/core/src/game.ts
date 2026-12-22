@@ -86,6 +86,7 @@ type GameEventBody =
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
   | {t:'rescueStarted'|'rescueCancelled'|'rescueFinished';helper:number;target:number}
+  | {t:'partyBarrierGranted';sourcePlayer:number;targetPlayer:number;amount:number;seconds:number}
   | { t: 'dodged'; x: number; y: number }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
   | { t: 'castFailed'; key: SkillKey; item?: string; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
@@ -114,6 +115,11 @@ interface Zone { x: number; y: number; r: number; pulses: number; tick: number; 
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx; landing?:boolean; landed?:boolean }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number>; avoid?: boolean }
 const DASH_SPEED = 35;
+export const PARTY_BARRIER_RADIUS=6,PARTY_BARRIER_SHARE=.35,PARTY_BARRIER_CAP=.18,PARTY_BARRIER_DURATION=4;
+export function partyBarrierAbility(a:Ability|undefined):boolean{
+  const hasShield=(list:EffectDef[]):boolean=>list.some(e=>e.type==='shield'||(e.type==='delayed'&&hasShield(e.effects??[])));
+  return !!a&&String(a.key)!=='ITEM'&&hasShield(a.effects??[]);
+}
 export const RESCUE_SECONDS=3,RESCUE_RADIUS=4,RESCUE_HP=.4,RESCUE_RETRY=4;
 export const DODGE_COOLDOWN = 8, DODGE_DISTANCE = 5.2;
 const DODGE_SPEED = 28, DODGE_HOLD = 1.6;
@@ -198,6 +204,38 @@ export class Game {
     if(!id||!tier)return;
     const b=this.bastionId;
     return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {})});
+  }
+
+  private partyBarriers=new Map<number,{source:number;amount:number;end:number}>();
+  private partyAbsorbed=Array(4).fill(0) as number[];
+  partyProtected(player:number){return this.partyBond?Math.round(this.partyAbsorbed[player]??0):0;}
+  get partyBond(){return this.expedition?.bond===1&&this.playerCount>1;}
+  partyBarrier(player:number){
+    const b=this.partyBarriers.get(player);
+    return this.partyBond&&b&&b.end>this.tick&&b.amount>0?{source:b.source,amount:b.amount,seconds:(b.end-this.tick)*this.dt}:undefined;
+  }
+  private sharePartyBarrier(amount:number,duration:number){
+    if(!this.partyBond||!(amount>0)||!(duration>0)||!this.w.alive[this.heroId])return;
+    const w=this.w,h=this.heroId,ids=this.heroIds();
+    // A fresh shield seeks the weakest ally who can actually benefit. No
+    // stacking or weaker/equal refreshing; a second protector may cover the next ally.
+    const choice=ids.map((id,p)=>({id,p,shield:Math.min(amount*PARTY_BARRIER_SHARE,w.maxHp[id]*PARTY_BARRIER_CAP)}))
+      .filter(v=>v.p!==this.cur&&w.alive[v.id]&&w.dist(h,v.id)<=PARTY_BARRIER_RADIUS&&v.shield>(this.partyBarrier(v.p)?.amount??0)&&(!this.c.map.islands||landCrossing(this.c.map,w.x[h],w.y[h],w.x[v.id],w.y[v.id])))
+      .sort((a,b)=>w.hp[a.id]/w.maxHp[a.id]-w.hp[b.id]/w.maxHp[b.id]||w.dist(h,a.id)-w.dist(h,b.id)||a.p-b.p)[0];
+    if(!choice)return;
+    const end=this.tick+Math.ceil(Math.min(duration,PARTY_BARRIER_DURATION)/this.dt);
+    this.partyBarriers.set(choice.p,{source:this.cur,amount:choice.shield,end});
+    this.events.push({t:'partyBarrierGranted',sourcePlayer:this.cur,targetPlayer:choice.p,amount:choice.shield,seconds:(end-this.tick)*this.dt});
+  }
+  private consumePartyBarrier(player:number,damage:number,source:number){
+    if(!this.partyBond||damage<=0)return damage;
+    const b=this.partyBarriers.get(player);if(!b||b.end<=this.tick||b.amount<=0)return damage;
+    const used=Math.min(b.amount,damage);b.amount-=used;
+    // Only real incoming wave damage counts for the Watch contract. Neutral
+    // camp/farm, self/environment and uncredited brood never farm team seals.
+    if(source>=0&&this.w.kind[source]===KIND.enemy&&!(this.w.flags[source]&(FLAG.neutral|FLAG.broodNoReward))){this.partyAbsorbed[b.source]+=used;this.partyCredit(b.source,used*2.5);}
+    if(b.amount<=0)this.partyBarriers.delete(player);
+    return damage-used;
   }
 
   private rescueChannels=new Map<number,{target:number;end:number}>();
@@ -787,6 +825,7 @@ export class Game {
       for(const row of this.partyWaves.slice(0,this.playerCount))for(const credit of row)put(credit);
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
+    if(this.partyBond){mix(22122610);for(const amount of this.partyAbsorbed.slice(0,this.playerCount))put(amount);for(const [p,b] of [...this.partyBarriers.entries()].sort((a,b)=>a[0]-b[0]))if(b.end>this.tick&&b.amount>0){mix(p);mix(b.source);put(b.amount);mix(b.end);}}
     if(this.partyRescue){
       mix(22122609);for(const retry of this.rescueRetry.slice(0,this.playerCount))mix(retry);
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
@@ -1264,6 +1303,7 @@ export class Game {
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
     if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
+    if(t===this.heroId)dealt=this.consumePartyBarrier(this.cur,dealt,source);
     const ward=this.storyWard;
     if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
@@ -1339,6 +1379,7 @@ export class Game {
       w.remove(id);
     } else if (w.kind[id] === KIND.hero) {
       if(this.expedition?.contract)this.contractDeaths++;
+      this.partyBarriers.delete(this.cur);
       w.alive[id] = 0; // the hero id is never reused
       if (this.dash?.avoid||this.raidAim) this.dash=null;
       if(this.raidAim){this.delayed=this.delayed.filter(d=>!d.landing);this.escapeHoldUntil=0;}
@@ -1740,7 +1781,7 @@ export class Game {
         case 'heal_self': this.healHero(this.lv(e.amount, ctx)); break;
         case 'empower_attack': this.empowerMult = this.lv(e.amount, ctx); this.empowerT = this.lv(e.duration, ctx); break;
         case 'stealth': this.stealthT = this.lv(e.duration, ctx); for (let j = 0; j < w.n; j++) if (w.alive[j] && w.kind[j] === KIND.enemy && w.target[j] === h) w.setTarget(j, -1); break;
-        case 'shield': this.shield = this.lv(e.amount, ctx) * sp; this.shieldT = this.lv(e.duration, ctx); break;
+        case 'shield': this.shield = this.lv(e.amount, ctx) * sp; this.shieldT = this.lv(e.duration, ctx); if(this.partyBond&&partyBarrierAbility(ctx.a))this.sharePartyBarrier(this.shield,this.shieldT); break;
         case 'invulnerable': this.invulnT = this.lv(e.duration, ctx); this.invulnBastion = !!e.bastion; break;
         case 'mark': {
           const t = this.selectedSkillTarget(e.range ?? 8);

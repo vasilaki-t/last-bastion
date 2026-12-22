@@ -876,6 +876,12 @@ body:has(#realmContractGoal:not([hidden])) #heroPanel .hbars{gap:1px}
 #partyRescue small{font:500 10px/1.15 system-ui;color:#c1f0e8}
 #partyRescue i[hidden]{display:none}#partyRescue i{height:4px;display:block;background:#0e292b;border-radius:2px;overflow:hidden}#partyRescue s{display:block;height:100%;background:#fff0a5}
 @media(max-width:600px) and (min-height:501px){#partyRescue{left:50%;bottom:clamp(220px,32vh,290px);width:min(184px,48vw)}}
-@media(max-height:500px){#partyRescue{left:56%;bottom:12px;width:min(160px,25vw)}#partyRescue button{min-height:38px}}
+@media(max-height:500px){#partyRescue{left:50%;bottom:12px;width:min(160px,25vw)}#partyRescue button{min-height:38px}}
 body:has(#start:not([hidden])) #partyRescue,body:has(#end:not([hidden])) #partyRescue,body:has(#settings:not([hidden])) #partyRescue,body:has(#netWait:not([hidden])) #partyRescue{display:none}
+</style>
+
+<style>
+#coopList .party-role{color:#7ee8ff;font-size:11px}
+#buffB.party-shield{border-color:#79e9ff;color:#d6faff;max-width:min(184px,43vw);white-space:normal;text-align:right}
+.sk.party-ward::after{content:"";position:absolute;left:3px;top:3px;width:8px;height:10px;border:1.2px solid #92f3ff;background:#285665;clip-path:polygon(0 0,100% 0,90% 63%,50% 100%,10% 63%);pointer-events:none;}
 </style>
