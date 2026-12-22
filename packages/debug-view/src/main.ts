@@ -975,6 +975,22 @@ function drawOverlay() {
     c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.7); c.lineTo(-s * 0.7, -s * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
     arrows++;
   }
+  // The same delayed impact data powers the flat and projected views. Purple
+  // denotes the player's incoming ability, distinct from red enemy warnings.
+  for(const d of game.debugShapes().delayed){
+    if(!(d.radius>0))continue;
+    const outline=aimOutline(d,d,d.radius);
+    c.save();c.lineWidth=2;c.strokeStyle='#d6b5ff';c.fillStyle='rgba(175,130,255,.14)';
+    c.beginPath();outline.forEach((v,i)=>{const p=r3d!.project(v.x,v.y);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);});
+    c.closePath();c.fill();c.stroke();
+    if(d.progress!==null){
+      c.strokeStyle='#f0ddff';c.lineWidth=3.5;c.beginPath();
+      const n=Math.max(1,Math.ceil(d.progress*48));
+      for(let i=0;i<=n;i++){const a=-Math.PI/2+d.progress*2*Math.PI*i/n,p=r3d.project(d.x+Math.cos(a)*d.radius,d.y+Math.sin(a)*d.radius);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}
+      c.stroke();
+    }
+    c.restore();
+  }
   for(let i=0;i<w.n;i++){
     if(!w.alive[i]||w.kind[i]!==KIND.enemy||w.flags[i]&(FLAG.neutral|FLAG.boss))continue;
     const role=enemyPriority(game.c.enemies[game.enemyTypes[w.type[i]]]);if(!role)continue;
@@ -1073,7 +1089,7 @@ function draw() {
   }
   for (const z of sh.zones) { c.fillStyle = 'rgba(160,220,255,.18)'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); }
   for (const d of sh.delayed) {
-    if(fifth?.g===g&&d.radius>0){
+    if(d.radius>0){
       c.save();
       c.strokeStyle='#d6b5ff';c.fillStyle='rgba(175,130,255,.14)';c.lineWidth=.24;
       c.beginPath();c.arc(d.x,d.y,d.radius,0,Math.PI*2);c.fill();c.stroke();
@@ -1083,7 +1099,7 @@ function draw() {
       }
       c.restore();
     }else{
-      c.strokeStyle='#ff7a3a';c.lineWidth=.2;c.setLineDash([.6,.5]);c.beginPath();c.arc(d.x,d.y,6,0,7);c.stroke();c.setLineDash([]);
+      c.strokeStyle='#d6b5ff';c.lineWidth=.2;c.beginPath();c.arc(d.x,d.y,.24,0,Math.PI*2);c.stroke();
     }
   }
   const focused=g.focusedEnemy();
