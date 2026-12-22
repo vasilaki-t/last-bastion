@@ -9,6 +9,7 @@ import { storyClusterRadius, storyDirection, type AimDirection } from './storyAi
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
+import { fifthMapBriefing,fifthMapChapter } from './fifthMapBriefing';
 import { fifthEnding } from './fifthEnding';
 import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
@@ -2162,9 +2163,15 @@ function openFifth(){
   $('fifthPractice').title=F('Отдельный бой. Не меняет сюжет, золото и снаряжение.','Separate fight. Story, gold, and equipment are unchanged.');
   $('fifthExplore').hidden=!!fifthBreak||!(p&&p.stage>SUNKEN_STAGE);
   $('fifthExplore').textContent=fifthText(SUNKEN_NAME);
-  $('fifthMapBrief').hidden=stage<SUNKEN_STAGE||(!!fifthBreak&&stage!==SUNKEN_STAGE);
-  $('fifthMapTitle').textContent=F('Карта: Затопленная крепость','Map: Sunken Keep');
-  if(stage>=SUNKEN_STAGE)$('fifthMapArt').innerHTML=sunkenKeepBriefing(displayLocale()!=='ru-RU');
+  const mapChapter=fifthMapChapter(stage);
+  $('fifthMapBrief').hidden=won||!mapChapter||!!fifthPracticeRetry||!!fifthLastReplay;
+  const isKeep=!!p?.sunken, english=displayLocale()!=='ru-RU';
+  $('fifthMapTitle').textContent=isKeep?F('Карта: Затопленная крепость','Map: Sunken Keep'):
+    F('Карта текущего этапа: ','Current mission map: ')+t(mapChapter?.name??'');
+  $('fifthMapArt').innerHTML=$('fifthMapBrief').hidden?'':isKeep?sunkenKeepBriefing(english):fifthMapBriefing(stage,english);
+  $('fifthKeepBrief').hidden=isKeep||stage<SUNKEN_STAGE||!!fifthBreak||!!fifthPracticeRetry||!!fifthLastReplay;
+  $('fifthKeepTitle').textContent=F('Дополнительная карта: Затопленная крепость','Optional map: Sunken Keep');
+  $('fifthKeepArt').innerHTML=$('fifthKeepBrief').hidden?'':sunkenKeepBriefing(english);
   renderFifthEnding(p);
   const ending=stage>=FIFTH_TOTAL?fifthMission(FIFTH_TOTAL-1)?.after:undefined;
   $('fifthIntro').textContent=p?.sunken?fifthText(SUNKEN_NAME)+'\n'+F('Три острова занял осадный резерв. Иди по мостам и зачисти все метки.','The siege reserve holds three islands. Cross the bridges and clear every marked site.'):(stage<FIFTH_TOTAL ? fifthChapter(stage)+' · '+fifthName(stage)+'\n' : '')+fifthCopy(stage)+(ending?'\n\n'+fifthText(ending):'');

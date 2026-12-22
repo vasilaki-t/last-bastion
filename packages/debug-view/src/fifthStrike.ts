@@ -21,6 +21,7 @@ export const stages=[
 ] as const;
 export const FIFTH_TOTAL=stages.length+chronicle.length, FIFTH_BONUSES=chronicle.filter(m=>m.bonus).length;
 export function fifthMission(stage:number):ChronicleMission|undefined{return chronicle[stage-stages.length];}
+export const fifthMapChapterId=(stage:number)=>fifthMission(stage)?.map??(stage<2?1:2);
 export type FifthCheckpoint={
   version:1; guided?:true; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; carry?:Carry[];
 };
@@ -254,7 +255,7 @@ export class FifthBattle {
     const {stage,hero,seed,carry}=checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
-    this.chapter=this.mission?.map??(stage<2?1:2);
+    this.chapter=fifthMapChapterId(stage);
     this.routeName=this.smith&&this.healer&&checkpoint.path?checkpoint.path:this.smith?'short':this.healer?'sheltered':'ridge';
     this.g=new Game(seed+stage*104729,hero,undefined,{chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
