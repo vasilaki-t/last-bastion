@@ -1442,7 +1442,7 @@ function minimap() {
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
-    mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), g.c.combat.enemyAggroRadius + w.r[id], 0, Math.PI * 2); mmc.stroke();
+    mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), (g.c.combat.enemyAggroRadius + w.r[id]) * k, 0, Math.PI * 2); mmc.stroke();
   }
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
@@ -1463,7 +1463,7 @@ function minimap() {
     const todo=[fifth.wagon,...fifth.route.slice(fifth.wagonLeg+1)];
     todo.forEach((q,i)=>i?mmc.lineTo(P(q.x),P(q.y)):mmc.moveTo(P(q.x),P(q.y)));mmc.stroke();mmc.restore();
   }
-  if(fifth?.g===g){
+  if(fifth?.g===g||g.c.map.islands){
     const path=g.displayedHeroRoute();
     if(path.length&&w.alive[g.heroId]){
       mmc.save();mmc.strokeStyle='#a4ebff';mmc.lineWidth=2;mmc.setLineDash([3,2]);mmc.beginPath();
@@ -1481,30 +1481,30 @@ function minimap() {
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
 }
 mm.addEventListener('pointerdown', e => {
-  e.stopPropagation(); if(!game)return;
+  e.stopPropagation();
   const g=game;
-  if(fifth?.g===g){
-    if(paused||shopOpen||!g.w.alive[g.heroId])return;
-    const map=g.c.map,goal=storyMapPoint(e.clientX,e.clientY,mm.getBoundingClientRect(),map.size,fifth.markers());
-    if(!goal)return;
-    const mark=goal.marker;
-    if(mark){
-      shopWant=null;
-      const siege=fifth.defenseSiege,path=mark.label==='healer'?fifth.optionalHealer:null;
-      if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
-      else goStoryObjective(goal,path??undefined);
-      r3d?.showMarker(goal.x,goal.y);
-      return;
-    }
-    if(map.islands&&!landAt(map,goal.x,goal.y)){
-      tip(F('Нажми на сушу или на ромб задания.','Tap land or an objective diamond.'),2.5);return;
-    }
+  if(!g||paused||shopOpen||!g.w.alive[g.heroId])return;
+  const map=g.c.map,r=mm.getBoundingClientRect(),story=fifth?.g===g?fifth:null;
+  // Canvas pixels are inside its CSS border; hit testing must use that same area.
+  const goal=storyMapPoint(e.clientX,e.clientY,{left:r.left+mm.clientLeft,top:r.top+mm.clientTop,width:mm.clientWidth,height:mm.clientHeight},map.size,story?.markers()??[]);
+  if(!goal)return;
+  const mark=goal.marker;
+  if(story&&mark){
+    shopWant=null;
+    const siege=story.defenseSiege,path=mark.label==='healer'?story.optionalHealer:null;
+    if(mark.label==='siege'&&siege)sendCmd({t:'attack',target:siege.id});
+    else goStoryObjective(goal,path??undefined);
+    r3d?.showMarker(goal.x,goal.y);
+    return;
   }
-  const r = mm.getBoundingClientRect(), half = (game?.c.map ?? content.map).size / 2;
-  const x = (e.clientX - r.left) / r.width * (game?.c.map ?? content.map).size - half, y = (e.clientY - r.top) / r.height * (game?.c.map ?? content.map).size - half;
-  if (Math.hypot(x - game.farm.x, y - game.farm.y) <= 8) { visitFarm(game); return; }
-  shopWant = null;
-  sendCmd({ t: 'moveTo', x, y }); r3d?.showMarker(x, y);
+  if(map.islands&&!landAt(map,goal.x,goal.y)){
+    tip(F('Здесь вода. Нажми на сушу или мост.','This is water. Tap land or a bridge.'),2.5);return;
+  }
+  const {x,y}=goal;
+  // Island maps hide the farm: do not let an invisible hotspot override the tap.
+  if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){visitFarm(g);return;}
+  shopWant=null;
+  sendCmd({t:'moveTo',x,y});r3d?.showMarker(x,y);
 });
 
 // ---------- first-run tutorial: a few steps, each cleared by doing it ----------
