@@ -63,10 +63,15 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       ${allowed(id,p,'skill')?'<p class="ar-skill-help">'+SKILL_HINT[id][mode]+'</p>':''}
       <p class="ar-log" role="status">${escape(f.log)}</p>`;
     } else {
-      const next=ARENA_ENEMIES[p.wins];
-      const summary=f ? `<div class="ar-result ${f.status}"><b>${f.status==='won'?'Победа':f.status==='lost'?'Поражение':'Ничья'}</b><p>${escape(f.log)}${f.status!=='won'?' Жетоны и мастерство не потеряны.':''}</p></div>`:'';
+      const next=ARENA_ENEMIES[p.wins],en=getLocale()==='en';
+      const award=f?.status==='won'&&f.replay===undefined&&p.wins>0?rival:null;
+      const log=f?.log.replace(/ \+\d+ жетонов · \+\d+ мастерства\.$/,'').replace(/ Тренировочная победа, без наград\.$/,'')??'';
+      const reward=award?`<div class="ar-rewards" data-ar-reward="ladder"><small>${en?'Reward for this duel':'Награда за этот бой'}</small><div><span data-reward-coins="${award.coins}"><b>+${award.coins}</b> ${en?'tokens':'жетонов'}</span><span data-reward-xp="${award.xp}"><b>+${award.xp}</b> ${en?'mastery':'мастерства'}</span></div></div>`:
+        f?.replay!==undefined?`<p class="ar-rewards practice" data-ar-reward="practice">${en?'Training duel · no rewards':'Тренировка · без наград'}</p>`:'';
+      const summary=f ? `<div class="ar-result ${f.status}"><b>${f.status==='won'?'Победа':f.status==='lost'?'Поражение':'Ничья'}</b><p>${escape(log)}${f.status!=='won'?' Жетоны и мастерство не потеряны.':''}</p>${reward}</div>`:'';
+      const ladder=`<div class="ar-ladder"><span>${en?'Tournament progress':'Прогресс турнира'} <b>${p.wins}/${ARENA_ENEMIES.length}</b></span><progress aria-label="${en?'Tournament progress':'Прогресс турнира'}" max="${ARENA_ENEMIES.length}" value="${p.wins}"></progress></div>`;
       const shop=ARENA_GEAR.map(g=>{const current=p.gear[g.slot]===g.id; return `<button type="button" data-ar="buy:${g.id}" ${current||p.coins<g.price?'disabled':''}><b>${g.name}</b><small>${gearText(g)}</small><small>${current?'Надето':g.price+' жет.'}</small></button>`;}).join('');
-      screen=`${summary}
+      screen=`${summary}${ladder}
         ${next?`<div class="ar-next">${portrait(ENEMY_ART[p.wins])}<div><small>Дуэль ${p.wins+1} из 4</small><b>${next.name}</b><p>${next.plan}</p></div></div><button type="button" data-ar="fight" class="ar-go">${f?.status==='lost'||f?.status==='draw'?'Реванш':'Начать дуэль'}</button>`:'<div class="ar-next"><div><b>Турнир пройден</b><p>Испытай другого героя: у каждого отдельное снаряжение и мастерство.</p></div></div>'}
         ${p.wins ? `<details class="ar-practice" ${p.wins===4?'open':''}><summary>Тренировка: повторить пройденный бой</summary><p>Любой побеждённый соперник, без наград и изменения турнирного прогресса.</p><div class="ar-gear">${ARENA_ENEMIES.slice(0,p.wins).map((e,i)=>`<button type="button" data-ar="replay:${i}">${e.name}</button>`).join('')}</div></details>` : ''}
         <details class="ar-shop"><summary>Снаряжение · ${p.coins} жетонов</summary><p>Покупка заменяет вещь в том же слоте.</p><div class="ar-gear">${shop}</div></details>`;
@@ -77,6 +82,13 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-actions-help{color:#fff1cc;font-size:.9rem;line-height:1.3}
       #arena .ar-log,#arena .ar-skill-help{margin:0;min-height:0;font-size:.85rem;line-height:1.3}
       #arena .ar-skill-help{color:#e6c787}
+      #arena .ar-ladder{padding:7px 9px;background:#252328;border:1px solid #66513c;border-radius:9px}
+      #arena .ar-ladder span{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#e9cfa8}
+      #arena .ar-ladder progress{margin-top:4px;accent-color:#ebbf73}
+      #arena .ar-rewards{margin-top:8px;padding:8px 10px;background:#263427;border:1px solid #688d64;border-radius:8px}
+      #arena .ar-rewards>div{display:flex;gap:6px 16px;flex-wrap:wrap}
+      #arena .ar-rewards span b{display:inline;color:#c9f2b2;font-weight:850;font-size:18px}
+      #arena .ar-rewards.practice{background:#302b27;border-color:#7a6a53;color:#e8d3b2}
       #arena .ar-hit{position:absolute;z-index:1;top:3px;left:50%;transform:translateX(-50%);
         max-width:100%;white-space:nowrap;padding:1px 4px;color:#fff2d2;background:#863c33e8;border:1px solid #ffb79b;border-radius:6px;font:800 14px/1.25 system-ui;pointer-events:none}
       #arena .is-enemy .ar-hit{color:#fff2d2;background:#4f3d20ec;border-color:#ffdd8f}
