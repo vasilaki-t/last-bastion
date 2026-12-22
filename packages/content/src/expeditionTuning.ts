@@ -93,3 +93,31 @@ export function tunedExpeditionHeroesV2(base:Record<string,HeroDef>) {
   }
   return result;
 }
+
+/** Role-focused third roster, selected only by the explicit roles revision.
+ * Preserve archetypes: summons/repair remain useful, while melee and supports
+ * have a reliable defensive tool and a credible path through the final raid. */
+export function tunedExpeditionHeroesV3(base:Record<string,HeroDef>) {
+ const edit=(id:string,f:Edit)=>{const h=JSON.parse(JSON.stringify(base[id])) as HeroDef;f(h);result[id]=h;};
+ const result={...base}, ar=(a:number,b:number,n=10)=>Array.from({length:n},(_,i)=>a+b*i);
+ const dmg=(h:HeroDef,k:Ability['key'],f:number)=>{const a=skill(h,k);a.damage=arrayScale(a.damage,f);};
+ const cd=(h:HeroDef,k:Ability['key'],f:number)=>{const a=skill(h,k);a.cooldown=arrayScale(a.cooldown,f);};
+ const summon=(h:HeroDef,k:Ability['key'],hp:number,d:number,life?:number)=>{const a=effect(h,k,'summon');a.hp=scale(a.hp,hp);a.dmg=scale(a.dmg,d);if(life)a.duration=life;};
+ const heal=(h:HeroDef,k:Ability['key'],a:number,b:number)=>skill(h,k).effects!.push({type:'heal_self',amount:ar(a,b)});
+ const shield=(h:HeroDef,k:Ability['key'],a:number,b:number)=>skill(h,k).effects!.push({type:'shield',duration:4,amount:ar(a,b)});
+ edit('engineer',h=>{summon(h,'Q',.9,.75,18);summon(h,'R',.85,.78,24);const a=effect(h,'E','heal_bastion');a.amount=scale(a.amount,.76);const b=effect(h,'E','heal_self');b.amount=scale(b.amount,.85);});
+ edit('lera',h=>{summon(h,'W',.9,.85,13);summon(h,'R',.9,.85,16);dmg(h,'Q',.92);});
+ edit('frostwitch',h=>{dmg(h,'Q',.84);const a=effect(h,'E','shield');a.amount=scale(a.amount,.85);a.duration=6;dmg(h,'R',.9);});
+ edit('paladin',h=>{const a=effect(h,'R','heal_bastion');a.amount=scale(a.amount,.85);const b=effect(h,'Q','shield');b.amount=scale(b.amount,.92);});
+ edit('stoneguard',h=>summon(h,'E',.95,.85));
+ edit('berserk',h=>{h.baseHp+=65;h.baseArmor+=1;h.cleave={radius:3,share:.55};dmg(h,'Q',1.20);effect(h,'Q','zone').radius=3.8;cd(h,'W',.8);heal(h,'W',90,32);const a=effect(h,'W','buff');a.duration=7;a.armor=ar(2,.45);dmg(h,'E',1.2);cd(h,'R',.85);});
+ edit('huntress',h=>{h.baseHp+=50;h.baseArmor+=1;summon(h,'Q',1.35,1.35);summon(h,'R',1.3,1.35);skill(h,'W').effects!.push({type:'damage_area',radius:4,amount:ar(110,48)});cd(h,'E',.85);effect(h,'E','mark').duration=10;});
+ edit('vera',h=>{h.baseHp+=65;h.baseArmor+=2;dmg(h,'Q',1.30);cd(h,'Q',.85);effect(h,'Q','dash').width=2.3;const a=effect(h,'W','shield');a.amount=scale(a.amount,1.25);heal(h,'W',90,34);dmg(h,'R',1.25);const e=skill(h,'E');e.passiveMods=e.passiveMods?.map((m,i)=>({...m, lifesteal:.01*(i+1),damage:4*(i+1)}));});
+ edit('mirra',h=>{h.baseHp+=55;h.baseArmor+=1;shield(h,'W',100,34);const a=skill(h,'E');a.passiveMods=a.passiveMods?.map((m,i)=>({...m,spellVamp:(m.spellVamp??0)+.012*(i+1)}));});
+ edit('chronist',h=>{h.baseHp+=35;dmg(h,'Q',1.25);cd(h,'W',.78);heal(h,'E',85,30);dmg(h,'R',1.18);});
+ edit('ravna',h=>{h.baseHp+=50;h.baseArmor+=1;dmg(h,'Q',1.22);effect(h,'Q','damage_area').radius=4.2;effect(h,'Q','slow_area').radius=4.2;const a=effect(h,'W','shield');a.amount=scale(a.amount,1.25);heal(h,'W',80,30);dmg(h,'R',1.25);});
+ edit('lancer',h=>{h.baseHp+=55;h.baseArmor+=1;dmg(h,'Q',1.18);effect(h,'Q','dash').width=2.2;shield(h,'W',90,28);});
+ edit('sokol',h=>{dmg(h,'Q',1.12);const a=effect(h,'W','shield');a.amount=scale(a.amount,1.2);});
+ edit('niva',h=>{dmg(h,'Q',1.12);const a=effect(h,'W','zone');a.heal=scale(a.heal,1.25);shield(h,'W',90,26);});
+ return result;
+}

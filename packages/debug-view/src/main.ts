@@ -28,7 +28,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, expeditionHeroes, expeditionHeroesV2, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -215,6 +215,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true))}</option>`).join('')
   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id)}">${rankDifficultyName(expeditionBalanceRankId(id))}</option>`).join('')
@@ -246,7 +247,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp[234]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[234]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp[2345]-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp[2345]-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -346,7 +347,7 @@ function buildSkills() {
   shopOpen = shopWant = null; shopKey = '';
   domLast.clear(); // fresh elements: forget cached values
   const g = game!;
-  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="sk-mana" id="mana${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
+  $('skills').innerHTML = KEYS.map((k, i) => { const a = g.ability(k)!; return `<button class="sk${a.effects ? '' : ' pass'}" id="sk${k}" title="${names[a.id] ?? a.id}">${ABILITY_ART[a.id] ? `<img class="ai" src="${ABILITY_ART[a.id]}" alt="" draggable="false">` : `<svg viewBox="0 0 24 24">${ICON[ABIL_ICON[a.id]] ?? ICON.burst}</svg>`}<b>${i + 1}</b><span class="nm">${names[a.id] ?? a.id}</span><span class="lv" id="lv${k}"></span><span class="cd" id="cd${k}"></span><span class="sk-mana" id="mana${k}"></span><span class="sk-buff" id="buff${k}"></span><span class="up" id="up${k}">+</span></button>`; }).join('');
   const cls = g.heroClassOf(g.cur) || 'warrior';
   $('portrait').style.background = `radial-gradient(circle at 35% 30%, #fff8, #${(HERO_COL[cls] ?? 0x5ab0ff).toString(16).padStart(6, '0')})`;
   const pv = previews[cls];
@@ -770,7 +771,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -865,7 +866,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 24;
+const COOP_RULES = 25;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1059,7 +1060,7 @@ function doCoopStart() {
   const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
-    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
+    if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
     st.diff=plan.difficulty;st.waves=EXPEDITION_WAVES;st.adaptive=false;st.endless=false;
   }
   transport.set({ start: st }); beginCoop(st);
@@ -2496,6 +2497,7 @@ function hud() {
   if(g.expedition)T('realmGoal',expeditionGoal(g));
   const contract=g.expeditionContract(),contractGoal=$('realmContractGoal');contractGoal.hidden=!contract;
   if(contract){const text=contractLiveText(contract);T('realmContractGoal',text);contractGoal.classList.toggle('failed',contract.failed);const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text;if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}}
+  const activeBuffs=g.activeSkillBuffs();
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
     T('lv' + k, `${lv}/${a.maxLevel}`);
@@ -2504,6 +2506,8 @@ function hud() {
     const active=lv>0&&!!a.effects,cost=active?g.manaCost(k):0,ready=active&&g.canCast(k);
     const noMana=active&&g.mana<cost,learnable=g.hero.points>0&&canLearn(g.hero,k);
     const button=$('sk'+k);
+    const buff=activeBuffs.find(b=>b.key===k);
+    T('buff'+k,buff?Math.ceil(buff.seconds)+'s':'');button.classList.toggle('buffing',!!buff);
     T('mana'+k,cost>0?String(cost):'');
     button.classList.toggle('nomp',noMana);
     button.classList.toggle('ready',ready);
@@ -2512,7 +2516,7 @@ function hud() {
     const status=!lv?F('Не изучено','Not learned'):!a.effects?F('Пассивное','Passive'):
       g.cds[k]>0?F(`Перезарядка ${Math.ceil(g.cds[k])} с`,`Cooldown ${Math.ceil(g.cds[k])}s`):
       noMana?F('Не хватает маны','Not enough mana'):ready?F('Готово','Ready'):F('Недоступно','Unavailable');
-    const label=`${t(names[a.id]??a.id)}, ${lv}/${a.maxLevel}, ${status}${cost>0?F(`, ${cost} маны`,`, ${cost} mana`):''}`;
+    const label=`${t(names[a.id]??a.id)}, ${lv}/${a.maxLevel}, ${status}${buff?F(`, усиление ещё ${Math.ceil(buff.seconds)} с`,`, buff for ${Math.ceil(buff.seconds)}s`):''}${cost>0?F(`, ${cost} маны`,`, ${cost} mana`):''}`;
     if(!same('skill-label'+k,label))button.setAttribute('aria-label',label);
   }
 }
@@ -2640,7 +2644,7 @@ function showRealmTarget() {
   const xp=id==='hard'||id==='hell'?115:100;
   const saved=savedRun(true);
   if(saved&&saved.expedition?.support!==1){$('realmDiffTarget').textContent=F(`До ${xp} опыта · исходные правила сохранения.`,`Up to ${xp} XP · original saved rules.`);return;}
-  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute,true);
+  const base=expeditionDifficulty[id],peak=expeditionCurvePressure(base,id,10,selectedRoute,true,!saved||saved.expedition?.roles===1);
   $('realmDiffTarget').textContent=F(`До ${xp} опыта · волны 4–10 усиливаются · ОЗ врагов ×${peak.enemyHp.toFixed(2)} к финалу.`,`Up to ${xp} XP · waves 4–10 grow stronger · enemy HP ×${peak.enemyHp.toFixed(2)} by the finale.`);
 }
 realmDiff.addEventListener('change',showRealmTarget);showRealmTarget();
@@ -2701,9 +2705,20 @@ function renderRealm(){
   const floor=n?ASCENT[n-1]:0;
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
   const continuing=save?.compatible&&save.hero===realmHero.value;
-  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV2)[realmHero.value];
-  const roleNote= realmHero.value==='sokol'?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'';
-  const balanceNote=continuing&&save.expedition?.support!==1?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
+  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.roles===1?expeditionHeroesV3:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV3)[realmHero.value];
+  const roleNotes:Record<string,string>={
+    berserk:F('Кровавая ярость и бешенство действуют одновременно, каждое со своим таймером.','Bloodlust and Frenzy can coexist with independent timers.'),
+    huntress:F('Сеть наносит урон, метка выбирает указанного врага.','Net deals damage; Mark prefers your selected enemy.'),
+    vera:F('Проникающий рывок шире, щит восстанавливает здоровье.','Piercing dash is wider; guard restores HP.'),
+    mirra:F('Грозовое поле защищает щитом, цепь выбирает указанного врага.','Storm field grants a shield; chain prefers the selected enemy.'),
+    ravna:F('Щит лечит, широкая атака и замедление удерживают проходы.','Shield heals; wider attack and slow hold chokepoints.'),
+    chronist:F('Ускорение восстанавливает здоровье, откат чаще готов.','Haste restores HP; Rewind is available more often.'),
+    engineer:F('Турели и голем действуют меньше времени; ремонт остаётся ключевым навыком.','Turrets and golem have shorter lifetimes; repair remains a key skill.'),
+    lera:F('Драконы остаются основной силой, но для победы нужно атаковать самой.','Dragons remain central but Lera must also attack.'),
+    lancer:F('Вихрь Копейщика даёт защитный щит.','Lancer’s whirlwind grants a shield.'),
+  };
+  const roleNote=roleNotes[realmHero.value]??(realmHero.value==='sokol' ?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'');
+  const balanceNote=continuing&&save.expedition?.roles!==1?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
   $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div>${balanceNote?'<small class="realmNext">'+escapeHtml(balanceNote)+'</small>':''}<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
@@ -2746,7 +2761,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}});
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;

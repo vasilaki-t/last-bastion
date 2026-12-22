@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionCurvePressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionCurvePressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -106,6 +106,8 @@ type GameEventBody =
   | { t: 'gameOver'; won: boolean; wave: number };
 
 interface Ctx { a: Ability; level: number; x: number; y: number; dx: number; dy: number }
+type SkillBuff={t:number;attackSpeed:number;damage:number;move:number;armor:number;lifesteal:number;splash:number;splashR:number};
+const emptySkillBuff=():SkillBuff=>({t:0,attackSpeed:0,damage:0,move:0,armor:0,lifesteal:0,splash:0,splashR:0});
 interface Missile { x: number; y: number; vx: number; vy: number; left: number; dmg: number; hitR: number; pierce: boolean; explodeR: number; hit: Set<number>; slow?: number; slowT?: number }
 interface Zone { x: number; y: number; r: number; pulses: number; tick: number; next: number; dmg: number; slow: number; slowT: number; follow: boolean; heal: number; healAllies?:boolean }
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx }
@@ -191,7 +193,8 @@ export class Game {
   // 07-B hero effects
   stealthT = 0; empowerT = 0; empowerMult = 1; shield = 0; shieldT = 0; invulnT = 0; invulnBastion = false;
   /** Timed self-buff (07-D): extra attack speed, damage multiplier, move speed, armor, lifesteal. */
-  buff = { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 };
+  buff = emptySkillBuff();
+  private skillBuffs:Partial<Record<SkillKey,SkillBuff>>={};
   private summonLife = new Float32Array(CAPACITY);
   private vuln = new Float32Array(CAPACITY); private vulnT = new Float32Array(CAPACITY);
   private armorDown = new Float32Array(CAPACITY); private armorDownT = new Float32Array(CAPACITY);
@@ -216,7 +219,7 @@ export class Game {
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
   private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
-    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
+    'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'skillBuffs', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
   cur = 0;
@@ -243,7 +246,7 @@ export class Game {
   private freshPlayer(c: Content) {
     Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
-      heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
+      skillBuffs:{}, heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
 
   readonly expedition: ExpeditionRun | undefined;
@@ -259,7 +262,7 @@ export class Game {
     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
       &&(opts.waves??c.economy.waveCount)>=10&&opts.campaignHeroTuning!==false&&c.heroes===defaultContent.heroes;
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
-    if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
+    if(this.expeditionHeroTuning) c={...c,heroes:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
@@ -278,7 +281,7 @@ export class Game {
       const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
-      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport);
+      const pressure=()=>expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -698,6 +701,7 @@ export class Game {
       if(e.raidShield){put(e.raidShield.dx);put(e.raidShield.dy);}
       for(const [k,m] of Object.entries(e.marks??{})){mix(Number(k));put(m.x);put(m.y);put(m.t);mix(m.threatened?1:0);}
     }}
+    if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
@@ -996,6 +1000,7 @@ export class Game {
   /** Revision only for newly created permanent expeditions; old saved replays keep legacy rules. */
   get raidTactics(){return this.expedition?.tactics===1;}
   get raidSupport(){return this.expedition?.support===1;}
+  get raidRoles(){return this.expedition?.roles===1;}
   private raidBoss(id:number){return this.raidTactics&&!!(this.w.flags[id]&FLAG.boss)&&!!this.w.alive[id];}
   raidBossStatus(id:number){
     if(!this.raidBoss(id))return null;
@@ -1236,6 +1241,7 @@ export class Game {
       if(this.expedition?.contract)this.contractDeaths++;
       w.alive[id] = 0; // the hero id is never reused
       if (this.dash?.avoid) this.dash=null;
+      if(this.raidRoles){this.skillBuffs={};this.mergeSkillBuffs();}
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');
       this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;
     } else if (w.kind[id] === KIND.bastion) {
@@ -1292,7 +1298,10 @@ export class Game {
     for (const k of ['Q', 'W', 'E', 'R'] as SkillKey[]) if (this.cds[k] > 0) this.cds[k] -= this.dt;
     for (const k in this.itemCds) if (this.itemCds[k] > 0) this.itemCds[k] -= this.dt;
     for (const k of ['stealthT', 'campBuffT', 'empowerT', 'shieldT', 'invulnT'] as const) if (this[k] > 0) this[k] -= this.dt;
-    if (this.buff.t > 0) this.buff.t -= this.dt;
+    if(this.raidRoles){
+      for(const key of Object.keys(this.skillBuffs) as SkillKey[]){const buff=this.skillBuffs[key]!;buff.t-=this.dt;if(buff.t<=1e-8)delete this.skillBuffs[key];}
+      this.mergeSkillBuffs();
+    }else if (this.buff.t > 0) this.buff.t -= this.dt;
     if (this.returnAt) {
       if (w.stun[h] > 0 || this.dash || !this.returnScrolls()) this.cancelReturn();
       else if (this.tick >= this.returnAt) this.finishReturn();
@@ -1615,7 +1624,7 @@ export class Game {
         case 'shield': this.shield = this.lv(e.amount, ctx) * sp; this.shieldT = this.lv(e.duration, ctx); break;
         case 'invulnerable': this.invulnT = this.lv(e.duration, ctx); this.invulnBastion = !!e.bastion; break;
         case 'mark': {
-          const t = this.nearest(h, e.range ?? 8, TEAM.enemies);
+          const t = this.selectedSkillTarget(e.range ?? 8);
           if (t >= 0) { this.vuln[t] = this.lv(e.amount, ctx); this.vulnT[t] = this.lv(e.duration, ctx); }
           break;
         }
@@ -1640,14 +1649,15 @@ export class Game {
           break;
         }
         case 'buff': {
-          const b = this.buff, d = this.lv(e.duration, ctx);
+          const b = this.raidRoles?emptySkillBuff():this.buff, d = this.lv(e.duration, ctx);
           b.t = Math.max(b.t, d); b.attackSpeed = this.lv(e.attackSpeed, ctx); b.damage = this.lv(e.damageMult, ctx);
           b.move = this.lv(e.move, ctx); b.armor = this.lv(e.armor, ctx); b.lifesteal = this.lv(e.lifesteal, ctx);
           b.splash = this.lv(e.splash, ctx); b.splashR = e.splashRadius ?? 0;
+          if(this.raidRoles){this.skillBuffs[ctx.a.key]=b;this.mergeSkillBuffs();}
           break;
         }
         case 'chain': { // lightning that jumps from enemy to enemy, losing 12% per jump
-          let t = this.nearest(h, e.range ?? 10, TEAM.enemies), d = this.lv(e.amount, ctx) * sp;
+          let t = this.selectedSkillTarget(e.range ?? 10), d = this.lv(e.amount, ctx) * sp;
           const hitSet = new Set<number>(), n = this.lv(e.count, ctx);
           for (let k = 0; k < n && t >= 0; k++) {
             hitSet.add(t); const tx = w.x[t], ty = w.y[t];
@@ -1663,6 +1673,16 @@ export class Game {
         case 'delayed': this.delayed.push({ t: e.delay!, effects: e.effects!, ctx: { ...ctx, a: { ...ctx.a, target: 'cluster' } } }); break;
       }
     }
+  }
+  private mergeSkillBuffs(){
+    const result=emptySkillBuff();
+    for(const b of Object.values(this.skillBuffs))if(b.t>0)for(const key of Object.keys(result) as (keyof SkillBuff)[])result[key]=Math.max(result[key],b[key]);
+    this.buff=result;
+  }
+  activeSkillBuffs():{key:SkillKey;seconds:number}[]{return this.raidRoles?(Object.keys(this.skillBuffs) as SkillKey[]).map(key=>({key,seconds:this.skillBuffs[key]!.t})):[];}
+  private selectedSkillTarget(range:number){
+    const h=this.heroId,t=this.focusedEnemy();
+    return this.raidRoles&&t>=0&&!this.waitingBosses.has(t)&&this.w.gap(h,t)<=range?t:this.nearest(h,range,TEAM.enemies);
   }
   private healHero(v: number) { const w = this.w, h = this.heroId; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + v); }
   /** Dodge is deliberate displacement, not damage or immunity. */
