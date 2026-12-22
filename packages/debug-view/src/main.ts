@@ -1189,14 +1189,14 @@ function renderShop() {
   };
   const pick=sh==='forge'||sh==='arcane'?pickQuickBuy(g,sh,true):null;
   const preferRole=(item:typeof content.items[number])=>fitsStoryRole(item,g.hero.def.primary);
-  const needsRole=fifth?.g===g&&(!pick||!preferRole(pick.item));
+  const needsRole=!pick||!preferRole(pick.item);
   const rolePick=needsRole&&(sh==='forge'||sh==='arcane')?pickQuickBuy(g,sh,true,preferRole):null;
   const roleRow=rolePick?btn('quickRole:'+rolePick.item.id+':'+rolePick.cost,
     `<span class="irow">${itemIcon(rolePick.item.id,rolePick.item.tier)}<span>${F('Выбор под роль','Role option')}<em>${escapeHtml(rolePick.item.name)} · ${F('развивает сильную сторону героя','improves the hero’s role')}</em></span></span>`,rolePick.cost):'';
   const offRole=needsRole&&!rolePick&&(sh==='forge'||sh==='arcane')?pickStoryCrossShop(g,sh):null;
   const quickElsewhere=offRole?btn('quickOther:'+offRole.item.id+':'+offRole.cost,
     `<span class="irow">${itemIcon(offRole.item.id,offRole.item.tier)}<span>${offRole.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy')}: ${escapeHtml(offRole.item.name)}<em>${offRole.shop==='forge'?F('Из кузницы','From the forge'):F('Из таверны магов','From the mage shop')}</em></span></span>`,offRole.cost):'';
-  const worn=fifth?.g===g&&g.hero.items.length>=6&&(sh==='forge'||sh==='arcane')&&
+  const worn=g.hero.items.length>=6&&(sh==='forge'||sh==='arcane')&&
     pick?.kind!=='upgrade'&&rolePick?.kind!=='upgrade'&&offRole?.kind!=='upgrade'?pickStoryWornUpgrade(g,sh):null;
   const upgradeRow=worn?btn('quickWorn:'+worn.item.id+':'+worn.cost,
     `<span class="irow">${itemIcon(worn.item.id,worn.item.tier)}<span>${F('Улучшить надетое','Upgrade equipped')}<em>${escapeHtml(worn.item.name)} · ${F('ур.','lv.')}${(g.hero.itemLevels[worn.item.id]??1)+1}</em></span></span>`,worn.cost):'';
@@ -1235,13 +1235,13 @@ $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v, n] = b.dataset.act!.split(':');
   if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
-  if ((a==='quick'||a==='quickRole'&&fifth?.g===game) && (shopOpen==='forge'||shopOpen==='arcane')) { const g=game;const pick=pickQuickBuy(g,shopOpen,true,a==='quickRole'?it=>fitsStoryRole(it,g.hero.def.primary):undefined); if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;} b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id}); }
-  if(a==='quickOther'&&fifth?.g===game&&(shopOpen==='forge'||shopOpen==='arcane')){
+  if ((a==='quick'||a==='quickRole') && (shopOpen==='forge'||shopOpen==='arcane')) { const g=game;const pick=pickQuickBuy(g,shopOpen,true,a==='quickRole'?it=>fitsStoryRole(it,g.hero.def.primary):undefined); if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;} b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id}); }
+  if(a==='quickOther'&&(shopOpen==='forge'||shopOpen==='arcane')){
     const pick=pickStoryCrossShop(game,shopOpen);
     if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id});
   }
-  if(a==='quickWorn'&&fifth?.g===game&&(shopOpen==='forge'||shopOpen==='arcane')){
+  if(a==='quickWorn'&&(shopOpen==='forge'||shopOpen==='arcane')){
     const pick=pickStoryWornUpgrade(game,shopOpen);
     if(!pick||pick.item.id!==v||pick.cost!==Number(n)){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id});

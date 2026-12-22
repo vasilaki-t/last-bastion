@@ -50,3 +50,26 @@ it('upgrades a worn item from either plaza shop without replacing a slot or usin
  g.w.x[h]=900;g.w.y[h]=900;
  expect(pickStoryWornUpgrade(g,'arcane')).toBeNull();
 });
+
+import {Game} from '../src/game';
+it.each([false,true])('offers the same role and equipped options in normal play (expedition=%s)',expedition=>{
+  const g=new Game(42,'mage',undefined,expedition?{expedition:{id:'testrun1234',bonus:[{str:0,agi:0,int:0}]}}:{});
+  g.gold=220;
+  expect(g.inPlaza()).toBe(true);
+  const choice=pickStoryCrossShop(g,'forge')!;
+  expect(choice.item.id).toBe('amulet_vigor');
+  expect(choice.cost).toBe(220);
+  expect(g.buy(choice.item.id,true)).toBe(true);
+  expect(g.gold).toBe(0);
+  expect(g.hero.items).toContain(choice.item.id);
+  expect(pickStoryCrossShop(g,'forge')).toBeNull();
+  g.gold=10000;
+  const blade=g.c.items.find(i=>i.shop==='forge'&&i.levels&&(i.chapter??1)<=g.shopChapter&&i.levels.upgradeCost[0]<g.gold)!;
+  expect(blade).toBeTruthy();
+  g.hero.items=['tunic','iron_helm','iron_ring','boots','dagger','leather_armor','amulet_vigor','chainmail',blade.id];
+  const before=[...g.hero.items],upgrade=pickStoryWornUpgrade(g,'arcane')!;
+  expect(upgrade.kind).toBe('upgrade');
+  expect(g.buy(upgrade.item.id,true)).toBe(true);
+  expect(g.hero.items).toEqual(before);
+  expect(g.hero.itemLevels[upgrade.item.id]).toBe(2);
+});
