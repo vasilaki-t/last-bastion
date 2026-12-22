@@ -425,7 +425,7 @@ $('settings').addEventListener('click', e => {
   if (grp === 'setP') { settings.perf = v === '1'; perfReset(); }
   saveSettings(); renderSettings();
 });
-$('setTut').onclick = () => { try { localStorage.removeItem('lb_tut'); } catch { /* ignore */ } if (game) { tut.step = 0; tut.shown = ''; } tip('Обучение начнётся заново', 2); };
+$('setTut').onclick = () => { try { localStorage.removeItem('lb_tut'); } catch { /* ignore */ } if (game) beginTutorial(game); tip('Обучение начнётся заново', 2); };
 setView(view3d);
 
 // ---------- no page zoom (the game zooms itself) ----------
@@ -581,7 +581,7 @@ function handle(ev: GameEvent[]) {
     if (e.t === 'heroDied') { run.deaths++; vib([90, 50, 90]); }
     if (e.t === 'levelUp') vib(35);
     if (e.t === 'cast') {
-      tut.casts++;
+      if(g.wave>0)tut.casts++;
       // Stationary abilities and rejected casts must not discard the remaining detour.
       // A successful dash/blink clears the core move target; do not revive the old route.
       if(!net&&!g.displayedHeroRoute().length&&g.ability(e.key)?.effects?.some(f=>f.type==='dash'||f.type==='blink')){
@@ -1784,11 +1784,23 @@ function tutDone() { try { return localStorage.getItem('lb_tut') === '1'; } catc
 function beginTutorial(g:Game){
   tut.step=tutDone()?-1:0;tut.casts=0;tut.shown='';tut.x0=g.w.x[g.heroId];tut.y0=g.w.y[g.heroId];
 }
-const TUT: { text: () => string; done: (g: Game) => boolean }[] = [
+function tutorialActive(g:Game){return KEYS.some(k=>!!g.ability(k)?.effects&&(g.hero.skills[k]??0)>0);}
+function tutorialLearn(g:Game):SkillKey|undefined{
+  return !tutorialActive(g)&&g.hero.points>0?KEYS.find(k=>!!g.ability(k)?.effects&&canLearn(g.hero,k,g.c)):undefined;
+}
+function tutorialEnemy(g:Game){
+  const w=g.w,h=g.heroId;let best=-1,d=Infinity;
+  for(let i=0;i<w.n;i++){
+    if(!w.alive[i]||w.kind[i]!==KIND.enemy||w.flags[i]&FLAG.neutral)continue;
+    const gap=w.gap(h,i);if(gap<d){best=i;d=gap;}
+  }
+  return best;
+}
+const TUT: { text: (g:Game) => string; done: (g: Game) => boolean }[] = [
   { text: () => touch ? F('Потяни палец от точки касания в нижней половине экрана. Короткое касание земли тоже ведёт героя.','Drag from a touch in the lower half of the screen. A quick tap on the ground also moves your hero.') : F('Щёлкни по земле или нажми WASD, чтобы пойти.','Click the ground or press WASD to move.'), done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 1.25 },
-  { text: () => F('Нажми «+» на первой способности, чтобы её изучить.','Tap the plus on the first ability to learn it.'), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
+  { text: () => F('Изучи первое активное умение кнопкой ниже или через «+».','Learn your first active ability below or with +.'), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
   { text: () => F('Первую волну можно начать сейчас или дождаться таймера.','Start the first wave now, or wait for the countdown.'), done: g => g.wave >= 1 },
-  { text: () => touch ? F('Подойди к врагам и нажми значок изученной способности. Герой атакует ближайших врагов сам.','Get close to the enemies and tap the ability you learned. Your hero attacks nearby enemies automatically.') : F('Подойди к врагам и примени изученную способность клавишей 1–4. Герой атакует ближайших врагов сам.','Get close and use your learned ability with keys 1–4. Your hero attacks nearby enemies automatically.'), done: () => tut.casts > 0 },
+  { text: g => !tutorialActive(g)?(tutorialLearn(g)?F('Теперь изучи активное умение и примени его в бою.','Learn an active ability and use it in battle.'):F('Пассивное умение работает само. Побеждай врагов до нового очка умений.','Passive abilities work automatically. Defeat enemies to earn another skill point.')):touch ? F('Подойди к врагам и нажми значок изученной способности. Герой атакует ближайших врагов сам.','Get close to the enemies and tap the ability you learned. Your hero attacks nearby enemies automatically.') : F('Подойди к врагам и примени изученную способность клавишей 1–4. Герой атакует ближайших врагов сам.','Get close and use your learned ability with keys 1–4. Your hero attacks nearby enemies automatically.'), done: () => tut.casts > 0 },
   { text: () => F('Купи предмет в Кузнице или улучши Бастион. Нажми на нужное здание, и герой подойдёт к нему.','Buy an item at the Forge or upgrade the Bastion. Select the building and your hero will walk to it.'), done: g => g.hero.items.length > 0 || Object.values(g.bastionLevels).some(v => v > 0) || g.wave >= 3 },
 ];
 function tutorial() {
@@ -1797,12 +1809,28 @@ function tutorial() {
   while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++; // steps clear even while the hint is hidden
   if (tut.step < TUT.length && (!g.w.alive[g.heroId] || !$('shop').hidden || !$('grow').hidden || !$('storyOv').hidden)) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
   if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip(F('Теперь защищай Бастион и улучшай героя между волнами.','Defend the Bastion and upgrade your hero between waves.'), 3); return; }
-  const line = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text()}`;
-  if(line!==tut.shown){
-    tut.shown=line;
+  const line = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text(g)}`;
+  const learn=(tut.step===1||tut.step===3)?tutorialLearn(g):undefined,enemy=tut.step===3&&tutorialEnemy(g)>=0;
+  const key=line+'|'+(learn??'')+'|'+enemy;
+  if(key!==tut.shown){
+    tut.shown=key;
     const skip=document.createElement('button');skip.id='tutSkip';skip.type='button';skip.textContent=F('Пропустить','Skip');
     skip.onclick=()=>{tut.step=TUT.length;};
-    if(tut.step===2){
+    if(tut.step===1||tut.step===3){
+      const actions=document.createElement('div');actions.className='tutActions';
+      if(learn){
+        const button=document.createElement('button'),name=t(names[g.ability(learn)!.id]??g.ability(learn)!.id);
+        button.id='tutLearn';button.type='button';button.textContent=F(`Изучить: ${name}`,`Learn: ${name}`);
+        button.onclick=()=>{if(game===g&&!paused&&!shopOpen&&tutorialLearn(g)===learn){button.disabled=true;sendCmd({t:'learn',key:learn});}};
+        actions.append(button);
+      }
+      if(enemy){
+        const go=document.createElement('button');go.id='tutGoEnemy';go.type='button';go.textContent=F('К врагам','Go to enemies');
+        go.onclick=()=>{const id=tutorialEnemy(g);if(game===g&&!paused&&!shopOpen&&id>=0)sendCmd({t:'attack',target:id});};
+        actions.append(go);
+      }
+      actions.append(skip);el.replaceChildren(line,actions);
+    }else if(tut.step===2){
       const start=document.createElement('button');start.id='tutStartWave';start.type='button';start.textContent=F('Начать волну','Start wave');
       start.onclick=()=>{if(game===g&&!paused&&g.wave<1){$('wave').click();start.disabled=true;}};
       el.replaceChildren(line,start,skip);
