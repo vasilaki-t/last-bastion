@@ -1421,6 +1421,18 @@ function minimap() {
     mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
     mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
   }
+  // Outline the actual area shown by the camera; keep taps and landmarks world-aligned.
+  if(W>0&&H>0){
+    const corners=[[0,0],[W,0],[W,H],[0,H]].map(([x,y])=>toWorld(x,y));
+    if(corners.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))){
+      mmc.save();mmc.strokeStyle='#d6efff';mmc.globalAlpha=.72;mmc.lineWidth=1.35;
+      mmc.beginPath();corners.forEach(({x,y},i)=>i?mmc.lineTo(P(x),P(y)):mmc.moveTo(P(x),P(y)));
+      mmc.closePath();mmc.stroke();
+      // A brighter top edge distinguishes screen-up in the angled 3D view.
+      mmc.globalAlpha=.9;mmc.lineWidth=2.25;mmc.beginPath();
+      mmc.moveTo(P(corners[0].x),P(corners[0].y));mmc.lineTo(P(corners[1].x),P(corners[1].y));mmc.stroke();mmc.restore();
+    }
+  }
   // Fixed landmarks use the same coordinates as the terrain, collision and buildings.
   const {fountain,shops}=g.c.map;
   mmc.fillStyle='#69bffd';mmc.strokeStyle='#203e51';mmc.lineWidth=1;
