@@ -44,6 +44,13 @@ function readCommand(raw:unknown,player:number):Command|undefined {
     case 'tower':if(!plaza()||!['arrow','fire','ice','poison'].includes(c.kind as string))return;out={t:c.t,kind:c.kind,...(c.plaza!==undefined?{plaza:c.plaza}:{})};break;
     case 'buyTome':case 'towerUp':if(!plaza())return;out={t:c.t,...(c.plaza!==undefined?{plaza:c.plaza}:{})};break;
     case 'autoRepair':if(typeof c.on!=='boolean')return;out={t:c.t,on:c.on};break;
+    case 'autoGear':{
+      if(c.config===null){out={t:c.t,config:null};break;}
+      if(!c.config||typeof c.config!=='object'||Array.isArray(c.config))return;
+      const a=c.config as Record<string,unknown>;
+      if(!['balanced','assault','guardian'].includes(a.style as string)||!integer(a.reserve,0,2))return;
+      out={t:c.t,config:{style:a.style,reserve:a.reserve}};break;
+    }
     case 'boon':if(!integer(c.i,0,10))return;out={t:c.t,i:c.i};break;
     case 'guard':case 'dodge':case 'callWave':case 'returnScroll':out={t:c.t};break;
     default:return;

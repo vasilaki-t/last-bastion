@@ -393,6 +393,8 @@ function renderSettings() {
   $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
   $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave) || !!game.waveHold();
+  $('sgGear').textContent=game?.autoGear?F('Автосборка: вкл','Auto gear: on'):F('Автосборка: выкл','Auto gear: off');
+  $('sgGear').setAttribute('aria-pressed',String(!!game?.autoGear));
   mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0'); renderStoryLog();
 }
 let pausedBySettings = false;
@@ -401,6 +403,7 @@ $('cfg2').onclick = () => { renderSettings(); $('settings').hidden = false; };
 // Game controls inside Settings (on phones they are not on the screen).
 $('sgWave').onclick = () => { $('wave').click(); $('setClose').click(); };
 $('sgSpd').onclick = () => { $('spd').click(); renderSettings(); };
+$('sgGear').onclick=()=>{if(game?.state==='playing'){sendCmd({t:'autoGear',config:game.autoGear?null:{style:game.equipmentStyle,reserve:1}});$('setClose').click();}};
 $('sgZo').onclick = () => { $('zout').click(); }; $('sgZi').onclick = () => { $('zin').click(); };
 // ---------- hero stats sheet (tap the portrait) ----------
 let pausedByStats = false;
@@ -801,7 +804,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 16;
+const COOP_RULES = 17;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1352,7 +1355,7 @@ function equipmentStyleDetail(style:EquipmentStyle,primary:'str'|'agi'|'int'){
 function syncEquipmentStyle(g:Game){
  const hero=g.heroClassOf(g.cur);
  if(equipmentStyleGame===g&&equipmentStyleHero===hero)return;
- equipmentStyleGame=g;equipmentStyleHero=hero;g.equipmentStyle=heroBuild(loadExpedition(),hero).style??'balanced';
+ equipmentStyleGame=g;equipmentStyleHero=hero;g.equipmentStyle=g.autoGear?.style??heroBuild(loadExpedition(),hero).style??'balanced';
 }
 function equipmentKeep(g:Game){return g.equipmentStyle==='balanced'?undefined:g.equipmentRoute().map(i=>i.id);}
 function renderShop() {
@@ -1374,7 +1377,7 @@ function renderShop() {
   const sh = shopOpen as ShopId | null;
   { const b = $('shopBtn'), want = !touch && !plaza && near && !shopOpen ? near : ''; if (b.dataset.s !== want) { b.dataset.s = want; b.hidden = !want; if (want) b.innerHTML = `${SHOP_ICON[want] ?? ''}${SHOP_NAME[want]}`; } }
   const canTrade = !!sh && g.atShop(sh, true);
-  const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.reforges??{}), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair, g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
+  const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.reforges??{}), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair,JSON.stringify(g.autoGear), g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size].join('|');
   if (key === shopKey) return;
   const el = $('shop'), storyShop=!!sh&&fifth?.g===g;
   if(storyShop&&storyShopPointers.size&&el.dataset.shopKind===sh&&!el.hidden)return;
@@ -1465,6 +1468,10 @@ function renderShop() {
     : future?waitGear:(!rolePick&&!offRole&&!worn?waitGear:'')) + roleRow + quickElsewhere + upgradeRow : '';
   const gearRoute = sh === 'forge' || sh === 'arcane' ? g.equipmentRoute() : [];
   const buildPick=sh==='forge'||sh==='arcane'?pickLoadoutBuy(g,sh):null;
+  const aq=g.autoGear?g.autoGearQuote():null;
+  const autoGearRows=gearRoute.length?`<section class="autoGearBox"><b>${F('Снабженец','Quartermaster')}</b><button data-act="autoGearToggle" aria-pressed="${!!g.autoGear}">${g.autoGear?F('Автосборка: вкл','Auto gear: on'):F('Автосборка: выкл','Auto gear: off')}</button>
+  <small>${F('Покупает и улучшает вещи выбранной сборки на площади. Не продаёт экипировку. Новый ранг может менять активное умение предмета.','Buys and upgrades your selected loadout at the plaza. Never sells equipment. Higher tiers may change an item’s active skill.')}</small>
+  ${g.autoGear?`<small>${F('Сборка','Loadout')}: ${equipmentStyleName(g.autoGear.style)} · ${F('Резерв на ремонт','Repair reserve')}: ${aq?.reserve??0} ${F('з.','g')}</small><div class="autoGearReserve" role="group" aria-label="${F('Резерв ремонта','Repair reserve')}">${([0,1,2] as const).map(n=>`<button data-act="autoGearReserve:${n}" aria-pressed="${g.autoGear?.reserve===n}">${n===0?F('Без резерва','No reserve'):F(`${n} ремонт${n===1?'':'а'}`,`${n} repair${n===1?'':'s'}`)}</button>`).join('')}</div><small>${!g.inPlaza()?F('Ждёт возвращения на площадь.','Waiting for your return to the plaza.'):aq?.choice?F('Следующая покупка: ','Next purchase: ')+escapeHtml(t(aq.choice.item.name))+' · '+aq.choice.cost+' '+F('з.','g'):gearRoute.every(i=>g.hero.items.includes(i.id))?F('Комплект собран. Ждёт доступного улучшения или следующей главы.','Loadout complete. Waiting for an affordable upgrade or the next chapter.'):F('Ждёт золота или безопасного свободного места.','Waiting for gold or a safe inventory slot.')}</small>`:''}</section>`:'';
   const buildRows=gearRoute.length?'<section class="loadoutChooser"><b>'+F('Сборка героя','Hero loadout')+'</b><div role="group">'+EQUIPMENT_STYLES.map(style=>`<button data-act="style:${style}" aria-pressed="${g.equipmentStyle===style}">${equipmentStyleName(style)}</button>`).join('')+'</div><small>'+equipmentStyleDetail(g.equipmentStyle,g.hero.def.primary)+'</small>'+
     (buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${F('Собрать комплект','Build loadout')}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em></span></span>`,buildPick.cost):
       '<small>'+ (gearRoute.every(i=>owned(i.id))?F('Комплект собран. Улучшай надетое.','Loadout completed. Upgrade your gear.'):F('Нет свободного слота или безопасной замены. Вещи не продаются автоматически.','No free slot or safe replacement. Gear is never sold automatically.'))+'</small>')+'</section>':'';
@@ -1488,7 +1495,7 @@ function renderShop() {
     <div class="reforgeList">${reforges.map(r=>r.cost===null?`<button disabled><span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${r.rank>=5?F('Все ранги получены','All ranks acquired'):F('Следующий ранг в главе ','Next rank in chapter ')+(r.rank+1)}</em></span></span></button>`:btn('reforge:'+r.item.id+':'+r.cost,`<span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${F('Следующий ранг: ','Next rank: ')}${modsText(r.next)}</em></span></span>`,r.cost,g.atShop(r.item.shop,true))).join('')}</div></details>`:'';
   const shopArea=fifth?.g===g?fifthChapter(fifth.checkpoint.stage):g.chapter.name;
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(shopArea)}</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = buildRows + (gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = autoGearRows + buildRows + (gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -1513,9 +1520,15 @@ function renderShop() {
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
   const [a, v, n] = b.dataset.act!.split(':');
+  if(a==='autoGearToggle'){
+    sendCmd({t:'autoGear',config:game.autoGear?null:{style:game.equipmentStyle,reserve:1}});shopKey='';return;
+  }
+  if(a==='autoGearReserve'&&game.autoGear&&['0','1','2'].includes(v)){
+    sendCmd({t:'autoGear',config:{...game.autoGear,reserve:Number(v) as 0|1|2}});shopKey='';return;
+  }
   if(a==='style'){
     const style=readEquipmentStyle(v);if(!style)return;
-    const g=game,hero=g.heroClassOf(g.cur);g.equipmentStyle=style;equipmentStyleGame=g;equipmentStyleHero=hero;
+    const g=game,hero=g.heroClassOf(g.cur);g.equipmentStyle=style;equipmentStyleGame=g;equipmentStyleHero=hero;if(g.autoGear)sendCmd({t:'autoGear',config:{...g.autoGear,style}});
     if(!writeExpedition(changeEquipmentStyle(loadExpedition(),hero,style)))tip(F('Сборка изменена только на текущую игру.','Loadout changed for this run only.'));
     shopKey='';renderShop();return;
   }
@@ -2236,6 +2249,9 @@ function hud() {
   const timerLabel=storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):holding?holdText+(targetable?F('. Нажми, чтобы выбрать оставшегося врага.','. Select to target a remaining enemy.'):''):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`);
   if(!same('timer-label',timerLabel)){$('cTimer').title=timerLabel;$('cTimer').setAttribute('aria-label',timerLabel);}
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
+  const gearNote=F(`Золото ${Math.floor(g.gold)}`,`Gold ${Math.floor(g.gold)}`)+(g.autoGear?' · '+F(`Снабженец включён · резерв ${g.autoGear.reserve*g.bastionPrice('repair')!} з.`,`Quartermaster on · reserve ${g.autoGear.reserve*g.bastionPrice('repair')!} g`):'');
+  if($('cGold').title!==gearNote){$('cGold').title=gearNote;$('cGold').setAttribute('aria-label',gearNote);}
+
   Wd('bastBar', bastionHealth);
   T('bastPct', `${Math.ceil(bastionHealth * 100)}%`);
   $('cBast').classList.toggle('alarm', alarm||critical);

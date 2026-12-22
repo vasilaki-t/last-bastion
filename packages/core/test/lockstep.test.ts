@@ -78,7 +78,7 @@ describe('loss-tolerant deterministic lockstep',()=>{
   const commands:Command[]=[{t:'move',dx:1,dy:0},{t:'moveTo',x:5,y:7},{t:'attack',target:8},{t:'callWave'},
    {t:'speed',v:3},{t:'cast',key:'Q',x:2,y:4},{t:'learn',key:'W'},{t:'pointToStat',stat:'int'},
    {t:'talent',tier:3,choice:1},{t:'buy',plaza:true,item:'iron_sword',keep:['boots']},{t:'reforge',item:'iron_sword'},
-   {t:'sell',slot:8},{t:'use',slot:0},{t:'returnScroll'},{t:'autoRepair',on:true},{t:'dodge'},
+   {t:'sell',slot:8},{t:'use',slot:0},{t:'returnScroll'},{t:'autoRepair',on:true},{t:'autoGear',config:{style:'balanced',reserve:1}},{t:'dodge'},
    {t:'toBackpack',slot:8},{t:'fromBackpack',slot:5},{t:'buyTome',plaza:true},{t:'buyBook',id:'str_book'},
    {t:'buyStat',stat:'str',amount:100},{t:'bastion',upgrade:'repair'},{t:'guard'},{t:'tower',kind:'ice'},
    {t:'towerUp'},{t:'boon',i:2}];

@@ -3,9 +3,9 @@
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
 import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
-import { addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
+import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
-import { chapterEquipment,type EquipmentStyle } from './itemRoutes';
+import { chapterEquipment,readEquipmentStyle,type EquipmentStyle } from './itemRoutes';
 import {reforgeFamily,reforgeRank,reforgeEligible,reforgeCap,reforgeCost,reforgeInvestment,reforgeMods} from './reforge';
 import { islandRoute, landAt, landCrossing, obstacles, type Obstacle } from './props';
 import {terrainPath} from './terrainPath';
@@ -17,7 +17,16 @@ import {evaluateContract,contractTier,type ContractProgress} from './expeditionC
 import {expeditionRouteChapter} from './expeditionRoutes';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
-export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean }
+export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean; autoGear?:AutoGearConfig }
+/** Optional deterministic quartermaster: only player-owned gold, real shop purchases. */
+export type AutoGearConfig={style:EquipmentStyle;reserve:0|1|2};
+export const AUTO_GEAR_INTERVAL=2;
+export function readAutoGear(v:unknown):AutoGearConfig|null{
+  if(!v||typeof v!=='object'||Array.isArray(v))return null;
+  const x=v as Record<string,unknown>,style=readEquipmentStyle(x.style);
+  return style&&(x.reserve===0||x.reserve===1||x.reserve===2)?{style,reserve:x.reserve}:null;
+}
+export type AutoGearChoice={item:ItemDef;cost:number;kind:'goal'|'component'|'upgrade'|'reforge';keep:string[]};
 const structuredCloneLite = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export type Command = CommandBody & { p?: number };
 type CommandBody =
@@ -34,7 +43,7 @@ type CommandBody =
   | { t: 'reforge'; plaza?: boolean; item:string }
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
-  | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | { t: 'dodge' }
+  | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | { t: 'dodge' }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome'; plaza?: boolean } // Altar of experience
@@ -163,6 +172,8 @@ export class Game {
   bastionLevels: Record<'hp' | 'armor' | 'dps', number> = { hp: 0, armor: 0, dps: 0 };
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
   autoRepair = false;
+  autoGear:AutoGearConfig|null=null;
+  private autoGearAt=0;
   returnAt = 0;
   private autoRepairAt = 0;
   mobilityThroughTick = -1;
@@ -195,7 +206,7 @@ export class Game {
   readonly difficultyId: string;
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
-  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'returnAt',
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
     'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
@@ -221,7 +232,7 @@ export class Game {
     return best;
   }
   private freshPlayer(c: Content) {
-    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, returnAt: 0,
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
@@ -271,7 +282,7 @@ export class Game {
       const def = c.heroes[cls];
       if (!def) throw new Error(`unknown hero ${cls}`);
       this.hero = newHero(def, c, opts.autoLearn ?? false);
-      const cr = opts.carry?.[p]; if (cr && cr.heroClass === cls) { Object.assign(this.hero, structuredCloneLite(cr.hero)); this.gold = cr.gold; this.autoRepair = cr.autoRepair ?? false; }
+      const cr = opts.carry?.[p]; if (cr && cr.heroClass === cls) { Object.assign(this.hero, structuredCloneLite(cr.hero)); this.gold = cr.gold; this.autoRepair = cr.autoRepair ?? false; this.autoGear=readAutoGear(cr.autoGear); }
       if (this.expedition) this.hero.bookStats = { ...this.expedition.bonus[p] };
       const h = this.heroId = w.spawn(); this.owner[h] = p;
       w.kind[h] = KIND.hero; w.team[h] = TEAM.defenders; w.r[h] = c.combat.heroRadius;
@@ -558,7 +569,7 @@ export class Game {
   /** Everything a player takes to the next chapter: the hero's growth, items and gold (one entry per player). */
   carryOut(): Carry[] {
     const me = this.cur, n = this.slots.length > 1 ? this.slots.length : 1, out: Carry[] = [];
-    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastionDamage: this.w.maxHp[this.bastionId] - this.w.hp[this.bastionId], bastion: { ...this.bastionLevels }, autoRepair: this.autoRepair }); }
+    for (let p = 0; p < n; p++) { this.view(p); const { def: _d, ...hero } = this.hero; out.push({ heroClass: this.heroClassOf(p), hero: structuredCloneLite(hero), gold: Math.floor(this.gold), bastionDamage: this.w.maxHp[this.bastionId] - this.w.hp[this.bastionId], bastion: { ...this.bastionLevels }, autoRepair: this.autoRepair,...(this.autoGear?{autoGear:{...this.autoGear}}:{}) }); }
     this.view(me); return out;
   }
 
@@ -629,6 +640,7 @@ export class Game {
     this.updateProjectiles();
     for (let p = 0; p < n; p++) { this.view(p); this.updateSkills(); }
     this.tryAutoRepair();
+    this.tryAutoGear();
     this.checkEnd();
     this.view(me); this.tagEvents();
   }
@@ -650,8 +662,9 @@ export class Game {
         if(!rank)continue;for(let j=0;j<id.length;j++)mix(id.charCodeAt(j));mix(rank);
       }
     };
-    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { mixReforges(o.hero as HeroState);put(o.gold as number); mix((o.hero as HeroState).level); mix((o.hero as HeroState).boons?.length ?? 0); } } // every player, whoever is viewing
-    else { mixReforges(this.hero);put(this.gold); mix(this.hero.level); mix(this.hero.boons?.length ?? 0); }
+    const mixGear=(cfg:AutoGearConfig|null,at:number)=>{if(!cfg)return;mix(40217);mix(['balanced','assault','guardian'].indexOf(cfg.style));mix(cfg.reserve);mix(at);};
+    if (this.slots.length > 1) { this.saveSlot(this.cur); for (const o of this.slots) { mixGear(o.autoGear as AutoGearConfig|null,o.autoGearAt as number);mixReforges(o.hero as HeroState);put(o.gold as number); mix((o.hero as HeroState).level); mix((o.hero as HeroState).boons?.length ?? 0); } } // every player, whoever is viewing
+    else { mixGear(this.autoGear,this.autoGearAt);mixReforges(this.hero);put(this.gold); mix(this.hero.level); mix(this.hero.boons?.length ?? 0); }
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
@@ -694,6 +707,10 @@ export class Game {
       else if (c.t === 'returnScroll') this.startReturn();
       else if (c.t === 'dodge') this.startDodge();
       else if (c.t === 'autoRepair' && typeof c.on === 'boolean' && (!c.on || this.atShop('bastion', true))) this.autoRepair = c.on;
+      else if(c.t==='autoGear'){
+        const cfg=readAutoGear(c.config);
+        if(c.config===null||cfg){this.autoGear=cfg;this.autoGearAt=this.tick;}
+      }
       else if (c.t === 'toBackpack') this.toBackpack(c.slot);
       else if (c.t === 'fromBackpack') this.fromBackpack(c.slot);
       else if (c.t === 'buyTome') this.buyTome(c.plaza);
@@ -2200,6 +2217,74 @@ export class Game {
       this.autoRepairAt = this.tick + Math.ceil(AUTO_REPAIR_COOLDOWN / this.dt);
       this.events.push({ t: 'autoRepaired', cost, hp: Math.ceil(100 * w.hp[b] / w.maxHp[b]) });
       break;
+    }
+    this.view(back);
+  }
+
+  /** Quote a real purchase toward the chosen loadout, including a repair reserve.
+   * No selling, no backpack stuffing, no duplicate purchases, no unrelated gear.
+   * Protected final goals, unrelated active items and paid upgrades are never consumed.
+   */
+  autoGearQuote():{reserve:number;budget:number;choice:AutoGearChoice|null} {
+    const cfg=this.autoGear,reserve=cfg?cfg.reserve*this.bastionPrice('repair')!:0,budget=Math.max(0,Math.floor(this.gold-reserve));
+    if(!cfg||this.state!=='playing'||!this.inPlaza())return {reserve,budget,choice:null};
+    const h=this.hero,route=chapterEquipment(this.c.items,this.heroClassOf(this.cur),this.shopChapter,cfg.style),keep=route.map(i=>i.id);
+    const wanted=new Set(keep),owned=new Set([...h.items,...h.backpack]);
+    const missing=route.filter(i=>!owned.has(i.id));
+    const safe=(it:ItemDef,kind:AutoGearChoice['kind']):AutoGearChoice|null=>{
+      if(it.consumable||owned.has(it.id)||(it.chapter??1)>this.shopChapter||!this.atShop(it.shop,true))return null;
+      const plan=this.recipePlan(it,keep),freed=plan.use.filter(id=>h.items.includes(id)).length;
+      if(!Number.isFinite(plan.cost)||plan.cost<=0||plan.cost>budget||h.items.length-freed>=ITEM_SLOTS)return null;
+      if(plan.use.some(id=>wanted.has(id)||this.item(id)?.consumable||(this.item(id)?.active&&!it.active&&reforgeFamily(this.c.items,id)!==reforgeFamily(this.c.items,it.id))||(h.itemLevels[id]??1)>1))return null;
+      if(BOOTS.has(it.id)&&h.items.some(id=>BOOTS.has(id)&&!plan.use.includes(id)))return null;
+      // A standard item with no role/stats is not an automatic component worth occupying a slot.
+      if(kind==='component'&&!it.mods&&!it.active)return null;
+      return {item:it,cost:plan.cost,kind,keep};
+    };
+    // Prefer full, immediately usable goals in route order. Buying a full recipe pays only missing parts.
+    for(const goal of missing){const choice=safe(goal,'goal');if(choice)return {reserve,budget,choice};}
+    // Early progress: buy pieces for one still-missing goal, not a pile of random sidegrades.
+    // Keep spare space for the late recipe to assemble the nine-piece set.
+    if(h.items.length<ITEM_SLOTS-2){
+      for(const goal of missing){
+        const seen=new Set<string>();
+        const parts=(id:string):AutoGearChoice|null=>{
+          if(seen.has(id)||owned.has(id)||wanted.has(id))return null;seen.add(id);
+          const it=this.item(id);if(!it)return null;
+          const choice=it.active&&!goal.active&&reforgeFamily(this.c.items,it.id)!==reforgeFamily(this.c.items,goal.id)?null:safe(it,'component');if(choice)return choice;
+          for(const child of it.recipe?.components??[]){const q=parts(child);if(q)return q;}
+          return null;
+        };
+        for(const id of goal.recipe?.components??[]){const choice=parts(id);if(choice)return {reserve,budget,choice};}
+      }
+    }
+    // Upgrade completed loadout, or improve worn goals when manual gear fills all slots.
+    if(!missing.length||h.items.length===ITEM_SLOTS){
+      // Reforging carries into a later chapter's version. Don't spend on temporary item
+      // levels which the next recipe would have to destroy; only level terminal items.
+      for(const it of route){
+        if(!h.items.includes(it.id)||!this.atShop(it.shop,true))continue;
+        const r=this.reforgeInfo(it.id);
+        if(r&&r.cost!==null&&r.cost>0&&r.cost<=budget)return {reserve,budget,choice:{item:it,cost:r.cost,kind:'reforge',keep}};
+      }
+      for(const it of route){
+        if(!it.levels||!h.items.includes(it.id)||!this.atShop(it.shop,true))continue;
+        if(this.c.items.some(x=>(x.chapter??1)>this.shopChapter&&x.recipe?.components.length===1&&x.recipe.components[0]===it.id))continue;
+        const lv=h.itemLevels[it.id]??1,cost=it.levels.upgradeCost[lv-1];
+        if(lv<it.levels.max&&Number.isFinite(cost)&&cost>0&&cost<=budget)return {reserve,budget,choice:{item:it,cost,kind:'upgrade',keep}};
+      }
+    }
+    return {reserve,budget,choice:null};
+  }
+  private tryAutoGear(){
+    if(this.state!=='playing'||(!this.autoGear&&!this.slots.some(o=>o.autoGear)))return;
+    const back=this.cur;
+    for(let p=0;p<this.playerCount;p++){
+      this.view(p);
+      if(!this.autoGear||this.tick<this.autoGearAt||!this.inPlaza())continue;
+      this.autoGearAt=this.tick+Math.ceil(AUTO_GEAR_INTERVAL/this.dt);
+      const choice=this.autoGearQuote().choice;
+      if(choice){if(choice.kind==='reforge')this.reforge(choice.item.id,true);else this.buy(choice.item.id,true,choice.keep);}
     }
     this.view(back);
   }
