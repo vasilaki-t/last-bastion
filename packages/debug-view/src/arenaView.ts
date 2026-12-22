@@ -1,6 +1,8 @@
 import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, MASTERY_UNLOCK, readArena, combatStats, beginDuel, purchaseGear,
   duelTurn, allowed, canAim, incoming, opponentIndex, type ArenaHero, type ArenaAction, type GearId } from './arena';
 
+import { getLocale } from './localization';
+
 const HEROES = Object.keys(ARENA_HEROES) as ArenaHero[];
 const ENEMY_ART = ['stoneguard','huntress','chronist','warrior'];
 const escape = (s:string) => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -25,7 +27,9 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     let screen='';
     if (active && f) {
       const now=incoming(p);
-      const intent={quick:'Быстрый удар',heavy:'Тяжёлый удар',guard:'Уйдёт в защиту',advance:'Шагнёт вперёд',retreat:'Отступит'}[now.type];
+      const en=getLocale()==='en';
+      const intent=(en?{quick:'Quick Strike',heavy:'Heavy Strike',guard:'Guard',advance:'Advance',retreat:'Retreat'}:
+        {quick:'Быстрый удар',heavy:'Тяжёлый удар',guard:'Уйдёт в защиту',advance:'Шагнёт вперёд',retreat:'Отступит'})[now.type];
       const gap=f.e-f.p;
       const inReach=gap<=h.range;
       const advice=aim?'Выбери подсвеченную клетку.':now.damage>=f.hp&&f.p>0&&gap===now.range?'Шаг назад выведет тебя из дальности удара.'
@@ -48,7 +52,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       }).join('');
       screen=`<div class="ar-duel-head">
         ${meter(h.name,f.hp,stats.maxHp)} ${meter(rival.name,f.enemyHp,rival.hp)}
-      </div><div class="ar-intent"><b>Враг: ${intent}</b>${now.damage?` · ${now.damage} урона · дальность ${now.range}`:''}</div>
+      </div><div class="ar-intent"><b>${en?'Enemy':'Враг'}: ${intent}</b>${now.damage?` · ${now.damage} ${en?'damage':'урона'} · ${en?'range':'дальность'} ${now.range}`:''}</div>
       <div class="ar-track" aria-label="Семь клеток арены">${row}</div>
       <div class="ar-round"><span>Ход ${f.round} · дистанция ${f.e-f.p}</span><span>Выносливость <b>${f.stamina}/${stats.maxStamina}</b></span></div>
       <div class="ar-actions-help">${advice}</div>
@@ -74,6 +78,25 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-practice summary{cursor:pointer}
       #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}
       @media(max-height:600px) {#arena .ar-fight{gap:5px} #arena .ar-fight .ar-cell{min-height:36px;height:clamp(36px,12vw,52px)}}
+      @media(orientation:landscape) and (max-height:420px) and (min-width:450px){
+        #arena .ar-shell.ar-fight{
+          grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+          grid-template-areas:"head head" "duel intent" "track track" "round advice" "actions actions" "log skill";
+          align-items:center;gap:4px;
+        }
+        #arena .ar-fight .ar-head{grid-area:head}
+        #arena .ar-fight .ar-head h1{font-size:20px}
+        #arena .ar-fight .ar-duel-head{grid-area:duel}
+        #arena .ar-fight .ar-intent{grid-area:intent;padding:4px 6px;font-size:12px}
+        #arena .ar-fight .ar-track{grid-area:track}
+        #arena .ar-fight .ar-cell{height:44px;min-height:44px}
+        #arena .ar-fight .ar-round{grid-area:round;font-size:12px}
+        #arena .ar-fight .ar-actions-help{grid-area:advice;font-size:12px}
+        #arena .ar-fight .ar-actions{grid-area:actions;gap:4px}
+        #arena .ar-fight .ar-actions button{min-height:44px;padding:4px;font-size:12px;line-height:1.2}
+        #arena .ar-fight .ar-log{grid-area:log;font-size:12px}
+        #arena .ar-fight .ar-skill-help{grid-area:skill;font-size:12px}
+      }
     </style><div class="ar-shell ${active?'ar-fight':''}"><header class="ar-head"><div><small>${active?(f?.replay!==undefined?'Тренировка · без наград':'Турнир · бой '+(slot+1)+' из 4'):'Последний бастион · отдельный режим'}</small><h1 id="arTitle">Арена чемпионов</h1></div><button type="button" data-ar="close">В меню</button></header>
       ${!active?`<div class="ar-roster">${pick}</div>
       <div class="ar-profile"><span>Мастерство <b>${total}</b> ${total<MASTERY_UNLOCK?`/ ${MASTERY_UNLOCK}`:''}<small>Кампания ${extra} · Арена ${p.xp}</small></span><span>${p.coins} жет.</span>
