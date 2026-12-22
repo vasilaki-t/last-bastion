@@ -497,11 +497,7 @@ function tapAt(cx: number, cy: number) {
   let best = -1, bd = 1.5;
   for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
   const s = best < 0 ? shopAt(p) : null;
-  if (s) { // a tap on a shop: open it here, or walk up to it and open on arrival
-    if (game.atShop(s.id, true)) { openShop(s.id); return; }
-    const h = game.heroId, l = Math.hypot(w.x[h] - s.x, w.y[h] - s.y) || 1, k = Math.max(0, s.r - 1.2) / l;
-    shopWant = s.id; sendCmd({ t: 'moveTo', x: s.x + (w.x[h] - s.x) * k, y: s.y + (w.y[h] - s.y) * k }); return;
-  }
+  if(s){approachShop(s);return;}
   if(best<0&&!checkWalkableTap(game.c.map,p))return;
   shopWant = null;
   sendCmd(best >= 0 ? { t: 'attack', target: best } : { t: 'moveTo', x: p.x, y: p.y });
@@ -1066,6 +1062,15 @@ const shopButtons = ['bastion', 'forge', 'arcane', 'training', 'xp_altar'].map(i
   $('plaza').append(button);
   return { id, button };
 });
+// Reuse the same user-initiated shop action from the battlefield and tutorial.
+function approachShop(s:{id:string;x:number;y:number;r:number}){
+  const g=game;
+  if(!g||!g.w.alive[g.heroId]||g.state!=='playing')return;
+  if(g.atShop(s.id,true)){openShop(s.id);return;}
+  const w=g.w,h=g.heroId,l=Math.hypot(w.x[h]-s.x,w.y[h]-s.y)||1,k=Math.max(0,s.r-1.2)/l;
+  shopWant=s.id;
+  sendCmd({t:'moveTo',x:s.x+(w.x[h]-s.x)*k,y:s.y+(w.y[h]-s.y)*k});
+}
 function openShop(id: string) {
   if (!game?.atShop(id, true)) return;
   $('shop').scrollTop = 0;
@@ -1575,6 +1580,13 @@ function tutorial() {
       const start=document.createElement('button');start.id='tutStartWave';start.type='button';start.textContent=F('Начать волну','Start wave');
       start.onclick=()=>{if(game===g&&!paused&&g.wave<1){$('wave').click();start.disabled=true;}};
       el.replaceChildren(line,start,skip);
+    }else if(tut.step===4){
+      const forge=g.c.map.shops.find(q=>q.id==='forge');
+      if(forge){
+        const go=document.createElement('button');go.id='tutGoForge';go.type='button';go.textContent=F('К Кузнице','Go to Forge');
+        go.onclick=()=>{if(g===game&&!paused)approachShop({id:forge.id,x:forge.x,y:forge.y,r:forge.radius});};
+        el.replaceChildren(line,go,skip);
+      }else el.replaceChildren(line,skip);
     }else el.replaceChildren(line,skip);
     el.hidden=false;
   }
