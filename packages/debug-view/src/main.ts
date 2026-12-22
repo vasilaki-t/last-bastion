@@ -679,7 +679,7 @@ type GroundGuide={game:Game;points:{x:number;y:number}[];tick:number;lastDistanc
 let groundGuide:GroundGuide|null=null;
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave')) return;
-  if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='cast'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy))))groundGuide=null;
+  if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='cast'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) net.send(c); else game.push(c);
 }
 function issueGuideWaypoint(guide:GroundGuide){
@@ -1091,10 +1091,14 @@ const shopButtons = ['bastion', 'forge', 'arcane', 'training', 'xp_altar'].map(i
 function approachShop(s:{id:string;x:number;y:number;r:number}){
   const g=game;
   if(!g||!g.w.alive[g.heroId]||g.state!=='playing')return;
-  if(g.atShop(s.id,true)){openShop(s.id);return;}
+  if(g.atShop(s.id,true)){
+    if(groundGuide?.game===g||g.displayedHeroRoute().length){const h=g.heroId,w=g.w;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});}
+    openShop(s.id);return;
+  }
   const w=g.w,h=g.heroId,l=Math.hypot(w.x[h]-s.x,w.y[h]-s.y)||1,k=Math.max(0,s.r-1.2)/l;
-  shopWant=s.id;
-  sendCmd({t:'moveTo',x:s.x+(w.x[h]-s.x)*k,y:s.y+(w.y[h]-s.y)*k});
+  const target={x:s.x+(w.x[h]-s.x)*k,y:s.y+(w.y[h]-s.y)*k};
+  const accept=(p:{x:number;y:number})=>Math.hypot(p.x-s.x,p.y-s.y)<=s.r-.05;
+  if(moveToGround(g,target,accept))shopWant=s.id;
 }
 function openShop(id: string) {
   if (!game?.atShop(id, true)) return;
@@ -1119,7 +1123,11 @@ function modsText(m: Record<string, number> = {}) {
 }
 function renderShop() {
   const g = game!, near = g.nearShop();
-  if (shopWant && g.atShop(shopWant, true)) { $('shop').scrollTop = 0; shopOpen = shopWant; shopWant = null; }
+  if (shopWant && g.atShop(shopWant, true)) {
+    const id=shopWant;shopWant=null;
+    if(!net){const h=g.heroId,w=g.w;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});}
+    $('shop').scrollTop = 0; shopOpen = id;
+  }
   const plaza = g.inPlaza();
   if (!g.w.alive[g.heroId] || g.state !== 'playing') shopOpen = shopWant = null;
   const shortcuts = $('plaza');
@@ -1583,10 +1591,10 @@ function checkWalkableTap(map:MapDef,point:{x:number;y:number}):boolean{
   return false;
 }
 // Free ground clicks are unchanged. Obstacle targets snap to nearby open ground, preserving normal recorded commands.
-function moveToGround(g:Game,p:{x:number;y:number}){
+function moveToGround(g:Game,p:{x:number;y:number},accept?:(p:{x:number;y:number})=>boolean){
   if(!checkWalkableTap(g.c.map,p))return false;
   const h=g.heroId,w=g.w;
-  const goal=groundTapGoal(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
+  const goal=groundTapGoal(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h],accept);
   if(!goal){tip(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'),2.5);return false;}
   shopWant=null;
   if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2);

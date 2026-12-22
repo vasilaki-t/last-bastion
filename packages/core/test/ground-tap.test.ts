@@ -21,3 +21,18 @@ it('snaps obstacle centers to real open terrain without changing free targets',(
   for(let x=-map.size/2+2;x<map.size/2-2&&!water;x+=4)for(let y=-map.size/2+2;y<map.size/2-2;y+=4)if(!landAt(map,x,y)){water={x,y};break;}
   expect(water).toBeDefined();expect(groundTapGoal(map,content.map.heroSpawn,water!,.7)).toBeNull();
 });
+
+it('keeps a blocked shop approach inside its live trading radius',()=>{
+  for(const map of Object.values(maps)){
+    for(const s of map.shops){
+      const len=Math.hypot(s.x,s.y)||1,from={x:s.x+s.x/len*12,y:s.y+s.y/len*12};
+      const desired={x:s.x+s.x/len*(s.radius-1.2),y:s.y+s.y/len*(s.radius-1.2)};
+      const accept=(p:{x:number;y:number})=>Math.hypot(p.x-s.x,p.y-s.y)<=s.radius-.05;
+      const p=groundTapGoal(map,from,desired,.7,accept);
+      expect(p, s.id).not.toBeNull();
+      expect(accept(p!)).toBe(true);
+      expect(landAt(map,p!.x,p!.y)).toBe(true);
+      expect(obstacles(map).every(o=>Math.hypot(p!.x-o.x,p!.y-o.y)>=o.r+.7)).toBe(true);
+    }
+  }
+});
