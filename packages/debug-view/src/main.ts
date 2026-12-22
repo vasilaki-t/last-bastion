@@ -969,7 +969,7 @@ function draw() {
   if(!m.islands){c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
   c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
-  for (const sh of m.shops) { const house=storyMap?housePos(sh):sh;drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
+  for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
   const sh = g.debugShapes();
   for (const mark of g.telegraphs()) {
@@ -1076,7 +1076,7 @@ function shopAt(p: { x: number; y: number }): { id: string; x: number; y: number
   for (const s of g.c.map.shops) {
     const house=housePos(s);
     if(Math.hypot(p.x-s.x,p.y-s.y)<=s.radius+0.5||
-      (!view3d&&fifth?.g===g&&Math.hypot(p.x-house.x,p.y-house.y)<=2.5))return {id:s.id,x:s.x,y:s.y,r:s.radius};
+      Math.hypot(p.x-house.x,p.y-house.y)<=2.5)return {id:s.id,x:s.x,y:s.y,r:s.radius};
   }
   if (Math.hypot(p.x - w.x[b], p.y - w.y[b]) <= w.r[b] + 1) return { id: 'bastion', x: w.x[b], y: w.y[b], r: w.r[b] + g.c.map.bastion.shopRadius };
   return null;
@@ -1421,6 +1421,16 @@ function minimap() {
     mmc.fillStyle = open.has(gt.id) ? `rgba(255,80,60,${0.5 + 0.5 * Math.sin(performance.now() / 200)})` : '#6a4a8a';
     mmc.beginPath(); mmc.arc(P(gx), P(gy), 5, 0, 7); mmc.fill();
   }
+  // Fixed landmarks use the same coordinates as the terrain, collision and buildings.
+  const {fountain,shops}=g.c.map;
+  mmc.fillStyle='#69bffd';mmc.strokeStyle='#203e51';mmc.lineWidth=1;
+  mmc.beginPath();mmc.arc(P(fountain.x),P(fountain.y),Math.max(2,fountain.radius*k),0,Math.PI*2);mmc.fill();mmc.stroke();
+  const shopColors:Record<string,string>={forge:'#ffb16e',arcane:'#c69dff',training:'#8ddd98',xp_altar:'#ffe087'};
+  for(const sh of shops){
+    const house=housePos(sh),sx=P(house.x),sy=P(house.y),sr=Math.max(2,2.5*k);
+    mmc.fillStyle=shopColors[sh.id]??'#ead3a7';mmc.strokeStyle='#3a2d26';
+    mmc.fillRect(sx-sr,sy-sr,2*sr,2*sr);mmc.strokeRect(sx-sr,sy-sr,2*sr,2*sr);
+  }
   const w = g.w, b = g.bastionId, bx = P(w.x[b]), by = P(w.y[b]), hit = recentBastionHit(g);
   mmc.fillStyle = hit ? '#ffe0ce' : '#f2c14e'; mmc.beginPath(); mmc.arc(bx, by, 5, 0, Math.PI * 2); mmc.fill();
   if (hit) {
@@ -1442,7 +1452,7 @@ function minimap() {
   { const cp = g.camp; if (cp) { const on = g.campAlive() > 0; mmc.strokeStyle = on ? '#ffb04a' : 'rgba(255,176,74,.35)'; mmc.lineWidth = 2; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 6, 0, 7); mmc.stroke(); if (on) { mmc.fillStyle = '#ffb04a'; mmc.beginPath(); mmc.arc(P(cp.x), P(cp.y), 2.5, 0, 7); mmc.fill(); } } } // neutral camp
   mmc.strokeStyle = '#ffd785'; mmc.lineWidth = 2;
   for (const id of g.waitingBosses) {
-    mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), (g.c.combat.enemyAggroRadius + w.r[id]) * k, 0, Math.PI * 2); mmc.stroke();
+    mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), (g.c.combat.enemyAggroRadius + w.r[id] + w.r[g.heroId]) * k, 0, Math.PI * 2); mmc.stroke();
   }
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
