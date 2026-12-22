@@ -15,3 +15,16 @@ it('directional previews match volley angles, hook range and leveled blink dista
  expect(storyDirection(abilities('mage','E'),7)?.range).toBe(10);
  expect(storyDirection(abilities('mirra','R'),1)).toBeNull();
 });
+
+import { Game } from '../src/index';
+it('uses the live mode-specific radius so expedition targeting shows its actual larger damage zone',()=>{
+  for(const expedition of [false,true]){
+    const g=new Game(51,'mirra',undefined,expedition?{expedition:{id:'aimcheck22',bonus:[{str:0,agi:0,int:0}]}}:{});
+    g.hero.skills.W=1;
+    const a=g.ability('W')!,r=storyClusterRadius(a,1);
+    expect(r).toBe(expedition?5.6:4.7);
+    const h=g.heroId,x=g.w.x[h]+3,y=g.w.y[h]-2;
+    expect(g.cast('W',x,y)).toBe(true);
+    expect(g.debugShapes().zones).toContainEqual({x,y,r});
+  }
+});

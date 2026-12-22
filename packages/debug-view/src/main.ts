@@ -277,10 +277,10 @@ function buildSkills() {
       e.preventDefault();
       if ((e.target as HTMLElement).classList.contains('up')) { sendCmd({ t: 'learn', key: k }); return; }
       const placeDragon = game?.ability(k)?.id === 'lera_drake';
-      const storyTarget=game?.ability(k)?.target;
-      const storyAim = !!game&&fifth?.g===game&&(storyTarget==='cluster'||storyTarget==='direction');
-      if (e.pointerType === 'mouse' && !placeDragon&&!storyAim) { cast(k); return; }
-      if (placeDragon||storyAim) btn.setPointerCapture(e.pointerId);
+      const target=game?.ability(k)?.target;
+      const aimable=target==='cluster'||target==='direction'||placeDragon;
+      if (e.pointerType === 'mouse' && !aimable) { cast(k); return; }
+      if (aimable) btn.setPointerCapture(e.pointerId);
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
       // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
       const h = { id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
@@ -294,21 +294,22 @@ function buildSkills() {
       if (!h.aiming) { h.aiming = true; clearTimeout(h.timer); }
       const rc = btn.getBoundingClientRect();
       h.cancel = e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom;
-      const story=fifth?.g===g;
-      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a,story);
-      const direction=story?storyDirection(a,g.hero.skills[k]??0)??undefined:undefined;
+      const level=g.hero.skills[k]??0;
+      const p = toWorld(e.clientX, e.clientY), hx = g.w.x[g.heroId], hy = g.w.y[g.heroId], aim = aimInfo(a,level);
+      const direction=storyDirection(a,level)??undefined;
       let dx = p.x - hx, dy = p.y - hy; const l = Math.hypot(dx, dy) || 1;
       const limit=direction?.range??aim.range;
       if (l > limit) { dx *= limit / l; dy *= limit / l; }
       h.ax = hx + dx; h.ay = hy + dy;
-      if(story&&(a.target!=='direction'||direction))storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel,direction};
-      r3d?.showAim(hx, hy, h.ax, h.ay, aim.radius, a.target === 'direction', h.cancel);
+      if(a.target!=='direction'||direction)storyAimRing={game:g,btn,x:h.ax,y:h.ay,r:aim.radius,cancel:h.cancel,direction};
+      const bearing=Math.atan2(h.ay-hy,h.ax-hx),displayX=direction?hx+Math.cos(bearing)*direction.range:h.ax,displayY=direction?hy+Math.sin(bearing)*direction.range:h.ay;
+      r3d?.showAim(hx,hy,displayX,displayY,aim.radius,a.target==='direction',h.cancel);
     });
     const end = (e: PointerEvent, ok: boolean) => {
       if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer);
       const h = hold; hold = null; if(storyAimRing?.btn===btn)storyAimRing=null; r3d?.hideAim();
       if (!ok || h.shown) return;
-      if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) sendCmd({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip('Отменено', 1); return; }
+      if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) sendCmd({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip(F('Отменено','Cancelled'),1); return; }
       cast(k);
     };
     btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
@@ -320,14 +321,14 @@ function buildSkills() {
 }
 const names: Record<string, string> = { vera_pierce:'Прорыв', vera_crossguard:'Путевой щит', vera_stride:'Лёгкий шаг', vera_wake:'Сквозь строй', sokol_pin:'Меткий выстрел', sokol_roll:'Отскок', sokol_angle:'Угол рикошета', sokol_crossfire:'Перекрёстный обстрел', niva_thorn:'Терновый круг', niva_grove:'Целебная роща', niva_bark:'Живая крепь', niva_seal:'Печать корней', ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
 /** How far and how wide an aimable ability reaches (for the aim marker). */
-function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,storyAim=false) {
+function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,level:number) {
   if (a.id === 'lera_drake') return { range: DRAGON_DEPLOY_RANGE, radius: 2 };
   const fx = (a.effects ?? []) as unknown as Record<string, unknown>[];
-  const num = (v: unknown) => (Array.isArray(v) ? v[v.length - 1] : v) as number;
+  const num = (v: unknown) => (Array.isArray(v) ? v[Math.max(0,level-1)] : v) as number;
   const proj = fx.find(f => f.type === 'projectiles'), area = fx.find(f => f.radius !== undefined && f.type !== 'projectiles');
   const range = a.target === 'cluster' ? (a.range ?? 12) : proj?.range !== undefined ? num(proj.range) : 10;
   const radius = area ? num(area.radius) : proj?.explodeRadius !== undefined ? num(proj.explodeRadius) : 1.2;
-  return { range: storyAim&&a.target==='cluster'?range:Math.min(range,16), radius:storyAim?storyClusterRadius(a)??radius:radius };
+  return { range, radius:storyClusterRadius(a,level)??radius };
 }
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip(F('Пассивное умение — работает само','Passive ability — always active')); return; } sendCmd({ t: 'cast', key: k }); }
 let bannerT = 0; function banner(s: string, sub = '') { $('banner').innerHTML = s + (sub ? `<small>${sub}</small>` : ''); $('banner').style.opacity = '1'; bannerT = 2.2; }
@@ -337,7 +338,7 @@ let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip'
 function showAbilityInfo(k:SkillKey){
   const g=game;if(!g)return;
   const a=g.ability(k)!,lv=g.hero.skills[k]??0;
-  const aimed=fifth?.g===g&&lv>0&&a.effects&&(a.target==='cluster'||a.target==='direction');
+  const aimed=lv>0&&a.effects&&(a.target==='cluster'||a.target==='direction'||a.id==='lera_drake');
   const text=`${names[a.id]??a.id}${lv?` (ур. ${lv})`:' (не изучено)'}: ${describeAbility(a,lv||1)}`+
     (aimed?F(' Перетащи кнопку на поле для прицеливания.',' Drag the button onto the field to aim.'):'');
   if(ABILITY_ART[a.id])tipHtml(`<img class="tai" src="${ABILITY_ART[a.id]}" alt="">${escapeHtml(text)}`,4.5);
@@ -1013,7 +1014,7 @@ function draw() {
     c.fillStyle = 'rgba(235,50,43,.24)'; c.beginPath(); c.arc(mark.x, mark.y, mark.r * Math.max(.075, mark.k), 0, 7); c.fill();
   }
   const aim=storyAimRing;
-  if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen){
+  if(aim?.game===g&&!aim.cancel&&!paused&&!shopOpen&&w.alive[g.heroId]){
     c.save();c.lineWidth=.22;c.strokeStyle='#81edff';c.fillStyle='rgba(95,217,255,.14)';
     if(aim.direction){
       const {range,halfAngle,halfWidth}=aim.direction,theta=Math.atan2(aim.y-hy,aim.x-hx);
