@@ -28,6 +28,7 @@ function readCommand(raw:unknown,player:number):Command|undefined {
   switch(c.t){
     case 'move':if(!finite(c.dx,-1,1)||!finite(c.dy,-1,1))return;out={t:c.t,dx:c.dx,dy:c.dy};break;
     case 'moveTo':if(!finite(c.x,-10000,10000)||!finite(c.y,-10000,10000))return;out={t:c.t,x:c.x,y:c.y};break;
+    case 'rescue':if(!integer(c.target,0,3))return;out={t:c.t,target:c.target};break;
     case 'attack':if(!integer(c.target,0,1_000_000))return;out={t:c.t,target:c.target};break;
     case 'speed':if(!integer(c.v,1,3))return;out={t:c.t,v:c.v};break;
     case 'cast':if(!skill(c.key)||c.x!==undefined&&!finite(c.x,-10000,10000)||c.y!==undefined&&!finite(c.y,-10000,10000))return;out={t:c.t,key:c.key,...(c.x!==undefined?{x:c.x}:{}),...(c.y!==undefined?{y:c.y}:{})};break;

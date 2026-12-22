@@ -6,7 +6,7 @@ export const EXPEDITION_WAVES = 10;
 export const EXPEDITION_CAP = 12, EXPEDITION_STAT_CAP = 6;
 export const STAT_KEYS = ['str','agi','int'] as const;
 export type ExpeditionBonus = Record<StatKey,number>;
-export type ExpeditionRun = { id:string; bonus:ExpeditionBonus[]; contract?:ContractId; route?:ExpeditionRouteId; tactics?:1; balance?:2; curve?:1; support?:1; roles?:1; gear?:1; aim?:1 };
+export type ExpeditionRun = { id:string; bonus:ExpeditionBonus[]; contract?:ContractId; route?:ExpeditionRouteId; tactics?:1; balance?:2; curve?:1; support?:1; roles?:1; gear?:1; aim?:1; party?:1 };
 export const emptyBonus = ():ExpeditionBonus => ({str:0,agi:0,int:0});
 
 export function readBonus(raw:unknown,budget=EXPEDITION_CAP):ExpeditionBonus {
@@ -23,10 +23,10 @@ export function readBonus(raw:unknown,budget=EXPEDITION_CAP):ExpeditionBonus {
 }
 export function readExpedition(raw:unknown,players:number):ExpeditionRun | undefined {
   if(!raw||typeof raw!=='object')return;
-  const {id,bonus,contract,route,tactics,balance,curve,support,roles,gear,aim}=raw as Partial<ExpeditionRun>;
+  const {id,bonus,contract,route,tactics,balance,curve,support,roles,gear,aim,party}=raw as Partial<ExpeditionRun>;
   if(typeof id!=='string'||!/^[a-z0-9]{8,36}$/.test(id)||!Array.isArray(bonus)||bonus.length!==players)return;
   if(!Number.isInteger(players)||players<1||players>4)return;
   const selected=readContractId(contract);
   const selectedRoute=readExpeditionRoute(route);
-  return {id,bonus:Array.from(bonus,p=>readBonus(p)),...(selected&&(!partyContract(selected)||players>1)?{contract:selected}:{}),...(selectedRoute?{route:selectedRoute}:{}),...(tactics===1?{tactics:1 as const}:{}),...(balance===2?{balance:2 as const}:{}),...(balance===2&&tactics===1&&curve===1?{curve:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1?{support:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1?{roles:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1?{gear:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1&&aim===1?{aim:1 as const}:{})};
+  return {id,bonus:Array.from(bonus,p=>readBonus(p)),...(selected&&(!partyContract(selected)||players>1)?{contract:selected}:{}),...(selectedRoute?{route:selectedRoute}:{}),...(tactics===1?{tactics:1 as const}:{}),...(balance===2?{balance:2 as const}:{}),...(balance===2&&tactics===1&&curve===1?{curve:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1?{support:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1?{roles:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1?{gear:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1&&aim===1?{aim:1 as const}:{}),...(balance===2&&tactics===1&&curve===1&&support===1&&roles===1&&gear===1&&aim===1&&party===1&&players>1?{party:1 as const}:{})};
 }

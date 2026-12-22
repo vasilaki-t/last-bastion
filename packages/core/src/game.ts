@@ -43,7 +43,7 @@ type CommandBody =
   | { t: 'reforge'; plaza?: boolean; item:string }
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
-  | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | { t: 'dodge' }
+  | {t:'rescue';target:number} | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | { t: 'dodge' }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome'; plaza?: boolean } // Altar of experience
@@ -85,6 +85,7 @@ type GameEventBody =
   | { t: 'hook'; x0: number; y0: number; x1: number; y1: number; target: number }
   | { t: 'adapt'; mult: number; delta: number; why: 'easy' | 'hard' }
   | { t: 'heroRespawned' }
+  | {t:'rescueStarted'|'rescueCancelled'|'rescueFinished';helper:number;target:number}
   | { t: 'dodged'; x: number; y: number }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
   | { t: 'castFailed'; key: SkillKey; item?: string; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
@@ -113,6 +114,7 @@ interface Zone { x: number; y: number; r: number; pulses: number; tick: number; 
 interface Delayed { t: number; effects: EffectDef[]; ctx: Ctx; landing?:boolean; landed?:boolean }
 interface Dash { dx: number; dy: number; left: number; dmg: number; width: number; hit: Set<number>; avoid?: boolean }
 const DASH_SPEED = 35;
+export const RESCUE_SECONDS=3,RESCUE_RADIUS=4,RESCUE_HP=.4,RESCUE_RETRY=4;
 export const DODGE_COOLDOWN = 8, DODGE_DISTANCE = 5.2;
 const DODGE_SPEED = 28, DODGE_HOLD = 1.6;
 /** Summoned unit kinds (index stored in world.type for rendering). */
@@ -196,6 +198,49 @@ export class Game {
     if(!id||!tier)return;
     const b=this.bastionId;
     return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {})});
+  }
+
+  private rescueChannels=new Map<number,{target:number;end:number}>();
+  private rescueRetry=Array(4).fill(0) as number[];
+  get partyRescue(){return this.expedition?.party===1&&this.playerCount>1;}
+  private downTime(p:number){return p===this.cur?this.respawnIn:Number(this.slots[p]?.respawnIn??0);}
+  fallenParty(){
+    if(!this.partyRescue)return [];
+    const w=this.w,ids=this.heroIds();
+    return ids.flatMap((id,p)=>{
+      if(w.alive[id])return [];
+      const channel=[...this.rescueChannels].find(([,c])=>c.target===p);
+      return [{player:p,id,x:w.x[id],y:w.y[id],seconds:Math.max(0,this.downTime(p)),helper:channel?.[0],progress:channel?Math.max(0,Math.min(1,1-(channel[1].end-this.tick)*this.dt/RESCUE_SECONDS)):0}];
+    });
+  }
+  private rescueValid(helper:number,target:number){
+    const ids=this.heroIds(),w=this.w,h=ids[helper],t=ids[target];
+    return this.partyRescue&&this.state==='playing'&&h!==undefined&&t!==undefined&&h!==t&&!!w.alive[h]&&!w.alive[t]&&w.stun[h]<=0&&this.downTime(target)>0&&w.dist(h,t)<=RESCUE_RADIUS&&(!this.c.map.islands||landAt(this.c.map,w.x[t],w.y[t])&&landCrossing(this.c.map,w.x[h],w.y[h],w.x[t],w.y[t]));
+  }
+  rescueCooldown(){return this.partyRescue?Math.max(0,(this.rescueRetry[this.cur]-this.tick)*this.dt):0;}
+  canRescue(target:number){return this.rescueCooldown()<=0&&this.rescueValid(this.cur,target)&&this.downTime(target)>RESCUE_SECONDS&&!this.dash&&![...this.rescueChannels.values()].some(c=>c.target===target);}
+  private cancelRescue(p:number){const c=this.rescueChannels.get(p);if(!c)return;this.rescueChannels.delete(p);this.rescueRetry[p]=this.tick+Math.ceil(RESCUE_RETRY/this.dt);this.events.push({t:'rescueCancelled',helper:p,target:c.target});}
+  private startRescue(target:number){
+    if(!this.canRescue(target))return;
+    this.cancelRescue(this.cur);if(this.returnAt)this.cancelReturn();
+    this.heroMove={dx:0,dy:0};this.heroMoveTo=null;this.bridgeRoute=[];this.anchor=null;this.focus=-1;
+    this.rescueChannels.set(this.cur,{target,end:this.tick+Math.ceil(RESCUE_SECONDS/this.dt)});
+    this.events.push({t:'rescueStarted',helper:this.cur,target});
+  }
+  private rescueStep(){
+    if(!this.partyRescue)return;
+    const back=this.cur;
+    for(const [helper,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){
+      this.view(helper);
+      if(!this.rescueValid(helper,c.target)){this.cancelRescue(helper);continue;}
+      if(this.tick<c.end)continue;
+      this.rescueChannels.delete(helper);this.view(c.target);
+      const w=this.w,h=this.heroId;w.alive[h]=1;w.hp[h]=w.maxHp[h]*RESCUE_HP;this.respawnIn=0;
+      this.heroMove={dx:0,dy:0};this.heroMoveTo=null;this.bridgeRoute=[];this.anchor=null;this.focus=-1;this.dash=null;
+      this.burnT[h]=0;this.poisonT[h]=0;this.heroDots=[];w.stun[h]=w.slowT[h]=0;this.returnAt=0;
+      this.events.push({t:'heroRespawned'},{t:'rescueFinished',helper,target:c.target});
+    }
+    this.view(back);
   }
 
   readonly enemyTypes: string[];
@@ -703,6 +748,7 @@ export class Game {
     for (let p = 0; p < n; p++) { this.view(p); this.updateSkills(); }
     this.tryAutoRepair();
     this.tryAutoGear();
+    this.rescueStep();
     this.checkEnd();
     this.view(me); this.tagEvents();
   }
@@ -741,6 +787,11 @@ export class Game {
       for(const row of this.partyWaves.slice(0,this.playerCount))for(const credit of row)put(credit);
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
+    if(this.partyRescue){
+      mix(22122609);for(const retry of this.rescueRetry.slice(0,this.playerCount))mix(retry);
+      for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
+      for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
+    }
     if(this.raidGear)mix(22122606);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
@@ -756,6 +807,8 @@ export class Game {
       if(this.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t))continue;
       if(this.storyIntroWait&&(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||(c.t==='move'&&!!(c.dx||c.dy))))this.storyIntroWait=undefined;
       this.view(c.p ?? 0);
+      if(c.t==='rescue'){this.startRescue(c.target);continue;}
+      if(this.rescueChannels.has(this.cur)&&(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||c.t==='move'&&!!(c.dx||c.dy)))this.cancelRescue(this.cur);
       if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
       else if (c.t === 'moveTo') {
@@ -1224,6 +1277,7 @@ export class Game {
       }
     }
     if (t === this.heroId && dealt > 0 && this.returnAt) this.cancelReturn();
+    if(t===this.heroId&&lost>0&&this.rescueChannels.has(this.cur))this.cancelRescue(this.cur);
     // Only ability hits leech health. Thorns and attack procs share skill armor rules.
     if (skill === true && lost > 0 && source === this.heroId && w.alive[source] && w.hp[source] > 0 &&
         w.kind[t] === KIND.enemy && this.stats.spellVamp > 0)
@@ -1354,6 +1408,7 @@ export class Game {
       else if (this.tick >= this.returnAt) this.finishReturn();
       else return;
     }
+    if(this.rescueChannels.has(this.cur))return;
     const runSpeed = w.speed[h] + (this.buff.t > 0 ? this.buff.move : 0);
     if (this.dash) {
       if (this.dash.avoid && w.stun[h]>0) this.dash=null;

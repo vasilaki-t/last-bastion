@@ -9,8 +9,9 @@ export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'exp
 export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; contract?:{id:ContractId;tier:ContractTier;completed:boolean} };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
-export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false)=>(aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
+export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false)=>(party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
 export function rankDifficultyName(key:string):string {
+  if(key.startsWith('exp8-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (отряд v8)':'';
   if(key.startsWith('exp7-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (походы v7)':'';
   if(key.startsWith('exp6-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (походы v6)':'';
   if(key.startsWith('exp5-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (походы v5)':'';
@@ -29,7 +30,8 @@ function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
       : chapters.some(c=>c.id===r.chapter)&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
-    && (!/^exp[234567]-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
+    && (!/^exp[2345678]-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
+    && (!r.difficulty.startsWith('exp8-')||r.mode==='expedition-coop')
     && validInt(r.wave,1e6) && validInt(r.kills,1e8) && validInt(r.level,1e6) && validInt(r.seconds,9e6)
     && typeof r.won==='boolean' && validInt(r.at, 253402300799999)
     && (r.contract===undefined||((r.mode==='expedition'||r.mode==='expedition-coop')&&!!r.contract&&!!readContractId(r.contract.id)&&[1,2,3,4].includes(r.contract.tier)&&typeof r.contract.completed==='boolean'&&(!r.contract.completed||r.won)));
