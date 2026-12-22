@@ -1724,6 +1724,8 @@ function hud() {
   Wd('mpb', Math.min(1, g.mana / maxMana)); T('mpt', `${Math.floor(g.mana)} / ${Math.floor(maxMana)}`);
   Wd('xpb', g.hero.level >= content.stats.maxLevel ? 1 : g.hero.xp / need);
   T('pts', g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '');
+  const goalEl=$('realmGoal');goalEl.hidden=!g.expedition;
+  if(g.expedition)T('realmGoal',expeditionGoal(g));
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
     T('lv' + k, `${lv}/${a.maxLevel}`);
@@ -1791,6 +1793,19 @@ function earnExpedition(g:Game,wave:number,won=false){
   if(!g.expedition)return 0;
   const next=awardExpedition(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.id,wave,won,g.difficultyId==='hard'||g.difficultyId==='hell');
   return next.gain&&writeExpedition(next.profile)?next.gain:0;
+}
+// The same award function predicts the next permanent reward, including the XP cap.
+let realmGoalCache:{game:Game;wave:number;final:boolean;second:number;locale:string;text:string}|null=null;
+function expeditionGoal(g:Game){
+  if(!g.expedition)return '';
+  const final=!!g.finalBossTotal, wave=g.clearedWave, second=Math.floor(performance.now()/1000),locale=displayLocale();
+  const c=realmGoalCache;
+  if(c?.game===g&&c.wave===wave&&c.final===final&&c.second===second&&c.locale===locale)return c.text;
+  const target=final||wave>=10?10:wave>=5?10:5, won=final||wave>=10;
+  const profile=loadExpedition(), hero=g.heroClassOf(net?me:0);
+  const predicted=awardExpedition(profile,hero,g.expedition.id,target,won,g.difficultyId==='hard'||g.difficultyId==='hell').gain;
+  const text=predicted? (won?F('Победа','Win'):F(`Волна ${target}`,`Wave ${target}`))+` +${predicted} XP`:heroBuild(profile,hero).xp>=ASCENT[ASCENT.length-1]?F('Макс. XP','Max XP'):F('Получено','Claimed');
+  realmGoalCache={game:g,wave,final,second,locale,text};return text;
 }
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;
 realmDiff.innerHTML=diffOptions;
