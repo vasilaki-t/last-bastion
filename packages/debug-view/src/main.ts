@@ -1553,21 +1553,31 @@ mm.addEventListener('pointerdown', e => {
 const touch = matchMedia('(pointer: coarse)').matches;
 const tut = { step: -1, casts: 0, x0: 0, y0: 0, shown: '' };
 function tutDone() { try { return localStorage.getItem('lb_tut') === '1'; } catch { return false; } }
-const TUT: { text: string; done: (g: Game) => boolean }[] = [
-  { text: touch ? 'Ведите пальцем в нижней половине экрана или слева. Касание без движения — идти туда или атаковать.' : 'Двигайтесь: WASD/стрелки или клик по земле. Клик по врагу — атаковать.', done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 3 },
-  { text: 'Изучите умение: нажмите зелёный «+» над кнопкой 1.' + (touch ? ' Удержание кнопки покажет описание.' : ''), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
-  { text: 'Нажмите «Волна!» — враги пойдут из порталов по дорогам к Бастиону.', done: g => g.wave >= 1 },
-  { text: 'Встретьте врагов и примените умение (кнопка 1–4). Герой атакует сам, когда враги рядом.', done: () => tut.casts > 0 },
-  { text: 'За золото покупайте предметы в домиках вокруг площади и улучшайте Бастион — нажмите на домик или на Бастион.' + (touch ? ' Два пальца — приближение.' : ''), done: g => g.hero.items.length > 0 || Object.values(g.bastionLevels).some(v => v > 0) || g.wave >= 3 },
+const TUT: { text: () => string; done: (g: Game) => boolean }[] = [
+  { text: () => touch ? F('Потяни палец от точки касания в нижней половине экрана. Короткое касание земли тоже ведёт героя.','Drag from a touch in the lower half of the screen. A quick tap on the ground also moves your hero.') : F('Щёлкни по земле или нажми WASD, чтобы пойти.','Click the ground or press WASD to move.'), done: g => Math.hypot(g.w.x[g.heroId] - tut.x0, g.w.y[g.heroId] - tut.y0) > 1.25 },
+  { text: () => F('Нажми «+» на первой способности, чтобы её изучить.','Tap the plus on the first ability to learn it.'), done: g => KEYS.some(k => (g.hero.skills[k] ?? 0) > 0) },
+  { text: () => F('Первую волну можно начать сейчас или дождаться таймера.','Start the first wave now, or wait for the countdown.'), done: g => g.wave >= 1 },
+  { text: () => touch ? F('Подойди к врагам и нажми значок изученной способности. Герой атакует ближайших врагов сам.','Get close to the enemies and tap the ability you learned. Your hero attacks nearby enemies automatically.') : F('Подойди к врагам и примени изученную способность клавишей 1–4. Герой атакует ближайших врагов сам.','Get close and use your learned ability with keys 1–4. Your hero attacks nearby enemies automatically.'), done: () => tut.casts > 0 },
+  { text: () => F('Купи предмет в Кузнице или улучши Бастион. Нажми на нужное здание, и герой подойдёт к нему.','Buy an item at the Forge or upgrade the Bastion. Select the building and your hero will walk to it.'), done: g => g.hero.items.length > 0 || Object.values(g.bastionLevels).some(v => v > 0) || g.wave >= 3 },
 ];
 function tutorial() {
   const g = game, el = $('tut');
   if (!g || tut.step < 0 || g.state !== 'playing') { if (!el.hidden) el.hidden = true; return; }
   while (tut.step < TUT.length && TUT[tut.step].done(g)) tut.step++; // steps clear even while the hint is hidden
-  if (tut.step < TUT.length && (!g.w.alive[g.heroId] || !$('shop').hidden || !$('grow').hidden)) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
-  if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip('Обучение пройдено. Удачи — впереди волны и финальная битва!', 3); return; }
-  const t = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text}`;
-  if (t !== tut.shown) { tut.shown = t; el.innerHTML = t + '<button id="tutSkip">Пропустить</button>'; el.hidden = false; $('tutSkip').onclick = () => { tut.step = TUT.length; }; }
+  if (tut.step < TUT.length && (!g.w.alive[g.heroId] || !$('shop').hidden || !$('grow').hidden || !$('storyOv').hidden)) { if (!el.hidden) el.hidden = true; tut.shown = ''; return; }
+  if (tut.step >= TUT.length) { tut.step = -1; el.hidden = true; try { localStorage.setItem('lb_tut', '1'); } catch { /* ignore */ } tip(F('Теперь защищай Бастион и улучшай героя между волнами.','Defend the Bastion and upgrade your hero between waves.'), 3); return; }
+  const line = `${tut.step + 1}/${TUT.length} · ${TUT[tut.step].text()}`;
+  if(line!==tut.shown){
+    tut.shown=line;
+    const skip=document.createElement('button');skip.id='tutSkip';skip.type='button';skip.textContent=F('Пропустить','Skip');
+    skip.onclick=()=>{tut.step=TUT.length;};
+    if(tut.step===2){
+      const start=document.createElement('button');start.id='tutStartWave';start.type='button';start.textContent=F('Начать волну','Start wave');
+      start.onclick=()=>{if(game===g&&!paused&&g.wave<1){$('wave').click();start.disabled=true;}};
+      el.replaceChildren(line,start,skip);
+    }else el.replaceChildren(line,skip);
+    el.hidden=false;
+  }
 }
 let bossKey = '';
 function bossHud() {

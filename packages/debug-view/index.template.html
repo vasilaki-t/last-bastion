@@ -498,6 +498,8 @@ body:has(#start:not([hidden])) #lt,body:has(#end:not([hidden])) #lt,body:has(#st
 #dodge[hidden],body:has(#start:not([hidden])) #dodge,body:has(#end:not([hidden])) #dodge{display:none}#dodge:disabled{opacity:.65}#dodge.danger{background:#581f26;border-color:#ffad87;color:#fff0e0;box-shadow:0 0 0 2px #fd82586b}
 @media(pointer:coarse){#dodge{right:var(--edge);bottom:calc(var(--row) + 13px)}body:not(.noInv) #dodge{right:calc(var(--edge) + 150px)}}
 @media(pointer:coarse) and (min-width:550px),(pointer:coarse) and (max-height:500px){body:not(.noInv) #dodge{right:var(--edge)}}
+@media(pointer:coarse){body.noInv #tut{bottom:calc(var(--row) + 68px)}}
+@media(pointer:coarse) and (max-height:500px){body:not(.noInv) #tut{bottom:calc(var(--row) + 68px)}}
 #shop .repairToggle[aria-pressed=true]{border-color:#83c68d;background:#253b2b}
 #farmStatus strong{font-size:13px}
 #farmNext{color:#ffd18a;font-size:11px}
