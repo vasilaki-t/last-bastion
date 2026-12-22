@@ -498,6 +498,11 @@ export class Game {
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
   private bridgeRoute:{x:number;y:number}[]=[];
   /** A read-only copy for a route drawn on the story minimap. */
+  /** The explicitly selected enemy, never an automatically acquired or recycled entity. */
+  focusedEnemy():number {
+    const i=this.focus,w=this.w;
+    return i>=0&&w.alive[this.heroId]&&w.alive[i]&&w.gen[i]===this.focusGen&&w.team[i]===TEAM.enemies?i:-1;
+  }
   displayedHeroRoute():ReadonlyArray<{x:number;y:number}>{
     return this.heroMoveTo?[this.heroMoveTo,...this.bridgeRoute].map(p=>({...p})):[];
   }

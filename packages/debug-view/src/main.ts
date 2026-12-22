@@ -973,6 +973,11 @@ function drawOverlay() {
     c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.7); c.lineTo(-s * 0.7, -s * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
     arrows++;
   }
+  {const id=game.focusedEnemy();
+    if(id>=0){c.save();c.strokeStyle='#ffed9b';c.lineWidth=2.5;c.beginPath();
+      const r=w.r[id]+.45;for(let i=0;i<=32;i++){const a=i*Math.PI/16,p=r3d.project(w.x[id]+Math.cos(a)*r,w.y[id]+Math.sin(a)*r);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}
+      c.closePath();c.stroke();c.restore();}
+  }
   if(fifth?.g===game)drawFifthMarkers(c,(x,y)=>r3d!.project(x,y,1));
   const aim=storyAimRing,g=game,h=g.heroId;
   if(aim?.game===g&&!paused&&!shopOpen&&g.state==='playing'&&g.w.alive[h]){
@@ -1073,9 +1078,11 @@ function draw() {
       c.strokeStyle='#ff7a3a';c.lineWidth=.2;c.setLineDash([.6,.5]);c.beginPath();c.arc(d.x,d.y,6,0,7);c.stroke();c.setLineDash([]);
     }
   }
+  const focused=g.focusedEnemy();
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
+    if(i===focused){c.save();c.strokeStyle='#ffed9b';c.lineWidth=.24;c.beginPath();c.arc(x,y,r+.45,0,Math.PI*2);c.stroke();c.restore();}
     if (k === KIND.hero && g.stealthT > 0) c.globalAlpha = 0.35;
     drawUnit2d(c,g,i); c.globalAlpha=1;
     if (k === KIND.hero && g.shieldT > 0 && g.shield > 0) { c.strokeStyle = '#f2e08a'; c.lineWidth = 0.18; c.beginPath(); c.arc(x, y, r + 0.35, 0, 7); c.stroke(); }
@@ -1502,6 +1509,9 @@ $('farmReturn').onclick = () => {
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null;
+// Hit-test the dots that were actually drawn, not a newer simulation tick at high speed.
+let minimapEnemies:{id:number;gen:number;x:number;y:number}[]=[];
+
 // Cache the actual collision footprints, rather than redraw hundreds of trees at 10 Hz.
 const minimapProps=new WeakMap<MapDef,Map<string,HTMLCanvasElement>>();
 function minimapObstacleLayer(g:Game,size:number){
@@ -1527,10 +1537,10 @@ const finalBossMinimapPoint=(g:Game,id:number)=>{
 };
 function minimap() {
   const g=game;
-  if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;return;}
+  if(!g||!settings.mm){lastMinimapAt=-Infinity;lastMinimapGame=null;minimapEnemies=[];return;}
   const now=performance.now();
   if(lastMinimapGame===g&&now-lastMinimapAt<100)return;
-  lastMinimapAt=now;lastMinimapGame=g;
+  lastMinimapAt=now;lastMinimapGame=g;minimapEnemies=[];
   const S = mm.width, half = (game?.c.map ?? content.map).size / 2, k = S / (game?.c.map ?? content.map).size, P = (v: number) => (v + half) * k;
   const winter = g.chapter.theme === 'winter';
   const ash = g.chapter.theme === 'ash';
@@ -1607,7 +1617,12 @@ function minimap() {
   for (let i = 0; i < w.n; i++) {
     if (!w.alive[i]) continue;
     const kd = w.kind[i];
-    if (kd === KIND.enemy) { if (w.flags[i] & FLAG.neutral) continue; mmc.fillStyle = w.flags[i] & FLAG.boss ? '#ff3aff' : '#ff5a3a'; const s = w.flags[i] & FLAG.boss ? 6 : 3; mmc.fillRect(P(w.x[i]) - s / 2, P(w.y[i]) - s / 2, s, s); }
+    if (kd === KIND.enemy) {
+      if(w.flags[i]&FLAG.neutral)continue;
+      const x=P(w.x[i]),y=P(w.y[i]),s=w.flags[i]&FLAG.boss?6:3;
+      minimapEnemies.push({id:i,gen:w.gen[i],x,y});
+      mmc.fillStyle=w.flags[i]&FLAG.boss?'#ff3aff':'#ff5a3a';mmc.fillRect(x-s/2,y-s/2,s,s);
+    }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
   for(const m of g.finalBossMarkers()){
@@ -1643,6 +1658,11 @@ function minimap() {
     }else{
       mmc.beginPath();mmc.moveTo(x,y-5);mmc.lineTo(x+5,y);mmc.lineTo(x,y+5);mmc.lineTo(x-5,y);mmc.closePath();mmc.fill();mmc.stroke();
     }
+  }
+  const focus=g.focusedEnemy();
+  if(focus>=0){
+    const mark=g.finalBossMarkers().find(m=>m.id===focus&&m.alive),p=mark?finalBossMinimapPoint(g,focus):{x:P(w.x[focus]),y:P(w.y[focus])};
+    mmc.save();mmc.strokeStyle='#ffed9b';mmc.lineWidth=2.5;mmc.beginPath();mmc.arc(p.x,p.y,mark?11:6.5,0,Math.PI*2);mmc.stroke();mmc.restore();
   }
   if (g.playerCount > 1) for (const id of g.heroIds()) if (id !== g.heroId && w.alive[id]) { mmc.fillStyle = '#5ab0ff'; mmc.beginPath(); mmc.arc(P(w.x[id]), P(w.y[id]), 3.5, 0, 7); mmc.fill(); }
   if (w.alive[g.heroId]) { mmc.fillStyle = '#fff'; mmc.beginPath(); mmc.arc(P(w.x[g.heroId]), P(w.y[g.heroId]), 4, 0, 7); mmc.fill(); }
@@ -1708,6 +1728,18 @@ mm.addEventListener('pointerdown', e => {
   const {x,y}=goal;
   // Island maps hide the farm: do not let an invisible hotspot override the tap.
   if(!map.islands&&Math.hypot(x-g.farm.x,y-g.farm.y)<=8){visitFarm(g);return;}
+  // Red/violet live markers can be selected directly. Preserve the priorities of
+  // quest markers, numbered bosses, shop squares and the visible farm.
+  if(lastMinimapGame===g){
+    const radius=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
+    const target=minimapEnemies.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
+      .filter(({m,d})=>d<=radius&&g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral))
+      .sort((a,b)=>a.d-b.d)[0]?.m;
+    if(target){
+      const name=g.c.enemies[g.enemyTypes[g.w.type[target.id]]]?.name??F('враг','enemy');
+      sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`),2);return;
+    }
+  }
   moveToGround(g,{x,y});
 });
 
