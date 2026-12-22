@@ -2059,6 +2059,11 @@ export class Game {
     const b = this.bastionId, { w } = this;
     w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare);
   }
+  /** Read-only status of the shared repair timer and the active player's buying power. */
+  autoRepairStatus() {
+    const cost=this.bastionPrice('repair')!;
+    return {cost, shortfall:Math.max(0,Math.ceil(cost-this.gold)), cooldown:Math.max(0,Math.ceil((this.autoRepairAt-this.tick)*this.dt)), enabled:this.autoRepair};
+  }
   private tryAutoRepair() {
     const b = this.bastionId, { w } = this;
     if (this.tick < this.autoRepairAt || !w.alive[b] || w.hp[b] <= 0 || w.hp[b] > w.maxHp[b] * AUTO_REPAIR_THRESHOLD) return;

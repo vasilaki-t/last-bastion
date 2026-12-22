@@ -1933,6 +1933,7 @@ function hud() {
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
   T('farmBtn', `Ферма +${g.farmGold} з.`);
+  const repair=g.autoRepairStatus();
   const farmStatus = $('farmStatus');
   farmStatus.hidden = !farmVisible || !farming;
   if (!farmStatus.hidden) {
@@ -1943,6 +1944,11 @@ function hud() {
     Wd('farmHealthBar', hp / max);
     $('farmNext').hidden = !threat;
     T('farmNext', threat ? `${threat} через ${Math.ceil(g.nextWaveIn)} с` : '');
+    $('farmRepair').dataset.state=!repair.enabled?'off':repair.shortfall?'poor':'ready';
+    T('farmRepair',!repair.enabled?F('Авторемонт выключен','Auto-repair off'):
+      repair.shortfall?F(`Авторемонт: не хватает ${repair.shortfall} з.`,`Auto-repair: need ${repair.shortfall} more g`):
+      repair.cooldown?F(`Авторемонт через ${repair.cooldown} с`,`Auto-repair ready in ${repair.cooldown}s`):
+      F(`Авторемонт при ≤${Math.round(AUTO_REPAIR_THRESHOLD*100)}% · ${repair.cost} з.`,`Auto-repair at ≤${Math.round(AUTO_REPAIR_THRESHOLD*100)}% · ${repair.cost} g`));
   }
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
@@ -1979,9 +1985,13 @@ function hud() {
   $('cBast').classList.toggle('alarm', alarm);
   $('bastWarning').hidden = !alarm;
   const auto = $('bastAuto'); auto.hidden = !g.autoRepair;
-  const poor = g.gold < (g.bastionPrice('repair') ?? 0);
+  const poor = repair.shortfall>0;
   auto.classList.toggle('poor', poor);
-  auto.title = poor ? 'Авторемонт: не хватает золота' : 'Авторемонт включён';
+  T('bastAuto',poor?F(`⚒ ещё ${repair.shortfall}`,`⚒ need ${repair.shortfall}`):repair.cooldown?`⚒ ${repair.cooldown}${F('с','s')}`:'⚒');
+  const repairLabel=poor?F(`Для авторемонта не хватает ${repair.shortfall} з.`,`Auto-repair needs ${repair.shortfall} more gold`):
+    repair.cooldown?F(`Авторемонт: готовность через ${repair.cooldown} с`,`Auto-repair ready in ${repair.cooldown}s`):
+    F(`Авторемонт при ≤${Math.round(AUTO_REPAIR_THRESHOLD*100)}% · ${repair.cost} з.`,`Auto-repair at ≤${Math.round(AUTO_REPAIR_THRESHOLD*100)}% · ${repair.cost} g`);
+  if(!same('auto-repair-label',repairLabel)){auto.title=repairLabel;auto.setAttribute('aria-label',repairLabel);}
   const dodge=$('dodge') as HTMLButtonElement, dodgeSeconds=Math.ceil(g.dodgeCooldown);
   dodge.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || paused || !$('storyOv').hidden;
   dodge.disabled=!g.canDodge();

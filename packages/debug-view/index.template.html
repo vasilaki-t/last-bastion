@@ -144,7 +144,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
 <button id="farmBtn" type="button" hidden title="Ферма — золото за слабых врагов"></button><section id="farmStatus" hidden aria-label="Защита бастиона с фермы">
   <strong id="farmState" role="status">Бастион</strong>
   <div id="farmHealth"></div><div class="farm-meter" aria-hidden="true"><i id="farmHealthBar"></i></div>
-  <div id="farmNext" hidden></div>
+  <div id="farmNext" hidden></div><div id="farmRepair"></div>
   <button id="farmReturn" type="button">К бастиону</button>
 </section><canvas id="mm" width="160" height="160"></canvas><span id="q"></span>
 <div class="ov" id="journal" hidden><section class="card" aria-labelledby="journalTitle"><div class="journalHead"><h1 id="journalTitle">Журнал Бастиона</h1><button id="journalClose" type="button">В меню</button></div><p class="legend">История до 250 боёв и рейтинг героев на этом устройстве. Это не таблица других игроков.</p>
@@ -666,4 +666,11 @@ body:not(.fifthActive) #banner:is(.cleared,:has(.waveIncome)){top:63%;z-index:4}
 #bossBar[data-enemy-role="healer"] s{background:linear-gradient(90deg,#267950,#aaffb6)}
 #bossBar[data-enemy-role="siege"] i{border-color:#ffd291}
 #bossBar[data-enemy-role="siege"] s{background:linear-gradient(90deg,#ac642d,#ffd291)}
+</style>
+
+<style>
+#bastAuto{white-space:nowrap;font-variant-numeric:tabular-nums}
+#bastAuto.poor{font-weight:800}
+#farmRepair{font-size:11px;color:#a4e5aa;overflow-wrap:anywhere}
+#farmRepair[data-state="poor"],#farmRepair[data-state="off"]{color:#ffd18a}
 </style>

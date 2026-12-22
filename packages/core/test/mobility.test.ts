@@ -49,11 +49,13 @@ describe('campaign mobility and defense', () => {
     away(g); hp(g, .61); g.step();
     const cost = g.bastionPrice('repair')!;
     expect(g.gold).toBe(500 - cost); expect(share(g)).toBeCloseTo(.86);
+    expect(g.autoRepairStatus()).toEqual({cost,shortfall:0,cooldown:AUTO_REPAIR_COOLDOWN,enabled:true});
     hp(g, .4); g.run(Math.ceil(AUTO_REPAIR_COOLDOWN / g.dt) - 1);
     expect(g.gold).toBe(500 - cost);
     g.step(); expect(g.gold).toBe(500 - 2 * cost);
     g.gold = cost - 1; hp(g, .4); g.run(Math.ceil(AUTO_REPAIR_COOLDOWN / g.dt) + 1);
     expect(g.gold).toBe(cost - 1); expect(share(g)).toBeCloseTo(.4);
+    expect(g.autoRepairStatus()).toEqual({cost,shortfall:1,cooldown:0,enabled:true});
     g.push({t:'autoRepair',on:false}); g.step(); g.gold = 1000; g.step();
     expect(g.gold).toBe(1000);
   });
