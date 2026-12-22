@@ -1,3 +1,4 @@
+import {finaleTargets} from './finaleTargets';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {expeditionMapArt} from './expeditionMap';
@@ -748,7 +749,7 @@ function handle(ev: GameEvent[]) {
           xp?(g.expedition?F(`+${xp} опыта походов`,`+${xp} expedition XP`):F(`+${xp} мастерства героя`,`+${xp} hero mastery`)):'',true);
       }else if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3);
     }
-    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', 'Подойдите к боссам у порталов'); tip('Боссы пронумерованы на мини-карте. Подходите к ним по одному; из красной зоны выходите уворотом.', 6); r3d?.shake(0.8); }
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', F('Выбери номер босса','Select a boss number')); tip(F('Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.','Tap a boss number below its health bar. Your hero approaches and attacks. Dodge out of red zones.'), 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { const c=g.expeditionContract(),goal=c&&(c.id==='scout'||c.id==='champion')&&c.camps===1&&!c.failed;tip(goal?F(`Цель контракта выполнена: лагерь зачищен. +${e.gold} з. Теперь победи в походе.`,`Contract objective complete: camp cleared. +${e.gold} gold. Win the expedition next.`):`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
@@ -2192,11 +2193,19 @@ function tutorial() {
 }
 let bossKey = '';
 let bossAction:{id:number;gen:number;game:Game}|null=null;
-$('bossGo').onclick=()=>{const a=bossAction,g=game;if(!a||g!==a.game||g.state!=='playing'||paused||shopOpen||!g.w.alive[a.id]||g.w.gen[a.id]!==a.gen)return;groundGuide=null;sendCmd({t:'attack',target:a.id});};
+let finaleActions:({id:number;gen:number;game:Game}|null)[]=[];
+const finaleButtons=Array.from({length:4},(_,i)=>$('finaleBoss'+(i+1)) as HTMLButtonElement);
+function attackBoss(a:{id:number;gen:number;game:Game}|null){
+ const g=game;if(!a||g!==a.game||g.state!=='playing'||paused||shopOpen||!g.w.alive[g.heroId]||!g.w.alive[a.id]||g.w.gen[a.id]!==a.gen)return;
+ groundGuide=null;sendCmd({t:'attack',target:a.id});
+}
+finaleButtons.forEach((button,i)=>button.onclick=()=>attackBoss(finaleActions[i]??null));
+$('bossGo').onclick=()=>attackBoss(bossAction);
 function bossHud() {
   const g = game, w = g?.w;
   const focus=g?.state==='playing'?g.focusedEnemy():-1;
-  let b = focus;
+  const finale=g&&g.state==='playing'&&g.finalBossTotal?finaleTargets(g):null;
+  let b = finale?.preferred?.id ?? finale?.cleanup ?? focus;
   if (b < 0 && g && w && g.state === 'playing') for (let i = 0; i < w.n; i++) {
     if (!w.alive[i] || w.kind[i] !== KIND.enemy || !(w.flags[i] & FLAG.boss)) continue;
     const waiting = g.waitingBosses.has(i);
@@ -2205,8 +2214,15 @@ function bossHud() {
   if(g&&w&&g.state==='playing'&&(focus<0||!(w.flags[focus]&FLAG.boss))){
     for(let i=0;i<w.n;i++)if(w.alive[i]&&(w.flags[i]&FLAG.boss)&&((g.bossBroodStatus(i)?.seconds??0)>0||(g.raidBossStatus(i)?.warnings.length??0)>0)){b=i;break;}
   }
+  // A marked strike covering the local player outranks even an explicitly
+  // selected different boss. The movement shortcuts are hidden during danger.
+  if(g&&w&&finale&&g.raidTactics){
+    const h=g.heroId;
+    const danger=finale.rows.find(r=>r.alive&&g.raidBossStatus(r.id)?.warnings.some(m=>Math.hypot(w.x[h]-m.x,w.y[h]-m.y)<=m.r+w.r[h]));
+    if(danger)b=danger.id;
+  }
   const el = $('bossBar');
-  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;el.dataset.brood='false'; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;finaleActions=[];el.dataset.brood='false'; return; }
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
   const hp=Math.max(0,w.hp[b]),max=w.maxHp[b],waiting=g.waitingBosses.has(b);
@@ -2217,13 +2233,30 @@ function bossHud() {
   const brood=isBoss?g.bossBroodStatus(b):null,raid=isBoss?g.raidBossStatus(b):null;
   const broodSeconds=brood?Math.ceil(brood.seconds*10)/10:0,warning=raid?.warnings[0],warningSeconds=warning?Math.ceil(warning.seconds*10)/10:0;
   const exposed=raid?Math.ceil(raid.opening*10)/10:0,shield=raid?.shield,shieldSeconds=shield?Math.ceil(shield.seconds*10)/10:0;
-  const tactic=!!(brood||warning||exposed||shield);
+  const tactic=!!(brood||warning||exposed||shield||finale?.remaining||finale?.cleanupCount);
   bossAction=tactic&&!warning?{id:b,gen:w.gen[b],game:g}:null;
-  const k=JSON.stringify([b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const canTarget=!warning&&!shopOpen&&!paused&&g.state==='playing'&&!!w.alive[g.heroId];
+  finaleActions=finale?.rows.map(r=>r.alive&&canTarget?{id:r.id,gen:r.gen,game:g}:null)??[];
+  const k=JSON.stringify([finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
   el.dataset.brood=String(tactic);
   $('bossTactic').hidden=!tactic;
+  $('finaleBosses').hidden=!finale?.remaining;
+  $('finaleBosses').setAttribute('aria-label',F('Боссы финальной битвы','Final bosses'));
+  finaleButtons.forEach((button,i)=>{
+    const row=finale?.rows[i];
+    button.hidden=!row;
+    if(!row)return;
+    button.disabled=!row.alive||!canTarget;
+    button.dataset.targetState=row.alive?(row.waiting?'waiting':'active'):'cleared';
+    button.setAttribute('aria-pressed',String(row.alive&&focus===row.id));
+    button.dataset.recommended=String(row.alive&&focus<0&&finale?.preferred?.id===row.id);
+    button.textContent=row.alive?String(row.number):'✓';
+    const label= row.alive?t(g.c.enemies[g.enemyTypes[w.type[row.id]]].name)+(row.waiting?F(' · ждёт',' · waiting'):F(' · в бою',' · engaged')):F('Побеждён','Defeated');
+    button.setAttribute('aria-label', '#'+row.number+' '+label+(row.alive?' · '+Math.ceil(row.distance)+F(' м',' m'):''));
+    button.title=button.getAttribute('aria-label')!;
+  });
   if(tactic){
     $('bossTactic').dataset.casting=String(broodSeconds>0||!!warning);
     $('bossTactic').dataset.raid=warning?'danger':exposed?'open':shield?'shield':'';
@@ -2231,18 +2264,20 @@ function bossHud() {
       broodSeconds>0?F(`ПРИЗЫВ ${broodSeconds.toFixed(1)} с · нанеси ${brood!.needed} урона`,`SUMMON ${broodSeconds.toFixed(1)}s · deal ${brood!.needed} damage`):
       exposed?F(`БОСС ОТКРЫТ ${exposed.toFixed(1)} с · +25% урона героев`,`BOSS EXPOSED ${exposed.toFixed(1)}s · +25% hero damage`):
       shield?shield.rear?F('За щитом: атакуй, броня не защищает с тыла.','Behind the shield: attack from the rear.'):F(`Щит ${shieldSeconds.toFixed(1)} с · обойди в зелёный сектор`,`Shield ${shieldSeconds.toFixed(1)}s · flank into the green sector`):
-      F(`Свита ${brood!.alive}/${brood!.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood!.alive}/${brood!.cap} · interrupt with attacks or stun`);
+      brood?F(`Свита ${brood.alive}/${brood.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood.alive}/${brood.cap} · interrupt with attacks or stun`):
+      finale?.cleanupCount?F(`Боссы побеждены · осталось врагов: ${finale.cleanupCount}`,`Bosses defeated · remaining enemies: ${finale.cleanupCount}`):
+      F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · выбери босса`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · select a boss`);
     $('bossTacticText').textContent=text;
-    $('bossGo').hidden=!!warning;
-    $('bossGo').textContent=F('К боссу','To boss');
+    $('bossGo').hidden=!!warning||!!finale?.remaining;
+    $('bossGo').textContent=finale?.cleanupCount?F('К врагу','To enemy'):F('К боссу','To boss');
     ($('bossGo') as HTMLButtonElement).disabled=!!shopOpen||paused||g.state!=='playing'||!!warning;
   }
   el.dataset.enemyRole=isBoss?'boss':role??'enemy';
   const prefix=focus===b?'◎ ':'',label=(number!=null?'#'+number+' ':'')+name;
   const health=Math.ceil(hp).toLocaleString(displayLocale())+' / '+Math.round(max).toLocaleString(displayLocale());
   const state=waiting?F('до '+g.c.combat.enemyAggroRadius+' м','within '+g.c.combat.enemyAggroRadius+' m'):ward?F('печать','ward'):role==='healer'?F('лечение','healer'):role==='siege'?F('осада','siege'):'';
-  $('bossTarget').textContent=focus!==b&&waiting?F('Подойди к боссам на '+g.c.combat.enemyAggroRadius+' м','Approach bosses within '+g.c.combat.enemyAggroRadius+' m'):prefix+label+(state?' · '+state:'');
-  $('bossHealthText').textContent=focus!==b&&waiting?'':health;
+  $('bossTarget').textContent=finale?prefix+label+' · '+Math.ceil(Math.max(0,w.gap(g.heroId,b)))+F(' м',' m')+(waiting?F(' · ждёт',' · waiting'):''):focus!==b&&waiting?F('Подойди к боссам на '+g.c.combat.enemyAggroRadius+' м','Approach bosses within '+g.c.combat.enemyAggroRadius+' m'):prefix+label+(state?' · '+state:'');
+  $('bossHealthText').textContent=!finale&&focus!==b&&waiting?'':health;
   el.title=prefix+label+' · '+health+(waiting?F(' · подойдите на '+g.c.combat.enemyAggroRadius+' м',' · approach within '+g.c.combat.enemyAggroRadius+' m'):state?' · '+state:'');
   $('bossMeter').setAttribute('aria-valuenow',String(Math.round(percent)));
   $('bossMeter').setAttribute('aria-valuetext',`${Math.round(percent)}%${ward?F(' · защищён печатью',' · protected by a ward'):''}`);
@@ -2353,7 +2388,7 @@ function hud() {
     }
   }
 
-  T('cTimer',storyBattle?(storyBattle.practice?F('Тренировка','Practice'):F('Сюжет','Story')):g.finalBossTotal?F('Боссы: ','Bosses: ')+`${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:
+  T('cTimer',storyBattle?(storyBattle.practice?F('Тренировка','Practice'):F('Сюжет','Story')):g.finalBossTotal?(g.finalBossMarkers().some(m=>m.alive)?F('Боссы: ','Bosses: ')+`${g.finalBossTotal-g.finalBossMarkers().filter(m=>m.alive).length}/${g.finalBossTotal}`:F('Враги: ','Enemies: ')+g.enemyCountAlive()):
     holding?holdText+(targetable?' ↗':''):
     preparing?F('Передышка','Prep time')+` · ${seconds}`+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     first&&next?F('Старт через ','Starts in ')+seconds+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):

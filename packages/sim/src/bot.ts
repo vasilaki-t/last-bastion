@@ -6,11 +6,11 @@ import { Game, KIND, TEAM, ITEM_SLOTS, PACK_SLOTS, type Command, type ShopId, ty
 
 type Cat = 'xp' | 'stats' | 'items' | 'bastion';
 interface Plan { cat: Cat; shop: ShopId; cmd: Command; price: number }
-export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number; plazaShopping?:boolean }
+export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number; plazaShopping?:boolean; finaleTargeting?:boolean }
 
-export function newBot(strat: StrategyDef, seed = 1, plazaShopping=false): Bot {
+export function newBot(strat: StrategyDef, seed = 1, plazaShopping=false, finaleTargeting=false): Bot {
   let s = seed >>> 0 || 1;
-  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, plazaShopping, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
+  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, plazaShopping, finaleTargeting, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
 }
 
 function shopPos(g: Game, id: ShopId) {
@@ -124,6 +124,20 @@ export function botCommands(g: Game, bot?: Bot): Command[] {
   }
   if (w.hp[h] < w.maxHp[h] * 0.4) { const s = g.hero.items.indexOf('potion_health'); if (s >= 0) out.push({ t: 'use', slot: s }); }
 
+  // Optional reference policy mirrors the numbered final boss buttons.
+  // It commits to the selected living portal boss and does not abandon a
+  // remote fight for shopping. Historical benchmarks keep their policy.
+  if(bot?.finaleTargeting&&g.finalBossTotal){
+    const living=g.finalBossMarkers().filter(m=>m.alive);
+    const focus=g.focusedEnemy();
+    const target=living.find(m=>m.id===focus)??living.sort((a,b)=>Number(g.waitingBosses.has(a.id))-Number(g.waitingBosses.has(b.id))||w.gap(h,a.id)-w.gap(h,b.id)||a.number-b.number)[0];
+    if(target){
+      bot.plan=null;
+      if(focus!==target.id)out.push({t:'attack',target:target.id});
+      // A cast with a dash can replace movement; explicit focus is retained.
+      return out;
+    }
+  }
   // Shopping: only while no enemy is close to the Bastion.
   if (bot) {
     // Shop when the Bastion is not under attack, or anyway when gold piles up (a player would run to the shop).
