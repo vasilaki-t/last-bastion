@@ -2718,7 +2718,7 @@ const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHT
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 3 босса');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
-menuAction('friendlyBtn','arena','Дуэль с другом','Скрытые ходы · равные условия');
+menuAction('friendlyBtn','arena','Дуэль с другом','С другом или офлайн · равные условия');
 menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
 menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
 menuAction('cfg2','gear','Настройки','Графика, звук и игра');
