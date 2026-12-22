@@ -1,12 +1,12 @@
 import { afterEach, expect, it } from 'vitest';
 import { Game, type Command } from '../src/index';
-import { legacyContent, persist, resume, savedRun, stopTracking, store } from '../../debug-view/src/save';
+import { legacyContent, persist, resume, savedRun, stopTracking, store, track } from '../../debug-view/src/save';
 import { appendRun, balanceRankId, localRanking, type RunEntry } from '../../debug-view/src/history';
 
 afterEach(() => { stopTracking(); store().removeItem('lb_run_v1'); });
 it('opens a v7 campaign deterministically and can save/continue it again on its old balance', async () => {
   const opts={difficulty:'nightmare',waves:20,legacyBalance:true};
-  const direct=new Game(811,'warrior',legacyContent,opts);
+  const direct=new Game(811,'warrior',legacyContent,opts);direct.campaignTerrainThroughTick=460;
   const cmds:[number,Command][]=[[0,{t:'callWave'}],[14,{t:'moveTo',x:1,y:6}],[90,{t:'learn',key:'Q'}]];
   for(let i=0;i<460;i++){for(const [tick,c] of cmds)if(tick===direct.tick)direct.push(c);direct.step();}
   store().setItem('lb_run_v1',JSON.stringify({v:1,build:269835977,seed:811,hero:'warrior',...opts,legacyBalance:undefined,endless:false,tick:460,wave:direct.wave,level:direct.hero.level,savedAt:10,cmds}));
@@ -63,4 +63,15 @@ it('continues a v9 tuned expedition and can save a dodge in the same run',async(
   expect(resumed?.dodgeCooldown).toBeGreaterThan(7);
   expect(resumed?.stateHash()).toBe(restored?.stateHash());
  } finally {store().removeItem(key);}
+});
+
+it('migrates an existing current-build command log without changing past movement, then routes future orders',async()=>{
+ const h='warrior',seed=1071,opts={seed,hero:h,difficulty:'normal',endless:false,chapter:1,waves:50};
+ const old=new Game(seed,h,undefined,opts);old.campaignTerrainThroughTick=100000;track(old,opts);
+ old.push({t:'moveTo',x:-18,y:2});old.run(130);persist(true);
+ const data=JSON.parse(store().getItem('lb_run_v1')!);delete data.campaignTerrainThroughTick;
+ store().setItem('lb_run_v1',JSON.stringify(data));stopTracking();
+ const restored=await resume(()=>{});expect(restored?.stateHash()).toBe(old.stateHash());expect(restored?.campaignTerrainThroughTick).toBe(130);
+ restored!.push({t:'moveTo',x:30,y:14});restored!.run(160);expect(restored!.terrainRouted).toBe(true);persist(true);
+ const again=await resume(()=>{});expect(again?.stateHash()).toBe(restored?.stateHash());expect(again?.campaignTerrainThroughTick).toBe(130);
 });

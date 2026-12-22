@@ -757,7 +757,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 13;
+const COOP_RULES = 14;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1869,7 +1869,7 @@ function minimap() {
     const path=planned??g.displayedHeroRoute();
     if(path.length&&w.alive[g.heroId]){
       mmc.save();mmc.strokeStyle='#a4ebff';mmc.lineWidth=2;mmc.setLineDash([3,2]);mmc.beginPath();
-      if(planned||fifth?.g===g||g.c.map.islands||g.expedition?.route){mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
+      if(planned||fifth?.g===g||g.c.map.islands||g.terrainRouted){mmc.moveTo(P(w.x[g.heroId]),P(w.y[g.heroId]));
         for(const point of path)mmc.lineTo(P(point.x),P(point.y));mmc.stroke();}
       else{const target=path[path.length-1];mmc.setLineDash([]);mmc.beginPath();mmc.arc(P(target.x),P(target.y),3.5,0,Math.PI*2);mmc.stroke();}
       mmc.restore();

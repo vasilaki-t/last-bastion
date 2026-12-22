@@ -195,7 +195,7 @@ export class Game {
   readonly difficultyId: string;
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
-  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'returnAt',
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'returnAt',
     'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
@@ -221,7 +221,7 @@ export class Game {
     return best;
   }
   private freshPlayer(c: Content) {
-    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, returnAt: 0,
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
@@ -512,6 +512,12 @@ export class Game {
   }
   /** Static obstacles in 8 m buckets (key: cx * 1000 + cy). */
   private bridgeRoute:{x:number;y:number}[]=[];
+  /** Older command logs replay their original direct movement through the saved tick. */
+  campaignTerrainThroughTick=-1;
+  get terrainRouted(){
+    return !this.c.map.islands && (!!this.expedition?.route ||
+      (!this.expedition && this.lastWave-this.chapter.waveOffset>=10 && this.tick>this.campaignTerrainThroughTick));
+  }
   private terrainSample:{x:number;y:number;tick:number}|null=null;
   /** A read-only copy for a route drawn on the story minimap. */
   /** The explicitly selected enemy, never an automatically acquired or recycled entity. */
@@ -658,7 +664,7 @@ export class Game {
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
       else if (c.t === 'moveTo') {
         if(this.c.map.islands){this.bridgeRoute=islandRoute(this.c.map,this.w.x[this.heroId],this.w.y[this.heroId],c.x,c.y);this.heroMoveTo=this.bridgeRoute.shift()??null;}
-        else if(this.expedition?.route){this.bridgeRoute=terrainPath(this.c.map,{x:this.w.x[this.heroId],y:this.w.y[this.heroId]},{x:c.x,y:c.y},this.w.r[this.heroId]);this.heroMoveTo=this.bridgeRoute.shift()??{x:c.x,y:c.y};}
+        else if(this.terrainRouted){this.bridgeRoute=terrainPath(this.c.map,{x:this.w.x[this.heroId],y:this.w.y[this.heroId]},{x:c.x,y:c.y},this.w.r[this.heroId]);this.heroMoveTo=this.bridgeRoute.shift()??{x:c.x,y:c.y};}
         else {this.bridgeRoute=[];this.heroMoveTo={x:c.x,y:c.y};}
         this.focus=-1;
       }
@@ -666,7 +672,7 @@ export class Game {
         if (this.w.alive[c.target] && this.w.team[c.target] === TEAM.enemies) {
           const gen=this.w.gen[c.target];
           // Repeated taps on the same enemy must not restart an island crossing.
-          if((!this.c.map.islands&&!this.expedition?.route)||this.focus!==c.target||this.focusGen!==gen){
+          if((!this.c.map.islands&&!this.terrainRouted)||this.focus!==c.target||this.focusGen!==gen){
             this.heroMoveTo=null;this.bridgeRoute=[];
           }
           this.focus=c.target;this.focusGen=gen;
@@ -1163,7 +1169,7 @@ export class Game {
     let { dx, dy } = this.heroMove, moving = false;
     // Collision or a moving enemy may push a hero off an otherwise valid detour.
     // Replan only when a real move order has made no progress for a full second.
-    if(this.expedition?.route&&!c.map.islands&&this.tick%20===0){
+    if(this.terrainRouted&&this.tick%20===0){
       const sample=this.terrainSample;this.terrainSample={x:w.x[h],y:w.y[h],tick:this.tick};
       if(!dx&&!dy&&this.heroMoveTo&&sample&&this.tick-sample.tick===20&&Math.hypot(w.x[h]-sample.x,w.y[h]-sample.y)<.25){
         const goal=this.bridgeRoute[this.bridgeRoute.length-1]??this.heroMoveTo;
@@ -1193,7 +1199,7 @@ export class Game {
     const riftWarning=t<0?this.storyRiftMark():null;
     const holdOutsideRift=!!riftWarning&&Math.hypot(w.x[h]-riftWarning.x,w.y[h]-riftWarning.y)>riftWarning.r+w.r[h];
     if (t < 0) {
-      if(this.focus>=0&&(c.map.islands||this.expedition?.route)){this.heroMoveTo=null;this.bridgeRoute=[];}
+      if(this.focus>=0&&(c.map.islands||this.terrainRouted)){this.heroMoveTo=null;this.bridgeRoute=[];}
       this.focus = -1;
       const look = (moving || holdAfterDodge || holdOutsideRift) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
@@ -1208,7 +1214,7 @@ export class Game {
       return;
     }
     const islandFocus=this.focus===t&&!!c.map.islands;
-    const terrainFocus=this.focus===t&&!!this.expedition?.route&&!c.map.islands;
+    const terrainFocus=this.focus===t&&this.terrainRouted;
     if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) {
       if(islandFocus||terrainFocus){this.heroMoveTo=null;this.bridgeRoute=[];}
       if (w.atkCd[h] <= 0) this.attack(h, t);
@@ -1221,7 +1227,7 @@ export class Game {
       }else if(terrainFocus){
         if(this.tick%20===0){
           this.bridgeRoute=terrainPath(c.map,{x:w.x[h],y:w.y[h]},{x:w.x[t],y:w.y[t]},w.r[h]);
-          if(this.bridgeRoute.length>1||(this.bridgeRoute.length===1&&Math.hypot(this.bridgeRoute[0].x-w.x[t],this.bridgeRoute[0].y-w.y[t])>.1))this.heroMoveTo=this.bridgeRoute.shift()??null;else this.bridgeRoute=[];
+          if(this.bridgeRoute.length>1||(this.bridgeRoute.length===1&&Math.hypot(this.bridgeRoute[0].x-w.x[t],this.bridgeRoute[0].y-w.y[t])>.1))this.heroMoveTo=this.bridgeRoute.shift()??null;else{this.bridgeRoute=[];if(!this.expedition)this.heroMoveTo=null;}
         }
         if(!this.heroMoveTo)this.moveToward(h,w.x[t],w.y[t],runSpeed);
       }else this.moveToward(h,w.x[t],w.y[t],runSpeed);
