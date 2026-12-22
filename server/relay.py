@@ -130,7 +130,7 @@ class Relay:
             # Until welcome is sent, this socket is excluded from every snapshot.
             player.ws = ws
             player.ready = False
-            await ws.send(encode({"t": "welcome", "peer": player.id, "token": player.token, "lead": room.lead}))
+            await ws.send(encode({"t": "welcome", "peer": player.id, "token": player.token, "lead": room.lead, "resumeMs": round(self.resume_seconds*1000)}))
             player.ready = True
             player.seen = time.monotonic()
             room.dirty = True
@@ -182,15 +182,19 @@ class Relay:
                     room.players.pop(player.id, None)
                     if player.id == room.lead:
                         await self.close_room(room)
+                    elif room.players.get(room.lead) and room.players[room.lead].state.get("start"):
+                        # A voluntary departure ends a lockstep match rather than
+                        # leaving every remaining player waiting indefinitely.
+                        await self.close_room(room, "match-player-left")
 
-    async def close_room(self, room: Room) -> None:
+    async def close_room(self, room: Room, reason: str = "room-closed") -> None:
         if self.rooms.get(room.code) is not room:
             return
         del self.rooms[room.code]
         async def notify(player: Player) -> None:
             if player.ws is not None:
                 try:
-                    await self.reject(player.ws, "room-closed")
+                    await self.reject(player.ws, reason)
                 except ConnectionClosed:
                     pass
         await asyncio.gather(*(notify(p) for p in room.players.values()), return_exceptions=True)
@@ -204,13 +208,20 @@ class Relay:
             return
         for pid, player in tuple(room.players.items()):
             if player.ws is None and now - player.seen > self.resume_seconds:
+                if room.players.get(room.lead) and room.players[room.lead].state.get("start"):
+                    await self.close_room(room, "match-player-left")
+                    return
                 del room.players[pid]
                 room.dirty = True
         if not room.dirty:
             return
         room.dirty = False
         active = [(p.id, p.ws, p.state) for p in room.players.values() if p.ws is not None and p.ready]
-        message = encode({"t": "peers", "peers": {pid: state for pid, _, state in active}})
+        # Only public player IDs and remaining grace, never resume credentials.
+        reconnect = {pid: max(0, round((self.resume_seconds-(now-p.seen))*1000))
+                     for pid,p in room.players.items() if p.ws is None}
+        message = encode({"t": "peers", "peers": {pid: state for pid, _, state in active},
+                          "reconnect": reconnect})
 
         async def send(ws: ServerConnection) -> None:
             try:

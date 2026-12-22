@@ -2,10 +2,11 @@
 // Each player publishes (as presence, absolute state) the commands they issued, each scheduled DELAY ticks ahead,
 // plus `upTo`: the last tick for which all their commands are published. Every page steps the same Game and only
 // up to the smallest `upTo` among players, so all pages apply the same commands on the same ticks.
-import type { Command, Game } from '@lb/core';
+import { ITEM_SLOTS,PACK_SLOTS,type Command,type Game } from '@lb/core';
 
 export interface NetPeer { id: string; me: boolean; state: Record<string, unknown> }
-export interface Transport { kind: 'claude' | 'local' | 'p2p' | 'relay'; lead?: string; me: string; connected(): boolean; close?(): void; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
+export interface ConnectionInfo{phase:'online'|'reconnecting'|'failed';code?:string;seconds?:number;attempt?:number;waiting?:{id:string;seconds:number}[]}
+export interface Transport { kind: 'claude' | 'local' | 'p2p' | 'relay'; lead?: string; me: string; connected(): boolean; connectionInfo?():ConnectionInfo; close?(): void; diag(): string; set(patch: Record<string, unknown>): void; onPeers(fn: (peers: NetPeer[]) => void): void; peers(): NetPeer[] }
 
 export const DELAY = 8; // ticks of input delay (0.4 s at 20 Hz): hides network latency
 type Wire = [number, number, Command]; // [seq, tick, command]
@@ -34,7 +35,7 @@ function readCommand(raw:unknown,player:number):Command|undefined {
     case 'pointToStat':if(!stat(c.stat))return;out={t:c.t,stat:c.stat};break;
     case 'talent':if(!integer(c.tier,0,30)||!integer(c.choice,0,1))return;out={t:c.t,tier:c.tier,choice:c.choice};break;
     case 'buy':case 'reforge':
-      if(!plaza()||!str(c.item)||c.keep!==undefined&&(!Array.isArray(c.keep)||c.keep.length>9||!c.keep.every(str)))return;
+      if(!plaza()||!str(c.item)||c.keep!==undefined&&(!Array.isArray(c.keep)||c.keep.length>ITEM_SLOTS+PACK_SLOTS||!c.keep.every(str)))return;
       out={t:c.t,item:c.item,...(c.plaza!==undefined?{plaza:c.plaza}:{}),...(c.t==='buy'&&Array.isArray(c.keep)?{keep:[...c.keep]}:{})};break;
     case 'sell':case 'use':case 'toBackpack':case 'fromBackpack':
       if(!slot()||!plaza())return;out={t:c.t,slot:c.slot,...(c.t==='sell'&&c.plaza!==undefined?{plaza:c.plaza}:{})};break;

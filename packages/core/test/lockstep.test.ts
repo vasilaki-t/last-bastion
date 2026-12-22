@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {Game,type Command} from '../src';
+import {Game,ITEM_SLOTS,PACK_SLOTS,type Command} from '../src';
 import {Lockstep,type NetPeer,type Start,type Transport} from '../../debug-view/src/lockstep';
 
 const ids=['alice','bob','charlie','dana'];
@@ -87,4 +87,19 @@ describe('loss-tolerant deterministic lockstep',()=>{
   for(let i=commands.length;i<256;i++)expect(l.send({t:'guard'})).toBe(true);
   expect(l.send({t:'guard'})).toBe(false);l.publish();expect((h.states[0].net as any).cmds).toHaveLength(256);
  });
+});
+
+it('a safe recipe purchase can protect all inventory and backpack IDs across lockstep, not just nine equipped slots',()=>{
+ const h=harness(),keep=['boots','dagger','tunic','leather_armor','hood','iron_ring','amulet_vigor','vampire_fang',
+ 'quiver','crystal_shard','mana_stone','belt_strength','robe_wisdom','ring_regen'];
+ for(const g of h.games){
+  g.view(0);g.w.x[g.heroId]=0;g.w.y[g.heroId]=0;g.gold=10000;g.hero.items=['iron_sword',...keep.slice(0,8)];g.hero.backpack=keep.slice(8);g.refreshGrid();
+ }
+ expect(keep.length).toBe(ITEM_SLOTS+PACK_SLOTS-1);
+ expect(h.engines[0].send({t:'buy',item:'duelist_blade',plaza:true,keep})).toBe(true);
+ expect(h.engines[0].send({t:'buy',item:'duelist_blade',plaza:true,keep:[...keep,'wind_boots','extra']})).toBe(false);
+ for(let i=0;i<45;i++)h.round();
+ for(const g of h.games){g.view(0);expect(g.hero.items).toContain('duelist_blade');expect(g.hero.items).toHaveLength(9);expect(g.hero.backpack).toEqual(keep.slice(8));expect(g.hero.items.filter(id=>keep.includes(id)).sort()).toEqual(keep.slice(0,8).sort());}
+ expect(h.games[0].stateHash()).toBe(h.games[1].stateHash());
+ expect(h.engines.every(e=>!e.desync)).toBe(true);
 });

@@ -873,7 +873,7 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired']);
 const mineOnly = (ev: GameEvent[]) => net ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 27;
+const COOP_RULES = 28;
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -930,7 +930,7 @@ function renderLobby() {
   if (!canAuto) autoAt = 0; else if (!autoAt) autoAt = performance.now() + 3000;
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
   const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
-  $('coopMsg').textContent = blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? 'У игроков разные версии. Обновите страницу у всех.' : wrongMode ? 'Это комната другого режима. Откройте полную ссылку ведущего.' : ps.length > 4 ? 'Не больше 4 игроков.'
+  $('coopMsg').textContent = blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? 'Это комната другого режима. Откройте полную ссылку ведущего.' : ps.length > 4 ? 'Не больше 4 игроков.'
     : canAuto ? `Все готовы — старт через ${left}…`
     : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
     : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
@@ -1008,6 +1008,10 @@ async function roomGo(raw: string, create: boolean) {
     const ty = String((e as { type?: string }).type ?? (e as Error).message ?? e);
     $('coopMsg').textContent = (ty==='unavailable-id'||ty==='room-exists')?F('Такая комната уже есть. Создайте ещё раз.','Room exists. Create another.'):(ty==='peer-unavailable'||ty==='room-not-found'||ty==='host-offline')?F('Комната не найдена или ведущий не в сети.','Room not found or host offline.'):ty==='room-full'?F('Комната заполнена.','Room is full.'):ty==='match-in-progress'?F('В комнате уже идёт матч.','A match is already in progress.'):F('Связь не установилась. Проверьте адрес сервера и интернет.','Connection failed. Check the server URL and internet.');
     $('coopNet').textContent = `Версия ${__BUILD__} · ${relay?F('сервер','relay'):F('напрямую','direct')} · ${ty}`;
+    if(!relay&&(ty==='network'||ty==='timeout'||ty==='server-error')){
+      ($('relayOptions') as HTMLDetailsElement).open=true;
+      $('coopMsg').textContent=F('Прямое соединение недоступно. Попробуйте другую сеть или WSS-сервер для друзей.','Direct connection unavailable. Try another network or an existing WSS relay.');
+    }
   } finally { if(seq===roomAttempt)setJoining(false); }
 }
 const newCode = () => {
@@ -1109,10 +1113,17 @@ function frame(now: number) {
     const waiting=waitT>=2||net.desync;$('netWait').hidden=!waiting;
     if(waiting){
       const players=net.waitingFor.map(p=>F('игрок ','player ')+(p+1)).join(', ');
+      const info=transport!.connectionInfo?.();const terminal=info?.phase==='failed';
+      const awaiting=info?.waiting?.filter(p=>net!.start.players.includes(p.id)).map(p=>F('Игрок ','Player ')+(net!.start.players.indexOf(p.id)+1)+': '+p.seconds+F(' с','s')).join(' · ');
       const msg=net.desync?F('Матч остановлен: рассинхронизация.','Match stopped: synchronization mismatch.'):
+        terminal?F('Соединение завершено.','Connection ended.'):
+        info?.phase==='reconnecting'?F('Восстанавливаю связь: ','Reconnecting: ')+(info.seconds??0)+F(' с','s'):
         !transport!.connected()||net.missingPlayers.length?F('Связь с игроком потеряна.','Connection to a player lost.'):
         F('Ожидание: ','Waiting for: ')+(players||F('связь','connection'))+'…';
       const help=net.desync?F('Начните новый матч. Незавершённая победа не засчитывается.','Start a new match. Unfinished victory does not count.'):
+        terminal?F('Вернуться в этот матч уже нельзя. Начните новый; полученный опыт сохранён.','This match cannot resume. Start a new match; earned XP is kept.'):
+        info?.phase==='reconnecting'?F('Не перезагружайте вкладку. Связь восстанавливается автоматически. Попытка ','Do not reload this tab. Reconnecting automatically. Attempt ')+(info.attempt??1)+'.':
+        awaiting?F('Ждём возвращения друга в ту же вкладку. Осталось: ','Waiting for a friend to reconnect in the same tab. Time left: ')+awaiting:
         F('Игра приостановлена для всех. Если друг вернётся в ту же вкладку и связь восстановится, бой продолжится.','The match waits for all players. It resumes if your friend returns to the same tab and the connection recovers.');
       if($('netStatus').textContent!==msg)$('netStatus').textContent=msg;
       if($('netHelp').textContent!==help)$('netHelp').textContent=help;

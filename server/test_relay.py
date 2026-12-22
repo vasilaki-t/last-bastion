@@ -126,6 +126,41 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         other,o=await self.dial("create")
         self.assertEqual(o["t"],"welcome")
 
+    async def test_grace_metadata_and_voluntary_exit_finishes_active_match(self):
+        host,h=await self.dial("create")
+        guest,g=await self.dial("join")
+        self.assertEqual(h["resumeMs"],400)
+        await host.send(json.dumps({"t":"state","state":{"start":{"gid":"active","players":[h["peer"],g["peer"]]}}}))
+        await self.peers(guest,lambda p: p.get(h["peer"],{}).get("start",{}).get("gid")=="active")
+        await guest.close()
+        while True:
+            m=json.loads(await asyncio.wait_for(host.recv(),2))
+            if m.get("t")=="peers" and g["peer"] in m.get("reconnect",{}):
+                self.assertGreater(m["reconnect"][g["peer"]],0)
+                self.assertLessEqual(m["reconnect"][g["peer"]],400)
+                self.assertNotIn("token",json.dumps(m))
+                break
+        guest2,r=await self.dial("resume",peer=g["peer"],token=g["token"])
+        self.assertEqual(r,g)
+        await guest2.send(json.dumps({"t":"leave"}))
+        while True:
+            m=json.loads(await asyncio.wait_for(host.recv(),2))
+            if m.get("t")=="error":break
+        self.assertEqual(m["code"],"match-player-left")
+
+    async def test_expired_active_guest_ends_match_instead_of_waiting_forever(self):
+        host,h=await self.dial("create")
+        guest,g=await self.dial("join")
+        await host.send(json.dumps({"t":"state","state":{"start":{"gid":"active"}}}))
+        await self.peers(guest,lambda p: p.get(h["peer"],{}).get("start",{}).get("gid")=="active")
+        await guest.close()
+        while True:
+            m=json.loads(await asyncio.wait_for(host.recv(),2))
+            if m.get("t")=="error":break
+        self.assertEqual(m["code"],"match-player-left")
+        _,fresh=await self.dial("create")
+        self.assertEqual(fresh["t"],"welcome")
+
 
 if __name__=="__main__":
     unittest.main()
