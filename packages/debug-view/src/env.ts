@@ -14,7 +14,7 @@ const cone = (r: number, h: number, q = 8) => new THREE.ConeGeometry(r, h, q);
 const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d);
 const lump = (r: number) => new THREE.DodecahedronGeometry(r, 0);
 
-const STONE = 0xc9c1b0, STONE_D = 0x9a9284, ROOF = 0x2f5aa8, ROOF_D = 0x24467f, GOLD = 0xf2c14e, WOOD = 0x6a4a2a, WOOD_D = 0x4a3220, GLOW = 0xffd36a, DARK = 0x2a2420;
+const STONE = 0xc9c1b0, STONE_D = 0x9a9284, ROOF = 0x215ab5, ROOF_D = 0x183c77, GOLD = 0xf2c14e, WOOD = 0x6a4a2a, WOOD_D = 0x4a3220, GLOW = 0xffd36a, DARK = 0x2a2420;
 
 /** Ring of merlons on top of a round wall. */
 function merlons(r: number, y: number, n: number, col = STONE): Part[] {
@@ -50,6 +50,19 @@ export function bastionGeo(r: number): { stone: THREE.BufferGeometry; trim: THRE
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + Math.PI / 2 + 0.6, x = Math.cos(a) * (r + 0.35), z = Math.sin(a) * (r + 0.35);
     tr.push([T(RY(box(0.9, 1.6, 0.05), -a + Math.PI / 2), x, 2.4, z), ROOF], [T(RY(box(0.4, 0.4, 0.07), -a + Math.PI / 2 + Math.PI / 4), x, 2.5, z), GOLD]);
+  }
+  // Raised stone courses and gate detail, within the existing plinth silhouette.
+  for (const side of [-1,1]) {
+    st.push([T(box(.30,2.65,.25),side*1.10,1.70,r+.53),STONE]);
+    tr.push([T(box(.16,.08,.28),side*1.10,2.95,r+.54),GOLD]);
+    for(let i=0;i<4;i++)st.push([T(box(.42,.32,.21),side*(1.52-i*.05),.75+i*.53,r+.46),i%2?STONE:STONE_D]);
+  }
+  st.push([T(box(2.42,.36,.35),0,2.92,r+.53),STONE]);
+  tr.push([T(box(1.15,.10,.04),0,2.69,r+.72),GOLD]);
+  for(let i=0;i<3;i++)st.push([T(box(2.48+i*.14,.16,.19),0,.45-i*.10,r+.65+i*.18),i===0?STONE:STONE_D]);
+  for(const yy of [1.04,1.65,2.45])st.push([T(cyl(r+.045,r+.045,.08,16),0,yy,0),STONE_D]);
+  for(let i=0;i<4;i++){const a=i*Math.PI*.5+Math.PI*.25,x=Math.cos(a)*r,z=Math.sin(a)*r;
+    tr.push([T(cyl(1.27,1.27,.12,10),x,6.26,z),GOLD]);
   }
   return { stone: merge(st), trim: merge(tr) };
 }

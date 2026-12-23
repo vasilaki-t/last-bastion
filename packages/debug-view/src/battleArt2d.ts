@@ -1,5 +1,6 @@
 import { FLAG, KIND, SUMMON_TYPES, type Game } from '@lb/core';
 import {HUNT_BOSS_NAMES,CRYSTAL_WARDEN_NAMES} from '@lb/content';
+import {worldSprite} from './worldSprite2d';
 import { HERO_LOOKS, ENEMY_LOOKS, type Look } from './chibi';
 
 type Ctx=CanvasRenderingContext2D;
@@ -220,7 +221,7 @@ export function drawUnit2d(c:Ctx,g:Game,i:number){
   c.save();c.translate(x,y);
   const size=k===KIND.bastion?r:hero?heroArtSize(r):boss?Math.max(r,1.35):Math.max(r,.66);
   c.scale(size,size);c.lineJoin='round';c.lineCap='round';c.lineWidth=hero||boss ? .16 : .14;
-  if(k===KIND.bastion){keep(c);c.restore();return;}
+  if(k===KIND.bastion){const hx=(w.x[g.heroId]-x)/r,hy=(w.y[g.heroId]-y)/r;shadow(c,0,.25,1.17,.79);const alpha=Math.abs(hx)<1.2&&hy<.78&&hy>-1.85?.58:1;if(!worldSprite(c,'bastion',0,.82,2.25,alpha))keep(c);c.restore();return;}
   shadow(c,0,.50,.86,.40);
   if(hero||boss||w.flags[i]&FLAG.elite){
     c.beginPath();c.ellipse(0,.17,1.02,.88,0,0,Math.PI*2);

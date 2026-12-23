@@ -1,10 +1,11 @@
 import type { ChapterDef, MapDef } from '@lb/content';
 import { lanterns, trees } from '@lb/core';
+import {worldSprite} from './worldSprite2d';
 
 type Theme=ChapterDef['theme'];
 type VisualTheme=Theme|'crystal';
 const palette:Record<VisualTheme, readonly [string,string,string,string,string,string,string,string]>={
-  meadow:['#29422e','#354c34','#4d442e','#87704c','#6f5c44','#ab9069','#315a40','#6e9361'],
+  meadow:['#5d8740','#82a04c','#6e7141','#9f8459','#777365','#b5aa93','#335d38','#8eb163'],
   winter:['#4d656d','#63818b','#374c55','#9aabac','#627b80','#b4c8cc','#35555e','#acced0'],
   crystal:['#263a56','#3b5574','#1c2c48','#84a8c3','#384c6c','#94c2da','#356e9f','#b0ebff'],
   ash:['#433438','#60433b','#422d2e','#82624b','#6d5148','#ad8774','#5e4a4b','#92716a'],
@@ -38,7 +39,7 @@ function terrainPattern(c:CanvasRenderingContext2D,theme:VisualTheme,kind:TileKi
   }else for(let i=0;i<(kind==='road'?240:185);i++){
     const x=rand()*128,y=rand()*128;g.globalAlpha=kind==='road'?.09+rand()*.22:.12+rand()*.26;
     g.fillStyle=i%4?(kind==='ground'?light:paving):edge;
-    g.fillRect(x|0,y|0,1+Math.floor(rand()*4),1+Math.floor(rand()*3));
+    if(kind==='ground'){g.beginPath();g.ellipse(x,y,1+rand()*3,1+rand()*1.3,rand()*Math.PI,0,Math.PI*2);g.fill();}else g.fillRect(x|0,y|0,1+Math.floor(rand()*4),1+Math.floor(rand()*3));
   }
   g.globalAlpha=1;
   const pattern=c.createPattern(tile,'repeat');if(pattern&&typeof pattern.setTransform==='function'){
@@ -63,7 +64,7 @@ export function drawStoryGround(c:CanvasRenderingContext2D,m:MapDef,theme:Theme)
 export function drawFountain2d(c:CanvasRenderingContext2D,m:MapDef){
  const {x,y,radius:r}=m.fountain;c.save();c.translate(x,y);
  c.fillStyle='rgba(90,170,255,.16)';c.strokeStyle='#7fc8e8aa';c.lineWidth=.13;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();c.stroke();
- const basin=Math.min(r*.72,2.6);c.fillStyle='#16282a99';c.beginPath();c.ellipse(.16,.22,basin*1.07,basin*.97,0,0,Math.PI*2);c.fill();
+ const basin=Math.min(r*.72,2.6);if(worldSprite(c,'fountain',0,basin*.64,basin*1.85)){c.restore();return;}c.fillStyle='#16282a99';c.beginPath();c.ellipse(.16,.22,basin*1.07,basin*.97,0,0,Math.PI*2);c.fill();
  c.fillStyle='#878d84';c.strokeStyle='#364b50';c.lineWidth=.18;c.beginPath();c.arc(0,0,basin,0,Math.PI*2);c.fill();c.stroke();
  c.fillStyle='#35677e';c.strokeStyle='#a0d6dc';c.lineWidth=.12;c.beginPath();c.arc(0,0,basin*.79,0,Math.PI*2);c.fill();c.stroke();
  c.strokeStyle='#7bb9cd';c.lineWidth=.10;for(const k of [.43,.62]){c.beginPath();c.arc(0,0,basin*k,-.15,Math.PI*1.6);c.stroke();}
@@ -75,6 +76,7 @@ export function drawStoryObstacles(c:CanvasRenderingContext2D,m:MapDef,theme:The
   for(const {x,y,r} of m.crystals??[]){
     if(Math.abs(x-hx)>wx+r||Math.abs(y-hy)>wy+r)continue;
     c.save();c.translate(x,y);
+    if(worldSprite(c,'ore',0,r*.7,2*r)){c.restore();continue;}
     c.fillStyle='#172a4895';c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();
     c.strokeStyle='#94dbea77';c.lineWidth=.10;c.stroke();
     const pts=[[-.8,-.12],[-.48,-.77],[.28,-.9],[.88,-.05],[.58,.72],[-.46,.68]];
@@ -88,6 +90,7 @@ export function drawStoryObstacles(c:CanvasRenderingContext2D,m:MapDef,theme:The
     if(Math.abs(x-hx)>wx+2||Math.abs(y-hy)>wy+2)continue;
     const r=(round?1:.85)*s;
     c.save();c.translate(x,y);c.lineWidth=.10;
+    if(theme==='meadow'&&!m.crystals){const alpha=Math.abs(hx-x)<r*1.25&&hy<y+r*.7&&hy>y-r*2.5?.55:1;const id=round?'oak':'pine';if(worldSprite(c,id,0,r*.65,r*2.15,alpha)){c.restore();continue;}}
     c.fillStyle='#17202192';c.beginPath();c.ellipse(.11,.14,r*1.13,r*.91,0,0,Math.PI*2);c.fill();
     c.fillStyle=deep;c.strokeStyle='#22292a';c.beginPath();
     if(theme==='ash'||theme==='desert'){

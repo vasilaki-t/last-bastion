@@ -299,8 +299,8 @@ export class Renderer3D {
     if(m.islands)addSunkenScenery(G,mat=>decorate(mat,true,{value:0},true));
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
-    const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(m.crystals?0x39547c:desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(m.crystals?0x283c65:desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(m.crystals?0x627fab:desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
-    const dirt = new THREE.Color(m.crystals?0x8cacc8:desert ? 0xa8845a : swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(m.crystals?0x4e739c:desert ? 0xb8925e : swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(m.crystals?0x263956:desert ? 0xb08048 : swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
+    const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(m.crystals?0x39547c:desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x78ad43), c2 = new THREE.Color(m.crystals?0x283c65:desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x468137), c3 = new THREE.Color(m.crystals?0x627fab:desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0xa0c95b), tmp = new THREE.Color();
+    const dirt = new THREE.Color(m.crystals?0x8cacc8:desert ? 0xa8845a : swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xd2b17c), dirtD = new THREE.Color(m.crystals?0x4e739c:desert ? 0xb8925e : swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0xa38656), rock = new THREE.Color(m.crystals?0x263956:desert ? 0xb08048 : swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
@@ -396,7 +396,7 @@ export class Renderer3D {
       }
     }
     edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; if(!m.islands)G.add(edgeStones);else edgeStones.dispose(); // only a few stones: keep the roads clean
-    const pm = mat(m.crystals?0x8198b5:desert ? 0xe1c99c : swamp ? 0x9c9f82 : winter ? 0xaab6cb : ash ? 0x997968 : 0xceba95);
+    const pm = mat(m.crystals?0x8198b5:desert ? 0xe1c99c : swamp ? 0x9c9f82 : winter ? 0xaab6cb : ash ? 0x997968 : 0xb9b2a4);
     // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
     pm.onBeforeCompile = sh => {
       sh.uniforms.uSnow = { value: winter ? 1 : 0 };
@@ -410,7 +410,7 @@ export class Renderer3D {
           float W = 2.6, r = length(vW.xz), ring = floor(r / W), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
           float n = max(6.0, floor(r * 1.6)), seg = a * n + ring * 0.5, id = floor(seg);
           float gr = min(min(fract(r / W), 1.0 - fract(r / W)) * W, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
-          diffuseColor.rgb *= 0.93 + h21(vec2(id, ring)) * 0.1;
+          diffuseColor.rgb *= 0.86 + h21(vec2(id, ring)) * 0.22;
           diffuseColor.rgb *= mix(0.86, 1.0, smoothstep(0.04, 0.14, gr));
           float trim = 1.0 - smoothstep(0.12, 0.22, min(abs(r - uPlazaR * 0.78), abs(r - uPlazaR * 0.94)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.38, 0.21), trim * 0.46);
@@ -530,8 +530,8 @@ export class Renderer3D {
       const parts: [THREE.BufferGeometry, number][] = [
         [new THREE.RingGeometry(farm.radius - 0.22, farm.radius, 48).rotateX(-Math.PI / 2).translate(0, 0.16, 0), 0xffce43]
       ];
-      for (const side of [-1, 1]) for (let i = -4; i <= 4; i++) {
-        const x = i * 0.54, z = side * 3.6;
+      for (const side of [-1, 1]) for(let row=0;row<3;row++) for (let i = -4; i <= 4; i++) {
+        const x = i * 0.54, z = side * (2.55+row*.52);
         parts.push([new THREE.CylinderGeometry(0.055, 0.09, 0.9, 5).translate(x, 0.45, z), 0xb99531],
           [new THREE.OctahedronGeometry(0.24).scale(1, 1.8, 1).translate(x, 1, z), 0xffda55]);
       }
