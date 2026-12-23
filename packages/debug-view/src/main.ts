@@ -9,6 +9,7 @@ import {GAUNTLET_SHARE_PARAM,gauntletShareLink,parseGauntletShare,parseGauntletS
 import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {AUTO_TRAIN_KEY,nextTrainingCommand} from './trainingGuide';
+import {planPermanentStats} from './permanentAllocation';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
 import {guildJourney} from './guildJourney';
@@ -3230,17 +3231,20 @@ function renderRealm(){
   const balanceNote=continuing&&!save.expedition?.soloBalance?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
   const perks={str:'здоровье',agi:'броня и скорость атак',int:'мана и сила умений'};
+  const allocation=planPermanentStats(p,realmHero.value,h.style??'balanced'),allocationText=STAT_KEYS.filter(k=>allocation.delta[k]>0).map(k=>F(labels[k],k==='str'?'Strength':k==='agi'?'Agility':'Intellect')+' +'+allocation.delta[k]).join(' · ');
   $('realmStats').innerHTML=`<div class="realmHeroProfile">${portrait?'<img src="'+portrait+'" alt="">':''}<div><b>${escapeHtml(hero.name)}</b><small>${ROLE[realmHero.value]?.[0]??''}</small><small>Основная характеристика: ${labels[hero.primary]}</small></div></div>${balanceNote?'<small class="realmNext">'+escapeHtml(balanceNote)+'</small>':''}${aimNote?'<small>'+escapeHtml(aimNote)+'</small>':''}<b>Уровень походов ${n+1} · свободно очков: ${free}</b><progress aria-label="До следующего уровня" max="${next?next-floor:1}" value="${next?h.xp-floor:1}"></progress><small>${next?'Опыт '+h.xp+' / '+next:'Высший уровень · '+h.xp+' опыта'} · не более ${EXPEDITION_STAT_CAP} на характеристику</small>
   ${next?`<small class="realmNext">До нового очка: ${next-h.xp} опыта</small>`:''}
   <div class="realmGrid">${STAT_KEYS.map(k=>`<button type="button" data-realm-stat="${k}" ${k===hero.primary?'data-primary="true"':''} ${free<1||h.bonus[k]>=EXPEDITION_STAT_CAP?'disabled':''}>${labels[k]} +${h.bonus[k]}<small>${perks[k]}</small>${k===hero.primary?'<small class="realmPrimary">+ урон атаки</small>':''}</button>`).join('')}</div>
+  <button type="button" data-realm-stat="auto" ${free<1||save?'disabled':''}>${F('Распределить свободные очки','Allocate unspent points')}</button><small id="realmAllocationPreview">${save?F('Текущий поход сохраняет прежние характеристики.','The active run keeps its old attributes.'):allocationText?F('По выбранной сборке: ','For selected build: ')+allocationText:F('Нет свободных очков.','No unspent points.')}</small>
   <button type="button" data-realm-stat="reset" ${STAT_KEYS.every(k=>!h.bonus[k])?'disabled':''}>Перераспределить очки</button>
   <small>+20 опыта за 5-ю волну, +25 за 10-ю, +55 за победу (на сложном и в Аду +70). Одна награда за этап в каждом походе.</small>`;
   const style=h.style??'balanced',paths=!continuing||save.expedition?.gear===1?expeditionGearPaths(content.items,realmHero.value,style):[];
   const gear=paths.length?paths.map(p=>p[0]):chapterEquipment(content.items,realmHero.value,1,style);
-  const estimate=heroStats({...newHero(hero,content,false),items:gear.map(i=>i.id)},content);
+  const permanent=continuing?(save.expedition?.bonus[0]??h.bonus):h.bonus;
+  const estimate=heroStats({...newHero(hero,content,false),items:gear.map(i=>i.id),bookStats:permanent},content);
   const previewStats=hero.primary==='int'?[[F('Сила умений','Spell power'),Math.round(estimate.spellPower*100)+'%'],[F('Откат','Cooldown reduction'),Math.round(estimate.cdr*100)+'%']]:[[F('Урон атаки/с','Attack damage/s'),Math.round(estimate.damage*(1+estimate.attackSpeed)/estimate.interval).toString()]];
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
-  const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
+  const metrics='<small>'+F('С учётом постоянных характеристик. ','Includes permanent attributes. ')+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
   renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();renderGuildPatrol();
 }
@@ -3370,7 +3374,8 @@ $('realmStats').addEventListener('click',e=>{
   const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-realm-stat]');
   if(!b||b.disabled)return;
   const k=b.dataset.realmStat, p=loadExpedition();
-  const next=changeStat(p,realmHero.value,k==='reset'?null:k as typeof STAT_KEYS[number]);
+  if(k==='auto'&&savedRun(true))return;
+  const next=k==='auto'?planPermanentStats(p,realmHero.value).profile:changeStat(p,realmHero.value,k==='reset'?null:k as typeof STAT_KEYS[number]);
   if(next!==p && !writeExpedition(next)){$('realmMsg').textContent='Браузер не сохранил изменения.';return;}
   if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
   renderRealm();
