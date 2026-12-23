@@ -1,7 +1,7 @@
 import {readTitanTrophies,mergeTitanTrophies,improveTitanTrophies,trophyMastery,type TitanTrophies} from './titanTrophies';
 import {codexRoster} from './enemyCodex';
 import {content,type StatKey} from '@lb/content';
-import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, CONTRACT_IDS, contractUnlocked, contractSeals, evaluateContract, readContractMedals, type ContractMedals, type ContractProgress, type ExpeditionBonus, EXPEDITION_ROUTES,readRouteRecords,contractTier,routeUnlocked,type ExpeditionRouteId,type RouteRecords,readEquipmentStyle,type EquipmentStyle,evaluateHeroFeats,type HeroFeatFacts,type ContractTier } from '@lb/core';
+import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, CONTRACT_IDS, partyContract, contractUnlocked, contractSeals, evaluateContract, readContractMedals, type ContractMedals, type ContractId, type ContractProgress, type ExpeditionBonus, EXPEDITION_ROUTES,readRouteRecords,contractTier,routeUnlocked,type ExpeditionRouteId,type RouteRecords,readEquipmentStyle,type EquipmentStyle,evaluateHeroFeats,type HeroFeatFacts,type ContractTier } from '@lb/core';
 
 export const EXPEDITION_KEY='lb_expedition_v1';
 export const ASCENT=[20,50,90,140,200,280,370,470,580,700,830,980] as const;
@@ -13,7 +13,19 @@ const names=Object.keys(content.heroes);
 export type HeroFeatMedals=Partial<Record<'signature'|'counter',ContractTier>>;
 export const featMedals=(raw:unknown):HeroFeatMedals=>{const out:HeroFeatMedals={};if(raw&&typeof raw==='object')for(const k of ['signature','counter'] as const){const v=(raw as Record<string,unknown>)[k];if(v===1||v===2||v===3||v===4)out[k]=v;}return out;};
 export const heroFeatMastery=(h:ExpeditionHero)=>20*((h.feats?.signature??0)+(h.feats?.counter??0));
-export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; routes?:RouteRecords; style?:EquipmentStyle;feats?:HeroFeatMedals;trophies?:TitanTrophies};
+export type RegionalContractMedals=Partial<Record<ExpeditionRouteId,ContractMedals>>;
+export const regionalContractEligible=(route:ExpeditionRouteId,id:ContractId)=>!partyContract(id)&&!(route==='sunken'&&(id==='scout'||id==='champion'));
+export const regionalContractCount=(h:ExpeditionHero,route?:ExpeditionRouteId)=>EXPEDITION_ROUTES.filter(r=>!route||r.id===route).reduce((n,r)=>n+CONTRACT_IDS.filter(id=>regionalContractEligible(r.id,id)&&!!h.regionalMedals?.[r.id]?.[id]).length,0);
+export const regionalContractTotal=(route?:ExpeditionRouteId)=>EXPEDITION_ROUTES.filter(r=>!route||r.id===route).reduce((n,r)=>n+CONTRACT_IDS.filter(id=>regionalContractEligible(r.id,id)).length,0);
+export function readRegionalContractMedals(raw:unknown,global:ContractMedals):RegionalContractMedals{
+ const out:RegionalContractMedals={};if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+ for(const {id:route} of EXPEDITION_ROUTES){
+  const value=(raw as Record<string,unknown>)[route],medals:ContractMedals={};if(!value||typeof value!=='object'||Array.isArray(value))continue;
+  for(const id of CONTRACT_IDS){const tier=(value as Record<string,unknown>)[id];if(regionalContractEligible(route,id)&&(tier===1||tier===2||tier===3||tier===4)&&tier<=(global[id]??0))medals[id]=tier;}
+  if(Object.keys(medals).length)out[route]=medals;
+ }return out;
+}
+export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; regionalMedals?:RegionalContractMedals; routes?:RouteRecords; style?:EquipmentStyle;feats?:HeroFeatMedals;trophies?:TitanTrophies};
 export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>; codex?:string[]};
 export const emptyExpedition=():ExpeditionProfile=>({version:1,heroes:{}});
 export const heroBuild=(p:ExpeditionProfile,id:string):ExpeditionHero=>Object.prototype.hasOwnProperty.call(p.heroes,id)?p.heroes[id]!:{xp:0,bonus:emptyBonus(),claims:{}};
@@ -41,8 +53,8 @@ export function parseExpedition(text:string|null):ExpeditionProfile|null {
       if(h.claims&&typeof h.claims==='object')for(const [key,v] of Object.entries(h.claims).slice(-MAX_RUNS)) {
         if(/^[a-z0-9]{8,36}$/.test(key)&&typeof v==='number'&&Number.isInteger(v)&&v>0&&v<8)claims[key]=v;
       }
-      const medals=readContractMedals(h.medals),routes=readRouteRecords(h.routes),style=readEquipmentStyle(h.style),feats=featMedals(h.feats),trophies=readTitanTrophies(h.trophies);
-      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...(style?{style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{})};
+      const medals=readContractMedals(h.medals),routes=readRouteRecords(h.routes),style=readEquipmentStyle(h.style),feats=featMedals(h.feats),trophies=readTitanTrophies(h.trophies),regionalMedals=readRegionalContractMedals(h.regionalMedals,medals);
+      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{}),...(Object.keys(regionalMedals).length?{regionalMedals}:{}),...(Object.keys(routes).length?{routes}:{}),...(style?{style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{})};
     }
     return p;
   }catch{return null;}
@@ -87,20 +99,25 @@ export function mergeExpedition(a:ExpeditionProfile,b:ExpeditionProfile):Expedit
     const routes:RouteRecords={};for(const {id:key} of EXPEDITION_ROUTES){const best=Math.max(src.routes?.[key]??0,own.routes?.[key]??0);if(best)routes[key]=best as 1|2|3|4;}
     const feats:HeroFeatMedals={};for(const key of ['signature','counter'] as const){const n=Math.max(src.feats?.[key]??0,own.feats?.[key]??0);if(n)feats[key]=n as ContractTier;}
     const trophies=mergeTitanTrophies(own.trophies??{},src.trophies??{});
-    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{})});
+    const regionalMedals:RegionalContractMedals={};
+    for(const {id:route} of EXPEDITION_ROUTES){const row:ContractMedals={};for(const id of CONTRACT_IDS){const n=Math.max(own.regionalMedals?.[route]?.[id]??0,src.regionalMedals?.[route]?.[id]??0);if(n&&regionalContractEligible(route,id)&&n<=(medals[id]??0))row[id]=n as ContractTier;}if(Object.keys(row).length)regionalMedals[route]=row;}
+
+    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(regionalMedals).length?{regionalMedals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{})});
   }
   return awardCodex(out,b.codex??[]);
 }
 
 // A contract earns permanent seals only when beating a hero's existing best tier.
 // The monotonic record makes reopening/import/replay idempotent without touching XP.
-export function awardContract(p:ExpeditionProfile,hero:string,result:ContractProgress|undefined){
- if(!result||!names.includes(hero)||!CONTRACT_IDS.includes(result.id)||![1,2,3,4].includes(result.tier))return {profile:p,gain:0};
+export function awardContract(p:ExpeditionProfile,hero:string,result:ContractProgress|undefined,route?:ExpeditionRouteId){
+ if(!result||!names.includes(hero)||!CONTRACT_IDS.includes(result.id)||![1,2,3,4].includes(result.tier))return {profile:p,gain:0,regionalGain:0};
  const h=heroBuild(p,hero),medals=h.medals??{};
- if(!contractUnlocked(result.id,medals)||!evaluateContract(result.id,result.tier,result).completed)return {profile:p,gain:0};
- const gain=result.tier-(medals[result.id]??0);
- if(gain<=0)return {profile:p,gain:0};
- return {profile:withHero(p,hero,{...h,medals:{...medals,[result.id]:result.tier}}),gain};
+ if(!contractUnlocked(result.id,medals)||!evaluateContract(result.id,result.tier,result).completed)return {profile:p,gain:0,regionalGain:0};
+ const gain=Math.max(0,result.tier-(medals[result.id]??0)),eligible=!!route&&EXPEDITION_ROUTES.some(r=>r.id===route)&&regionalContractEligible(route,result.id);
+ const regionalGain=eligible?Math.max(0,result.tier-(h.regionalMedals?.[route!]?.[result.id]??0)):0;
+ if(!gain&&!regionalGain)return {profile:p,gain:0,regionalGain:0};
+ const regionalMedals=regionalGain?{...h.regionalMedals,[route!]:{...h.regionalMedals?.[route!],[result.id]:result.tier}}:h.regionalMedals;
+ return {profile:withHero(p,hero,{...h,medals:gain?{...medals,[result.id]:result.tier}:medals,...(regionalMedals?{regionalMedals}:{})}),gain,regionalGain};
 }
 
 // Account-wide access: build one favorite hero or combine existing progression, not grind every class again.

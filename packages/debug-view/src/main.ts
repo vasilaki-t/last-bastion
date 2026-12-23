@@ -61,7 +61,7 @@ import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, pickPassPrep, type QuickBuyChoice } from './quickBuy';
-import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex,awardTitanTrophies } from './expeditionProfile';
+import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, regionalContractEligible,regionalContractCount,regionalContractTotal, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex,awardTitanTrophies } from './expeditionProfile';
 import {codexEntries,codexRole,codexAdvice,codexRoster} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP,TITAN_TRIAL_XP,TITAN_SEAL_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
@@ -3409,27 +3409,28 @@ $('realmContractGoal').onclick=e=>{
  tip(contractName(c.id)+' · '+contractGuideDetail(n)+(partyContract(c.id)?' · '+contractPartyDetail(c):''),7);
 };
 function earnContract(g:Game){
- const result=g.expeditionContract();if(g.expedition?.friendChallenge!==undefined||!result||!result.completed)return {gain:0,saved:true};
- const next=awardContract(loadExpedition(),g.heroClassOf(net?me:0),result);
- return next.gain?{gain:next.gain,saved:writeExpedition(next.profile)}:{gain:0,saved:true};
+ const result=g.expeditionContract();if(g.expedition?.friendChallenge!==undefined||!result||!result.completed)return {gain:0,regionalGain:0,saved:true};
+ const next=awardContract(loadExpedition(),g.heroClassOf(net?me:0),result,!net&&g.playerCount===1?g.expedition?.route??'meadow':undefined);
+ return next.gain||next.regionalGain?{gain:next.gain,regionalGain:next.regionalGain,saved:writeExpedition(next.profile)}:{gain:0,regionalGain:0,saved:true};
 }
-function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
+function renderContractResult(g:Game,receipt:{gain:number;regionalGain:number;saved:boolean}){
  const p=g.expeditionContract(),el=$('endContract');el.hidden=!p;if(!p)return;
  el.dataset.outcome=p.completed&&receipt.saved?'completed':'failed';
  const head=document.createElement('b'),detail=document.createElement('small');
- head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
+ head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):receipt.regionalGain?F('Новый знак региона · ','New regional mark · ')+routeName(g.expedition?.route??'meadow'):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
  detail.textContent=p.id==='fortifier'||p.id==='arsenal'||p.id==='recon'||p.id==='interceptor'?contractRule(p.id)+' · '+contractLiveText({...p,failed:false}):partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
+ if(receipt.regionalGain&&receipt.saved)detail.textContent+=F(' · Знак региона: +',' · Regional mark: +')+receipt.regionalGain;
  el.replaceChildren(head,detail);
 }
 function renderContractFollowup(g:Game,saved:boolean){
  const p=g.expeditionContract(),e=g.expedition;
  if(!p||!e||net||g.playerCount!==1||e.friendChallenge!==undefined||partyContract(p.id))return;
- const hero=g.heroClassOf(0),profile=loadExpedition(),medal=heroBuild(profile,hero).medals?.[p.id]??0,next=contractFollowup(p,medal,saved);
+ const hero=g.heroClassOf(0),profile=loadExpedition(),medal=heroBuild(profile,hero).regionalMedals?.[e.route??'meadow']?.[p.id]??heroBuild(profile,hero).medals?.[p.id]??0,next=contractFollowup(p,medal,saved);
  if(!next)return;
  const el=$('endContract'),note=document.createElement('small');note.className='contractFollowup';
- if(next==='all'){note.textContent=F('Высший ранг печати уже получен. Можно выбрать другой контракт.','Highest seal rank earned. Choose another contract if you wish.');el.append(note);return;}
+ if(next==='all'){note.textContent=F('Высший ранг в этом регионе уже получен. Можно выбрать другой контракт или карту.','Highest rank in this region earned. Choose another contract or map.');el.append(note);return;}
  const difficulty=DIFFICULTY_IDS[next.tier-1],route=e.route??'meadow';
- note.textContent=next.retry?F('Повтори тот же контракт: постоянный прогресс героя сохранён.','Retry the same contract: permanent hero progress is retained.'):F('Следующий ранг печати: сложность выше. Подготовка перед боем.','Next seal rank: a higher difficulty. Prepare before starting.');
+ note.textContent=next.retry?F('Повтори тот же контракт: постоянный прогресс героя сохранён.','Retry the same contract: permanent hero progress is retained.'):F('Следующий ранг в этом регионе: сложность выше. Подготовка перед боем.','Next regional rank: a higher difficulty. Prepare before starting.');
  const b=document.createElement('button');b.type='button';b.className='contractFollowupButton';b.dataset.contractContinue=difficulty;
  b.textContent=(next.retry?F('Повторить: ','Retry: '):F('Следующий ранг: ','Next rank: '))+t(content.difficulty[difficulty].name);
  b.onclick=()=>{
@@ -3493,7 +3494,7 @@ function renderRealmWorld(){
  $('realmRouteChoices').innerHTML=EXPEDITION_ROUTES.map(r=>{
   const unlocked=routeUnlocked(r.id,world),best=h.routes?.[r.id]??0;
   const note=unlocked?(best?F('Пройдено: ','Cleared: ')+t(content.difficulty[DIFFICULTY_IDS[best-1]].name):F('Ещё не пройдено','Not cleared yet')):(best?F('Пройдено с друзьями · ','Cleared with friends · '):'')+(r.id==='sunken'?F('Пройти пять земель одним героем: '+world.cleared+'/5','Clear five regions with one hero: '+world.cleared+'/5'):F(`${r.seals} печатей или ${r.xp} XP`,`${r.seals} seals or ${r.xp} XP`));
-  return `<button type="button" data-route="${r.id}" data-theme="${r.id}" aria-pressed="${r.id===current}" ${!unlocked||saved?'disabled':''}><b>${escapeHtml(routeName(r.id))}</b><small>${escapeHtml(note)}</small></button>`;
+  return `<button type="button" data-route="${r.id}" data-theme="${r.id}" aria-pressed="${r.id===current}" ${!unlocked||saved?'disabled':''}><b>${escapeHtml(routeName(r.id))}</b><small>${escapeHtml(note)}</small><small>${escapeHtml(F('Знаки ','Marks ')+regionalContractCount(h,r.id)+'/'+regionalContractTotal(r.id))}</small></button>`;
  }).join('');
  $('realmRoutePreview').innerHTML=expeditionMapArt(current,displayLocale()!=='ru-RU');
  T('realmRouteHazard',routeHazard(current));
@@ -3504,25 +3505,27 @@ function renderRealmWorld(){
 }
 $('realmRouteChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-route]');if(!b||b.disabled)return;
- selectedRoute=EXPEDITION_ROUTES.find(r=>r.id===b.dataset.route)?.id??'meadow';renderRealmWorld();
+ selectedRoute=EXPEDITION_ROUTES.find(r=>r.id===b.dataset.route)?.id??'meadow';renderRealmWorld();renderRealmContracts();
 });
 function renderRealmContracts(){
  const h=heroBuild(loadExpedition(),realmHero.value),medals=h.medals??{},seals=contractSeals(medals);
  const saved=savedRun(true),tier=contractTier(realmDiff.value)??1;
- if(selectedContract&&!contractUnlocked(selectedContract,medals))selectedContract=undefined;
+ const route=saved?.expedition?.route??selectedRoute;
+ if(selectedContract&&(!contractUnlocked(selectedContract,medals)||!saved&&!partyContract(selectedContract)&&!regionalContractEligible(route,selectedContract)))selectedContract=undefined;
  T('realmContractTitle',F('Путь героя · контракты','Hero journey · contracts'));
  const rank=seals>=10?F('Чемпион','Champion'):seals>=6?F('Ветеран','Veteran'):seals>=3?F('Страж','Warden'):F('Новобранец','Recruit');
- T('realmMedals',rank+' · '+F(`Печати ${seals}/${CONTRACT_IDS.length*4}`,`Seals ${seals}/${CONTRACT_IDS.length*4}`));
+ T('realmMedals',rank+' · '+F(`Печати ${seals}/${CONTRACT_IDS.length*4}`,`Seals ${seals}/${CONTRACT_IDS.length*4}`)+' · '+F('Знаки земель ','Regional marks ')+regionalContractCount(h)+'/'+regionalContractTotal());
  const current=saved?saved.expedition?.contract:selectedContract;
  const choices=$('realmContractChoices');
  choices.innerHTML=[undefined,...CONTRACT_IDS].map(id=>{
-  const locked=!!id&&!contractUnlocked(id,medals),best=id?medals[id]??0:0;
+  const noCamp=!!id&&!partyContract(id)&&!regionalContractEligible(route,id),locked=!!id&&!contractUnlocked(id,medals),best=id?medals[id]??0:0,regional=id?h.regionalMedals?.[route]?.[id]??0:0;
   const name=id?contractName(id)+(partyContract(id)?' 👥':''):F('Обычный поход','Regular expedition');
   const rule=id?contractRule(id):F('Без дополнительного условия','No extra objective');
-  const medal=id?locked?F('Откроется за три контракта','Unlock: complete all three'):F(`Рекорд ${best}/4 · +${Math.max(0,tier-best)} печатей`,`Best ${best}/4 · +${Math.max(0,tier-best)} seals`):'';
-  return `<button type="button" data-contract="${id??''}" aria-pressed="${id===current}" ${locked||saved?'disabled':''}><b>${escapeHtml(name)}</b><small>${escapeHtml(rule)}</small>${medal?'<small>'+escapeHtml(medal)+'</small>':''}</button>`;
+  const medal=id?noCamp?F('В этой крепости нет лагеря.','This keep has no neutral camp.'):locked?F('Откроется за три контракта','Unlock: complete all three'):F(`Рекорд ${best}/4 · +${Math.max(0,tier-best)} печатей`,`Best ${best}/4 · +${Math.max(0,tier-best)} seals`):'';
+  return `<button type="button" data-contract="${id??''}" aria-pressed="${id===current}" ${locked||saved||noCamp?'disabled':''}><b>${escapeHtml(name)}</b><small>${escapeHtml(rule)}</small>${medal?'<small>'+escapeHtml(medal)+'</small>':''}${id&&!noCamp&&!partyContract(id)?'<small>'+escapeHtml(F('Знак '+routeName(route)+' ','Mark '+routeName(route)+' ')+regional+'/4')+'</small>':''}</button>`;
  }).join('');
  T('realmContractInfo',saved?F('Контракт текущего похода нельзя поменять.','The active expedition contract cannot be changed.'):F('Печати сохраняются у героя и открывают испытание чемпиона; обычный опыт походов и очки характеристик тоже начисляются. В группе «Мастер арсенала» — личное испытание, остальные — общие.','Seals stay with your hero and unlock Champion Trial; regular expedition XP and attribute points still apply. Arsenal Master is personal; other group objectives are shared.'));
+ if(!saved)$('realmContractInfo').textContent+=F(' Знаки земель отмечают новые соло-победы с контрактами на каждой карте. Они не дают дополнительные печати или боевые статы.',' Regional marks record new solo contract victories on each map. They do not grant extra seals or combat stats.');
  if(current==='fortifier')$('realmContractInfo').textContent+=F(' Сохрани золото на две разные башни и одно улучшение; разрушение башни не отменяет её постройку.',' Save gold for two different towers and one upgrade; a destroyed tower still counts as built.');
  if(current==='arsenal')$('realmContractInfo').textContent+=F(' Снабженец заполнит комплект и затем перекуёт предметы; расходники и рюкзак не считаются.',' Quartermaster fills the loadout then reforges gear; consumables and backpack do not count.');
  const groupOnly=partyContract(selectedContract);
