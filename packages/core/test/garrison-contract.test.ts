@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {Game,emptyBonus,KIND,FLAG,evaluateContract,type ExpeditionRun} from '../src';
 import {awardContract,emptyExpedition,heroBuild} from '../../debug-view/src/expeditionProfile';
-import {contractNext} from '../../debug-view/src/contractGuide';
+import {contractNext,guardReadiness} from '../../debug-view/src/contractGuide';
 import {persist,track,resume,clearSave} from '../../debug-view/src/save';
 const e:ExpeditionRun={id:'garrison123',bonus:[emptyBonus()],route:'meadow',contract:'garrison',tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1};
 it('counts only actual started waves with at least two living paid guards; replacement preserves credit',()=>{
@@ -46,4 +46,14 @@ it('marks impossible garrison early without ending the fight, and remains compat
  g.wave=8;expect(g.expeditionContract()?.garrison?.remaining).toBe(2);expect(g.expeditionContract()?.failed).toBe(false);
  g.wave=9;expect(g.expeditionContract()?.garrison?.remaining).toBe(1);expect(g.expeditionContract()?.failed).toBe(true);
  expect(g.state).toBe('playing');
+});
+
+it('uses the second healthiest live paid guard, not the weakest third guard, to flag risk',()=>{
+ const g=new Game(47,'warrior',undefined,{expedition:e});g.gold=1e5;
+ for(let i=0;i<2;i++){g.push({t:'guard'});g.step();}
+ const [first,second]=[...g.guards.keys()];g.w.hp[second]=g.w.maxHp[second]*.30;
+ expect(guardReadiness(g)).toMatchObject({second:30,atRisk:true});
+ expect(contractNext(g.expeditionContract()!,false,guardReadiness(g).atRisk)).toBe('protectGuard');
+ g.push({t:'guard'});g.step();expect(guardReadiness(g)).toMatchObject({second:100,atRisk:false});
+ g.damage(first,1e9,-1);expect(guardReadiness(g).atRisk).toBe(true);
 });

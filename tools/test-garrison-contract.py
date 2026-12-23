@@ -25,6 +25,17 @@ with sync_playwright() as p:
  pg.wait_for_function("()=>__g().expeditionContract().garrison.waves.length===1")
  assert '1/2' in goal.inner_text()
  assert ('Жди волну' if locale=='ru-RU' else 'Await wave') in goal.inner_text()
+ pg.evaluate("()=>{const g=__g();const id=[...g.guards.keys()][1];g.w.hp[id]=g.w.maxHp[id]*0.25;g.nextWaveIn=1e6;}")
+ pg.wait_for_function("()=>document.querySelector('#realmContractGoal').textContent.includes("+repr('Защити големов' if locale=='ru-RU' else 'Protect guards')+")")
+ assert '25%' in goal.inner_text()
+ gold=pg.evaluate("()=>__g().gold")
+ goal.click();pg.locator('#shop').wait_for(state='visible')
+ assert ('Пост 2: 25%' if locale=='ru-RU' else 'Post 2: 25%') in guard.inner_text()
+ assert pg.evaluate("()=>__g().gold")==gold
+ guard.click();pg.wait_for_function("()=>__g().guards.size===3")
+ pg.locator('#shop [data-act="close"]').click()
+ pg.wait_for_function("()=>document.querySelector('#realmContractGoal').textContent.includes("+repr('Жди волну' if locale=='ru-RU' else 'Await wave')+")")
+
  # The ninth wave leaves one opportunity with one credit, not yet failed.
  pg.evaluate("()=>{const g=__g();g.wave=9;g.nextWaveIn=1e6}")
  pg.wait_for_function("()=>document.querySelector('#realmContractGoal').textContent.includes(" + repr('последний шанс' if locale=='ru-RU' else 'last chance') + ")")
