@@ -7,13 +7,17 @@ export const EXPEDITION_CURVE_PEAK:Record<string,readonly[number,number]> = {
 export const EXPEDITION_SUPPORT_PEAK:Record<string,readonly[number,number]>={easy:[2.80,2.25],normal:[3.10,2.50],hard:[3.67,2.95],hell:[4.47,3.64]};
 export const EXPEDITION_ROLES_PEAK:Record<string,readonly[number,number]>={easy:[3.08,2.46],normal:[3.25,2.62],hard:[3.59,2.89],hell:[4.47,3.64]};
 export const EXPEDITION_GEAR_PEAK:Record<string,readonly[number,number]>={easy:[3.00,2.40],normal:[3.40,2.73],hard:[3.70,3.00],hell:[4.38,3.57]};
+/** Regional Hell calibration applies only to new explicitly versioned solo runs.
+ * Keep waves 1–3, the general peak table, other maps, group and legacy runs intact. */
+export const EXPEDITION_HELL_REGIONAL_PEAK:Record<string,readonly[number,number]>={meadow:[4.29,3.43],swamp:[4.60,3.78]};
+export function regionalHellCurve(route:string|undefined,difficulty:string){return difficulty==='hell'&&Object.hasOwn(EXPEDITION_HELL_REGIONAL_PEAK,route??'meadow');}
 export const EXPEDITION_ROUTE_PRESSURE:Record<string,number>={meadow:1,winter:1.08,ash:1,swamp:.96,desert:.86,sunken:.96};
 /** The frontier's restricted bridges change solo and party survival differently.
  * Only the sixth route with the current equipment revision uses these calibrated coefficients. Older peak tables retain the generic route factor. */
 export const EXPEDITION_SUNKEN_SOLO_PRESSURE:Record<string,number>={easy:1.12,normal:1.04,hard:1.08,hell:1.00};
 export const EXPEDITION_SUNKEN_GROUP_PRESSURE:Record<string,number>={easy:.92,normal:.94,hard:.96,hell:1.04};
-export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number){
- const peak=(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
+export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number,regionalHell=false){
+ const peak=regionalHell&&gear&&regionalHellCurve(route,difficulty)?EXPEDITION_HELL_REGIONAL_PEAK[route??'meadow']:(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
  const factor=override??(route==='sunken'&&gear?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1,k=Math.min(1,Math.max(0,(wave-3)/7));
  const peakHp=Math.max(base.enemyHp,peak[0]*factor),peakDmg=Math.max(base.enemyDmg,peak[1]*factor);
  return {enemyHp:base.enemyHp+(peakHp-base.enemyHp)*k,enemyDmg:base.enemyDmg+(peakDmg-base.enemyDmg)*k};
