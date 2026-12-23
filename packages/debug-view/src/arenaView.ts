@@ -5,6 +5,7 @@ import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, ARENA_CUPS, ARENA_G
 import { getLocale, t } from './localization';
 import {ARENA_BADGES,ARENA_BADGE_INFO,earnedArenaBadges} from './arenaBadges';
 import { itemIcon } from './itemIcons';
+import {practiceForecast} from './arenaForecast';
 const GEAR_ART:Record<GearId,string>={blade:'iron_sword',axe:'battle_axe',vest:'tunic',plate:'titan_plate',ring:'iron_ring',amulet:'amulet_vigor',fang:'vampire_maw',swift:'wind_blade',wall:'fortress_wall',light:'shadow_veil',sigil:'sage_crown',focus:'tome_power',legend_blade:'inferno_blade',legend_plate:'glacier_plate',legend_charm:'bastion_crown'};
 
 // Turn logs may contain several sentences, each with its own translation pattern.
@@ -56,7 +57,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
   const persist=()=>{try{localStorage.setItem(ARENA_KEY,JSON.stringify(profile));unavailable=false;}catch{unavailable=true;}};
   const portrait=(key:string, cls='')=>art[key]?'<img class="'+cls+'" src="'+escape(art[key])+'" alt="">':'';
   function render(keepFocus?:string) {
-    const turnsOpen=root.querySelector<HTMLDetailsElement>('.ar-turn-history:not(.ar-archive .ar-turn-history)')?.open??false,archiveOpen=root.querySelector<HTMLDetailsElement>('.ar-archive')?.open??false;
+    const turnsOpen=root.querySelector<HTMLDetailsElement>('.ar-turn-history:not(.ar-archive .ar-turn-history):not(.ar-forecast)')?.open??false,archiveOpen=root.querySelector<HTMLDetailsElement>('.ar-archive')?.open??false,forecastOpen=root.querySelector<HTMLDetailsElement>('.ar-forecast')?.open??false;
     const id=profile.hero, p=profile.heroes[id], h=ARENA_HEROES[id], f=p.fight, active=f?.status==='active', pending=gauntletPending(p);
     const slot=opponentIndex(p),rival=ARENA_ENEMIES[slot],cup=arenaCup(f?.cup),stats=combatStats(id,p,undefined,pending||active&&!!f?.gauntlet);
     const skill=skillName(id,p.alt), skillTip=skillHint(id,p.alt), effect=expandedStyle(id,p.alt)?.effect, extra=campaignXp(id), total=arenaTotalXp(p)+extra;
@@ -83,6 +84,8 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         ['quick','Быстрый удар',cup?.id==='precision'?(en?'Cup rule: disabled':'По правилу кубка недоступен'):attackHint(1,stats.damage),()=>allowed(id,p,'quick')],['heavy','Тяжёлый удар',cup?.id==='discipline'?(en?'Cup rule: disabled':'По правилу кубка недоступен'):attackHint(3,stats.damage+9),()=>allowed(id,p,'heavy')],
         ['guard','Защита',cup?.id==='tempo'?(en?'½ damage, +2 stamina':'½ урона, +2 выносл.'):'½ урона, +1 выносл.',()=>true],['skill',aim?'Отменить прицел':skill,f.cooldown?(en?'Ready next turn':'Готов через ход'):f.stamina<3?'Не хватает сил':f.dragon?'Дракончик уже в бою':!allowed(id,p,'skill')?'Слишком далеко':'3 силы',()=>allowed(id,p,'skill')],
       ];
+      const forecast=practiceForecast(id,p),actionNames:Record<ArenaAction,string>={advance:en?'Advance':'Вперёд',retreat:en?'Retreat':'Назад',quick:en?'Quick strike':'Быстрый удар',heavy:en?'Heavy strike':'Тяжёлый удар',guard:en?'Guard':'Защита',skill:skill};
+      const forecastHtml=forecast.length?'<details class="ar-turn-history ar-forecast" '+(forecastOpen?'open':'')+'><summary>'+(en?'Training: compare possible moves':'Тренировка: сравнить варианты хода')+'</summary><small>'+(en?'One-turn forecast, no move is made. Only available in unranked practice.':'Прогноз одного хода, действие не выполняется. Только в тренировке без наград.')+'</small>'+forecast.map(r=>'<article data-ar-forecast="'+r.action+(r.cell===undefined?'':':'+r.cell)+'"><b>'+escape(actionNames[r.action]+(r.cell===undefined?'':(en?' · cell ':' · клетка ')+(r.cell+1)))+'</b><small>'+(en?'Your HP ':'Твои ОЗ ')+f.hp+' → '+r.hp+' · '+(en?'Enemy HP ':'ОЗ врага ')+f.enemyHp+' → '+r.enemyHp+'</small><small>'+(en?'Stamina ':'Силы ')+f.stamina+' → '+r.stamina+' · '+(en?'Distance ':'Дистанция ')+gap+' → '+r.gap+(r.status==='won'?' · '+(en?'Victory':'Победа'):r.status==='lost'?' · '+(en?'Defeat':'Поражение'):r.status==='draw'?' · '+(en?'Draw':'Ничья'):'')+'</small></article>').join('')+'</details>':'';
       const meter=(name:string,val:number,m:number)=>`<div class="ar-meter"><span>${name} <b>${val}/${m}</b></span><progress max="${m}" value="${val}"></progress></div>`;
       const row=Array.from({length:7},(_,i)=>{
         const player=i===f.p, enemy=i===f.e, dragon=i===f.dragon?.cell, target=aim&&canAim(p,i);
@@ -100,7 +103,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       <div class="ar-actions-help">${advice}</div>
       <div class="ar-actions">${list.map(([act,name,hint,ok])=>`<button type="button" data-ar="act:${act}" ${ok()?'':'disabled'} title="${act==='skill'?skillTip:hint}">${name}<small>${hint}</small></button>`).join('')}</div>
       <p class="ar-skill-help">${skillTip}${effect?` · ${en?'Base hit':'Базовый удар'}: ${stats.damage+effect.bonus} ${en?'damage':'урона'}`:''}</p>
-      <p class="ar-log" role="status">${escape(arenaLog(f.log))}</p>`;
+      <p class="ar-log" role="status">${escape(arenaLog(f.log))}</p>${forecastHtml}`;
     } else if(pending&&f?.gauntlet){
       const limit=combatStats(id,p,undefined,true);
       const next=ARENA_GAUNTLET.opponents[f.gauntlet.stage+1];
