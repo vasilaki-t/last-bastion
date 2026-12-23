@@ -2,7 +2,7 @@ import {realmRoster,ROSTER_FILTERS,type RosterFilter} from './realmRoster';
 import {COMPANION_RECORD_KEY,companionRecordId,companionResult,readCompanionRecords,mergeCompanionRecords,compareCompanion} from './companionRecords';
 import {newCompanionTraining,companionCommands,recommendedCompanion,type CompanionOrder,type CompanionPlan} from './companionTraining';
 import {STORY_SNAPSHOTS_KEY,readStoryEntries,emptyStoryEntries,captureStoryEntry,storyReplayBase} from './storySnapshots';
-import {STORY_ROSTER_KEY,readStoryRoster,storyForHero,persistStorySelection,rosterWithActive,emptyStoryRoster} from './storyRoster';
+import {STORY_ROSTER_KEY,readStoryRoster,storyForHero,persistStorySelection,reconcileIdleStory,rosterWithActive,emptyStoryRoster} from './storyRoster';
 import {storyChallengePlan,type StoryChallengeGoal} from './storyChallenge';
 import {STORY_CAMPAIGN_RECORD_KEY,campaignRecordId,readCampaignRecords,improveCampaignRecord,campaignStageRecords,campaignCleanCount} from './campaignRecords';
 import {storyControlAction,sameStoryAction,type StoryControl,type StoryAction} from './storyControl';
@@ -4321,8 +4321,21 @@ function rememberFifth(p:FifthCheckpoint|null){
   refreshStoryLaunch();
   return !fifthStorageLimited;
 }
+function syncIdleStoryStorage(){
+  if(fifth||fifthBreak)return false;
+  const sync=reconcileIdleStory(fifthMemory,fifthExpectedActive,store().getItem(FIFTH_KEY));
+  if(sync.kind==='conflict'){fifthStorageConflict=true;fifthStorageLimited=true;return false;}
+  if(sync.kind==='updated'){
+    fifthMemory=sync.memory;fifthExpectedActive=sync.expected;
+    fifthStorageConflict=false;fifthStorageLimited=!canPersistRun();
+    fifthNotice='';fifthLastReplay=null;fifthPracticeRetry=null;
+    refreshStoryLaunch();return true;
+  }
+  return false;
+}
 function selectStoryHero(hero:string){
   if(!Object.hasOwn(content.heroes,hero)||fifth||fifthBreak)return;
+  syncIdleStoryStorage();
   if(fifthMemory?.hero===hero){openFifth();return;}
   const next=storyForHero(store(),hero)??{version:1,guided:true,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
   // A failed switch must not leave the old hero's only in-memory checkpoint behind.
@@ -4533,7 +4546,7 @@ function renderFifthEnding(p:FifthCheckpoint|null){
   }));
 }
 function openFifth(){
-  renderFifthRecap();
+  syncIdleStoryStorage();renderFifthRecap();
   const p=fifthMemory, stage=p?.stage??0, m=fifthMission(stage), choice=m?.choice, pickRoute=!!(p?.stage===2&&p.smith&&p.healer);
   const reward=$('fifthReward') as HTMLSelectElement;
   $('fifthRewardLabel').hidden=!(p?.guided&&stage===1&&(p.smith||p.healer));
@@ -5394,6 +5407,7 @@ $('fifthReset').onclick=()=>{
 };
 $('fifthPlay').onclick=continueFifth;
 function continueFifth(){
+  if(syncIdleStoryStorage()){openFifth();return;}
   const hero=fifthHero.value;
   if(!fifthMemory&&storyForHero(store(),hero)){selectStoryHero(hero);return;}
   let p=fifthMemory??{version:1,guided:true,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
@@ -5479,7 +5493,7 @@ $('fifthEvac').onclick=()=>{
 };
 $('fifthExit').onclick=()=>{if(fifth?.practice||detachedStoryStage!==null){finishFifth();return;}if(fifth?.bonusActive){fifth.skipBonus();finishFifth();return;}fifthNotice=fifthMemory?.openingSaved?F('Кузнец спасён. Продолжить можно с этой точки.','Blacksmith rescued. You can continue from here.'):F('Текущий этап начнётся заново. Пройденные этапы сохранены.','The current stage will restart. Completed stages are saved.');leaveFifth();};
 $('fifthOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();exitFifthSheet();}});
-addEventListener('storage',e=>{if((e.key===FIFTH_KEY||e.key===STORY_ROSTER_KEY)&&!fifth){fifthMemory=readFifth(store().getItem(FIFTH_KEY));refreshStoryLaunch();if(!$('fifthOv').hidden)openFifth();}});
+addEventListener('storage',e=>{if((e.key===FIFTH_KEY||e.key===STORY_ROSTER_KEY)&&!fifth){syncIdleStoryStorage();refreshStoryLaunch();if(!$('fifthOv').hidden)openFifth();}});
 addEventListener('lb-language-change',()=>{
   if(!$('fifthOv').hidden)openFifth();
   refreshStoryLaunch();

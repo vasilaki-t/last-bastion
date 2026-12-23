@@ -45,3 +45,13 @@ export function persistStorySelection(s:Store,previous:FifthCheckpoint|null,next
   return false;
  }
 }
+
+/** Reconcile an idle story menu with the latest stored branch. Never replace
+ * in-memory progress which could not be saved, or adopt malformed data. */
+export function reconcileIdleStory(memory:FifthCheckpoint|null,expected:string|null,actual:string|null){
+ if(actual===expected)return {kind:'unchanged' as const,memory,expected};
+ const durable=readFifth(expected),fresh=readFifth(actual);
+ if(JSON.stringify(memory)!==JSON.stringify(durable)||(actual!==null&&!fresh))
+   return {kind:'conflict' as const,memory,expected};
+ return {kind:'updated' as const,memory:fresh,expected:actual};
+}

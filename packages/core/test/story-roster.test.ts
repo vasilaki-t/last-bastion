@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {FIFTH_KEY,FifthBattle} from '../../debug-view/src/fifthStrike';
 import {academyCheckpoint} from '../../debug-view/src/academy';
-import {STORY_ROSTER_KEY,readStoryRoster,persistStorySelection,storyForHero} from '../../debug-view/src/storyRoster';
+import {STORY_ROSTER_KEY,readStoryRoster,persistStorySelection,storyForHero,reconcileIdleStory} from '../../debug-view/src/storyRoster';
 import {applyBackup,exportBackup,planBackup,readBackup} from '../../debug-view/src/profileBackup';
 class Mem{
  m=new Map<string,string>();fail=false;
@@ -59,4 +59,18 @@ it('never poisons the campaign archive with invalid stage data',()=>{
  const active=s.getItem(FIFTH_KEY),roster=s.getItem(STORY_ROSTER_KEY);
  expect(persistStorySelection(s,old,{...old,carry:undefined},active)).toBe(false);
  expect(s.getItem(FIFTH_KEY)).toBe(active);expect(s.getItem(STORY_ROSTER_KEY)).toBe(roster);
+});
+
+it('adopts fresh saves in an idle menu with no unsaved changes, including deletion',()=>{
+ const a=academyCheckpoint('mage',3),b=academyCheckpoint('warrior',3),old=JSON.stringify(a),fresh=JSON.stringify(b);
+ expect(reconcileIdleStory(a,old,fresh)).toEqual({kind:'updated',memory:b,expected:fresh});
+ expect(reconcileIdleStory(a,old,null)).toEqual({kind:'updated',memory:null,expected:null});
+ const s=new Mem();s.setItem(FIFTH_KEY,fresh);
+ const sync=reconcileIdleStory(a,old,fresh);
+ expect(persistStorySelection(s,sync.memory,b,sync.expected)).toBe(true);
+});
+it('retains unsaved stage progress and rejects malformed external data rather than clobbering memory',()=>{
+ const a=academyCheckpoint('mage',3),b={...a,stage:a.stage+1},old=JSON.stringify(a),external=JSON.stringify({...a,seed:a.seed+1});
+ expect(reconcileIdleStory(b,old,external)).toEqual({kind:'conflict',memory:b,expected:old});
+ expect(reconcileIdleStory(a,old,'{}')).toEqual({kind:'conflict',memory:a,expected:old});
 });
