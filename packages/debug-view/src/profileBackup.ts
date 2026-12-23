@@ -1,3 +1,4 @@
+import {STORY_CAMPAIGN_RECORD_KEY,readCampaignRecords,mergeCampaignRecords} from './campaignRecords';
 import {content,campaignHeroesV4} from '@lb/content';
 import {PROFILE_KEY,readProfile,type Profile} from './mastery';
 import {ARENA_KEY,ARENA_HEROES,ARENA_CUPS,gauntletPending,readArena,type ArenaSave,type ArenaProgress,type ArenaHero} from './arena';
@@ -19,7 +20,7 @@ import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './s
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
 export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,TITAN_GAUNTLET_KEY,REGIONAL_ACADEMY_KEY,
-  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
+  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
 export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
@@ -89,6 +90,7 @@ function canonical(key:BackupKey,raw:string):unknown|null{
     case FRIEND_CHALLENGE_KEY:return v.version===1&&Array.isArray(v.records)?{version:1,records:readChallengeRecords(raw)}:null;
     case HISTORY_KEY:return v.version===1&&Array.isArray(v.runs)?{version:1,runs:readHistory(raw)}:null;
     case RECORDS_KEY:return readPersonalRecords(raw);
+    case STORY_CAMPAIGN_RECORD_KEY:return v.version===1&&object(v.scores)?{version:1,scores:readCampaignRecords(raw)}:null;
     case STORY_REPLAY_RECORD_KEY:return v.version===1&&object(v.scores)?{version:1,scores:readReplayRecords(raw)}:null;
     case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':
       return v.version===1&&object(v.byHero)?{version:1,byHero:readFrostRecords(raw)}:null;
@@ -162,6 +164,7 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case FRIEND_CHALLENGE_KEY:{const a=readChallengeRecords(before),p=readChallengeRecords(incoming);let records=a;for(const r of p)records=recordChallenge(records,r.code,r.score,r.at);historyCount+=records.filter(r=>!a.some(x=>x.code===r.code)).length;result={version:1,records};break;}
       case HISTORY_KEY:{const a=readHistory(before),p=readHistory(incoming);let merged=a;for(const row of p)merged=appendRun(merged,row);historyCount=merged.filter(r=>!a.some(x=>x.id===r.id)).length;result={version:1,runs:merged.slice(0,HISTORY_LIMIT)};break;}
       case RECORDS_KEY:result=mergePersonalRecords(readPersonalRecords(before),readPersonalRecords(incoming));break;
+      case STORY_CAMPAIGN_RECORD_KEY:result={version:1,scores:mergeCampaignRecords(readCampaignRecords(before),readCampaignRecords(incoming))};break;
       case STORY_REPLAY_RECORD_KEY:{let scores=readReplayRecords(before);for(const [id,v] of Object.entries(readReplayRecords(incoming)))if(v)scores=improveReplayRecord(scores,id,v)??scores;result={version:1,scores};break;}
       case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':result={version:1,byHero:minMerge(readFrostRecords(before),readFrostRecords(incoming))};break;
       case TACTIC_KEY:result=mergeTactics(readTactics(before)!,readTactics(incoming)!);break;

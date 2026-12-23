@@ -1,3 +1,4 @@
+import {STORY_CAMPAIGN_RECORD_KEY,campaignRecordId,readCampaignRecords,improveCampaignRecord,campaignStageRecords,campaignCleanCount} from './campaignRecords';
 import {storyControlAction,sameStoryAction,type StoryControl,type StoryAction} from './storyControl';
 import {contractFollowup,contractNext,type ContractNext} from './contractGuide';
 import {DefenseReturnIntent,defenseCanReturn,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
@@ -1373,7 +1374,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour){rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
+    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;if(primary.stage>fifth.checkpoint.stage)recordMainCampaignClear(fifth);fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour){if(detachedStoryStage===null&&!fifthReplayReturn)recordMainCampaignClear(fifth);rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
   }
   pumpGroundGuide();
   if(fifthBreak?.remaining!=null&&!document.hidden){
@@ -3704,7 +3705,7 @@ const fifthChapter=(stage:number)=>{const m=fifthMission(stage);return m?fifthTe
 let fifthReplayReturn:FifthCheckpoint|null=null;
 let detachedStoryStage:number|null=null;
 let fifthLastReplay:FifthCheckpoint|null=null;
-let fifthPrimarySaved=false;
+let fifthPrimarySaved=false,fifthCampaignRecorded=false,fifthCampaignBest=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthPracticeFell=false;
 let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='',fifthStorageLimited=!canPersistRun();
@@ -3887,6 +3888,22 @@ function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoi
 }
 const frostTime=(ms:number)=>(ms/1000).toLocaleString(displayLocale(),{maximumFractionDigits:1})+F(' с','s');
 const replayScoreText=(s:ReplayScore)=>F(`падений: ${s.falls} · ${frostTime(s.ms)}`,`falls: ${s.falls} · ${frostTime(s.ms)}`);
+function savedCampaignRecords(){try{return readCampaignRecords(store().getItem(STORY_CAMPAIGN_RECORD_KEY));}catch{return {};}}
+function recordMainCampaignClear(b:FifthBattle){
+ if(fifthCampaignRecorded||b.practice||b.checkpoint.sunken||detachedStoryStage!==null||fifthReplayReturn)return;
+ fifthCampaignRecorded=true;
+ const id=campaignRecordId(b.checkpoint,b.smith,b.healer);
+ if(!id)return;
+ const prev=b.checkpoint.openingRecap,score={falls:run.deaths+(prev?.falls??0),ms:Math.max(1,Math.round(b.g.tick*b.g.dt*1000)+(prev?.ms??0))};
+ try{
+   const next=improveCampaignRecord(savedCampaignRecords(),id,score);
+   if(next){store().setItem(STORY_CAMPAIGN_RECORD_KEY,JSON.stringify({version:1,scores:next}));fifthCampaignBest=true;}
+ }catch{}
+}
+function campaignVariantName(id:string){
+ const names:Record<string,string>={same:'',short:F('тропа кузнеца','Blacksmith route'),sheltered:F('тропа лекаря','Healer route'),ridge:F('гребень','Ridge'),both:F('оба спасены','Both rescued'),smith:F('кузнец','Blacksmith'),healer:F('лекарь','Healer'),provisions:F('припасы','Supplies'),scouts:F('разведка','Scouts'),flank:F('обход','Flank'),'flank-provisions':F('обход + припасы','Flank + supplies'),'flank-scouts':F('обход + разведка','Flank + scouts')};
+ return names[id]??'';
+}
 function savedReplayRecords(){try{return readReplayRecords(store().getItem(STORY_REPLAY_RECORD_KEY));}catch{return {};}}
 function logReplayWin(p:FifthCheckpoint,score:ReplayScore){
   try{
@@ -4077,7 +4094,7 @@ function openFifth(){
     const key=fifthChapter(i), old=groups.get(key);
     if(old)old.last=i;else groups.set(key,{first:i,last:i});
   }
-  const replayRecords=savedReplayRecords();
+  const replayRecords=savedReplayRecords(),campaignRecords=savedCampaignRecords();
   const previouslyOpen=new Set(Array.from($('fifthJournalList').querySelectorAll<HTMLDetailsElement>('details[open]')).map(d=>d.dataset.chapter));
   $('fifthJournalList').replaceChildren(...Array.from(groups,([name,{first,last}])=>{
     const li=document.createElement('li'), complete=stage>last, current=stage>=first&&stage<=last;
@@ -4085,7 +4102,8 @@ function openFifth(){
     section.open=current||previouslyOpen.has(String(first));
     const summary=document.createElement('summary');
     const total=last-first+1,done=Math.max(0,Math.min(total,stage-first));
-    summary.textContent=name+' · '+done+'/'+total;
+    const clean=p?campaignCleanCount(campaignRecords,p.hero,first,last):0;
+    summary.textContent=name+' · '+done+'/'+total+(clean?F(` · без падений ${clean}/${total}`,` · flawless ${clean}/${total}`):'');
     if(current)li.setAttribute('aria-current','step');
     if(complete)li.dataset.done='1';
     const list=document.createElement('ol');
@@ -4099,6 +4117,15 @@ function openFifth(){
       if(p?.stars?.includes(i))status.textContent+=' ★';
       if(i<stage&&marchChoice(i,p?.marches)==='flank')status.textContent+=' · '+fifthText(marchDef(i)!.name);
       row.append(title,status);
+      if(p){
+        const scores=campaignStageRecords(campaignRecords,p.hero,i);
+        for(const {variant,score} of scores){
+          const record=document.createElement('small');record.className='fifthCampaignBest';
+          record.textContent=F('Кампания: ','Campaign: ')+(campaignVariantName(variant)?campaignVariantName(variant)+' · ':'')+
+            (score.falls===0?F('Без падений','Flawless'):F(`Падений: ${score.falls}`,`Falls: ${score.falls}`))+' · '+frostTime(score.ms);
+          row.append(record);
+        }
+      }
       const replay=fifthReplayCheckpoint(p,i);
       if(replay){
         const names={
@@ -4285,7 +4312,7 @@ function finishFifth(){
     const gold=fifth.intercepts*INTERCEPT_GOLD;
     fifthNotice+=' '+F(`Перехваты: +${gold} золота.`,`Intercept bonuses: +${gold} gold.`);
   }
-  if(next) rememberFifth(next);
+  if(next){recordMainCampaignClear(fifth);if(fifthCampaignBest)fifthNotice+=' '+F('Личный результат кампании сохранён.','Personal campaign record saved.');rememberFifth(next);}
   showFifthBreak(next?'won':'lost');
 }
 let quickLearnGame:Game|null=null,quickLearnTick=-1;
@@ -4853,7 +4880,7 @@ function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();if(academy){academyNotice=F('Не удалось открыть испытание.','Could not open the trial.');openAcademy();}else openFifth();return;
   }
-  detachedStoryStage=replayStage;fifthPrimarySaved=false;
+  detachedStoryStage=replayStage;fifthPrimarySaved=false;fifthCampaignRecorded=false;fifthCampaignBest=false;
   closeFifth();unlockAudio();
   game=fifth.g;activeGauntletFight=gauntlet??null;if(gauntlet){game.w.hp[game.heroId]=Math.max(1,game.w.maxHp[game.heroId]*gauntlet.hp/GAUNTLET_FULL);game.mana=game.maxMana()*gauntlet.mana/GAUNTLET_FULL;}float=[];rings=[];bolts=[];joy=null;acc=0;speed=1;tut.step=-1;
   run.dmg=run.gold=run.deaths=0;run.start=performance.now();
