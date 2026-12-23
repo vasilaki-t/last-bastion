@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {content} from '@lb/content';
-import {Game,emptyBonus,ITEM_SLOTS,PACK_SLOTS,type ExpeditionRun} from '../src';
-import {purchasePreview} from '../../debug-view/src/purchasePreview';
+import {Game,emptyBonus,ITEM_SLOTS,PACK_SLOTS,heroStats,applyBoons,type Stats,type ExpeditionRun} from '../src';
+import {purchasePreview,purchaseStatDelta} from '../../debug-view/src/purchasePreview';
 const exp:ExpeditionRun={id:'previewbuy01',bonus:[emptyBonus()],tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,regionalBalance:1,heroBalance:1};
 const make=()=>{const g=new Game(42,'warrior',undefined,{difficulty:'normal',expedition:exp});g.gold=1e6;g.storyShopChapter=5;return g;};
 it('preview matches actual purchase price, consumed parts and inventory for every accessible item',()=>{
@@ -16,4 +16,21 @@ it('shows full recipe fee and missing costs, reuses owned parts, and prevents bl
  const part=r.recipe!.components[0];g.hero.items.push(part);const reused=purchasePreview(g,r);expect(reused.use).toContain(part);expect(reused.cost!).toBeLessThan(preview.cost!);const gold=g.gold;expect(g.buy(r.id,true)).toBe(true);expect(gold-g.gold).toBe(reused.cost);expect(g.hero.items.length).toBe(reused.equipped);
  const full=make();full.hero.items=Array(ITEM_SLOTS).fill('boots');full.hero.backpack=Array(PACK_SLOTS).fill('boots');const p=purchasePreview(full,r);expect(p.block).toBe('slots');expect(full.buy(r.id,true)).toBe(false);
  const second=make();second.hero.items=['boots'];expect(purchasePreview(second,second.item('boots')!).block).toBe('unique');expect(purchasePreview(second,second.item('wind_boots')!).block).not.toBe('unique');
+});
+
+it('manual item delta equals real equipped stats for all heroes, including crafting, rank upgrades and backpack',()=>{
+ const actual=(g:Game)=>applyBoons(heroStats(g.hero,g.c,g.tick<=g.mobilityThroughTick),g.hero.boons,g.c.stats.critCap);
+ for(const cls of Object.keys(content.heroes)){
+  const g=new Game(42,cls,undefined,{difficulty:'normal',expedition:exp});g.gold=1e6;g.storyShopChapter=5;
+  let checked=0;
+  for(const id of ['boots','wind_boots','reaper_blade','swift_blade','mana_crystal','ring_regen','shield','battle_axe','reaper_blade']){
+   const it=g.item(id);if(!it||!g.atShop(it.shop,true)||(it.chapter??1)>g.shopChapter)continue;
+   const p=purchasePreview(g,it),before=actual(g),inventory=JSON.stringify(g.hero),money=g.gold,d=purchaseStatDelta(g,it,p);
+   expect(JSON.stringify(g.hero)).toBe(inventory);expect(g.gold).toBe(money);
+   if(!g.buy(id,true))continue;
+   if(d){const after=actual(g);for(const k of Object.keys(before) as (keyof Stats)[])expect(d[k]??0,id+' '+cls+' '+k).toBeCloseTo(after[k]-before[k],7);checked++;}
+  }
+  expect(checked).toBeGreaterThan(1);
+ }
+ const full=make();full.hero.items=Array(ITEM_SLOTS).fill('boots');const item=full.c.items.find(it=>!it.recipe&&!it.consumable&&!full.hero.items.includes(it.id)&&full.atShop(it.shop,true))!;const p=purchasePreview(full,item);expect(p.destination).toBe('backpack');expect(purchaseStatDelta(full,item,p)).toEqual({});expect(full.buy(item.id,true)).toBe(true);
 });

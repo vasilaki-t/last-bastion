@@ -30,7 +30,7 @@ import {AUTO_SCROLL_KEY,autoScrollEligible,scrollSupplyCommand} from './scrollSu
 import {AUTO_MANA_KEY,autoManaEligible,manaSupplyCommand} from './manaSupply';
 import {BossProgressTracker} from './bossProgress';
 import {planPermanentStats} from './permanentAllocation';
-import {purchasePreview} from './purchasePreview';
+import {purchaseStatDelta,purchasePreview} from './purchasePreview';
 import {HERO_LEAGUE_TRIALS,heroLeagueTrial,heroLeagueMedal,heroLeagueProgress} from './heroLeague';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
@@ -1914,6 +1914,7 @@ function renderShop() {
     const lv = g.hero.itemLevels[i.id] ?? 1, up = i.levels && owned(i.id);
     const plan = !up && i.recipe ? g.recipePlan(i,keep) : null;
     const purchase=purchasePreview(g,i,keep),price=purchase.cost;
+    const netStats=purchaseStatDelta(g,i,purchase);
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
     const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.id===MANA_DRAUGHT&&g.manaBelt?F('250 маны за 5 с · отдельный подсумок '+g.manaDraughts()+'/'+MANA_BELT_MAX+' · откат '+MANA_BELT_COOLDOWN+' с','250 mana over 5s · separate pouch '+g.manaDraughts()+'/'+MANA_BELT_MAX+' · cooldown '+MANA_BELT_COOLDOWN+'s')+(g.manaDraughtAllowance()===null?'':F(' · Осталось купить: ',' · Purchases left: ')+g.manaDraughtAllowance()):i.id === RETURN_SCROLL ? `К бастиону за ${RETURN_CHANNEL.toLocaleString(displayLocale())} с. Движение и урон прерывают. Перезарядка ${RETURN_COOLDOWN} с · до ${i.stack} в стопке${g.scrollBelt?F(' · отдельный подсумок '+g.returnScrolls()+'/'+i.stack,' · separate pouch '+g.returnScrolls()+'/'+i.stack):''}` : i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${BOOTS.has(i.id) ? ' · скорость только от лучшей пары' : ''}${i.active ? '. Активный' : ''}`;
     const replaced = plan?.use.length === 1 && i.recipe?.components.length === 1 && plan.use[0] === i.recipe.components[0] ? g.item(plan.use[0]) : undefined;
@@ -1924,7 +1925,7 @@ function renderShop() {
     const reason=purchase.block?{maxed:F('Все уровни куплены','All levels bought'),unique:F('Уже есть уникальный предмет','Unique item already owned'),stack:F('Стопка заполнена','Stack is full'),supply:F('Запас зелий на этот поход исчерпан','Potion supply for this expedition exhausted'),boots:F('Уже есть обувь: улучшите или продайте её','Boots owned: upgrade or sell them'),slots:F('Нет свободного слота для результата','No free slot for the result')}[purchase.block]:'';
     const recipeDetails=plan?'<em class="purchaseBreakdown" data-recipe-total="'+purchase.cost+'">'+escapeHtml(F('Полная цена: ','Total cost: ')+purchase.cost+F(' з. = сборка ',' g = assembly ')+purchase.fee+F(' + недостающие части ',' + missing parts ')+purchase.missing)+(purchase.use.length?' · '+escapeHtml(F('Будут использованы: ','Will consume: ')+purchase.use.map(id=>t(g.item(id)?.name??id)).join(', ')):'')+'</em>':'';
     const slotDetails=reason?'<em class="purchaseBlock">'+escapeHtml(reason)+'</em>':purchase.destination==='backpack'?'<em class="purchaseBreakdown">'+escapeHtml(F('Предмет попадёт в рюкзак ','Item goes to backpack ')+purchase.packed+'/'+PACK_SLOTS)+'</em>':plan?'<em class="purchaseBreakdown">'+F('После покупки: ','After purchase: ')+purchase.equipped+'/'+ITEM_SLOTS+' · '+F('рюкзак ','backpack ')+purchase.packed+'/'+PACK_SLOTS+'</em>':'';
-    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}${recipeDetails}${slotDetails}`, price, !purchase.block&&!(i.id===MANA_DRAUGHT&&g.manaBelt&&!g.inPlaza()&&g.nearShop()!==i.shop));
+    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}${recipeDetails}${slotDetails}${netStats?previewNet(netStats):''}`, price, !purchase.block&&!(i.id===MANA_DRAUGHT&&g.manaBelt&&!g.inPlaza()&&g.nearShop()!==i.shop));
   };
   const previewGain=(choice:QuickBuyChoice)=>{
     const specs:readonly [keyof QuickBuyChoice['delta'],string,string,number][]=[
@@ -1946,6 +1947,15 @@ function renderShop() {
     });
     if(choice.item.active&&choice.kind!=='upgrade'&&gains.length<3)gains.push(`<span>${F('Активное умение','Active skill')}</span>`);
     return gains.length?`<em class="quickDelta">${gains.join(' · ')}</em>`:'';
+  };
+  const previewNet=(delta:QuickBuyChoice['delta'])=>{
+    const specs:readonly [keyof QuickBuyChoice['delta'],string,string,number][]=[['str','СИЛ','STR',1],['agi','ЛОВ','AGI',1],['int','ИНТ','INT',1],['hp','ОЗ','HP',1],['damage','Урон','Damage',1],['armor','Броня','Armor',1],['spellPower','Сила умений','Spell power',100],['attackSpeed','Скорость атак','Attack speed',100],['maxMana','Мана','Mana',1],['moveSpeed','Бег','Move speed',1],['crit','Крит','Crit',100],['lifesteal','Вампиризм','Life steal',100],['spellVamp','Маг. вампиризм','Spell vamp',100],['cdr','Откат','Cooldown reduction',100],['hpRegen','Реген. ОЗ','HP regen',1],['manaRegen','Реген. маны','Mana regen',1],['bastionArmorAura','Броня базы','Bastion armor',1],['bash','Оглушение','Bash',100],['splash','Урон по области','Splash',100],['splashRadius','Радиус','Splash radius',1],['critMult','Множитель крита','Crit multiplier',1]];
+    const primary=g.hero.def.primary,priority=primary==='int'?['int','spellPower','maxMana','cdr']:primary==='agi'?['agi','damage','attackSpeed','crit']:['str','damage','hp','armor'];
+    const rows=specs.filter(([key])=>Math.abs(delta[key]??0)>1e-6).sort((a,b)=>{
+      const n=(k:string)=>priority.includes(k)?priority.indexOf(k):99;return n(a[0])-n(b[0]);});
+    if(!rows.length)return '<em class="purchaseNet">'+F('Надетые характеристики не изменятся','Equipped stats unchanged')+'</em>';
+    const chosen=[...rows.filter(([k])=>(delta[k]??0)>0).slice(0,3),...rows.filter(([k])=>(delta[k]??0)<0).slice(0,3)];
+    return '<em class="purchaseNet">'+F('Итог после покупки: ','Net after purchase: ')+chosen.map(([k,ru,en,m])=>{const v=delta[k]!,n=v*m;return '<span data-net-stat="'+k+'" data-net-value="'+v+'" style="color:'+(v<0?'#ff987d':'#a7df9e')+'">'+F(ru,en)+' '+(n>0?'+':'')+n.toLocaleString(displayLocale(),{maximumFractionDigits:2})+(m===100?F(' п.п.',' pp'):'')+'</span>';}).join(' · ')+(rows.length>chosen.length?' · +'+(rows.length-chosen.length):'')+'</em>';
   };
   const pick=sh==='forge'||sh==='arcane'?pickQuickBuy(g,sh,true):null;
   const preferRole=(item:typeof content.items[number])=>fitsStoryRole(item,g.hero.def.primary);

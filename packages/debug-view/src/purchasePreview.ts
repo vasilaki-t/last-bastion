@@ -1,5 +1,5 @@
 import type {ItemDef} from '@lb/content';
-import {BOOTS,ITEM_SLOTS,PACK_SLOTS,RETURN_SCROLL,MANA_DRAUGHT,MANA_BELT_MAX,type Game} from '@lb/core';
+import {BOOTS,ITEM_SLOTS,PACK_SLOTS,RETURN_SCROLL,MANA_DRAUGHT,MANA_BELT_MAX,heroStats,applyBoons,type Stats,type Game} from '@lb/core';
 export type PurchaseBlock='maxed'|'unique'|'stack'|'supply'|'boots'|'slots';
 export type PurchasePreview={cost:number|null;fee:number;missing:number;use:string[];equipped:number;packed:number;destination:'equipped'|'backpack'|'belt'|'upgrade'|'stack';block?:PurchaseBlock};
 /** Read-only mirror of the inventory branches in Game.buy. Gold and distance
@@ -20,4 +20,21 @@ export function purchasePreview(g:Game,it:ItemDef,keep:readonly string[]=[]):Pur
  const destination=toBackpack?'backpack':'equipped';
  const block:PurchaseBlock|undefined=g.raidGear&&BOOTS.has(it.id)&&[...items,...pack].some(id=>BOOTS.has(id))?'boots':items.length>=ITEM_SLOTS&&!toBackpack?'slots':undefined;
  return {cost:plan.cost,fee:it.recipe?.cost??0,missing:it.recipe?plan.cost-it.recipe.cost:0,use:plan.use,equipped:block?start.equipped:items.length+(toBackpack?0:1),packed:block?start.packed:pack.length+(toBackpack?1:0),destination,...(block?{block}:{})};
+}
+
+/** Net equipped stats, including recipe consumption, caps, upgrade rank and reforges.
+ * Pure preview only: neither gold, inventory nor game state is changed. */
+export function purchaseStatDelta(g:Game,it:ItemDef,p:PurchasePreview):Partial<Stats>|null{
+ if(p.block||p.cost===null||it.consumable||p.destination==='belt'||p.destination==='stack')return null;
+ const h=g.hero,items=h.items.slice(),pack=h.backpack.slice(),itemLevels={...h.itemLevels};
+ if(p.destination==='upgrade')itemLevels[it.id]=(itemLevels[it.id]??1)+1;
+ else{
+  for(const id of p.use){const i=items.indexOf(id);if(i>=0)items.splice(i,1);else{const j=pack.indexOf(id);if(j>=0)pack.splice(j,1);}if(!items.includes(id)&&!pack.includes(id))delete itemLevels[id];}
+  if(g.tick>g.itemTradeThroughTick&&!items.includes(it.id)&&!pack.includes(it.id))delete itemLevels[it.id];
+  (p.destination==='backpack'?pack:items).push(it.id);
+ }
+ const stats=(items:string[],itemLevels:typeof h.itemLevels)=>applyBoons(heroStats({...h,items,itemLevels},g.c,g.tick<=g.mobilityThroughTick),h.boons,g.c.stats.critCap);
+ const before=stats(h.items,h.itemLevels),after=stats(items,itemLevels),delta:Partial<Stats>={};
+ for(const k of Object.keys(before) as (keyof Stats)[]){const n=after[k]-before[k];if(Math.abs(n)>1e-7)delta[k]=n;}
+ return delta;
 }
