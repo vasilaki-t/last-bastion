@@ -12,7 +12,7 @@ import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles } from './storyTerrain2d';
 import {laneSnapshot} from './laneDispatch';
-import { enemyPriority,enemyMarkerContains,type EnemyPriority } from './enemyPriority';
+import { enemyPriority,reconMarkerHalf,minimapContactPick,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
@@ -2195,7 +2195,7 @@ function minimap() {
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
   // Survey markers share the exact world point used for physical capture.
-  for(const post of g.reconStatus()){const x=P(post.x),y=P(post.y),s=Math.max(5,4*S/Math.max(1,lastMarkerDisplaySize));mmc.save();mmc.fillStyle=post.captured?'#97d58c':'#60e5cf';mmc.strokeStyle='#122b30';mmc.lineWidth=2;mmc.beginPath();mmc.moveTo(x,y-s);mmc.lineTo(x+s,y);mmc.lineTo(x,y+s);mmc.lineTo(x-s,y);mmc.closePath();mmc.fill();mmc.stroke();if(post.progress>0&&!post.captured){mmc.strokeStyle='#fff3a8';mmc.beginPath();mmc.arc(x,y,s+3,-Math.PI/2,-Math.PI/2+2*Math.PI*post.progress);mmc.stroke();}mmc.restore();}
+  for(const post of g.reconStatus()){const x=P(post.x),y=P(post.y),s=reconMarkerHalf(S,lastMarkerDisplaySize);mmc.save();mmc.fillStyle=post.captured?'#97d58c':'#60e5cf';mmc.strokeStyle='#122b30';mmc.lineWidth=2;mmc.beginPath();mmc.moveTo(x,y-s);mmc.lineTo(x+s,y);mmc.lineTo(x,y+s);mmc.lineTo(x-s,y);mmc.closePath();mmc.fill();mmc.stroke();if(post.progress>0&&!post.captured){mmc.strokeStyle='#fff3a8';mmc.beginPath();mmc.arc(x,y,s+3,-Math.PI/2,-Math.PI/2+2*Math.PI*post.progress);mmc.stroke();}mmc.restore();}
   // Draw special enemies above the swarm so healers and siege can't be hidden by red dots.
   for(const m of minimapEnemies)if(m.role)drawEnemyPriority(mmc,m.role,m.x,m.y,m.half);
   for(const m of g.finalBossMarkers()){
@@ -2296,14 +2296,12 @@ mm.addEventListener('pointerdown', e => {
     shopWant=null;sendCmd({t:'attack',target:boss.id});
     tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);accepted=true;return;
   }
-  const post=!g.reconClosed?g.reconStatus().filter(p=>!p.captured).map(p=>({p,d:Math.hypot(bx-mm.width*(p.x/map.size+.5),by-mm.width*(p.y/map.size+.5))})).filter(q=>q.d<=hitRadius).sort((a,b)=>a.d-b.d)[0]?.p:undefined;
-  if(post){shopWant=null;groundGuide=null;accepted=moveToGround(g,post);if(accepted)tip(F('К посту: ','To post: ')+laneName(post.id),3);return;}
-  // Match the actual drawn stack first; a red enemy covers the shop/farm beneath it.
+  // Match the actual drawn stack: priority enemies are painted above posts.
   const radiusEnemy=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
   const liveMarkers=lastMinimapGame===g?minimapEnemies.filter(m=>g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral)):[];
-  // Roles are drawn after all ordinary enemies. Within a layer the last paint is on top.
-  const painted=liveMarkers.slice().reverse().filter(m=>enemyMarkerContains(m,bx,by));
-  const exact=painted.find(m=>m.role)??painted[0];
+  const postHalf=reconMarkerHalf(mm.width,lastMinimapGame===g?lastMarkerDisplaySize:Math.min(mm.clientWidth,mm.clientHeight));
+  const posts=!g.reconClosed?g.reconStatus().filter(p=>!p.captured).map(p=>({p,x:mm.width*(p.x/map.size+.5),y:mm.width*(p.y/map.size+.5),half:postHalf})):[];
+  const contact=minimapContactPick(bx,by,liveMarkers,posts,hitRadius);
   const enemyPick=liveMarkers.map(m=>({m,d:Math.hypot(bx-m.x,by-m.y)}))
     .filter(({m,d})=>d<=Math.max(radiusEnemy,m.role?m.half:0))
     .sort((a,b)=>a.d-b.d)[0];
@@ -2312,7 +2310,8 @@ mm.addEventListener('pointerdown', e => {
     const reason=target.role==='healer'?(g.enemyRegenAura(target.id)?F(' · аура лечения',' · healing aura'):F(' · лечит врагов',' · heals enemies')):target.role==='siege'?F(' · бьёт Бастион издалека',' · attacks the Bastion from afar'):'';
     sendCmd({t:'attack',target:target.id});tip(F(`Цель: ${name}`,`Target: ${t(name)}`)+reason,2.5);
   };
-  if(exact){chooseEnemy(exact);accepted=true;return;}
+  if(contact?.kind==='enemy'){chooseEnemy(contact.marker);accepted=true;return;}
+  if(contact?.kind==='post'){const post=contact.marker.p;accepted=moveToGround(g,post);if(accepted)tip(F('К посту: ','To post: ')+laneName(post.id),3);return;}
   // Hit only the visible shop square, including its outline, at any HUD size.
   const halfMarker=lastMinimapGame===g?lastShopHalf:minimapShopHalf(mm.width,map.size,Math.min(mm.clientWidth,mm.clientHeight));
   const selected=minimapShopPick(bx,by,map.shops.map(sh=>{
