@@ -1,3 +1,4 @@
+import {realmRoster,ROSTER_FILTERS,type RosterFilter} from './realmRoster';
 import {COMPANION_RECORD_KEY,companionRecordId,companionResult,readCompanionRecords,mergeCompanionRecords,compareCompanion} from './companionRecords';
 import {newCompanionTraining,companionCommands,recommendedCompanion,type CompanionOrder,type CompanionPlan} from './companionTraining';
 import {STORY_SNAPSHOTS_KEY,readStoryEntries,emptyStoryEntries,captureStoryEntry,storyReplayBase} from './storySnapshots';
@@ -3667,8 +3668,26 @@ $('realmContractChoices').addEventListener('click',e=>{
  selectedContract=CONTRACT_IDS.find(id=>id===b.dataset.contract);renderRealmContracts();renderTitanTrophies(realmHero.value);
 });
 realmDiff.addEventListener('change',()=>{renderRealmContracts();renderGrandJourney();renderGuildPatrol();});
+let realmRosterFilter:RosterFilter='all';
+function renderRealmRoster(){
+ const panel=$('realmRoster') as HTMLDetailsElement,profile=loadExpedition();
+ const all=realmRoster(profile),hero=content.heroes[realmHero.value];if(!hero)return;
+ T('realmRosterTitle',F('Галерея героев','Hero gallery')+' · '+all.length+' · '+t(hero.name));
+ if(!panel.open)return;
+ const filters:Record<RosterFilter,string>={all:F('Все','All'),str:F('Сила','Strength'),agi:F('Ловкость','Agility'),int:F('Интеллект','Intellect'),experienced:F('С опытом','Experienced'),new:F('Новые','Unplayed')};
+ const sort=($('realmRosterSort') as HTMLInputElement).checked?'progress':'roster',rows=realmRoster(profile,realmRosterFilter,sort);
+ T('realmRosterSortLabel',F('Сначала прокачанные','Most experienced first'));
+ T('realmRosterCount',F('Героев: ','Heroes: ')+rows.length+'/'+all.length);
+ $('realmRosterFilters').innerHTML=ROSTER_FILTERS.map(f=>'<button type="button" data-roster-filter="'+f+'" aria-pressed="'+(realmRosterFilter===f)+'">'+escapeHtml(filters[f])+'</button>').join('');
+ $('realmRosterCards').innerHTML=rows.map(r=>'<button type="button" data-realm-roster="'+r.id+'" aria-pressed="'+(realmHero.value===r.id)+'">'+(previews[r.id]?'<img loading="lazy" src="'+previews[r.id]+'" alt="">':'')+'<b>'+escapeHtml(t(r.name))+'</b><small>'+escapeHtml(filters[r.primary]+' · '+t(ROLE[r.id]?.[0]??''))+'</small><small>'+F('Ранг ','Rank ')+r.rank+'/12 · '+r.xp+' XP</small><progress value="'+r.xp+'" max="980"></progress><small>'+F('Регионы: ','Regions: ')+r.regions+'/6</small>'+(r.unspent?'<small class="rosterPoints">'+F('Свободные очки: ','Unspent points: ')+r.unspent+'</small>':'')+'</button>').join('')||'<small>'+F('В этой группе пока нет героев.','No heroes in this group yet.')+'</small>';
+}
+$('realmRoster').addEventListener('toggle',renderRealmRoster);
+$('realmRosterSort').addEventListener('change',renderRealmRoster);
+$('realmRosterFilters').addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-roster-filter]'),f=b?.dataset.rosterFilter as RosterFilter;if(!ROSTER_FILTERS.includes(f))return;realmRosterFilter=f;renderRealmRoster();$('realmRosterFilters').querySelector<HTMLButtonElement>('[data-roster-filter="'+f+'"]')?.focus({preventScroll:true});});
+$('realmRosterCards').addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-realm-roster]'),id=b?.dataset.realmRoster;if(!id||!Object.hasOwn(content.heroes,id))return;realmHero.value=id;($('realmRoster') as HTMLDetailsElement).open=false;renderRealm();realmHero.focus({preventScroll:true});});
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
+  renderRealmRoster();
   const allyPick=$('realmCompanionHero') as HTMLSelectElement,previousAlly=companionAllyPreferences.get(realmHero.value);
   T('realmCompanionTitle',F('Тренировка со спутником','Train with a companion'));
   T('realmCompanionHint',F('Два героя, 10 волн. Спутник сам сражается, покупает предметы и помогает подняться. Отдельный тренировочный бой, без опыта и рейтинга.','Two heroes, 10 waves. The ally fights, buys gear and helps revive you. Separate training, no progression or ranking rewards.'));
