@@ -95,6 +95,8 @@ export type GearId = typeof ARENA_GEAR[number]['id'];
 export const ARENA_CUPS=[
   {id:'discipline',unlock:4,opponent:3,ru:'Стальная дисциплина',en:'Steel discipline',hint:'Тяжёлый удар недоступен. Победи за счёт стойки, быстрых ударов и умения.',hintEn:'Heavy attacks are disabled. Win using guard, quick attacks and your skill.',gear:['blade','vest','ring'],hpMult:1,damageAdd:0,startHp:1,limit:50,xp:30},
   {id:'tempo',unlock:8,opponent:6,ru:'Кубок темпа',en:'Cup of tempo',hint:'Соперник сильнее. Обычное восстановление отключено: стойка +2 выносливости, эффекты умений работают.',hintEn:'Stronger opponent. No passive stamina recovery: guard restores +2; skill effects still work.',gear:['fang','wall','sigil'],hpMult:1.15,damageAdd:2,startHp:1,limit:50,xp:40},
+  {id:'stand',unlock:4,opponent:3,ru:'Ни шагу назад',en:'Stand your ground',hint:'Отступление недоступно. Переживи натиск чемпиона; защищайся и выбирай момент для ответа. Умения сохраняют свои эффекты.',hintEn:'Retreat action is disabled. Weather the champion’s assault; guard and time your strikes. Skills retain their effects.',gear:['axe','plate','amulet'],hpMult:1.1,damageAdd:1,startHp:1,limit:40,xp:35},
+  {id:'precision',unlock:8,opponent:7,ru:'Точный расчёт',en:'Precision trial',hint:'Быстрый удар недоступен. Начни с 65% ОЗ, расходуй силы на тяжёлые удары и умения.',hintEn:'Quick attacks are disabled. Start at 65% HP and manage stamina for heavy attacks and skills.',gear:['fang','wall','sigil'],hpMult:1,damageAdd:0,startHp:.65,limit:40,xp:45},
   {id:'legend',unlock:12,opponent:11,ru:'Последний чемпион',en:'Final champion',hint:'Начни с 75% ОЗ. Соперник сильнее; выиграй за 35 ходов.',hintEn:'Start at 75% HP. The enemy is stronger; win within 35 turns.',gear:['legend_blade','legend_plate','legend_charm'],hpMult:1.08,damageAdd:2,startHp:.75,limit:35,xp:60},
 ] as const;
 export type ArenaCupId=typeof ARENA_CUPS[number]['id'];
@@ -310,8 +312,8 @@ export function allowed(id:ArenaHero,p:ArenaProgress,action:ArenaAction) {
   if (!f || f.status!=='active' || !actions.includes(action)) return false;
   const range=ARENA_HEROES[id].range, gap=f.e-f.p;
   if(action==='advance') return gap>1;
-  if(action==='retreat') return f.p>0;
-  if(action==='quick') return gap<=range && f.stamina>=1;
+  if(action==='retreat') return f.cup!=='stand'&&f.p>0;
+  if(action==='quick') return f.cup!=='precision'&&gap<=range && f.stamina>=1;
   if(action==='heavy') return f.cup!=='discipline'&&gap<=range&&f.stamina>=3;
   if(action==='skill') return !f.cooldown && f.stamina>=3 && (id==='lera' ? !f.dragon : gap<=range+(expandedStyle(id,p.alt)?.effect.reach??((id==='archer'&&p.alt)||(id==='mirra'&&!p.alt)?1:0)));
   return action==='guard';

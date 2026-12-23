@@ -76,8 +76,8 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         :!inReach?'Подойди ближе, чтобы достать врага.':'Ты в дальности. Выбери удар или защити себя от ответа.';
       const attackHint=(cost:number,damage:number)=>!inReach?'Слишком далеко':f.stamina<cost?'Не хватает сил':`${damage} ${en?'damage':'урона'} · ${cost} ${en?'stamina':'сил'}`;
       const list: [ArenaAction,string,string,()=>boolean][] = [
-        ['advance','Вперёд','на 1 клетку',()=>allowed(id,p,'advance')],['retreat','Назад','на 1 клетку',()=>allowed(id,p,'retreat')],
-        ['quick','Быстрый удар',attackHint(1,stats.damage),()=>allowed(id,p,'quick')],['heavy','Тяжёлый удар',cup?.id==='discipline'?(en?'Cup rule: disabled':'По правилу кубка недоступен'):attackHint(3,stats.damage+9),()=>allowed(id,p,'heavy')],
+        ['advance','Вперёд','на 1 клетку',()=>allowed(id,p,'advance')],['retreat','Назад',cup?.id==='stand'?(en?'Cup rule: disabled':'По правилу кубка недоступен'):'на 1 клетку',()=>allowed(id,p,'retreat')],
+        ['quick','Быстрый удар',cup?.id==='precision'?(en?'Cup rule: disabled':'По правилу кубка недоступен'):attackHint(1,stats.damage),()=>allowed(id,p,'quick')],['heavy','Тяжёлый удар',cup?.id==='discipline'?(en?'Cup rule: disabled':'По правилу кубка недоступен'):attackHint(3,stats.damage+9),()=>allowed(id,p,'heavy')],
         ['guard','Защита',cup?.id==='tempo'?(en?'½ damage, +2 stamina':'½ урона, +2 выносл.'):'½ урона, +1 выносл.',()=>true],['skill',aim?'Отменить прицел':skill,f.cooldown?(en?'Ready next turn':'Готов через ход'):f.stamina<3?'Не хватает сил':f.dragon?'Дракончик уже в бою':!allowed(id,p,'skill')?'Слишком далеко':'3 силы',()=>allowed(id,p,'skill')],
       ];
       const meter=(name:string,val:number,m:number)=>`<div class="ar-meter"><span>${name} <b>${val}/${m}</b></span><progress max="${m}" value="${val}"></progress></div>`;
@@ -132,7 +132,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       const futureShop=ARENA_GEAR.filter(g=>gearUnlock(g)>p.wins);
       const future=futureShop.length?`<details class="ar-future"><summary>${en?'Gear in later divisions':'Снаряжение следующих лиг'} · ${futureShop.length}</summary><div class="ar-gear">${futureShop.map(shopCard).join('')}</div></details>`:'';
       const cupCount=ARENA_CUPS.filter(c=>p.cups?.[c.id]).length;
-      const cupCards=`<details class="ar-cups" ${p.wins>=4?'open':''}><summary>🏆 ${en?'Mastery cups':'Кубки мастерства'} · ${cupCount}/3</summary><p>${en?'Fixed equipment for each cup. First wins grant mastery only; regular duels and your gear are unchanged.':'В каждом кубке фиксировано снаряжение. Мастерство за первую победу; обычные дуэли и твои вещи не меняются.'}</p><div class="ar-cup-list">${ARENA_CUPS.map(c=>{
+      const cupCards=`<details class="ar-cups" ${p.wins>=4?'open':''}><summary>🏆 ${en?'Mastery cups':'Кубки мастерства'} · ${cupCount}/${ARENA_CUPS.length}</summary><p>${en?'Fixed equipment for each cup. First wins grant mastery only; regular duels and your gear are unchanged.':'В каждом кубке фиксировано снаряжение. Мастерство за первую победу; обычные дуэли и твои вещи не меняются.'}</p><div class="ar-cup-list">${ARENA_CUPS.map(c=>{
         const best=p.cups?.[c.id],locked=p.wins<c.unlock;
         return `<button data-ar="cup:${c.id}" data-cleared="${!!best}" type="button" ${locked?'disabled':''}><span>🏆 <b>${en?c.en:c.ru}</b></span><small>${en?c.hintEn:c.hint}</small><small>${en?'Gear: ':'Набор: '}${ARENA_GEAR.filter(g=>(c.gear as readonly string[]).includes(g.id)).map(gearName).join(' · ')}</small><small>${locked?(en?'Unlock at ':'Откроется после ')+c.unlock+(en?' wins':' побед'):best?(en?'Best: ':'Рекорд: ')+best.rounds+(en?' turns':' ходов')+' · '+best.hp+'% '+(en?'HP':'ОЗ'):(en?'First win: +':'Первая победа: +')+c.xp+(en?' MP':' ОМ')}</small></button>`;
       }).join('')}</div></details>`;

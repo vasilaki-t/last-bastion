@@ -230,7 +230,7 @@ it('first cup victory grants only dedicated mastery, repeat improves record with
  state.heroes.warrior=better;expect(readArena(JSON.stringify(state)).heroes.warrior).toEqual(better);
  const raw=JSON.parse(JSON.stringify(state));raw.heroes.warrior.fight.replay=2;expect(readArena(JSON.stringify(raw)).heroes.warrior.fight).toBeNull();
 });
-for(const id of Object.keys(ARENA_HEROES) as ArenaHero[])it(`${id}: all three skill cups are beatable in both styles with the fixed gear`,()=>{
+for(const id of Object.keys(ARENA_HEROES) as ArenaHero[])it(`${id}: all five skill cups are beatable in both styles with the fixed gear`,()=>{
  for(const cup of ARENA_CUPS)for(const alt of [false,true]){
   const p={...freshArena().heroes[id],wins:cup.unlock,alt,xp:ARENA_ENEMIES.slice(0,cup.unlock).reduce((n,e)=>n+e.xp,0)};
   const result=win(id,p,cup.id);expect(result,`${id} ${cup.id} style ${alt}`).not.toBeNull();
@@ -315,3 +315,20 @@ it('all 22 heroes can win the full 12-duel ladder using the real recommended pur
   expect(p.wins).toBe(12);
  }
 },15000);
+
+it('new cups enforce distinct tactical rules and preserve active fights, prior medals and mastery',()=>{
+ const state=freshArena(),base={...state.heroes.warrior,wins:8,xp:ARENA_ENEMIES.slice(0,8).reduce((n,e)=>n+e.xp,0),cups:{discipline:{rounds:8,hp:75}}};
+ const stand=beginCup('warrior',base,'stand');
+ expect(allowed('warrior',stand,'retreat')).toBe(false);
+ expect(duelTurn('warrior',stand,'retreat')).toBe(stand);
+ const precision=beginCup('warrior',base,'precision');
+ expect(precision.fight!.hp).toBe(Math.floor(combatStats('warrior',precision).maxHp*.65));
+ expect(allowed('warrior',precision,'quick')).toBe(false);
+ expect(duelTurn('warrior',precision,'quick')).toBe(precision);
+ state.heroes.warrior=precision;
+ expect(readArena(JSON.stringify(state)).heroes.warrior).toEqual(precision);
+ const result=win('warrior',base,'precision')!;
+ expect(arenaCupXp(result)).toBe(75);
+ expect(result.cups?.discipline).toEqual(base.cups.discipline);
+ expect(result.coins).toBe(base.coins);
+});
