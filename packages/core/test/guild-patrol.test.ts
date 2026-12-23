@@ -29,3 +29,22 @@ it('transfers guild record and cleared stages without overwriting a bound local 
  const active=bindGuildPatrol(startGuildPatrol(base,team,1),'activegift1'),local=store({lb_guild_patrol_v1:JSON.stringify(active)});expect(planBackup(local,bk).changes).toEqual([]);
  expect(resetGuildPatrol({...p,records:{2:3}})).toEqual({version:1,records:{2:3}});
 });
+
+import {replaceGuildPatrolHero} from '../../debug-view/src/guildPatrol';
+import {recommendGuildTeam,guildHeroReadiness} from '../../debug-view/src/guildPatrolPlan';
+import {emptyExpedition,heroBuild} from '../../debug-view/src/expeditionProfile';
+import {content} from '@lb/content';
+it('plans by real allocations and records, allows reordering schools and replacing only the next unbound hero',()=>{
+ const p=emptyExpedition();
+ for(const id of team)p.heroes[id]={...heroBuild(p,id),xp:100};
+ p.heroes.mage={...heroBuild(p,"mage"),xp:400,bonus:{str:0,agi:0,int:5},routes:{ash:2}};
+ const suggested=recommendGuildTeam(p);expect(suggested[2]).toBe('mage');expect(new Set(suggested.map(id=>content.heroes[id].primary)).size).toBe(3);
+ expect(guildHeroReadiness(p,'mage','ash').routeTier).toBe(2);
+ const reordered=startGuildPatrol(base,['mage','warrior','archer'],2);expect(guildPatrolLeg(reordered)?.hero).toBe('mage');
+ expect(replaceGuildPatrolHero(reordered,'warrior')).toBe(reordered);
+ const alternate=Object.keys(content.heroes).find(id=>id!=='mage'&&content.heroes[id].primary===content.heroes.mage.primary)!;
+ const changed=replaceGuildPatrolHero(reordered,alternate);expect(guildPatrolLeg(changed)?.hero).toBe(alternate);
+ const bound=bindGuildPatrol(changed,'guildrun99');expect(replaceGuildPatrolHero(bound,'mage')).toBe(bound);
+ const l=guildPatrolLeg(bound)!;const next=advanceGuildPatrol(bound,{id:'guildrun99',hero:l.hero,route:l.route,contract:l.contract,difficulty:'normal',won:true,cleared:10,medal:true,solo:true}).profile;
+ expect(replaceGuildPatrolHero(next,'mage')).toBe(next);expect(next.trail?.heroes[0]).toBe(alternate);
+});

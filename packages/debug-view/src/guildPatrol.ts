@@ -57,3 +57,10 @@ export function mergeGuildPatrol(a:GuildPatrol,b:GuildPatrol):GuildPatrol{
 
 /** Caller must confirm abandonment and ensure there is no active battle save. */
 export function resetGuildPatrol(p:GuildPatrol):GuildPatrol{return {version:1,records:{...p.records}};}
+
+/** Replace only the next unbound member, within the same school. */
+export function replaceGuildPatrolHero(p:GuildPatrol,hero:string):GuildPatrol{
+ const l=guildPatrolLeg(p),t=p.trail;if(!l||!t||t.pending||!Object.hasOwn(content.heroes,hero)||content.heroes[hero].primary!==content.heroes[l.hero].primary||hero===l.hero)return p;
+ const heroes=[...t.heroes] as [string,string,string];heroes[l.index]=hero;
+ return {...p,trail:{...t,heroes}};
+}
