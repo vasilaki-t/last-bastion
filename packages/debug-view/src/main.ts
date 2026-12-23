@@ -23,6 +23,7 @@ import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {HeroTempo} from './heroTempo';
 import {AttackTempo,overlappingWarning} from './attackTempo';
+import {restoreCombatFocus,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
@@ -732,9 +733,29 @@ addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.
 // A short touch on the joystick side that never moved is a tap (e.g. on a shop or an enemy there).
 const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const j = joy; joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); if (!j.far && !pinch && e.type === 'pointerup' && performance.now() - (j.t0 ?? 0) < 350) tapAt(j.ox, j.oy); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
+function combatModalOpen(){return paused||!!shopOpen||mapExpanded||!!document.querySelector('.ov:not([hidden]),#boonOv:not([hidden])');}
+let keyboardFocusEpoch=0;
+document.addEventListener('keydown',e=>{if(e.key==='Tab')keyboardFocusEpoch++;},true);
+document.addEventListener('click',e=>{
+ if(e.detail<=0)return;
+ const epoch=keyboardFocusEpoch;
+ // Pointer-selected controls may leave native focus on a button. Return it after
+ // handlers close a map, settings or shop, not while the player is reading a modal.
+ setTimeout(()=>{
+  const active=document.activeElement,button=active instanceof HTMLElement&&active.matches('button,[role="button"]');
+  if(restoreCombatFocus({pointer:true,playing:game?.state==='playing',blocked:combatModalOpen(),keyboardMoved:epoch!==keyboardFocusEpoch,button})&&active instanceof HTMLElement)active.blur();
+ },0);
+},true);
 addEventListener('keydown', e => {
   if (!game || fifthBreak) return;
   if(mapExpanded){if(e.code==='Escape'||e.code==='KeyM'){e.preventDefault();setBigMap(false);}return;}
+  const textEntry=e.target instanceof HTMLElement&&!!e.target.closest('input,select,textarea,[contenteditable="true"]');
+  if(textEntry)return;
+  if(shopOpen&&!paused&&e.code==='KeyB'&&!e.repeat){shopOpen=null;shopKey='';renderShop();return;}
+  if(blockCombatShortcut({playing:game.state==='playing',blocked:combatModalOpen(),textEntry})){
+    if(paused&&!document.querySelector('.ov:not([hidden]),#boonOv:not([hidden])')&&(e.code==='KeyP'||e.code==='Escape')){setPaused(false);}
+    return;
+  }
   if(e.code==='KeyM'&&!e.repeat){e.preventDefault();setBigMap(true);return;}
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   if (n >= 0) { if (e.shiftKey) sendCmd({ t: 'learn', key: KEYS[n] }); else cast(KEYS[n]); return; }
@@ -1662,7 +1683,7 @@ function renderShop() {
   $('inv').innerHTML = `<div class="invh">Надето <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0, rank=id?g.reforgeInfo(id)?.rank??0:0;
-    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?.name ?? ''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${rank?`<s class="reforgeMark" title="${F('Закалка','Reforge')}: ${rank}/5">◆${rank}</s>`:''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
+    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?escapeHtml(t(it.name)+(it.active||it.consumable?' · '+F('Клавиша ','Key ')+ITEM_HOTKEYS[i].slice(3):'')):''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${rank?`<s class="reforgeMark" title="${F('Закалка','Reforge')}: ${rank}/5">◆${rank}</s>`:''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack"><span>Рюкзак <b>${g.hero.backpack.length}/${PACK_SLOTS}</b> · без бонусов</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
   { const ready = g.hero.items.some(id => id && g.item(id)?.active && !(g.itemCds[id] > 0));
     const pill=$('invN'), count=settings.inv || sh ? '' : `${g.hero.items.length}/${ITEM_SLOTS}`;
@@ -1982,7 +2003,7 @@ function showItemCard(id: string, hint = '') {
 let itemCardT = 0;
 addEventListener('pointerdown', () => { if (itemCardT > 0 && itemCardT < 4.6) { itemCardT = 0; $('itemCard').hidden = true; } }, true);
 addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); invHold = null; } });
-addEventListener('keydown', e => { if (!game) return; const n = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyM'].indexOf(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
+addEventListener('keydown', e => { if (e.defaultPrevented||!game||game.state!=='playing'||combatModalOpen()||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[contenteditable="true"]')) return; const n = itemHotkeySlot(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
 
 function statButtons() {
   return (['str', 'agi', 'int'] as const).map(st =>
