@@ -23,3 +23,13 @@ it('all six selected maps use actual expedition terrain and party rules',()=>{
   if(route==='sunken')expect(g.c.map.islands?.length).toBeGreaterThan(0);
  }
 });
+
+it('assist order focuses the selected living enemy and never wakes another dormant boss',()=>{
+ const g=newCompanionTraining({hero:'archer',ally:'warrior',route:'meadow',difficulty:'easy',seed:78});
+ g.push({t:'callWave'});let target=-1;
+ for(let i=0;i<600&&target<0;i++){g.step();const w=g.w;target=Array.from({length:w.n},(_,id)=>id).find(id=>w.alive[id]&&w.kind[id]===1&&!(w.flags[id]&8))??-1;}
+ expect(target).toBeGreaterThan(0);g.push({t:'attack',target});do{g.step();}while(g.tick%10!==0);
+ expect(g.focusedEnemy()).toBe(target);const commands=companionCommands(g,'assist');
+ expect(commands.some(c=>c.t==='attack'&&c.target===target&&c.p===1)).toBe(true);
+ g.waitingBosses.add(target);expect(companionCommands(g,'assist').some(c=>c.t==='attack'&&c.target===target)).toBe(false);
+});

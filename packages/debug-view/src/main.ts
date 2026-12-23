@@ -99,6 +99,7 @@ const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;range:number;half?:number;cancel:boolean;direction?:AimDirection}|null=null;
 let companionMatch:Game|null=null,companionOrder:CompanionOrder='defend';
+const companionAllyPreferences=new Map<string,string>();
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
@@ -3407,7 +3408,7 @@ function featMetricLabel(k:FeatMetric,n:number){const x=Math.round(n).toLocaleSt
  })[k];}
 function featTier(n:number|undefined){return n?t(content.difficulty[DIFFICULTY_IDS[n-1]].name):F('Не получен','Not earned');}
 function liveFeatStatus(g:Game){
- if(!g.expedition||g.expedition.friendChallenge!==undefined||g.state!=='playing')return null;
+ if(companionMatch===g||!g.expedition||g.expedition.friendChallenge!==undefined||g.state!=='playing')return null;
  const hero=g.heroClassOf(net?me:0),d=HERO_SIGNATURES[hero];if(!d)return null;
  const f=g.heroFeatFacts(net?me:0),cast=d.skill==='R'?1:3,signature=f.casts[d.skill]>=cast&&f[d.metric]>=d.required,counter=f.openingBosses>=2,complete=Number(signature)+Number(counter);
  const skill=content.heroes[hero].abilities.find(a=>a.key===d.skill);
@@ -3440,7 +3441,7 @@ function earnExpedition(g:Game,wave:number,won=false){
 let realmGoalCache:{game:Game;wave:number;final:boolean;second:number;locale:string;text:string}|null=null;
 function expeditionGoal(g:Game){
   if(!g.expedition)return '';
-  if(companionMatch===g)return F('Тренировка вдвоём · отдельный результат','Companion training · separate result');
+  if(companionMatch===g)return F('Тренировка вдвоём','Companion training');
   if(g.expedition.friendChallenge!==undefined)return F('Испытание друзей · 10 волн · отдельный результат','Friend challenge · 10 waves · separate result');
   const final=!!g.finalBossTotal, wave=g.clearedWave, second=Math.floor(performance.now()/1000),locale=displayLocale();
   const c=realmGoalCache;
@@ -3662,10 +3663,11 @@ $('realmContractChoices').addEventListener('click',e=>{
 realmDiff.addEventListener('change',()=>{renderRealmContracts();renderGrandJourney();renderGuildPatrol();});
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
-  const allyPick=$('realmCompanionHero') as HTMLSelectElement,previousAlly=allyPick.value;
+  const allyPick=$('realmCompanionHero') as HTMLSelectElement,previousAlly=companionAllyPreferences.get(realmHero.value);
   T('realmCompanionTitle',F('Тренировка со спутником','Train with a companion'));
   T('realmCompanionHint',F('Два героя, 10 волн. Спутник сам сражается, покупает предметы и помогает подняться. Отдельный тренировочный бой, без опыта и рейтинга.','Two heroes, 10 waves. The ally fights, buys gear and helps revive you. Separate training, no progression or ranking rewards.'));
   T('realmCompanionStart',F('Играть со спутником','Play with a companion'));
+  T('realmCompanionRecommended',F('Рекомендуемый союзник: ','Recommended ally: ')+t(content.heroes[recommendedCompanion(realmHero.value)].name));
   allyPick.replaceChildren(...Object.entries(content.heroes).filter(([id])=>id!==realmHero.value).map(([id,h])=>new Option(t(h.name),id)));
   allyPick.value=previousAlly&&previousAlly!==realmHero.value&&Object.hasOwn(content.heroes,previousAlly)?previousAlly:recommendedCompanion(realmHero.value);
   renderCompanionRecords();
@@ -3900,15 +3902,15 @@ function renderCompanionRecords(){
  const count=rows.filter(r=>r.won).length;T('realmCompanionCollection',F('Победные комбинации: ','Winning combinations: ')+count+' / '+rows.length);
  $('realmCompanionHistory').replaceChildren(...rows.slice(0,8).map(r=>{const row=document.createElement('small');row.textContent=t(content.heroes[r.hero].name)+' + '+t(content.heroes[r.ally].name)+' · '+routeName(r.route)+' · '+t(content.difficulty[r.difficulty].name)+' · '+(r.won?'★':'')+r.waves+'/10 · '+r.wall+'%';return row;}));
 }
-$('realmCompanionHero').addEventListener('change',renderCompanionRecords);
+$('realmCompanionHero').addEventListener('change',()=>{companionAllyPreferences.set(realmHero.value,($('realmCompanionHero') as HTMLSelectElement).value);renderCompanionRecords();});
 function renderCompanionHud(){
  const g=game,el=$('companionHud');el.hidden=!g||g!==companionMatch||g.state!=='playing';if(el.hidden||!g)return;
  const ally=g.heroIds()[1],hp=g.w.alive[ally]?Math.ceil(100*g.w.hp[ally]/g.w.maxHp[ally]):0;
  T('companionLabel',F('Спутник: ','Ally: ')+t(content.heroes[g.heroClassOf(1)].name)+' · '+hp+'%');
- T('companionOrder',companionOrder==='defend'?F('Защищает Бастион','Defending Bastion'):F('Следует за тобой','Following you'));
+ T('companionOrder',companionOrder==='defend'?F('Защищает Бастион','Defending Bastion'):companionOrder==='follow'?F('Следует за тобой','Following you'):F('Атакует твою цель','Attacking your target'));
  T('companionExit',F('Выйти','Leave'));
 }
-$('companionOrder').onclick=()=>{if(!game||game!==companionMatch)return;companionOrder=companionOrder==='defend'?'follow':'defend';renderCompanionHud();};
+$('companionOrder').onclick=()=>{if(!game||game!==companionMatch)return;companionOrder=companionOrder==='defend'?'follow':companionOrder==='follow'?'assist':'defend';renderCompanionHud();};
 $('companionExit').onclick=()=>leaveCompanion(true);
 function leaveCompanion(ask:boolean){
  if(!game||game!==companionMatch)return;
@@ -3935,7 +3937,7 @@ $('realmCompanionStart').onclick=()=>{
  if(transport)leaveRoom();stopTracking();unlockAudio();closeRealm(false);
  game=newCompanionTraining({hero,ally,difficulty:diff,route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',seed:(Math.random()*1e9)|0});
  companionMatch=game;companionOrder='defend';float=[];rings=[];bolts=[];speed=1;acc=0;me=0;tut.step=-1;run.dmg=run.gold=run.deaths=0;run.start=performance.now();
- $('start').hidden=true;$('end').hidden=true;$('spd').textContent='×1';buildSkills();setPaused(false);renderCompanionHud();tip(F('Тренировка: спутник защищает Бастион. Меняй приказ кнопкой сверху.','Training: ally defends Bastion. Change the order using the top button.'),5);
+ $('start').hidden=true;$('end').hidden=true;$('spd').textContent='×1';buildSkills();setPaused(false);renderCompanionHud();tip(F('Тренировка: спутник защищает Бастион. Меняй приказ кнопкой спутника.','Training: ally defends Bastion. Change the order using the companion button.'),5);
 };
 $('realmSolo').onclick=()=>{
   if(savedRun(true)||partyContract(selectedContract))return;
