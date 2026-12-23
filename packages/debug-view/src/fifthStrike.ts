@@ -135,6 +135,7 @@ export const CAPTURE_SECONDS=3;
 export const suppliesGold=(m:ChronicleMission)=>Math.round(m.reward*0.18);
 export const INTERCEPT_GOLD=75;
 export const INTERCEPT_RADIUS=9;
+export const ESCORT_SHORT_SPEED=4.1,ESCORT_SHELTER_SPEED=3.3,ESCORT_HEAL=.025,ESCORT_SHELTER_HEAL=.05;
 const defenseNames=[{ru:'Западная дорога',en:'West road'},{ru:'Южная дорога',en:'South road'}];
 export type Marker=Point&{label:'smith'|'healer'|'wagon'|'boss'|'site'|'ward'|'attack'|'siege';color:string;name?:{ru:string;en:string}};
 export class FifthBattle {
@@ -221,15 +222,19 @@ export class FifthBattle {
         distance<8&&!!enemies&&!!w.alive[h],
       state:!w.alive[h]?'fallen':enemies?'ambush':distance>=limit?'waiting':'moving'} as const;
   }
-  get escortAmbushPoint():Point|null{
-    if(this.escortStatus?.state!=='ambush')return null;
+  get escortAmbushTarget(){
+    if(this.escortStatus?.state!=='ambush'||this.result)return null;
     const {g}=this,w=g.w,h=g.heroId;
-    let target=-1,best=Infinity;
+    let target:EnemyRef|null=null,best=Infinity;
     for(const e of this.waveGuards)if(this.alive(e)){
       const distance=Math.hypot(w.x[e.id]-w.x[h],w.y[e.id]-w.y[h]);
-      if(distance<best){best=distance;target=e.id;}
+      if(distance<best){best=distance;target=e;}
     }
-    return target>=0&&best>Math.max(12,w.range[h]+4)?{x:w.x[target],y:w.y[target]}:null;
+    return target?{target,point:{x:w.x[target.id],y:w.y[target.id]},distant:best>Math.max(12,w.range[h]+4)}:null;
+  }
+  get escortAmbushPoint():Point|null{
+    const ambush=this.escortAmbushTarget;
+    return ambush?.distant?ambush.point:null;
   }
   openingGuided=false;
   openingMoved=false;
@@ -443,7 +448,7 @@ export class FifthBattle {
     }else if(stage===2){
       if(!w.alive[h])return null;
       if(this.healer&&d(this.wagon,hero)<8){
-        const aid=this.routeName==='sheltered'&&this.remaining()>0?0.05:0.025;
+        const aid=this.routeName==='sheltered'&&this.remaining()>0?ESCORT_SHELTER_HEAL:ESCORT_HEAL;
         w.hp[h]=Math.min(w.maxHp[h],w.hp[h]+w.maxHp[h]*aid*dt);
       }
       if(!this.startedEscort&&d(this.wagon,hero)<7){
@@ -453,7 +458,7 @@ export class FifthBattle {
       if(this.startedEscort&&!this.remaining()&&d(this.wagon,hero)<8){
         const next=this.route[this.wagonLeg+1];
         if(!next){this.result='won';return this.result;}
-        const length=d(this.wagon,next),step=(this.routeName==='short'?4.1:3.3)*dt;
+        const length=d(this.wagon,next),step=(this.routeName==='short'?ESCORT_SHORT_SPEED:ESCORT_SHELTER_SPEED)*dt;
         if(length<=step){
           Object.assign(this.wagon,next);this.wagonLeg++;
           this.waveGuards=this.routeName==='short'?this.encounter(next,['crossbow','plate'],0.36):

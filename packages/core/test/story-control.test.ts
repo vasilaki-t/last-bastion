@@ -28,3 +28,25 @@ describe('Story control pointer intent',()=>{
   expect(sameStoryAction(approach,rescue)).toBe(false);
  });
 });
+
+it.each([2,5,15])('keeps an actionable escort control for nearby guards and rejects stale actions in stage %i',stage=>{
+ const b=new FifthBattle({...cp(stage),smith:true,healer:true}),g=b.g,h=g.heroId,w=g.w;
+ for(let n=0;n<150&&!b.remaining();n++)b.update();
+ const guards=b.waveGuards.filter(e=>b.alive(e));expect(guards.length).toBeGreaterThan(0);
+ const [target,...others]=guards;w.x[h]=b.wagon.x;w.y[h]=b.wagon.y;
+ for(const e of others){w.x[e.id]=b.wagon.x+24;w.y[e.id]=b.wagon.y;}
+ w.x[target.id]=b.wagon.x+16;w.y[target.id]=b.wagon.y;
+ const distant=storyControlAction(b,'escort');
+ expect(distant).toMatchObject({kind:'ambush',target:{id:target.id}});
+ w.x[target.id]+=1;expect(sameStoryAction(distant,storyControlAction(b,'escort'))).toBe(true);
+ w.x[h]=b.wagon.x+10;
+ const nearby=storyControlAction(b,'escort');
+ expect(nearby).toMatchObject({kind:'attack',target:{id:target.id}});
+ expect(sameStoryAction(distant,nearby)).toBe(false);
+ for(const e of guards)g.damage(e.id,100000,h);
+ const wagon=storyControlAction(b,'escort');
+ expect(wagon?.kind).toBe('wagon');expect(sameStoryAction(nearby,wagon)).toBe(false);
+ if(!wagon||wagon.kind!=='wagon')throw Error('missing wagon');
+ expect(sameStoryAction(wagon,{...wagon,point:{x:wagon.point.x+1,y:wagon.point.y}})).toBe(true);
+ expect(sameStoryAction(wagon,{...wagon,leg:wagon.leg+1})).toBe(false);
+});

@@ -1,11 +1,13 @@
 import type {FifthBattle} from './fifthStrike';
 
-export type StoryControl = 'healer'|'intercept'|'guard'|'siege';
+export type StoryControl = 'healer'|'intercept'|'guard'|'siege'|'escort';
 type Point={x:number;y:number};
 type Ref={id:number;gen:number};
 export type StoryAction =
   | {kind:'attack'|'catapult';target:Ref}
-  | {kind:'approach'|'rescue'|'road';point:Point};
+  | {kind:'approach'|'rescue'|'road';point:Point}
+  | {kind:'ambush';target:Ref;point:Point}
+  | {kind:'wagon';leg:number;point:Point};
 
 export function storyControlAction(b:FifthBattle,key:StoryControl):StoryAction|null {
   const g=b.g;
@@ -23,6 +25,15 @@ export function storyControlAction(b:FifthBattle,key:StoryControl):StoryAction|n
     if(!target)return null;
     return {kind:b.defenseSiege?.id===target.id?'catapult':'attack',target:{...target}};
   }
+  if(key==='escort'){
+    const status=b.escortStatus;
+    if(!status||status.state==='fallen')return null;
+    const ambush=b.escortAmbushTarget;
+    if(ambush)return ambush.distant?{kind:'ambush',target:{...ambush.target},point:{...ambush.point}}:
+      {kind:'attack',target:{...ambush.target}};
+    if(status.state==='ambush')return null;
+    return status.far||status.distance>3?{kind:'wagon',leg:status.leg,point:{...b.wagon}}:null;
+  }
   if(key==='guard'){
     const target=b.openingGuard;
     return target?{kind:'attack',target:{...target}}:null;
@@ -33,6 +44,7 @@ export function storyControlAction(b:FifthBattle,key:StoryControl):StoryAction|n
 
 export function sameStoryAction(a:StoryAction|null,b:StoryAction|null):boolean {
   if(!a||!b||a.kind!==b.kind)return false;
+  if(a.kind==='wagon'&&b.kind==='wagon')return a.leg===b.leg;
   if('target' in a&&'target' in b)return a.target.id===b.target.id&&a.target.gen===b.target.gen;
   if('point' in a&&'point' in b)return a.point.x===b.point.x&&a.point.y===b.point.y;
   return false;

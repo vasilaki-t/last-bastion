@@ -51,7 +51,7 @@ import { sunkenKeepBriefing } from './sunkenKeepBriefing';
 import { fifthMapBriefing,fifthMapChapter } from './fifthMapBriefing';
 import {marchDef,marchChoice,marchAid} from './fifthMarches';
 import { fifthEnding } from './fifthEnding';
-import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
+import { FIFTH_KEY, FIFTH_BONUSES, FIFTH_TOTAL, keepEncounters, CAPTURE_RADIUS, BOSS_WARD_RADIUS, INTERCEPT_RADIUS, INTERCEPT_GOLD, ESCORT_SHORT_SPEED, ESCORT_SHELTER_SPEED, ESCORT_SHELTER_HEAL, SUNKEN_STAGE, SUNKEN_NAME, FifthBattle, fifthMission, fifthReplayCheckpoint, fifthReplayChoices, fifthReplayFollowups, fifthReplayWithChoice, lastConvoyAid, hasFourthBeacon, FOURTH_BEACON_STAGE, openedCaptainWard, forgeArmoryAid, ARMORY_ARMOR_REDUCTION, FORGE_ARMORY_STAGE, oasisWaterAid, RESERVE_WATER_STAGE, REFUGE_HEAL_SHARE, RESERVE_WATER_HEAL_EXTRA, HIDDEN_ANCHOR_STAGE, brokeSiegeReserve, SIEGE_RESERVE_STAGE, roadHomeScouts, BROKEN_AMBUSH_STAGE, suppliesGold, readFifth, stages, type FifthCheckpoint, type Marker } from './fifthStrike';
 import { installLocalization, displayLocale, t } from './localization';
 import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
@@ -3842,8 +3842,8 @@ function renderFifthRouteCards(m:ReturnType<typeof fifthMission>,p:FifthCheckpoi
     ['provisions',F('Взять припасы','Take supplies'),F(`+${suppliesGold(m!)} золота на старте этапа`,`+${suppliesGold(m!)} gold at the start`)],
     ['scouts',F('Послать разведчиков','Send scouts'),F('У первого отряда меньше здоровья','The opening enemies have less health')],
   ]:[
-    ['short',F('Тропа кузнеца','Blacksmith’s shortcut'),F('Быстрый обоз. Тяжёлый страж в последней засаде.','A faster caravan. An armored guard in the final ambush.')],
-    ['sheltered',F('Тропа лекаря','Healer’s sheltered path'),F('Путь дольше, засады легче. Рядом с обозом лекарь лечит сильнее.','A longer route with lighter ambushes. The healer is stronger near the caravan.')],
+    ['short',F('Тропа кузнеца','Blacksmith’s shortcut'),F(`Обоз на ${Math.round((ESCORT_SHORT_SPEED/ESCORT_SHELTER_SPEED-1)*100)}% быстрее. Тяжёлый страж в последней засаде.`,`Caravan ${Math.round((ESCORT_SHORT_SPEED/ESCORT_SHELTER_SPEED-1)*100)}% faster. Armored guard in the final ambush.`)],
+    ['sheltered',F('Тропа лекаря','Healer’s sheltered path'),F(`Засады легче. В бою рядом с обозом: +${Math.round(ESCORT_SHELTER_HEAL*100)}% ОЗ/с.`,`Lighter ambushes. In combat near caravan: +${Math.round(ESCORT_SHELTER_HEAL*100)}% HP/s.`)],
   ];
   fifthRoute.replaceChildren(...rows.map(([value,title])=>new Option(title,value)));
   fifthRoute.value=tactical?(p?.tactic??'provisions'):(p?.path??'short');
@@ -4297,7 +4297,7 @@ for(const key of ['boss','support'] as const){
   groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.id});
  });
 }
-const storyControls:Record<StoryControl,string>={healer:'fifthGoHealer',intercept:'fifthIntercept',guard:'fifthGoGuard',siege:'fifthTargetSiege'};
+const storyControls:Record<StoryControl,string>={healer:'fifthGoHealer',intercept:'fifthIntercept',guard:'fifthGoGuard',siege:'fifthTargetSiege',escort:'fifthCatchWagon'};
 type StoryPress={game:Game;action:StoryAction|null};
 const storyRendered=new Map<StoryControl,StoryPress>(),storyPressed=new Map<StoryControl,StoryPress>();
 function bindStoryControl(key:StoryControl){
@@ -4318,7 +4318,8 @@ function bindStoryControl(key:StoryControl){
      tip(F('Цель изменилась. Нажми ещё раз.','Target changed. Tap again.'),1.5);return;
    }
    if(!fresh)return;
-   if('target' in fresh){groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.target.id});}
+   if(fresh.kind==='ambush')goStoryObjective(fresh.point);
+   else if('target' in fresh){groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.target.id});}
    else goStoryObjective(fresh.point,key==='healer'?b.optionalHealer??undefined:undefined);
  });
 }
@@ -4440,9 +4441,10 @@ function renderFifthHud(b:FifthBattle){
     if(wardBar.value!==v)wardBar.value=v;
     if(wardBar.getAttribute('aria-label')!==label)wardBar.setAttribute('aria-label',label);
   }
-  const ambush=b.escortAmbushPoint;
-  $('fifthCatchWagon').hidden=!escort||escort.state==='fallen'||(!ambush&&(!escort.far||escort.state==='ambush'));
-  T('fifthCatchWagon',ambush?F('К засаде','Move to ambush'):F('Догнать караван','Catch up to caravan'));
+  const escortAction=storyControlAction(b,'escort');
+  $('fifthCatchWagon').hidden=!escortAction;
+  T('fifthCatchWagon',escortAction?.kind==='ambush'?F('К засаде','Move to ambush'):escortAction?.kind==='attack'?
+    F('Атаковать врага','Attack enemy'):escort?.far?F('Догнать караван','Catch up to caravan'):F('К каравану','Move to caravan'));
   const skill=danger?undefined:storySuggestedSkill(b);
   $('fifthLearn').hidden=!skill;
   if(skill){
@@ -4817,13 +4819,6 @@ $('fifthGoWard').onclick=()=>{
 $('fifthGoCapture').onclick=()=>{
   const site=fifth?.readySite;
   if(site)goStoryObjective(site);
-};
-$('fifthCatchWagon').onclick=()=>{
-  const escort=fifth?.escortStatus;
-  if(!fifth||paused||!escort||escort.state==='fallen')return;
-  const ambush=fifth.escortAmbushPoint;
-  if(ambush)goStoryObjective(ambush);
-  else if(escort.far&&escort.state!=='ambush')goStoryObjective(fifth.wagon);
 };
 $('fifthCallAttack').onclick=()=>{
   if(paused||shopOpen||!fifth||!fifth.pullFerryAmbush()&&!fifth.callIncomingAttack())return;
