@@ -28,3 +28,17 @@ it('portable profile restores multiple heroes while retaining the receiving hero
  expect(storyForHero(other,'lera')).toEqual(c);expect(storyForHero(other,'mage')).toEqual(a);expect(storyForHero(other,'warrior')).toEqual(b);
  expect(planBackup(other,backup).changes).toEqual([]);
 });
+
+it('does not shadow an inactive local campaign with an imported same-hero active branch',()=>{
+ for(const legacy of [true,false]){
+  const local=new Mem(),source=new Mem(),a=academyCheckpoint('warrior',3),b=academyCheckpoint('archer',3),incoming={...a,seed:a.seed+1};
+  expect(persistStorySelection(local,null,a)).toBe(true);expect(persistStorySelection(local,a,b)).toBe(true);expect(persistStorySelection(local,b,null)).toBe(true);
+  if(legacy)source.setItem(FIFTH_KEY,JSON.stringify(incoming));
+  else {expect(persistStorySelection(source,null,b)).toBe(true);expect(persistStorySelection(source,b,incoming)).toBe(true);}
+  const backup=readBackup(JSON.stringify(exportBackup(source,1).backup))!,plan=planBackup(local,backup);
+  expect(plan.story).toBe('kept');expect(applyBackup(local,plan)).toBe('ok');expect(local.getItem(FIFTH_KEY)).toBeNull();
+  expect(storyForHero(local,'warrior')).toEqual(a);if(!legacy)expect(storyForHero(local,'archer')).toEqual(b);
+  expect(persistStorySelection(local,null,storyForHero(local,'warrior'))).toBe(true);expect(storyForHero(local,'warrior')).toEqual(a);
+  expect(planBackup(local,backup).changes).toEqual([]);
+ }
+});

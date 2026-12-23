@@ -179,7 +179,14 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case FRIENDLY_HISTORY_KEY:case PRACTICE_HISTORY_KEY:{const practice=key===PRACTICE_HISTORY_KEY,a=parseDuelHistory(before,practice)!,b=parseDuelHistory(incoming,practice)!,merged=mergeDuelHistory(a,b);historyCount+=merged.filter(r=>!a.some(x=>x.gid===r.gid)).length;result=merged;break;}
       case STORY_ROSTER_KEY:continue;
       case STORY_SNAPSHOTS_KEY:result=mergeStoryEntries(readStoryEntries(before,trustedCheckpoint)!,readStoryEntries(incoming,trustedCheckpoint)!);break;
-      case FIFTH_KEY:if(before!==null){story='kept';continue;}else story='restored';break;
+      case FIFTH_KEY:{
+        if(before!==null){story='kept';continue;}
+        const roster=readStoryRoster(s.getItem(STORY_ROSTER_KEY),trustedCheckpoint),source=src as FifthCheckpoint;
+        // An inactive local branch is still a save. Importing it as active would shadow it.
+        if(!roster){skipped++;story='kept';continue;}
+        if(roster.heroes[source.hero]){story='kept';continue;}
+        story='restored';break;
+      }
     }
     const after=json(result);if(local!==null&&json(local)===after)continue;
     if(before!==after)changes.push({key,before,after});

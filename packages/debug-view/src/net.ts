@@ -1,3 +1,4 @@
+import {establishP2pRoom} from './p2pRoom';
 // Browser presence transports; deterministic protocol lives in the testable lockstep module.
 import type {NetPeer,Transport} from './lockstep';
 export {DELAY,Lockstep} from './lockstep';
@@ -62,41 +63,5 @@ export async function p2pTransport(code: string, create: boolean, server?: strin
     peer.once('open',()=>{clearTimeout(timer);ok();});
     peer.once('error',e=>{clearTimeout(timer);bad(e);});
   }); } catch(e) {peer.destroy();throw e;}
-  const me = peer.id; let mine: Record<string, unknown> = {}; const states = new Map<string, Record<string, unknown>>();
-  const fns: ((p: NetPeer[]) => void)[] = []; let err = '', up = create;
-  const list = (): NetPeer[] => [{ id: me, me: true, state: mine }, ...[...states].filter(([id]) => id !== me).map(([id, state]) => ({ id, me: false, state }))];
-  const notify = () => { const l = list(); for (const f of fns) f(l); };
-  type Conn = ReturnType<typeof peer.connect>;
-  const conns = new Map<string, Conn>(); let toHub: Conn | null = null;
-  const all = () => ({ t: 'p', peers: Object.fromEntries([[me, mine], ...states]) });
-  let pending = false, destroyed = false;
-  const close=()=>{if(!destroyed){destroyed=true;peer.destroy();}};
-  const flush = () => { if (pending || destroyed) return; pending = true; queueMicrotask(() => { pending = false; if(destroyed)return;
-    if (create) { const m = all(); for (const c of conns.values()) if (c.open) c.send(m); } else if (toHub?.open) toHub.send({ t: 's', state: mine });
-    notify(); }); };
-  if (create) {
-    peer.on('connection', c => {
-      c.on('open', () => { conns.set(c.peer, c); c.send(all()); });
-      c.on('data', d => { const m = d as { t: string; state: Record<string, unknown> }; if (m.t === 's') { states.set(c.peer, m.state); flush(); } });
-      c.on('close', () => { conns.delete(c.peer); states.delete(c.peer); flush(); });
-    });
-  } else {
-    try { await new Promise<void>((ok, bad) => {
-      toHub = peer.connect(hub, { reliable: true });
-      toHub.on('open', () => { up = true; ok(); });
-      toHub.on('data', d => { const m = d as { t: string; peers: Record<string, Record<string, unknown>> }; if (m.t === 'p') { states.clear(); for (const [id, st] of Object.entries(m.peers)) if (id !== me) states.set(id, st); notify(); } });
-      toHub.on('close', () => { up = false; err = 'ведущий вышел'; states.clear(); notify(); });
-      peer.on('error', e => { err = String((e as { type?: string }).type ?? e); bad(e); });
-      setTimeout(() => bad(new Error('timeout')), 12000);
-    }); } catch(e) {peer.destroy();throw e;}
-  }
-  peer.on('disconnected', () => { try { peer.reconnect(); } catch { /* gone */ } });
-  addEventListener('pagehide', close, {once:true});
-  return {
-    kind: 'p2p', me, lead: hub, close, connected: () => !destroyed && up && (create || !!toHub?.open),
-    diag: () => `комната ${code.toUpperCase()}${err ? ' · ' + err : ''}`,
-    set: patch => { mine = { ...mine, ...patch }; for (const k of Object.keys(patch)) if (patch[k] === null) delete mine[k]; flush(); },
-    onPeers: fn => { fns.push(fn); setTimeout(() => fn(list()), 0); },
-    peers: list,
-  };
+  return establishP2pRoom(peer,hub,create,code);
 }
