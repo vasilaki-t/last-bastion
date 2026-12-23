@@ -5,7 +5,7 @@ import os,sys
 w,h=map(int,sys.argv[1:3]);locale=sys.argv[3]
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE','/tmp/chromium'),args=['--no-sandbox','--disable-webgl','--disable-gpu','--no-zygote','--single-process'])
- pg=b.new_context(viewport={'width':w,'height':h},locale=locale,is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.set_default_timeout(30000)
+ pg=b.new_context(viewport={'width':w,'height':h},locale=locale,is_mobile=w<500,has_touch=w<500,reduced_motion='reduce' if 'reduced' in sys.argv[4:] else 'no-preference').new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.set_default_timeout(30000)
  pg.add_init_script("localStorage.setItem('lb_tut','1');localStorage.setItem('lb_settings',JSON.stringify({story:false,view:'2d'}))")
  pg.goto(Path('docs/index.html').resolve().as_uri());pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible')
  assert pg.locator('#flCanvas').bounding_box()['height']>100
@@ -31,6 +31,28 @@ with sync_playwright() as p:
  before=pg.evaluate("()=>__fl()");pg.locator('#flBack').click();assert pg.locator('#flWorld').is_hidden()
  pg.locator('#forgottenBtn').click();after=pg.evaluate("()=>__fl()");assert before['quest']==after['quest'] and before['stats']==after['stats'] and before['kills']==after['kills']
  pg.locator('[data-panel="map"]').click();assert pg.locator('#flPanelBody canvas').is_visible();pg.screenshot(path='/tmp/fl-'+str(w)+'-map.png');pg.locator('#flPanelClose').click()
+ def watch_drive(stage,n=120):
+  main=pg.evaluate("()=>__fl().quest")
+  pg.locator('[data-panel="journal"]').click();card=pg.locator('[data-watch-stage="'+str(stage-1)+'"]')
+  assert card.locator('[data-act="watchguide"]').is_visible();card.locator('[data-act="watchguide"]').click()
+  for _ in range(n):
+   st=pg.evaluate("()=>__fl()")
+   if st['watchQuest']>=stage:break
+   if pg.locator('#flPanel').is_visible():pg.locator('#flPanelClose').click()
+   if pg.locator('#flGuide').is_enabled():pg.locator('#flGuide').click()
+   pg.clock.run_for(2200)
+   st=pg.evaluate("()=>__fl()")
+   if st['hp']<32 and st['pots'] and pg.locator('#flPanel').is_hidden() and pg.locator('#flPotion').is_enabled():pg.locator('#flPotion').click()
+  st=pg.evaluate("()=>__fl()")
+  assert st['watchQuest']==stage and st['quest']==main,st
+  if stage==1:assert st['kills']['rare']>=1 and 'crate1' in st['breaks']
+  if stage==2:assert st['kills']['hidden']>=1 and 'ruinCamp' in st['claimed']
+  if stage==3:assert st['patrolRaids']>=1 and st['completed']
+  pg.locator('[data-panel="journal"]').click();assert pg.locator('[data-watch-stage="'+str(stage-1)+'"]').get_attribute('data-claimed')=='true';assert pg.locator('[data-watch-stage="'+str(stage-1)+'"] [data-act="watchguide"]').count()==0
+  pg.screenshot(path='/tmp/fl167-'+str(w)+'-watch'+str(stage)+'.png')
+  pg.locator('#flPanelClose').click();pg.locator('#flBack').click();pg.locator('#forgottenBtn').click();assert pg.evaluate("()=>__fl().watchQuest")==stage
+  print(w,'watch stage',stage,'actual objective/reward/claimed and reload',flush=True)
+ if 'watch' in sys.argv[4:]:watch_drive(1)
  if 'full' in sys.argv[4:]:
   def state():return pg.evaluate("()=>__fl()")
   def step(ms=3500):
@@ -54,6 +76,7 @@ with sync_playwright() as p:
   assert state()['slots'][0]=='staff';pg.locator('#flPanelClose').click()
   drive(lambda:state()['quest']>=3)
   print(w,'rescued and hidden quest done',flush=True)
+  if 'watch' in sys.argv[4:]:watch_drive(2)
   drive(lambda:state()['quest']>=4)
   print(w,'ruins guardian defeated',flush=True)
   drive(lambda:state()['kills']['king']>0)
@@ -94,6 +117,7 @@ with sync_playwright() as p:
   pg.screenshot(path='/tmp/fl-'+str(w)+'-completed.png')
   pg.locator('#flBack').click();pg.locator('#forgottenBtn').click();assert state()['completed'] and state()['unlockedSlots']==2
   arrive_bastion();pg.locator('[data-act="raid"]').click();assert state()['raidActive'];drive(lambda:state()['patrolRaids']>=1,n=120);assert state()['completed'] and state()['defense']==3
+  if 'watch' in sys.argv[4:]:watch_drive(3)
   print(w,'FULL GREEN LANDS actual controls + completed save',state()['deaths'],state()['gold'],flush=True)
  pg.locator('#flBack').click();assert pg.locator('#realmBtn').is_visible()
  assert not errs,errs
