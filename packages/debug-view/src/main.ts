@@ -951,6 +951,7 @@ function handle(ev: GameEvent[]) {
     else if(e.t==='broodInterrupted')tip(F('Призыв сорван!','Summoning interrupted!'),2);
     else if(e.t==='raidOpening')tip(F('Босс открыт! +25% урона героев','Boss exposed! +25% hero damage'),2.2);
     else if(e.t==='autoBuilt')tip(F('Автостроитель: ','Auto builder: ')+(e.kind==='upgrade'?F('улучшение башен','tower upgrade'):t(TOWER_NAME[e.kind][0]))+' · −'+e.cost+F(' з.',' g'),2);
+    else if(e.t==='gearPrepared')tip(F('Снаряжение: '+e.count+' покупок · '+e.cost+' з.','Gear prepared: '+e.count+' purchases · '+e.cost+' g'),3);
     else if (e.t === 'autoRepaired') tip(`Авторемонт: бастион ${e.hp}% · −${e.cost} з.`, 2);
     else if (e.t === 'bought') { const bi = g.item(e.what); if (bi) { tipHtml(`${itemIcon(bi.id, bi.tier)} <b>${escapeHtml(bi.name)}</b> куплено за ${e.cost}`); } else tip(`Куплено за ${e.cost}`); }
     else if (e.t === 'upgraded') tip(`Предмет улучшен до ур. ${e.level}`);
@@ -2730,6 +2731,22 @@ $('finaleRepair').onclick=()=>{
 
 let finaleQuickQuote:{game:Game;id:string;kind:string;cost:number}|null=null,finaleQuickPending:{game:Game;until:number}|null=null;
 function finaleGearOffer(g:Game){return g.expeditionGearQuote(g.autoGear?.style??g.equipmentStyle,g.autoGear?.reserve??(g.autoRepair?1:0)).choice;}
+type BatchIntent={game:Game;style:EquipmentStyle;reserve:0|1|2;cap:number};
+let finaleBatchShown:BatchIntent|null=null,finaleBatchPressed:BatchIntent|null=null;
+const sameBatch=(a:BatchIntent|null,b:BatchIntent)=>!!a&&a.game===b.game&&a.style===b.style&&a.reserve===b.reserve&&a.cap===b.cap;
+function finaleBatchPlan(g:Game):BatchIntent|null{
+ if(net||g.playerCount!==1||g.expedition?.friendChallenge!==undefined||!g.raidSupplyWindow())return null;
+ const style=g.autoGear?.style??g.equipmentStyle,reserve=g.autoGear?.reserve??(g.autoRepair?1:0),plan=g.expeditionGearQuote(style,reserve);
+ return plan.choice?{game:g,style,reserve,cap:plan.budget}:null;
+}
+$('finaleBatch').addEventListener('pointerdown',()=>{finaleBatchPressed=finaleBatchShown;});
+$('finaleBatch').addEventListener('pointercancel',()=>{finaleBatchPressed=null;});
+$('finaleBatch').onclick=e=>{
+ const g=finalePreparationGame(),pressed=finaleBatchPressed;finaleBatchPressed=null;if(!g)return;
+ const plan=finaleBatchPlan(g);if(!plan||!sameBatch(finaleBatchShown,plan)||e.detail>0&&!sameBatch(pressed,plan))return;
+ ($('finaleBatch') as HTMLButtonElement).disabled=true;finaleBatchShown=null;sendCmd({t:'prepareGear',style:plan.style,reserve:plan.reserve,cap:plan.cap});
+};
+
 $('finaleQuick').onclick=()=>{
  const g=finalePreparationGame(),shown=finaleQuickQuote;if(!g||!shown||shown.game!==g||!g.raidSupplyWindow()||finaleQuickPending?.game===g&&g.tick<=finaleQuickPending.until)return;
  const pick=finaleGearOffer(g);if(!pick||pick.item.id!==shown.id||pick.kind!==shown.kind||pick.cost!==shown.cost){bossKey='';bossHud();return;}
@@ -2803,7 +2820,7 @@ function bossHud() {
   el.dataset.brood=String(tactic||showSupport);
   $('bossTactic').hidden=!tactic;
   $('finaleBosses').hidden=!finale?.remaining;
-  $('finalePrep').hidden=!prep;if(!prep){finaleQuickQuote=null;$('finaleQuick').hidden=true;}
+  $('finalePrep').hidden=!prep;if(!prep){finaleQuickQuote=null;$('finaleQuick').hidden=true;finaleBatchShown=null;$('finaleBatch').hidden=true;}
   $('bossSupport').hidden=!showSupport;$('finaleWall').hidden=!wallTarget;
   if(wallTarget){
    const name=t(g.c.enemies[wallTarget.enemy].name),a=$('finaleIntercept') as HTMLButtonElement,tp=$('finaleInterceptTP') as HTMLButtonElement;
@@ -2827,7 +2844,9 @@ function bossHud() {
     const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement,gear=$('finaleGear') as HTMLButtonElement;
     const scout=$('finaleScout') as HTMLButtonElement;scout.textContent=F('Разведка','Scout');scout.disabled=!canPrep;
     gear.hidden=!g.raidGear;gear.disabled=!canPrep||!g.raidSupplyWindow();gear.textContent=F('Снаряжение','Gear');
-    const offer=prepSupply?finaleGearOffer(g):null,quick=$('finaleQuick') as HTMLButtonElement;
+    const offer=prepSupply?finaleGearOffer(g):null,quick=$('finaleQuick') as HTMLButtonElement,batch=$('finaleBatch') as HTMLButtonElement;
+    const batchPlan=prepSupply?finaleBatchPlan(g):null;finaleBatchShown=canPrep?batchPlan:null;batch.hidden=!batchPlan;batch.disabled=!canPrep||!batchPlan;
+    if(batchPlan){batch.textContent=F('Комплект до '+batchPlan.cap+' з.','Gear up to '+batchPlan.cap+' g');batch.title=F('Купить все доступные улучшения по выбранной сборке, сохранив резерв ремонта.','Buy all affordable upgrades for the selected build, preserving the repair reserve.');}
     finaleQuickQuote=offer?{game:g,id:offer.item.id,kind:offer.kind,cost:offer.cost}:null;
     quick.hidden=!offer;quick.disabled=!offer||!canPrep||!!quickPending;
     if(offer){const item=t(offer.item.name),verb=offer.kind==='reforge'?F('Перековать','Reforge'):offer.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy');

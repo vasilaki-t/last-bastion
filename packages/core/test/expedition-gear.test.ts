@@ -122,3 +122,23 @@ it('previews exactly the next legal base purchase on all 66 builds without chang
   expect(g.gold).toBe(gold-q.cost);expect(g.gold).toBeGreaterThanOrEqual(base.reserve);
  }
 });
+
+it('one-tap final supply uses real protected-slot purchases and respects budget/reserve across all 66 builds',()=>{
+ for(const hero of Object.keys(content.heroes))for(const style of EQUIPMENT_STYLES){
+  const g=game(hero,style);g.wave=10;g.gold=15000;(g as any).startFinal();g.refreshGrid();
+  const before=g.gold,quote=g.expeditionGearQuote(style,2),prepared=g.prepareFinalGear(style,2,quote.budget);
+  expect(prepared.count,hero+' '+style).toBeGreaterThan(0);expect(prepared.cost).toBe(before-g.gold);expect(g.gold).toBeGreaterThanOrEqual(quote.reserve);
+  expect(g.hero.items).toHaveLength(9);expect(g.hero.backpack).toHaveLength(0);expect(g.hero.items.filter(i=>BOOTS.has(i))).toHaveLength(1);
+  expect(g.expeditionGearQuote(style,2).choice).toBeNull();
+  const active=g.finalBossMarkers()[0].id;g.waitingBosses.delete(active);g.gold=1e5;
+  expect(g.prepareFinalGear(style,0,10000)).toEqual({count:0,cost:0});
+ }
+},20000);
+it('caps batch at explicit authorized cost and never consumes unrelated manual items',()=>{
+ const g=game('warrior');g.wave=10;g.gold=1e5;(g as any).startFinal();g.refreshGrid();
+ const choice=g.expeditionGearQuote('balanced',1).choice!,before=g.gold;
+ expect(g.prepareFinalGear('balanced',1,choice.cost-1)).toEqual({count:0,cost:0});expect(g.gold).toBe(before);
+ const one=g.prepareFinalGear('balanced',1,choice.cost);expect(one).toEqual({count:1,cost:choice.cost});expect(g.hero.items).toContain(choice.item.id);
+ g.hero.items=['iron_helm','dagger','tunic','leather_armor','hood','knight_shield','troll_heart','wind_boots','ravna_buckle'];g.hero.itemLevels.ravna_buckle=3;
+ g.prepareFinalGear('balanced',1,10000);expect(g.hero.items).toContain('ravna_buckle');expect(g.hero.itemLevels.ravna_buckle).toBe(3);
+});

@@ -54,7 +54,7 @@ type CommandBody =
   | { t: 'buyBook'; plaza?: boolean; id: string } // chapter 2+: great books (flat stats or whole levels)
   | { t: 'buyStat'; plaza?: boolean; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
   | { t: 'bastion'; plaza?: boolean; upgrade: BastionUpgrade } // at the Bastion
-  | { t: 'guard' } | {t:'holdPosition';on:boolean}
+  | { t: 'guard' } | {t:'holdPosition';on:boolean} | {t:'prepareGear';style:EquipmentStyle;reserve:0|1|2;cap:number}
   | { t: 'tower'; plaza?: boolean; kind: TowerKind } | { t: 'towerUp'; plaza?: boolean } // towers, bought at the Bastion
   | { t: 'fieldWork'; gate:number; wave:number }
   | { t: 'boon'; i: number }; // pick one of the offered «Дары»
@@ -101,6 +101,7 @@ type GameEventBody =
   | { t: 'talentPicked'; tier: number; choice: number }
   | { t: 'bought'; what: string; cost: number }
   | { t: 'buyFailed'; what: string; reason: BuyFail }
+  | {t:'gearPrepared';count:number;cost:number}
   | { t: 'sold'; item: string; gold: number }
   | { t: 'used'; item: string }
   | { t: 'returnStarted' } | { t: 'returnCancelled' } | { t: 'returnArrived'; x: number; y: number }
@@ -970,6 +971,7 @@ export class Game {
       else if (c.t === 'pointToStat') { if (pointToStat(this.hero, c.stat, this.c)) this.syncHero(false); }
       else if (c.t === 'buy') this.buy(c.item, c.plaza,c.keep);
       else if(c.t==='reforge')this.reforge(c.item,c.plaza);
+      else if(c.t==='prepareGear')this.prepareFinalGear(c.style,c.reserve,c.cap);
       else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'returnScroll') this.startReturn();
@@ -2967,6 +2969,22 @@ export class Game {
       }
     }
     return {reserve,budget,choice:null};
+  }
+  /** An explicit solo purchase batch, only between sleeping final portals.
+   * Uses the same protected-slot quotes and actual costs as the quartermaster. */
+  prepareFinalGear(style:EquipmentStyle,reserve:0|1|2,cap:number){
+    if(this.playerCount!==1||this.expedition?.friendChallenge!==undefined||!this.raidSupplyWindow()||!['balanced','assault','guardian'].includes(style)||![0,1,2].includes(reserve)||!Number.isSafeInteger(cap)||cap<0)return {count:0,cost:0};
+    let count=0,cost=0;
+    while(count<64&&this.raidSupplyWindow()){
+      const choice=this.expeditionGearQuote(style,reserve).choice;
+      if(!choice||choice.cost>cap-cost)break;
+      const before=this.gold;
+      const ok=choice.kind==='reforge'?this.reforge(choice.item.id,true):this.buy(choice.item.id,true,choice.keep);
+      const paid=before-this.gold;if(!ok||paid<=0)break;
+      count++;cost+=paid;
+    }
+    if(count)this.events.push({t:'gearPrepared',count,cost});
+    return {count,cost};
   }
   private tryAutoGear(){
     if(this.state!=='playing'||(!this.autoGear&&!this.slots.some(o=>o.autoGear)))return;
