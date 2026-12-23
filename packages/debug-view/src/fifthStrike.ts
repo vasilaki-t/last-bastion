@@ -1,3 +1,4 @@
+import {regionalScaling,regionalTier as validRegionalTier,type RegionalTier} from './regionalChallengeBalance';
 import {regionalBoss as validRegionalBoss,regionalName,REGIONAL_TRIAL_STATS,type RegionalBoss} from './regionalAcademy';
 import { content, campaignHeroesV4,expeditionHeroesV5,expeditionHeroesV6, sunkenKeep, academyCourt,HUNT_BOSS_NAMES,HUNT_BOSS_IDS,type HuntBossId, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
@@ -290,11 +291,11 @@ export class FifthBattle {
       progress:Math.min(1,this.hold/BOSS_WARD_HOLD)};
   }
   get practiceBoss(){return !this.practice?null:this.regionalBoss??this.titanBoss??(this.checkpoint.stage===3?'frost_titan':this.checkpoint.stage===6?'rift_lord':'siege_breaker');}
-  constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false,readonly academy=false,readonly titanBoss?:HuntBossId,readonly regionalBoss?:RegionalBoss){
+  constructor(readonly checkpoint:FifthCheckpoint,readonly practice=false,readonly academy=false,readonly titanBoss?:HuntBossId,readonly regionalBoss?:RegionalBoss,readonly regionalTier:RegionalTier='practice'){
     if(practice&&![3,6,9].includes(checkpoint.stage))throw new Error('Unsupported story practice');
     if(academy&&!practice)throw new Error('Academy requires a practice fight');
     if(titanBoss&&(!academy||!HUNT_BOSS_IDS.includes(titanBoss)))throw new Error('Invalid titan trial');
-    if(regionalBoss&&(!academy||titanBoss||!validRegionalBoss(regionalBoss)||REGIONAL_TRIAL_STATS[regionalBoss].stage!==checkpoint.stage))throw new Error('Invalid regional trial');
+    if(regionalBoss&&(!academy||titanBoss||!validRegionalBoss(regionalBoss)||!validRegionalTier(regionalTier)||REGIONAL_TRIAL_STATS[regionalBoss].stage!==checkpoint.stage)||!regionalBoss&&regionalTier!=='practice')throw new Error('Invalid regional trial');
     const {stage,hero,seed,carry}=academy?academyCheckpoint(checkpoint.hero,academyStage(checkpoint.stage)!):checkpoint;
     this.smith=checkpoint.smith;this.healer=checkpoint.healer;
     this.mission=fifthMission(stage);
@@ -326,6 +327,7 @@ export class FifthBattle {
         const w=g.w,b=this.boss.id,h=g.heroId;
         w.hp[b]=w.maxHp[b]=regionalBoss?REGIONAL_TRIAL_STATS[regionalBoss].hp:titanBoss?{iron_colossus:2700,venom_broodmother:2200,ember_judge:2400,rime_hunter:2250,void_oracle:2300}[titanBoss]:stage===3?2300:stage===6?2300:2600;
         w.dmg[b]=regionalBoss?REGIONAL_TRIAL_STATS[regionalBoss].dmg:titanBoss?{iron_colossus:75,venom_broodmother:55,ember_judge:65,rime_hunter:60,void_oracle:60}[titanBoss]:stage===3?65:stage===6?55:85;
+        if(regionalBoss){const scale=regionalScaling(hero,regionalTier);w.hp[b]*=scale.hp;w.maxHp[b]=w.hp[b];w.dmg[b]*=scale.damage;}
         w.armor[b]=regionalBoss?REGIONAL_TRIAL_STATS[regionalBoss].armor:titanBoss?(titanBoss==='iron_colossus'?16:12):stage===9?16:12;
         g.storyEnemyAbilityScale=1;
         // Begin within aggro distance of the boss, not in the fountain or behind a building.

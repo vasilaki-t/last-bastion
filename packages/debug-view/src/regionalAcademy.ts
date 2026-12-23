@@ -1,10 +1,11 @@
+import {REGIONAL_TIERS,type RegionalTier} from './regionalChallengeBalance';
 import {content} from '@lb/content';
 import {ACADEMY_HEROES,ACADEMY_LIMIT,academyCheckpoint,type AcademyBoss} from './academy';
 export const REGIONAL_ACADEMY_KEY='lb_regional_academy_v1';
 export const REGIONAL_BOSSES=['guardian','swarm_queen','rift_lord','frost_titan','void_herald','siege_breaker','bog_matron','storm_regent'] as const;
 export type RegionalBoss=typeof REGIONAL_BOSSES[number];
 export type RegionalRecords=Record<string,number>;
-export const regionalId=(hero:string,boss:RegionalBoss)=>hero+':'+boss;
+export const regionalId=(hero:string,boss:RegionalBoss,tier:RegionalTier='practice')=>hero+':'+boss+(tier==='practice'?'':':'+tier);
 export function regionalBoss(id:unknown):RegionalBoss|undefined{return REGIONAL_BOSSES.find(b=>b===id);}
 const en:Record<RegionalBoss,string>={guardian:'Stone Guardian',swarm_queen:'Swarm Queen',rift_lord:'Rift Lord',frost_titan:'Ice Titan',void_herald:'Void Herald',siege_breaker:'Iron Breacher',bog_matron:'Bog Matron',storm_regent:'Sandstorm Regent'};
 export const regionalName=(boss:RegionalBoss)=>({ru:content.enemies[boss].name,en:en[boss]});
@@ -18,9 +19,9 @@ export const regionalCheckpoint=(hero:string,boss:RegionalBoss)=>academyCheckpoi
 const good=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0&&Number(v)<=ACADEMY_LIMIT*1000;
 export function regionalRecords(raw:string|null):RegionalRecords{
  try{const v=JSON.parse(raw??'null');if(v?.version!==1||!v.best||typeof v.best!=='object')return {};
- const out:RegionalRecords={};for(const h of ACADEMY_HEROES)for(const b of REGIONAL_BOSSES){const id=regionalId(h,b);if(good(v.best[id]))out[id]=v.best[id];}return out;}catch{return {};}
+ const out:RegionalRecords={};for(const h of ACADEMY_HEROES)for(const b of REGIONAL_BOSSES)for(const tier of REGIONAL_TIERS){const id=regionalId(h,b,tier);if(good(v.best[id]))out[id]=v.best[id];}return out;}catch{return {};}
 }
-export function regionalWin(records:RegionalRecords,hero:string,boss:RegionalBoss,ms:number):RegionalRecords|null{
- if(!ACADEMY_HEROES.includes(hero)||!regionalBoss(boss)||!good(ms))return null;
- const id=regionalId(hero,boss);return records[id]!==undefined&&records[id]<=ms?null:{...records,[id]:ms};
+export function regionalWin(records:RegionalRecords,hero:string,boss:RegionalBoss,ms:number,tier:RegionalTier='practice'):RegionalRecords|null{
+ if(!ACADEMY_HEROES.includes(hero)||!regionalBoss(boss)||!REGIONAL_TIERS.includes(tier)||!good(ms))return null;
+ const id=regionalId(hero,boss,tier);return records[id]!==undefined&&records[id]<=ms?null:{...records,[id]:ms};
 }

@@ -1,3 +1,4 @@
+import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
 import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
 import {REGIONAL_ACADEMY_KEY,REGIONAL_BOSSES,regionalBoss,regionalId,regionalName,regionalCheckpoint,regionalRecords,regionalWin,type RegionalBoss,type RegionalRecords} from './regionalAcademy';
 import {PREP_KEY,manualPrep,recommendedPrep,readPrep,prepStyle,prepCommands,type ExpeditionPrep} from './expeditionPrep';
@@ -4045,8 +4046,8 @@ function finishFifth(){
   if(!fifth||fifthBreak)return;
   if(fifth.academy){
     if(activeGauntletFight){finishGauntlet(fifth,activeGauntletFight);return;}
-    if(fifth.regionalBoss){const hero=fifth.checkpoint.hero,boss=fifth.regionalBoss,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
-      if(fifth.result==='won'){const next=regionalWin(readRegionalCurrent(),hero,boss,ms);if(next){regionalMemory=next;try{store().setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=F('Победа на региональной арене за ','Regional trial cleared in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');}
+    if(fifth.regionalBoss){selectedRegionalTier=fifth.regionalTier;const hero=fifth.checkpoint.hero,boss=fifth.regionalBoss,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
+      if(fifth.result==='won'){const next=regionalWin(readRegionalCurrent(),hero,boss,ms,fifth.regionalTier);if(next){regionalMemory=next;try{store().setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=regionalTierLabel(fifth.regionalTier)+' · '+F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');}
       else academyNotice=F('Испытание не пройдено. Попробуй выйти из опасной зоны вовремя.','Trial not cleared. Try escaping the danger zone in time.');
       clearFifthBattle();openAcademy();academyPicker.value=hero;renderAcademy();return;
     }
@@ -4126,7 +4127,7 @@ function renderFifthHud(b:FifthBattle){
   T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
   const stage=b.checkpoint.stage;
   const m=b.mission;
-  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.regionalBoss?F('Региональный босс: ','Regional boss: ')+F(regionalName(b.regionalBoss).ru,regionalName(b.regionalBoss).en):b.titanBoss?(activeGauntletFight?F(`Марафон ${activeGauntletFight.cleared+1}/5: `,`Gauntlet ${activeGauntletFight.cleared+1}/5: `):F('Испытание титана: ','Titan trial: '))+t(HUNT_BOSS_NAMES[b.titanBoss].ru):b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.regionalBoss?F('Региональный босс: ','Regional boss: ')+F(regionalName(b.regionalBoss).ru,regionalName(b.regionalBoss).en)+' · '+regionalTierLabel(b.regionalTier):b.titanBoss?(activeGauntletFight?F(`Марафон ${activeGauntletFight.cleared+1}/5: `,`Gauntlet ${activeGauntletFight.cleared+1}/5: `):F('Испытание титана: ','Titan trial: '))+t(HUNT_BOSS_NAMES[b.titanBoss].ru):b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
   const refugeHeal=Math.round(100*(REFUGE_HEAL_SHARE+(oasisWaterAid(b.checkpoint)?RESERVE_WATER_HEAL_EXTRA:0)));
   const keepTarget=b.checkpoint.sunken?keepEncounters[b.wave-1]:undefined;
   const status=keepTarget?`${b.wave}/${keepEncounters.length} · ${fifthText(keepTarget.label)} · `+
@@ -4432,6 +4433,8 @@ function renderGauntletShare(hero:string){
  button('compare',F('Сравнить','Compare'),()=>{const parsed=parseGauntletShareInput(input.value);if(!parsed){error.textContent=F('Не удалось распознать результат. Проверь ссылку или код.','Result not recognized. Check the link or code.');return;}gauntletFriend=parsed;academyPicker.value=parsed.hero;renderAcademy();$('gauntletSharePanel').scrollIntoView({block:'nearest'});});panel.append(error);
 }
 
+let selectedRegionalTier:RegionalTier='practice';
+const regionalTierLabel=(tier:RegionalTier)=>tier==='practice'?F('Тренировка','Practice'):tier==='easy'?F('Лёгкий','Easy'):tier==='normal'?F('Средний','Normal'):tier==='hard'?F('Сложный','Hard'):F('Ад','Hell');
 let regionalMemory:RegionalRecords={};
 function readRegionalCurrent(){let saved:RegionalRecords={};try{saved=regionalRecords(store().getItem(REGIONAL_ACADEMY_KEY));}catch{academyStorageFailed=true;}for(const [id,ms] of Object.entries(regionalMemory))saved[id]=Math.min(saved[id]??Infinity,ms);return saved;}
 function readTitanCurrent(){let saved:TitanRecords={};try{saved=titanTrialRecord(store().getItem(TITAN_ACADEMY_KEY));}catch{academyStorageFailed=true;}for(const [id,ms] of Object.entries(titanMemory))saved[id]=Math.min(saved[id]??Infinity,ms);return saved;}
@@ -4449,7 +4452,7 @@ function renderAcademy(){
   const h=academyPicker.value,records=readAcademyCurrent(),old=readAcademyOld(),cleared={...old,...records},count=ACADEMY_BOSSES.filter(s=>cleared[academyId(h,s)]).length;
   const total=Object.keys(cleared).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length,oldCount=ACADEMY_BOSSES.filter(s=>old[academyId(h,s)]&&!records[academyId(h,s)]).length;
   T('academyTitle',F('Академия героев','Hero Academy'));
-  T('academyIntro',F('Три классических и пять новых испытаний титанов для каждого героя. Одна жизнь, три минуты, фиксированное снаряжение. Первые победы дают очки Пути героя.','Three classic and five new Titan trials per hero. One life, three minutes, fixed starting gear. First victories grant Hero Journey points.'));
+  T('academyIntro',F('Классическая академия, титаны и региональная арена с четырьмя сложностями. Одна жизнь, три минуты, фиксированное снаряжение. Первые победы дают очки Пути героя.','Three classic and five new Titan trials per hero. One life, three minutes, fixed starting gear. First victories grant Hero Journey points.'));
   T('academyHeroLabel',F('Герой','Hero'));
   ($('academyPortrait') as HTMLImageElement).src=previews[h];
   T('academyHeroName',t(content.heroes[h].name)+' · '+F('Уровень 12','Level 12'));
@@ -4477,17 +4480,21 @@ function renderAcademy(){
   for(const boss of HUNT_BOSS_IDS){const button=document.createElement('button'),name=HUNT_BOSS_NAMES[boss],best=titans[titanTrialId(h,boss)],icon=document.createElement('span'),body=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
     button.type='button';button.dataset.titan=boss;button.dataset.cleared=best?'1':'0';icon.className='trialIcon';icon.textContent='◆';icon.style.color='#'+name.color.toString(16).padStart(6,'0');title.textContent=F(name.ru,name.en);const advice=codexAdvice(codexRoster[boss]);tip.textContent=advice.slice(1,3).map(a=>F(a.ru,a.en)).join(' ');record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F(`Начать испытание · +${titanCount===4?TITAN_TRIAL_XP+TITAN_SEAL_XP:TITAN_TRIAL_XP} ОМ`,`Start trial · +${titanCount===4?TITAN_TRIAL_XP+TITAN_SEAL_XP:TITAN_TRIAL_XP} MP`);body.append(title,tip,record);button.append(icon,body);button.onclick=()=>{academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(titanCheckpoint(h,boss),true,null,true,boss);};$('academyTrials').append(button);
   }
-  const region=readRegionalCurrent(),regionCount=REGIONAL_BOSSES.filter(b=>region[regionalId(h,b)]).length,regionHead=document.createElement('h3');regionHead.textContent=F('Региональная арена · реальные способности боссов','Regional arena · real boss abilities')+' · '+regionCount+'/8 · '+Object.keys(region).length+'/176';$('academyTrials').append(regionHead);
-  for(const boss of REGIONAL_BOSSES){const button=document.createElement('button'),name=regionalName(boss),best=region[regionalId(h,boss)],icon=document.createElement('span'),body=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
-    button.type='button';button.dataset.regional=boss;button.dataset.cleared=best?'1':'0';icon.className='trialIcon';icon.textContent='⚔';title.textContent=F(name.ru,name.en);tip.textContent=codexAdvice(codexRoster[boss]).slice(1,3).map(a=>F(a.ru,a.en)).join(' ');record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Отдельная тренировка · 1 жизнь','Separate practice · 1 life');body.append(title,tip,record);button.append(icon,body);button.onclick=()=>{academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(regionalCheckpoint(h,boss),true,null,true,undefined,undefined,boss);};$('academyTrials').append(button);
+  const region=readRegionalCurrent(),tier=selectedRegionalTier,regionCount=REGIONAL_BOSSES.filter(b=>region[regionalId(h,b,tier)]).length,regionHead=document.createElement('h3');regionHead.id='regionalArenaHead';regionHead.textContent=F('Региональная арена','Regional arena')+' · '+regionCount+'/8';$('academyTrials').append(regionHead);
+  const tierLabel=document.createElement('label'),tierSelect=document.createElement('select');tierLabel.className='regionalTierSelect';tierLabel.textContent=F('Сложность ','Difficulty ');tierSelect.id='regionalDifficulty';tierSelect.replaceChildren(...REGIONAL_TIERS.map(tier=>new Option(regionalTierLabel(tier),tier)));tierSelect.value=tier;tierSelect.onchange=()=>{selectedRegionalTier=parseRegionalTier(tierSelect.value)??'practice';renderAcademy();$('regionalDifficulty').scrollIntoView({block:'center'});$('regionalDifficulty').focus({preventScroll:true});};tierLabel.append(tierSelect);$('academyTrials').append(tierLabel);
+  const tierNote=document.createElement('small'),scale=regionalScaling(h,tier);tierNote.textContent=tier==='practice'?F('Обычная тренировка · отдельные рекорды','Standard practice · separate records'):F('Фиксированный баланс героя: здоровье босса ×'+scale.hp+', урон ×'+scale.damage+' · отдельный рекорд','Fixed hero balance: boss HP ×'+scale.hp+', damage ×'+scale.damage+' · separate record');$('academyTrials').append(tierNote);
+  for(const boss of REGIONAL_BOSSES){const button=document.createElement('button'),name=regionalName(boss),best=region[regionalId(h,boss,tier)],icon=document.createElement('span'),body=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
+    button.type='button';button.dataset.regional=boss;button.dataset.cleared=best?'1':'0';icon.className='trialIcon';icon.textContent='⚔';title.textContent=F(name.ru,name.en);tip.textContent=codexAdvice(codexRoster[boss]).slice(1,3).map(a=>F(a.ru,a.en)).join(' ');record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Отдельная тренировка · 1 жизнь','Separate practice · 1 life');body.append(title,tip,record);button.append(icon,body);button.onclick=()=>{academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(regionalCheckpoint(h,boss),true,null,true,undefined,undefined,boss,tier);};$('academyTrials').append(button);
   }
   renderGauntletPanel(h,titans);renderGauntletShare(h);
   T('academyResult',academyNotice+(academyStorageFailed?F(' Рекорды сохраняются только до закрытия вкладки.',' Records last only until this tab closes.'):''));
+  T('academyRegionalJump',F('Региональная арена · 8 боссов','Regional arena · 8 bosses'));
   T('academyClose',F('В меню','Main menu'));
 }
 function openAcademy(){academyStorageFailed=academyStorageFailed||!canPersistRun();renderAcademy();$('academyOv').hidden=false;$('start').inert=true;academyPicker.focus();}
 function closeAcademy(){$('academyOv').hidden=true;$('start').inert=false;$('academyBtn').focus();}
 $('academyBtn').onclick=()=>{academyNotice='';openAcademy();};
+$('academyRegionalJump').onclick=()=>{$('regionalArenaHead').scrollIntoView({block:'start'});};
 $('academyClose').onclick=closeAcademy;academyPicker.onchange=()=>{academyNotice='';renderAcademy();};
 $('academyOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeAcademy();}});
 $('fifthBtn').onclick=()=>{fifthNotice='';openFifth();};
@@ -4541,11 +4548,11 @@ $('fifthSiegePractice').onclick=()=>{
   fifthReplayReturn=null;
   runFifth({...p,stage:9,bonusRequested:undefined,sunken:undefined},true);
 };
-function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false,titanBoss?:HuntBossId,gauntlet?:GauntletRun,regionalBoss?:RegionalBoss){
+function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false,titanBoss?:HuntBossId,gauntlet?:GauntletRun,regionalBoss?:RegionalBoss,regionalTier:RegionalTier='practice'){
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';fifthBreak=null;fifthLastReplay=null;
   if(!practice)fifthStorageLimited=!canPersistRun()||fifthStorageLimited;
-  try{fifth=new FifthBattle(p,practice,academy,titanBoss,regionalBoss);}catch{
+  try{fifth=new FifthBattle(p,practice,academy,titanBoss,regionalBoss,regionalTier);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();if(academy){academyNotice=F('Не удалось открыть испытание.','Could not open the trial.');openAcademy();}else openFifth();return;
   }

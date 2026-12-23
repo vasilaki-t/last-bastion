@@ -19,3 +19,10 @@ it('portable scores merge faster results without affecting titan or classic tria
  a.setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:{[id]:1000,[other]:3000}}));b.setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:{[id]:800}}));
  const backup=readBackup(JSON.stringify(exportBackup(a,1).backup))!;expect(applyBackup(b,planBackup(b,backup))).toBe('ok');expect(regionalRecords(b.getItem(REGIONAL_ACADEMY_KEY))).toEqual({[id]:800,[other]:3000});
 });
+it('keeps practice unchanged and four separate strictly increasing challenge tiers for every hero',async()=>{
+ const {REGIONAL_TIERS,regionalScaling}=await import('../../debug-view/src/regionalChallengeBalance');
+ for(const h of ACADEMY_HEROES){let prior=0;
+  for(const tier of REGIONAL_TIERS){const scale=regionalScaling(h,tier);expect(scale.hp).toBeGreaterThan(prior);prior=scale.hp;for(const boss of REGIONAL_BOSSES){const b=new FifthBattle(regionalCheckpoint(h,boss),true,true,undefined,boss,tier),id=b.boss!.id;expect(b.g.w.maxHp[id]).toBeCloseTo(REGIONAL_TRIAL_STATS[boss].hp*scale.hp,2);expect(b.g.w.dmg[id]).toBeCloseTo(REGIONAL_TRIAL_STATS[boss].dmg*scale.damage,2);expect(b.regionalTier).toBe(tier);}}
+ }
+ const practice=regionalWin({},'druid','storm_regent',2000)!,hard=regionalWin(practice,'druid','storm_regent',3000,'hard')!;expect(regionalRecords(JSON.stringify({version:1,best:hard}))).toEqual(hard);expect(hard[regionalId('druid','storm_regent')]).toBe(2000);expect(hard[regionalId('druid','storm_regent','hard')]).toBe(3000);
+});
