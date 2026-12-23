@@ -1,6 +1,6 @@
 import type {ItemDef} from '@lb/content';
 import {BOOTS,ITEM_SLOTS,PACK_SLOTS,RETURN_SCROLL,MANA_DRAUGHT,MANA_BELT_MAX,type Game} from '@lb/core';
-export type PurchaseBlock='maxed'|'unique'|'stack'|'boots'|'slots';
+export type PurchaseBlock='maxed'|'unique'|'stack'|'supply'|'boots'|'slots';
 export type PurchasePreview={cost:number|null;fee:number;missing:number;use:string[];equipped:number;packed:number;destination:'equipped'|'backpack'|'belt'|'upgrade'|'stack';block?:PurchaseBlock};
 /** Read-only mirror of the inventory branches in Game.buy. Gold and distance
  * are still decided by the real purchase command; recipes use its exact plan. */
@@ -8,7 +8,7 @@ export function purchasePreview(g:Game,it:ItemDef,keep:readonly string[]=[]):Pur
  const h=g.hero,owned=h.items.includes(it.id)||h.backpack.includes(it.id);
  const start={equipped:h.items.length,packed:h.backpack.length};
  const simple=(cost:number|null,destination:PurchasePreview['destination'],block?:PurchaseBlock):PurchasePreview=>({cost,fee:0,missing:0,use:[],...start,destination,...(block?{block}:{})});
- if(it.id===MANA_DRAUGHT&&g.manaBelt)return simple(it.price!,'belt',g.manaDraughts()>=MANA_BELT_MAX?'stack':undefined);
+ if(it.id===MANA_DRAUGHT&&g.manaBelt)return simple(it.price!,'belt',g.manaDraughtAllowance()===0?'supply':g.manaDraughts()>=MANA_BELT_MAX?'stack':undefined);
  if(it.id===RETURN_SCROLL&&g.scrollBelt)return simple(it.price!,'belt',g.returnScrolls()>=(it.stack??1)?'stack':undefined);
  if(it.levels&&owned){const lv=h.itemLevels[it.id]??1;return simple(lv<it.levels.max?it.levels.upgradeCost[lv-1]:null,'upgrade',lv>=it.levels.max?'maxed':undefined);}
  if(it.unique&&owned)return simple(g.itemPrice(it),'equipped','unique');

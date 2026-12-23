@@ -63,7 +63,7 @@ export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
 export type ShopId = 'xp_altar' | 'training' | 'forge' | 'arcane' | 'bastion';
 /** Hero inventory: active slots that give stats, plus a backpack whose items give none. */
 export const ITEM_SLOTS = 9, PACK_SLOTS = 6;
-export type BuyFail = 'tooFar' | 'gold' | 'slots' | 'unique' | 'boots' | 'components' | 'stack' | 'maxed' | 'tomeLimit' | 'full' | 'unknown';
+export type BuyFail = 'tooFar' | 'gold' | 'slots' | 'unique' | 'boots' | 'components' | 'stack' | 'supply' | 'maxed' | 'tomeLimit' | 'full' | 'unknown';
 export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 
 /** p: set on every event to the player whose context produced it (co-op: hero-specific events belong to that player). */
@@ -136,7 +136,7 @@ const DODGE_SPEED = 28, DODGE_HOLD = 1.6;
 export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
 export const DRAGON_DEPLOY_RANGE = 10;
 export const RETURN_SCROLL = 'scroll_return', RETURN_CHANNEL = 1.5, RETURN_COOLDOWN = 15;
-export const MANA_DRAUGHT='potion_mana', MANA_BELT_MAX=2, MANA_BELT_COOLDOWN=15;
+export const MANA_DRAUGHT='potion_mana', MANA_BELT_MAX=2, MANA_BELT_COOLDOWN=15, MANA_EXPEDITION_LIMIT=2;
 export const AUTO_REPAIR_THRESHOLD = 0.65, AUTO_REPAIR_COOLDOWN = 3;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
@@ -365,6 +365,7 @@ export class Game {
   mana = 0;
   tomesThisWave = 0;
   bastionLevels: Record<'hp' | 'armor' | 'dps', number> = { hp: 0, armor: 0, dps: 0 };
+  private manaBought=0;
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
   autoRepair = false;
   autoGear:AutoGearConfig|null=null;
@@ -404,7 +405,7 @@ export class Game {
   readonly difficultyId: string;
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
-  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'manaBought', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
     'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'skillBuffs', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'escapeHoldUntil', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
@@ -430,7 +431,7 @@ export class Game {
     return best;
   }
   private freshPlayer(c: Content) {
-    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, manaBought:0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       skillBuffs:{}, heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, escapeHoldUntil:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
@@ -905,7 +906,7 @@ export class Game {
     if(this.expedition?.contract==='recon'){mix(23122608);for(const [gate,ticks] of [...this.reconTicks].sort((a,b)=>a[0]-b[0])){mix(gate);mix(ticks);}}
     if(this.expedition?.contract==='interceptor'){mix(23122707);for(const wave of [...this.interceptorWaves].sort((a,b)=>a-b))mix(wave);for(const [id,e] of [...this.interceptorCredit].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);mix(e.wave);put(e.share);}for(const s of this.queue)if(s.contractWave!==undefined){mix(s.type);mix(s.gate);mix(s.contractWave);put(s.at);}}
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
-    if(this.manaBelt){mix(23122623);mix(this.manaDraughts());put(this.itemCds[MANA_DRAUGHT]??0);put(this.mana);}
+    if(this.manaBelt){mix(23122623);mix(this.manaDraughts());put(this.itemCds[MANA_DRAUGHT]??0);put(this.mana);if(this.manaBeltLimited){mix(23122624);mix(this.manaBought);}}
     if(this.scrollBelt){mix(22122614);for(const o of this.slots.length>1?this.slots:[{hero:this.hero}])mix((o.hero as HeroState).stacks[RETURN_SCROLL]??0);}
     if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
     if(this.partyBond){mix(22122610);for(const amount of this.partyAbsorbed.slice(0,this.playerCount))put(amount);for(const [p,b] of [...this.partyBarriers.entries()].sort((a,b)=>a[0]-b[0]))if(b.end>this.tick&&b.amount>0){mix(p);mix(b.source);put(b.amount);mix(b.end);}}
@@ -2565,9 +2566,10 @@ export class Game {
     if(id===MANA_DRAUGHT&&this.manaBelt){
       // Restock only at the actual Arcane shop or plaza, never remote raid delivery.
       if(!this.inPlaza()&&this.nearShop()!==it.shop)return this.failBuy(id,'tooFar');
+      if(this.manaDraughtAllowance()===0)return this.failBuy(id,'supply');
       if(this.manaDraughts()>=MANA_BELT_MAX)return this.failBuy(id,'stack');
       if(!this.pay(id,it.price!))return false;
-      h.stacks[id]=this.manaDraughts()+1;return true;
+      h.stacks[id]=this.manaDraughts()+1;if(this.manaBeltLimited)this.manaBought++;return true;
     }
     if(id===RETURN_SCROLL&&this.scrollBelt){
       const count=this.returnScrolls();
@@ -2712,7 +2714,9 @@ export class Game {
   get hellBalance(){return this.expedition?.hellBalance===1&&!this.legacyBalance&&this.difficultyId==='hell';}
   get regionalBalance(){return this.expedition?.regionalBalance===1&&!this.legacyBalance&&['easy','normal','hard'].includes(this.difficultyId);}
   get regionalHell(){return this.expedition?.hellCurve===1&&!this.legacyBalance&&regionalHellCurve(this.expedition.route,this.difficultyId);}
-  get manaBelt(){return this.expedition?.manaBelt===1;}
+  get manaBelt(){return this.expedition?.manaBelt===1||this.expedition?.manaBelt===2;}
+  get manaBeltLimited(){return this.expedition?.manaBelt===2;}
+  manaDraughtAllowance():number|null{return this.manaBeltLimited?Math.max(0,MANA_EXPEDITION_LIMIT-this.manaBought):null;}
   manaDraughts(){return this.manaBelt?this.hero.stacks[MANA_DRAUGHT]??0:0;}
   canDrinkManaDraught(){return this.manaBelt&&this.state==='playing'&&!!this.w.alive[this.heroId]&&this.manaDraughts()>0&&this.mana<this.maxMana()*.85&&(this.itemCds[MANA_DRAUGHT]??0)<=0&&!this.returnAt;}
   private drinkManaDraught(){
