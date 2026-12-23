@@ -1,5 +1,5 @@
 import { chapters, content } from '@lb/content';
-import { ARENA_HEROES, arenaCupXp, type ArenaSave } from './arena';
+import { ARENA_HEROES, arenaTotalXp, type ArenaSave } from './arena';
 import { chronicle } from './fifthChronicle';
 import { ACADEMY_BOSSES,academyId,type AcademyRecords } from './academy';
 import { type ExpeditionProfile,heroBuild,emptyExpedition,heroFeatMastery } from './expeditionProfile';
@@ -72,7 +72,7 @@ export function journeyProgress(profile:Profile,id:string,sources:JourneySources
   return {campaign,story,academy,expedition,storyChapters,academyCleared,routeCount,seals,shared:campaign+story+academy+expedition};
 }
 export function mastery(profile:Profile, arena:ArenaSave,id:string,sources:JourneySources={}) {
-  const journey=journeyProgress(profile,id,sources), ar=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id)?arena.heroes[id as keyof ArenaSave['heroes']]:null,duel=ar?ar.xp+arenaCupXp(ar):0;
+  const journey=journeyProgress(profile,id,sources), ar=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id)?arena.heroes[id as keyof ArenaSave['heroes']]:null,duel=ar?arenaTotalXp(ar):0;
   const xp=journey.shared+duel, level=RANKS.reduce((n,[at],i)=>xp>=at?i+1:n,1);
   return {...journey,duel,xp,level,rank:RANKS[level-1][1],floor:RANKS[level-1][0],next:RANKS[level]??null};
 }

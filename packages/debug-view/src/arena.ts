@@ -99,14 +99,19 @@ export const ARENA_CUPS=[
 export type ArenaCupId=typeof ARENA_CUPS[number]['id'];
 export const arenaCup=(id:unknown)=>ARENA_CUPS.find(c=>c.id===id);
 export const arenaCupXp=(p:ArenaProgress)=>ARENA_CUPS.reduce((n,c)=>n+(p.cups?.[c.id]?c.xp:0),0);
+export const ARENA_GAUNTLET={unlock:4,opponents:[2,4,7],gear:['fang','wall','sigil'],heal:.45,restHeal:.15,mastery:60} as const;
+type GauntletStage={stage:0|1|2;turns:number};
+export type ArenaRest='heal'|'rest';
 export type ArenaAction = 'advance' | 'retreat' | 'quick' | 'heavy' | 'guard' | 'skill';
 type BattleStatus = 'active' | 'won' | 'lost' | 'draw';
 export type Fight = {
   round: number; p: number; e: number; hp: number; enemyHp: number; stamina: number; enemyStamina: number;
-  dragon: { cell: number; turns: number } | null; cooldown?:number; status: BattleStatus; log: string; replay?: number; cup?:ArenaCupId; cupFirst?:true;
+  dragon: { cell: number; turns: number } | null; cooldown?:number; status: BattleStatus; log: string; replay?: number; cup?:ArenaCupId; cupFirst?:true; gauntlet?:GauntletStage;
 };
 export type DuelRecord={rounds:number;hp:number};
-export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null; owned?:GearId[]; records?:Partial<Record<number,DuelRecord>>; cups?:Partial<Record<ArenaCupId,DuelRecord>> };
+export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null; owned?:GearId[]; records?:Partial<Record<number,DuelRecord>>; cups?:Partial<Record<ArenaCupId,DuelRecord>>; gauntletBest?:DuelRecord };
+export const arenaEnduranceXp=(p:ArenaProgress)=>p.gauntletBest?ARENA_GAUNTLET.mastery:0;
+export const arenaTotalXp=(p:ArenaProgress)=>p.xp+arenaCupXp(p)+arenaEnduranceXp(p);
 export type ArenaSave = { version: 1; hero: ArenaHero; heroes: Record<ArenaHero,ArenaProgress> };
 export type Intent = { type: Exclude<ArenaAction,'skill'>; range: number; damage: number; cost: number; counter?:number; drain?:number; steps?:number };
 const actions = ['advance','retreat','quick','heavy','guard','skill'] as const;
@@ -142,31 +147,32 @@ export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => n
         for(let i=0;i<n.wins;i++){const r=p.records[i];if(r&&integer(r.rounds,1,60)&&integer(r.hp,0,100))records[i]={rounds:r.rounds,hp:r.hp};}
         if(Object.keys(records).length)n.records=records;
       }
-      const f=p.fight,cup=arenaCup(f?.cup),b=combatStats(id,n,cup?.id);
-      if (f && (f.cup===undefined||cup&&n.wins>=cup.unlock&&f.replay===cup.opponent) && integer(f.round,1,cup?.limit??60) && integer(f.p,0,6) && integer(f.e,f.p+1,6) && integer(f.hp,0,b.maxHp) &&
+      if(n.wins>=ARENA_GAUNTLET.unlock&&p.gauntletBest&&integer(p.gauntletBest.rounds,3,180)&&integer(p.gauntletBest.hp,1,100))n.gauntletBest={rounds:p.gauntletBest.rounds,hp:p.gauntletBest.hp};
+      const f=p.fight,cup=arenaCup(f?.cup),gauntlet:GauntletStage|undefined=f?.gauntlet&&n.wins>=ARENA_GAUNTLET.unlock&&integer(f.gauntlet.stage,0,2)&&integer(f.gauntlet.turns,f.gauntlet.stage,f.gauntlet.stage*60)&&f.replay===ARENA_GAUNTLET.opponents[f.gauntlet.stage]&&f.cup===undefined?{stage:f.gauntlet.stage,turns:f.gauntlet.turns}:undefined,b=combatStats(id,n,cup?.id,!!gauntlet);
+      if (f && (f.gauntlet===undefined||gauntlet) && (f.cup===undefined||cup&&n.wins>=cup.unlock&&f.replay===cup.opponent) && integer(f.round,1,cup?.limit??60) && integer(f.p,0,6) && integer(f.e,f.p+1,6) && integer(f.hp,0,b.maxHp) &&
           integer(f.enemyHp,0,Math.max(...ARENA_ENEMIES.map(e=>e.hp))*1.1) && integer(f.stamina,0,b.maxStamina) && integer(f.enemyStamina,0,8) &&
           (f.status === 'active' || f.status === 'lost' || f.status === 'won' || f.status === 'draw')) {
-        const replay = integer(f.replay,0,n.wins-1) ? f.replay : undefined;
+        const replay = gauntlet?ARENA_GAUNTLET.opponents[gauntlet.stage]:integer(f.replay,0,n.wins-1) ? f.replay : undefined;
         if (f.replay !== undefined && replay === undefined) continue;
         if (f.status === 'active' && (!f.hp || !f.enemyHp || (n.wins === ARENA_ENEMIES.length && replay === undefined))) continue;
         const opponent=ARENA_ENEMIES[replay??Math.min(ARENA_ENEMIES.length-1,f.status==='won'?Math.max(0,n.wins-1):n.wins)];
         if(!opponent||f.enemyHp>Math.round(opponent.hp*(cup?.hpMult??1)))continue;
         n.fight = { round:f.round,p:f.p,e:f.e,hp:f.hp,enemyHp:f.enemyHp,stamina:f.stamina,enemyStamina:f.enemyStamina,
           dragon: f.dragon && integer(f.dragon.cell,0,6) && integer(f.dragon.turns,1,2) ? { cell:f.dragon.cell,turns:f.dragon.turns } : null,
-          status:f.status,...(integer(f.cooldown,1,1)?{cooldown:1}:{}),...(replay === undefined ? {} : {replay}),...(cup?{cup:cup.id,...(f.cupFirst===true&&f.status==='won'&&n.cups?.[cup.id]?{cupFirst:true as const}:{})}:{}),log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
+          status:f.status,...(gauntlet?{gauntlet}:{}),...(integer(f.cooldown,1,1)?{cooldown:1}:{}),...(replay === undefined ? {} : {replay}),...(cup?{cup:cup.id,...(f.cupFirst===true&&f.status==='won'&&n.cups?.[cup.id]?{cupFirst:true as const}:{})}:{}),log:typeof f.log === 'string' ? f.log.slice(0,240) : '' };
       }
     }
   } catch { /* Local storage is optional; start a separate Arena profile. */ }
   return save;
 }
-export function combatStats(id:ArenaHero,p:ArenaProgress,cupId:ArenaCupId|undefined=p.fight?.status==='active'?p.fight.cup:undefined) {
-  const h=ARENA_HEROES[id],cup=arenaCup(cupId),gear=ARENA_GEAR.filter(g=>cup?(cup.gear as readonly string[]).includes(g.id):p.gear[g.slot]===g.id);
+export function combatStats(id:ArenaHero,p:ArenaProgress,cupId:ArenaCupId|undefined=p.fight?.status==='active'?p.fight.cup:undefined,gauntlet=p.fight?.status==='active'&&!!p.fight.gauntlet) {
+  const h=ARENA_HEROES[id],cup=arenaCup(cupId),gear=ARENA_GEAR.filter(g=>gauntlet?(ARENA_GAUNTLET.gear as readonly string[]).includes(g.id):cup?(cup.gear as readonly string[]).includes(g.id):p.gear[g.slot]===g.id);
   return { maxHp:h.hp+gear.reduce((s,g)=>s+g.hp,0), damage:h.damage+gear.reduce((s,g)=>s+g.damage,0),
     maxStamina:8+gear.reduce((s,g)=>s+g.stamina,0), range:h.range };
 }
 export const arenaOwns=(p:ArenaProgress,id:GearId)=>p.owned?.includes(id)===true||Object.values(p.gear).includes(id);
 export function purchaseGear(p:ArenaProgress,id:GearId):ArenaProgress {
-  const g=ARENA_GEAR.find(x=>x.id===id);if(!g||p.fight?.status==='active'||gearUnlock(g)>p.wins||p.gear[g.slot]===id)return p;
+  const g=ARENA_GEAR.find(x=>x.id===id);if(!g||p.fight?.status==='active'||gauntletPending(p)||gearUnlock(g)>p.wins||p.gear[g.slot]===id)return p;
   const cost=arenaOwns(p,id)?0:g.price;if(p.coins<cost)return p;
   const owned=ARENA_GEAR.filter(item=>arenaOwns(p,item.id)||item.id===id).map(item=>item.id);
   return {...p,coins:p.coins-cost,gear:{...p.gear,[g.slot]:id},owned};
@@ -177,14 +183,29 @@ export function opponentIndex(p:ArenaProgress):number {
 export function beginDuel(id:ArenaHero,p:ArenaProgress,replay?:number):ArenaProgress {
   if (replay!==undefined && !integer(replay,0,p.wins-1)) return p;
   const enemy=ARENA_ENEMIES[replay ?? p.wins], stats=combatStats(id,p);
-  if (!enemy || p.fight?.status==='active') return p;
+  if (!enemy || p.fight?.status==='active'||gauntletPending(p)) return p;
   return {...p,fight:{round:1,p:1,e:5,hp:stats.maxHp,enemyHp:enemy.hp,stamina:6,enemyStamina:6,dragon:null,status:'active',...(replay === undefined ? {} : {replay}),log:'Дуэль началась. Читай намерение соперника перед ходом.'}};
 }
 export function beginCup(id:ArenaHero,p:ArenaProgress,cupId:unknown):ArenaProgress{
-  const c=arenaCup(cupId);if(!c||p.wins<c.unlock||p.fight?.status==='active')return p;
+  const c=arenaCup(cupId);if(!c||p.wins<c.unlock||p.fight?.status==='active'||gauntletPending(p))return p;
   const base=beginDuel(id,p,c.opponent),stats=combatStats(id,p,c.id);
   if(!base.fight||base===p)return p;
   return {...base,fight:{...base.fight,cup:c.id,hp:Math.floor(stats.maxHp*c.startHp),enemyHp:Math.round(ARENA_ENEMIES[c.opponent].hp*c.hpMult),log:'Испытание началось. Условия кубка действуют с первого хода.'}};
+}
+function gauntletFight(id:ArenaHero,p:ArenaProgress,stage:0|1|2,turns:number,hp?:number,stamina?:number):Fight{
+ const stats=combatStats(id,p,undefined,true),replay=ARENA_GAUNTLET.opponents[stage];
+ return {round:1,p:1,e:5,hp:hp??stats.maxHp,enemyHp:ARENA_ENEMIES[replay].hp,stamina:stamina??stats.maxStamina,enemyStamina:6,dragon:null,status:'active',replay,gauntlet:{stage,turns},log:'Испытание на выносливость. Здоровье переносится между боями.'};
+}
+export const gauntletPending=(p:ArenaProgress)=>!!p.fight?.gauntlet&&p.fight.status==='won'&&p.fight.gauntlet.stage<2;
+export function abandonGauntlet(p:ArenaProgress):ArenaProgress{return gauntletPending(p)?{...p,fight:null}:p;}
+export function beginGauntlet(id:ArenaHero,p:ArenaProgress):ArenaProgress{
+ if(p.wins<ARENA_GAUNTLET.unlock||p.fight?.status==='active'||gauntletPending(p))return p;
+ return {...p,fight:gauntletFight(id,p,0,0)};
+}
+export function advanceGauntlet(id:ArenaHero,p:ArenaProgress,rest:ArenaRest):ArenaProgress{
+ const f=p.fight,stage=f?.gauntlet?.stage;if(!f||f.status!=='won'||stage===undefined||stage>=2||!['heal','rest'].includes(rest))return p;
+ const stats=combatStats(id,p,undefined,true),hp=Math.min(stats.maxHp,f.hp+Math.floor(stats.maxHp*(rest==='heal'?ARENA_GAUNTLET.heal:ARENA_GAUNTLET.restHeal))),stamina=rest==='rest'?stats.maxStamina:f.stamina;
+ return {...p,fight:gauntletFight(id,p,(stage+1) as 1|2,f.gauntlet!.turns+f.round,hp,stamina)};
 }
 export function incoming(p:ArenaProgress):Intent {
   const f=p.fight!,cup=arenaCup(f.cup),slot=opponentIndex(p),enemy=ARENA_ENEMIES[slot],gap=f.e-f.p,enraged=(slot===3||enemy.pattern==='captain'||enemy.pattern==='legend') && f.enemyHp<=Math.round(enemy.hp*(cup?.hpMult??1))/2;
@@ -290,6 +311,13 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
   if(!f.enemyHp) {
     f.status='won';
     const index=opponentIndex(p),record={rounds:f.round,hp:Math.round(f.hp/stats.maxHp*100)},oldRecord=p.records?.[index];
+    if(f.gauntlet){
+      if(f.gauntlet.stage<2){f.log+=' Выбери восстановление перед следующим боем.';return {...p,fight:f};}
+      const result={rounds:f.gauntlet.turns+f.round,hp:Math.max(1,record.hp)},best=p.gauntletBest;
+      const improved=!best||result.rounds<best.rounds||result.rounds===best.rounds&&result.hp>best.hp;
+      f.log+=' Три боя пройдены. Результат сохраняется отдельно.';
+      return {...p,fight:f,gauntletBest:improved?result:best};
+    }
     if(f.cup){
       const c=arenaCup(f.cup)!,previous=p.cups?.[c.id];record.hp=Math.max(1,record.hp);
       const best=!previous||record.rounds<previous.rounds||record.rounds===previous.rounds&&record.hp>previous.hp;

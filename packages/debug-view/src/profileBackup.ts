@@ -1,6 +1,6 @@
 import {content,campaignHeroesV4} from '@lb/content';
 import {PROFILE_KEY,readProfile,type Profile} from './mastery';
-import {ARENA_KEY,ARENA_HEROES,ARENA_CUPS,readArena,type ArenaSave,type ArenaProgress,type ArenaHero} from './arena';
+import {ARENA_KEY,ARENA_HEROES,ARENA_CUPS,gauntletPending,readArena,type ArenaSave,type ArenaProgress,type ArenaHero} from './arena';
 import {EXPEDITION_KEY,mergeExpedition,parseExpedition,emptyExpedition} from './expeditionProfile';
 import {ACADEMY_KEY,ACADEMY_V2_KEY,ACADEMY_OLD_KEY,readAcademy} from './academy';
 import {HISTORY_KEY,HISTORY_LIMIT,appendRun,readHistory} from './history';
@@ -114,7 +114,7 @@ function mergeArena(a:ArenaSave,b:ArenaSave):{value:ArenaSave;activeKept:number}
   const heroes={...a.heroes};let activeKept=0;
   for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]){
     const own=a.heroes[id],src=b.heroes[id];
-    if(own.fight?.status==='active'&&src.wins>own.wins){activeKept++;continue;}
+    if((own.fight?.status==='active'||gauntletPending(own))&&src.wins>own.wins){activeKept++;continue;}
     // Never add currency or merge separately spent inventories. Keep one coherent build.
     const chosen=src.wins>own.wins||emptyArenaHero(own)&&!emptyArenaHero(src)?src:own;
     const best={...chosen.records};
@@ -125,7 +125,8 @@ function mergeArena(a:ArenaSave,b:ArenaSave):{value:ArenaSave;activeKept:number}
     for(const c of ARENA_CUPS){if(chosen.wins<c.unlock)continue;
       for(const p of [own,src]){const v=p.cups?.[c.id],old=cups[c.id];if(v&&(!old||v.rounds<old.rounds||v.rounds===old.rounds&&v.hp>old.hp))cups[c.id]=v;}
     }
-    heroes[id]={...chosen,...(Object.keys(best).length?{records:best}:{}),...(Object.keys(cups).length?{cups}:{})};
+    let gauntletBest=chosen.gauntletBest;for(const p of [own,src]){const v=p.gauntletBest;if(chosen.wins>=4&&v&&(!gauntletBest||v.rounds<gauntletBest.rounds||v.rounds===gauntletBest.rounds&&v.hp>gauntletBest.hp))gauntletBest=v;}
+    heroes[id]={...chosen,...(Object.keys(best).length?{records:best}:{}),...(Object.keys(cups).length?{cups}:{}),...(gauntletBest?{gauntletBest}:{})};
   }
   return {value:{...a,heroes},activeKept};
 }
