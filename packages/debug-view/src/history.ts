@@ -2,7 +2,7 @@
 // the browser simulation does not provide authoritative server-side scores.
 import {codexRoster} from './enemyCodex';
 import { chapters, content, legacyDifficulty } from '@lb/content';
-import {readContractId,type ContractId,type ContractTier} from '@lb/core';
+import {readContractId,readEquipmentStyle,ITEM_SLOTS,type EquipmentStyle,type Game,type ContractId,type ContractTier} from '@lb/core';
 import {ARENA_ENEMIES} from './arena';
 import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
 import type {BattleReviewSnapshot,HeroFallReview} from '../../core/src/battleReview';
@@ -10,7 +10,8 @@ export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
 export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:number;topEnemy?:{id:string;damage:number};repairCount:number;autoRepairs:number;repairGold:number;repairHp:number;falls:number;lastFall?:HeroFallReview;};
-export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview;skillUsage?:SkillUsageReview };
+export type RunGear={style:EquipmentStyle;items:{id:string;level:number;rank:number}[]};
+export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview;skillUsage?:SkillUsageReview;gear?:RunGear };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
 export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false,field=false,regional=false,hellV19=false,hunt=false,heroBalance=false,manaBelt=false,manaBeltLimited=false,heroV7=false,regionV25=false,heroV8=false,hardV27=false)=>(hardV27&&id==='hard'&&heroV8&&regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp27-':heroV8&&regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp26-':regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp25-':heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp24-':manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp23-':manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp22-':heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp21-':hunt&&(regional||hellV19)&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp20-':hellV19&&id==='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp19-':regional&&id!=='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp18-':field&&frontier&&soloV2&&scrollBelt&&soloBalance?'exp17-':frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
@@ -75,9 +76,23 @@ export function skillUsageForHistory(raw:unknown):SkillUsageReview|undefined{
  }
  return REVIEW_SKILLS.some(k=>result[k].casts||result[k].blockedMana||result[k].blockedCooldown)?result:undefined;
 }
+const journalItems=new Map(content.items.map(it=>[it.id,it]));
+function readRunGear(raw:unknown):RunGear|undefined{
+ if(!raw||typeof raw!=='object')return;
+ const r=raw as Partial<RunGear>,style=readEquipmentStyle(r.style);
+ if(!style||!Array.isArray(r.items)||r.items.length>ITEM_SLOTS)return;
+ const items:RunGear['items']=[];for(const row of r.items){
+  if(!row||typeof row.id!=='string')return;const def=journalItems.get(row.id);
+  if(!def||!validInt(row.level,def.levels?.max??1)||row.level<1||!validInt(row.rank,5))return;
+  items.push({id:row.id,level:row.level,rank:row.rank});
+ }return {style,items};
+}
+export function runGearForHistory(g:Game):RunGear|undefined{
+ return readRunGear({style:g.equipmentStyle,items:g.hero.items.map(id=>({id,level:g.hero.itemLevels[id]??1,rank:g.reforgeInfo(id)?.rank??0}))});
+}
 function cleanRow(r:RunEntry):RunEntry{
- const {review,skillUsage,...rest}=r;const value=r.mode!=='arena'?readRunReview(review,r.wave):undefined,skills=r.mode!=='arena'?skillUsageForHistory(skillUsage):undefined;
- return {...rest,...(value?{review:value}:{}),...(skills?{skillUsage:skills}:{})};
+ const {review,skillUsage,gear,...rest}=r;const value=r.mode!=='arena'?readRunReview(review,r.wave):undefined,skills=r.mode!=='arena'?skillUsageForHistory(skillUsage):undefined,build=r.mode!=='arena'?readRunGear(gear):undefined;
+ return {...rest,...(value?{review:value}:{}),...(skills?{skillUsage:skills}:{}),...(build?{gear:build}:{})};
 }
 const modes: Mode[] = ['solo','endless','coop','coop-endless','arena','expedition','expedition-coop'];
 export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;
@@ -85,9 +100,10 @@ function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
       : (chapters.some(c=>c.id===r.chapter)||((r.chapter===6||r.chapter===7)&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
-    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
+    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
     && (!/^exp(?:8|9|10|13)-/.test(r.difficulty)||r.mode==='expedition-coop')
-    && (!/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27)-/.test(r.difficulty)||r.mode==='expedition')
+    && (!/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29)-/.test(r.difficulty)||r.mode==='expedition')
+    && (!r.difficulty.startsWith('exp29-')||r.mode==='expedition'&&r.chapter===7)
     && (r.difficulty!=='exp15-hell'||r.chapter===1||r.chapter===4)
     && (r.protected===undefined||(r.mode==='expedition-coop'&&/^exp(?:9|10|13)-/.test(r.difficulty)&&validInt(r.protected,1e8)))
     && (/^exp(?:10|13)-/.test(r.difficulty)?[2,3,4].includes(r.partySize??0):r.partySize===undefined)
