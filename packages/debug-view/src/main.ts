@@ -3892,7 +3892,7 @@ function renderFifthHud(b:FifthBattle){
   $('fifthGoHealer').hidden=!b.optionalHealer;
   T('fifthGoHealer',F('К лекарю','Move to healer'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
-  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(compactJourney?F('Эвакуация','Evacuate'):(b.checkpoint.guided?F('Забрать награду','Claim reward'):F('Увести спасённых','Evacuate survivors'))):F('Отступить без спасённых','Retreat without rescues'));
+  T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(b.checkpoint.guided?(compactJourney?F('К награде','Reward'):F('Забрать награду','Claim reward')):(compactJourney?F('Эвакуация','Evacuate'):F('Увести спасённых','Evacuate survivors'))):F('Отступить без спасённых','Retreat without rescues'));
 }
 function fifthMarkerScreen(m:Marker,project?:(x:number,y:number)=>{x:number;y:number}){
   const g=game!;
