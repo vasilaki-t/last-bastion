@@ -303,14 +303,26 @@ $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankI
   +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
 $('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('')+'<option value="6">Затопленная крепость</option>';
 function renderJournalInsights(rows:RunEntry[]){
- const panel=$('journalInsights'),scope=($('insightScope') as HTMLSelectElement).value as JournalScope,x=expeditionInsights(rows,scope);
+ const panel=$('journalInsights'),scope=($('insightScope') as HTMLSelectElement).value as JournalScope,heroSelect=$('insightHeroFilter') as HTMLSelectElement,routeSelect=$('insightRouteFilter') as HTMLSelectElement;
+ const selectedHero=heroSelect.value,selectedRoute=routeSelect.value;
+ const opt=(v:string,n:string)=>'<option value="'+escapeHtml(v)+'">'+escapeHtml(n)+'</option>';
+ Hh('insightHeroFilter',opt('',F('Все герои','All heroes'))+Object.entries(content.heroes).map(([id,h])=>opt(id,t(h.name))).join(''));
+ Hh('insightRouteFilter',opt('',F('Все земли','All regions'))+EXPEDITION_ROUTES.map(r=>opt(String(r.chapter),routeName(r.id))).join(''));
+ heroSelect.value=Object.hasOwn(content.heroes,selectedHero)?selectedHero:'';routeSelect.value=EXPEDITION_ROUTES.some(r=>String(r.chapter)===selectedRoute)?selectedRoute:'';
+ const x=expeditionInsights(rows,scope,{...(heroSelect.value?{hero:heroSelect.value}:{}),...(routeSelect.value?{chapter:Number(routeSelect.value)}:{})});
+ T('insightHeroLabel',F('Герой','Hero'));T('insightRouteLabel',F('Карта','Region'));T('insightRecentTitle',F('Последние 5 походов в выборке','Latest 5 expeditions in this selection'));
  T('insightTitle',F('Мои походы: статистика','My expeditions: statistics'));
  T('insightScopeCurrent',F('Новый баланс v21','New balance v21'));T('insightScopeAll',F('Все версии','All versions'));
- T('insightIntro',F('Только завершённые одиночные походы этого профиля. Не статистика других игроков.','Completed solo expeditions from this profile only, not other players.'));
+ T('insightIntro',F('Только завершённые одиночные походы этого профиля. Фильтры относятся к статистике, не к общему журналу.','Completed solo expeditions from this profile only. Filters affect these statistics, not the full journal.'));
  const pct=(won:number,played:number)=>played?Math.round(100*won/played)+'%':'—';
  const rate=(won:number,played:number)=>`<b>${pct(won,played)}</b><small>${won}/${played} ${F('побед','wins')}</small>`;
  $('insightRates').innerHTML=x.tiers.map(tier=>'<article data-insight-tier="'+tier.level+'"><span>'+escapeHtml(t(content.difficulty[tier.level].name))+'</span>'+rate(tier.wins,tier.played)+'<progress max="'+Math.max(1,tier.played)+'" value="'+tier.wins+'"></progress></article>').join('');
  T('insightTotal',x.played?F(`Всего: ${x.wins} из ${x.played} побед (${pct(x.wins,x.played)})`,`Total: ${x.wins} of ${x.played} wins (${pct(x.wins,x.played)})`):F('Пока нет завершённых походов в этой выборке.','No completed expeditions in this selection.'));
+ const recent=$('insightRecent');recent.innerHTML=x.recent.length?x.recent.map(r=>{
+  const route=EXPEDITION_ROUTES.find(x=>x.chapter===r.chapter),difficulty=r.difficulty.split('-').at(-1)!;
+  const title=t(content.heroes[r.hero].name)+' · '+(route?routeName(route.id):F('Карта ','Map ')+r.chapter)+' · '+t(content.difficulty[difficulty].name);
+  return '<article data-insight-result="'+(r.won?'win':'loss')+'"><b>'+escapeHtml(r.won?F('Победа','Victory'):F('Поражение','Defeat'))+' · '+F('волна ','wave ')+r.wave+'</b><small>'+escapeHtml(title)+' · '+escapeHtml(new Date(r.at).toLocaleDateString(displayLocale()))+'</small></article>';
+ }).join(''):'<small>'+F('Нет результатов по этим фильтрам.','No results for these filters.')+'</small>';
  T('insightHeroTitle',F('Результаты героев','Hero results'));
  $('insightHeroes').innerHTML=x.heroes.map(h=>'<div data-insight-hero="'+h.id+'"><span>'+escapeHtml(t(content.heroes[h.id].name))+'</span><small>'+h.wins+'/'+h.played+' · '+pct(h.wins,h.played)+' · '+F('волна ','wave ')+h.bestWave+'</small><button type="button" data-insight-open="'+h.id+'">'+F('К герою','Hero')+'</button></div>').join('');
  const enemy=x.threat&&codexRoster[x.threat.id];
@@ -355,7 +367,7 @@ function renderJournal(){
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
 const journalClose=()=>{$('journal').hidden=true;$('start').inert=false;$('journalBtn').focus();};
 $('journalClose').onclick=journalClose;
-$('insightScope').onchange=renderJournal;
+$('insightScope').onchange=renderJournal;$('insightHeroFilter').onchange=renderJournal;$('insightRouteFilter').onchange=renderJournal;
 $('journalRecent').onclick=()=>{rankMode=false;renderJournal();};
 $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
