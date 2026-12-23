@@ -1,4 +1,5 @@
 import type {NetPeer,Transport,ConnectionInfo} from './lockstep';
+import {readExpeditionRoute,type ExpeditionRouteId} from '@lb/core';
 
 /** Only TLS relays are accepted on public pages; insecure sockets are restricted to loopback dev tests. */
 export function readRelayUrl(raw:string):string|undefined{
@@ -103,4 +104,28 @@ export async function relayTransport(url:string,code:string,create:boolean):Prom
   return {kind:'relay',connectionInfo,get me(){return me;},get lead(){return lead;},connected:()=>!closed&&up&&ws?.readyState===WebSocket.OPEN,close,
     diag:()=>`room ${code}${err?' · '+err:''}`,set:patch=>{mine={...mine,...patch};for(const key of Object.keys(patch))if(patch[key]===null)delete mine[key];flush();},
     onPeers:fn=>{fns.push(fn);setTimeout(()=>fn(list()),0);},peers:list};
+}
+
+export type ListedRelayRoom={code:string;players:number;expedition:boolean;rules:number;route?:ExpeditionRouteId;difficulty?:'easy'|'normal'|'hard'|'hell'};
+export function readListedRelayRooms(raw:unknown,expedition:boolean):ListedRelayRoom[]|undefined{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const v=raw as Record<string,unknown>;
+ if(v.t!=='rooms'||v.version!==1||!Array.isArray(v.rooms)||v.rooms.length>32)return;
+ const seen=new Set<string>(),out:ListedRelayRoom[]=[];
+ for(const raw of v.rooms){if(!raw||typeof raw!=='object'||Array.isArray(raw))continue;const r=raw as Record<string,unknown>;
+  if(typeof r.code!=='string'||!(/^(?:[A-Z0-9]{4}|[A-Z0-9]{6})$/).test(r.code)||seen.has(r.code)||!Number.isInteger(r.players)||Number(r.players)<1||Number(r.players)>3||r.expedition!==expedition||!Number.isSafeInteger(r.rules)||Number(r.rules)<1||Number(r.rules)>100000000)continue;
+  const route=readExpeditionRoute(r.route),difficulty=['easy','normal','hard','hell'].find(d=>d===r.difficulty) as ListedRelayRoom['difficulty'];if(expedition&&(!route||!difficulty))continue;
+  seen.add(r.code);out.push({code:r.code,players:Number(r.players),expedition,rules:Number(r.rules),...(expedition?{route,difficulty}:{})});
+ }return out;
+}
+/** Read a room list only after a player explicitly searches their chosen relay. */
+export async function listRelayRooms(url:string,expedition:boolean):Promise<ListedRelayRoom[]>{
+ const endpoint=readRelayUrl(url);if(!endpoint)throw new Error('invalid-relay');
+ return await new Promise<ListedRelayRoom[]>((resolve,reject)=>{
+  const ws=new WebSocket(endpoint);let settled=false;
+  const finish=(result?:ListedRelayRoom[],error='room-list-unavailable')=>{if(settled)return;settled=true;clearTimeout(timer);try{ws.close();}catch{}if(result)resolve(result);else reject(new Error(error));};
+  const timer=setTimeout(()=>finish(undefined,'timeout'),6000);
+  ws.onopen=()=>ws.send(JSON.stringify({t:'list',expedition}));
+  ws.onmessage=e=>{if(typeof e.data!=='string'||e.data.length>20000){finish();return;}try{const rows=readListedRelayRooms(JSON.parse(e.data),expedition);finish(rows);}catch{finish();}};
+  ws.onerror=()=>finish(undefined,'network');ws.onclose=()=>finish();
+ });
 }

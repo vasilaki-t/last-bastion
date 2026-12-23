@@ -23,6 +23,9 @@ MAX_SIZE = 64 * 1024
 MAX_ROOMS = 128
 RESUME_SECONDS = 120
 MAX_PLAYERS = 4
+MAX_LISTED_ROOMS = 32
+ROUTES = {"meadow", "winter", "ash", "swamp", "desert", "sunken", "crystal"}
+DIFFICULTIES = {"easy", "normal", "hard", "hell"}
 STATE_KEYS = {"lobby", "start", "net"}
 
 
@@ -68,12 +71,44 @@ class Relay:
         await ws.send(encode({"t": "error", "code": code}))
         await ws.close(code=1008, reason=code)
 
+    def listed_rooms(self, expedition: bool) -> list[dict[str, Any]]:
+        """Only an explicitly listed host lobby with a free slot is discoverable.
+        Never expose peers, resume credentials, hero attributes or game frames."""
+        result = []
+        for room in self.rooms.values():
+            lead = room.players.get(room.lead)
+            if lead is None or lead.ws is None or not lead.ready or len(room.players) >= MAX_PLAYERS or lead.state.get("start"):
+                continue
+            lobby = lead.state.get("lobby")
+            if not isinstance(lobby, dict) or lobby.get("listed") is not True or lobby.get("expedition") is not expedition:
+                continue
+            rules = lobby.get("rules")
+            if type(rules) is not int or not 1 <= rules <= 100000000:
+                continue
+            item: dict[str, Any] = {"code": room.code, "players": len(room.players), "expedition": expedition, "rules": rules}
+            if expedition:
+                plan = lobby.get("plan")
+                if not isinstance(plan, dict) or not isinstance(plan.get("route"), str) or plan.get("route") not in ROUTES or not isinstance(plan.get("difficulty"), str) or plan.get("difficulty") not in DIFFICULTIES:
+                    continue
+                item["route"], item["difficulty"] = plan["route"], plan["difficulty"]
+            result.append(item)
+            if len(result) >= MAX_LISTED_ROOMS:
+                break
+        return result
+
     async def handler(self, ws: ServerConnection) -> None:
         room: Room | None = None
         player: Player | None = None
         intentional = False
         try:
             hello = decode(await asyncio.wait_for(ws.recv(), timeout=10))
+            if hello.get("t") == "list":
+                if type(hello.get("expedition")) is not bool:
+                    await self.reject(ws, "invalid-list")
+                    return
+                await ws.send(encode({"t": "rooms", "version": 1, "rooms": self.listed_rooms(hello["expedition"])}))
+                await ws.close()
+                return
             if hello.get("t") != "hello":
                 await self.reject(ws, "hello-required")
                 return

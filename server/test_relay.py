@@ -43,6 +43,37 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 return msg["peers"]
         self.fail("never received desired snapshot")
 
+    async def list_rooms(self, expedition=False):
+        ws = await connect(self.url, origin=ORIGIN)
+        self.sockets.append(ws)
+        await ws.send(json.dumps({"t":"list","expedition":expedition}))
+        return json.loads(await asyncio.wait_for(ws.recv(),2))
+
+    async def test_room_discovery_is_opt_in_mode_specific_and_never_exposes_credentials(self):
+        host, h = await self.dial("create", room="OPEN12")
+        private, pr = await self.dial("create", room="HIDE12")
+        guest, g = await self.dial("join", room="HIDE12")
+        await private.send(json.dumps({"t":"state","state":{"lobby":{"expedition":False,"rules":36}}}))
+        await guest.send(json.dumps({"t":"state","state":{"lobby":{"expedition":False,"rules":36,"listed":True}}}))
+        await self.peers(private,lambda p: g["peer"] in p and p[g["peer"]].get("lobby",{}).get("listed"))
+        self.assertEqual((await self.list_rooms())["rooms"],[])
+        await host.send(json.dumps({"t":"state","state":{"lobby":{"expedition":False,"rules":36,"listed":True,"bonus":{"str":6}}}}))
+        await self.peers(host,lambda p:p[h["peer"]].get("lobby",{}).get("listed"))
+        rows=(await self.list_rooms())["rooms"]
+        self.assertEqual(rows,[{"code":"OPEN12","players":1,"expedition":False,"rules":36}])
+        self.assertNotIn(h["token"],json.dumps(rows));self.assertNotIn(h["peer"],json.dumps(rows))
+        self.assertEqual((await self.list_rooms(True))["rooms"],[])
+        exp, e = await self.dial("create",room="EXPD12")
+        await exp.send(json.dumps({"t":"state","state":{"lobby":{"expedition":True,"rules":36,"listed":True,"plan":{"route":"crystal","difficulty":"normal","contract":"scout"}}}}))
+        await self.peers(exp,lambda p:p[e["peer"]].get("lobby",{}).get("listed"))
+        self.assertEqual((await self.list_rooms(True))["rooms"],[{"code":"EXPD12","players":1,"expedition":True,"rules":36,"route":"crystal","difficulty":"normal"}])
+        await host.send(json.dumps({"t":"state","state":{"lobby":{"expedition":False,"rules":36,"listed":True},"start":{"gid":"active"}}}))
+        await self.peers(host,lambda p:p[h["peer"]].get("start"))
+        self.assertEqual((await self.list_rooms())["rooms"],[])
+        for _ in range(3):
+            await self.dial("join",room="EXPD12")
+        self.assertEqual((await self.list_rooms(True))["rooms"],[])
+
     async def test_four_independent_connections_and_room_isolation(self):
         host, h = await self.dial("create")
         self.assertEqual(h["t"], "welcome")

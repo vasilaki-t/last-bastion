@@ -89,7 +89,7 @@ import {parseBuildCode,encodeBuildCode,buildCodeBudget,applyBuildCode} from './b
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, runReviewForHistory, skillUsageForHistory, type RunEntry, type Mode } from './history';
-import {relayTransport,readRelayUrl} from './relayTransport';
+import {relayTransport,readRelayUrl,listRelayRooms,type ListedRelayRoom} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,LEAGUE_TRIALS,leagueTrial,leagueMedal,leagueProgress,leagueSpotlight,type FriendChallenge,type ChallengeScore} from './friendChallenge';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
@@ -1287,7 +1287,7 @@ function renderLobby() {
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
-function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition, ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
+function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition,...(transport?.kind==='relay'&&transport.me===hostId()&&invitePublic?{listed:true}:{}), ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
 function onPeers(peers: NetPeer[]) {
   if (net && game?.state === 'playing') { net.receive(peers); return; }
   renderLobby();
@@ -1325,15 +1325,15 @@ function lobbyUp(t: Transport) {
 const inClaude = () => !!(window as unknown as { claude?: unknown }).claude;
 const peerServer = () => /peer=([\w.:-]+)/.exec(location.hash)?.[1];
 /** Without claude.ai (a page hosted elsewhere): rooms by code, players connect directly. */
-let roomAttempt=0, joining=false, inviteCode='',activeRelay='';
+let roomAttempt=0, joining=false, inviteCode='',activeRelay='',invitePublic=false,roomListAttempt=0;
 const inviteRelay=()=>new URLSearchParams(location.hash.split('&').slice(1).join('&')).get('relay')??'';
 const parseInvite=()=>/^#room-([A-Z0-9]{4}(?:[A-Z0-9]{2})?)(?:&|$)/i.exec(location.hash)?.[1]?.toUpperCase();
 const setJoining=(on:boolean)=>{
   joining=on;
-  for(const id of ['roomNew','roomJoin','roomCode','relayUrl'])($(id) as HTMLButtonElement).disabled=on;
+  for(const id of ['roomNew','roomJoin','roomCode','relayUrl','relayListBtn','relayPublic'])($(id) as HTMLButtonElement).disabled=on;
 };
 function leaveRoom() {
-  roomAttempt++; setJoining(false);
+  roomAttempt++;roomListAttempt++;setJoining(false);$('relayRooms').hidden=true;($('relayPublic') as HTMLInputElement).checked=false;invitePublic=false;
   const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;lobbyReconfirmUntil=0;
   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
   $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
@@ -1346,12 +1346,12 @@ async function roomGo(raw: string, create: boolean) {
   if (!/^(?:[A-Z0-9]{4}|[A-Z0-9]{6})$/.test(code)) { $('coopMsg').textContent = 'Введите код из 4 или 6 букв и цифр.'; return; }
   const rawRelay=($('relayUrl') as HTMLInputElement).value.trim(),relay=readRelayUrl(rawRelay);
   if(rawRelay&&!relay){$('coopMsg').textContent=F('Введите адрес wss:// сервера. Для локальной проверки допустим ws://localhost.','Enter a wss:// relay URL. Local testing allows ws://localhost.');return;}
-  const seq=++roomAttempt;setJoining(true);
+  const seq=++roomAttempt;roomListAttempt++;setJoining(true);$('relayRooms').hidden=true;
   $('coopMsg').textContent = create ? 'Создаю комнату…' : 'Подключаюсь к комнате ' + code + '…';
   try {
     const t = relay?await relayTransport(relay,code,create):await p2pTransport(code, create, peerServer());
     if(seq!==roomAttempt){t.close?.();return;}
-    inviteCode=code;activeRelay=relay??''; $('roomTxt').textContent = code; $('roomShow').hidden = false;
+    inviteCode=code;activeRelay=relay??'';invitePublic=!!relay&&create&&($('relayPublic') as HTMLInputElement).checked; $('roomTxt').textContent = code; $('roomShow').hidden = false;
     $('roomCopy').textContent='Ссылка'; $('inviteLink').hidden=true; lobbyUp(t);
   } catch (e) {
     if(seq!==roomAttempt)return;
@@ -1364,6 +1364,23 @@ async function roomGo(raw: string, create: boolean) {
     }
   } finally { if(seq===roomAttempt)setJoining(false); }
 }
+function localizeRelayList(){T('relayPublicLabel',F('Открыть мою комнату в списке','List my room publicly'));T('relayPublicHint',F('По умолчанию комната закрыта. В списке будут только код, состав по численности и параметры режима.','Rooms are private by default. The list displays only the code, player count and mode settings.'));T('relayListBtn',F('Найти открытые комнаты','Find open rooms'));}
+function renderRelayRooms(rows:ListedRelayRoom[],endpoint:string){
+ const panel=$('relayRooms');panel.hidden=false;panel.replaceChildren();
+ const status=document.createElement('small');status.textContent=rows.length?F('Открытые комнаты на этом сервере: ','Open rooms on this relay: ')+rows.length:F('Открытых комнат пока нет. Можно создать свою.','No open rooms yet. Create your own.');panel.append(status);
+ for(const row of rows){const b=document.createElement('button');b.type='button';b.className='setrow';b.dataset.relayRoom=row.code;b.disabled=row.rules!==COOP_RULES;b.textContent=row.code+' · '+row.players+'/4'+(row.route?' · '+routeName(row.route):'')+(row.difficulty?' · '+t(content.difficulty[row.difficulty].name):'')+(b.disabled?F(' · другая версия',' · different version'):'');
+  b.onclick=()=>{const current=readRelayUrl(($('relayUrl') as HTMLInputElement).value);if(current!==endpoint||transport||joining)return;void roomGo(row.code,false);};panel.append(b);}
+}
+$('relayListBtn').onclick=async()=>{
+ if(transport||joining)return;
+ const raw=($('relayUrl') as HTMLInputElement).value,endpoint=readRelayUrl(raw),panel=$('relayRooms');panel.hidden=false;
+ if(!endpoint){panel.textContent=F('Сначала укажите адрес WSS-сервера.','Enter a WSS relay address first.');return;}
+ const seq=++roomListAttempt,mode=lobbyExpedition;panel.textContent=F('Ищу открытые комнаты…','Looking for open rooms…');
+ try{const rows=await listRelayRooms(endpoint,mode);if(seq!==roomListAttempt||transport||mode!==lobbyExpedition)return;renderRelayRooms(rows,endpoint);}
+ catch{if(seq===roomListAttempt&&!transport)panel.textContent=F('Список недоступен. Проверьте сервер; вход по коду остаётся доступен.','Room list unavailable. Check the relay; joining with a code is still available.');}
+};
+$('relayUrl').addEventListener('input',()=>{roomListAttempt++;$('relayRooms').hidden=true;});
+addEventListener('lb-language-change',localizeRelayList);
 const newCode = () => {
   const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', random=crypto.getRandomValues(new Uint8Array(6));
   return Array.from(random,x=>abc[x%abc.length]).join('');
@@ -1396,7 +1413,7 @@ async function openCoop(realm:boolean) {
   $('coopOv').hidden = false; $('coopList').innerHTML = ''; $('roomLeave').hidden=!transport;
   if (transport) { lobbyPublish(); renderLobby(); return; }
   if (!inClaude() && !location.hash.includes('coop-local')) {
-    $('coopRoom').hidden = false; $('coopMsg').textContent = 'Создайте комнату или войдите по коду приглашения. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
+    $('coopRoom').hidden = false;localizeRelayList(); $('coopMsg').textContent = 'Создайте комнату или войдите по коду приглашения. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
     const relay=readRelayUrl(inviteRelay());if(relay){($('relayUrl') as HTMLInputElement).value=relay;($('relayOptions') as HTMLDetailsElement).open=true;}
     const code=parseInvite(); if(code) { ($('roomCode') as HTMLInputElement).value = code; $('coopMsg').textContent='Приглашение в комнату '+code+'. Нажмите «Войти».'; }
     return;
