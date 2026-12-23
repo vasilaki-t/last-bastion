@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { ARENA_HEROES, ARENA_ENEMIES, ARENA_CUPS, arenaCupXp, beginCup, combatStats, MASTERY_UNLOCK, allowed, beginDuel, canAim, duelTurn, freshArena, incoming, purchaseGear, readArena,
-  arenaOwns, arenaGearOffer, ARENA_TURN_LIMIT, ARENA_ARCHIVE_LIMIT, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
+  arenaOwns, arenaGearOffer, arenaGearAlternative, ARENA_TURN_LIMIT, ARENA_ARCHIVE_LIMIT, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
 
 it('does not spend or change state for illegal moves, and previews the actual enemy turn', () => {
   const p = beginDuel('warrior',freshArena().heroes.warrior);
@@ -293,3 +293,25 @@ it('recommends only attainable positive gear improvements for every hero and all
   expect(arenaGearOffer(id,beginDuel(id,fresh))).toBeNull();
  }
 });
+
+it('finds a legal optional alternative for Lera when no loss-free upgrade remains, and never hides the trade-off',()=>{
+ const p={...freshArena().heroes.lera,wins:9,coins:950,gear:{weapon:'swift' as const,charm:'focus' as const,armor:'light' as const},owned:['blade','axe','vest','ring','swift','light','focus'] as GearId[]};
+ expect(arenaGearOffer('lera',p)).toBeNull();
+ const a=arenaGearAlternative('lera',p)!;expect(a).toMatchObject({id:'legend_blade',cost:550,damage:9,hp:0,stamina:-2,replaces:'swift'});
+ const next=purchaseGear(p,a.id);expect(next.coins).toBe(400);expect(arenaOwns(next,'swift')).toBe(true);
+ expect(arenaGearAlternative('lera',freshArena().heroes.lera)).toBeNull();expect(arenaGearAlternative('lera',beginDuel('lera',p))).toBeNull();
+});
+it('all 22 heroes can win the full 12-duel ladder using the real recommended purchases and optional trade-offs with earned coins',()=>{
+ for(const id of Object.keys(ARENA_HEROES) as ArenaHero[]){
+  let p=freshArena().heroes[id];
+  for(let i=0;i<12;i++){
+   for(let k=0;k<15;k++){
+    const q=arenaGearOffer(id,p)??arenaGearAlternative(id,p);if(!q)break;
+    const before=p.coins;p=purchaseGear(p,q.id);expect(p.coins).toBe(before-q.cost);expect(p.coins).toBeGreaterThanOrEqual(0);
+   }
+   const result=win(id,p);expect(result,id+' opponent '+(i+1)).not.toBeNull();p=result!;
+   if(p.xp>=MASTERY_UNLOCK)p={...p,alt:true};
+  }
+  expect(p.wins).toBe(12);
+ }
+},15000);

@@ -232,6 +232,13 @@ export type ArenaGearOffer={id:GearId;cost:number;damage:number;hp:number;stamin
 /** One affordable, non-downgrading purchase for the hero's role.
  * Existing gear is retained in the collection. Trade-offs remain manual. */
 export function arenaGearOffer(id:ArenaHero,p:ArenaProgress):ArenaGearOffer|null{
+ return rankArenaGear(id,p,false);
+}
+/** Only after every strictly non-downgrading improvement is unaffordable or exhausted. */
+export function arenaGearAlternative(id:ArenaHero,p:ArenaProgress):ArenaGearOffer|null{
+ return arenaGearOffer(id,p)?null:rankArenaGear(id,p,true);
+}
+function rankArenaGear(id:ArenaHero,p:ArenaProgress,tradeoff:boolean):ArenaGearOffer|null{
  if(p.fight?.status==='active'||gauntletPending(p))return null;
  const now=combatStats(id,p),base=ARENA_HEROES[id],group=arenaGroup(id);
  const weights=group==='front'?{hp:1.9,damage:1,stamina:1}:group==='agile'?{hp:.85,damage:1.4,stamina:1.1}:{hp:1.05,damage:1.1,stamina:1.7};
@@ -239,9 +246,10 @@ export function arenaGearOffer(id:ArenaHero,p:ArenaProgress):ArenaGearOffer|null
  for(const gear of ARENA_GEAR){
   const candidate=purchaseGear(p,gear.id);if(candidate===p)continue;
   const stats=combatStats(id,candidate),damage=stats.damage-now.damage,hp=stats.maxHp-now.maxHp,stamina=stats.maxStamina-now.maxStamina,cost=p.coins-candidate.coins;
-  if(damage<0||hp<0||stamina<0||!damage&&!hp&&!stamina)continue;
+  const loses=damage<0||hp<0||stamina<0;
+  if(loses!==tradeoff||!damage&&!hp&&!stamina)continue;
   const score=(weights.damage*damage/base.damage+weights.hp*hp/base.hp+weights.stamina*stamina/8)/(1+cost/250);
-  if(score>bestScore){bestScore=score;const replaces=p.gear[gear.slot];best={id:gear.id,cost,damage,hp,stamina,...(replaces?{replaces}:{})};}
+  if(score>0&&score>bestScore){bestScore=score;const replaces=p.gear[gear.slot];best={id:gear.id,cost,damage,hp,stamina,...(replaces?{replaces}:{})};}
  }
  return best;
 }
