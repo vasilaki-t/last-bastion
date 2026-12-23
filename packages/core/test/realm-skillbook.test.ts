@@ -32,3 +32,17 @@ it('reports exact disabled reason without changing original cast failure categor
  expect(g.mana).toBe(mana);expect(g.cds.Q).toBe(0);
  g.w.stun[g.heroId]=0;expect(g.skillDisabledReason()).toBeNull();expect(g.cast('Q')).toBe(true);
 });
+
+it('queries genuine in-range starting enemies for all pure mark and chain skills without modifying state',()=>{
+ const heroes=['assassin','huntress','shaman','mirra'];
+ for(const hero of heroes){
+  const g=new Game(33,hero);const k=g.hero.def.abilities.find(a=>a.effects?.every(e=>e.type==='mark'||e.type==='chain'))!.key;
+  g.hero.skills[k]=1;g.mana=g.maxMana();const h=g.heroId,w=g.w;g.nextWaveIn=1e6;
+  const req=g.skillTargetRequirement(k)!;expect(req.target).toBe(-1);
+  const hash=g.stateHash();expect(g.skillTargetRequirement(k)).toEqual(req);expect(g.stateHash()).toBe(hash);
+  const target=g.spawnEnemyAt('raider',w.x[h]+req.range/2,w.y[h]);g.refreshGrid();
+  expect(g.skillTargetRequirement(k)?.target).toBe(target);
+  g.waitingBosses.add(target);expect(g.skillTargetRequirement(k)?.target).toBe(-1);
+ }
+ expect(new Game(1,'warrior').skillTargetRequirement('Q')).toBeNull();
+});

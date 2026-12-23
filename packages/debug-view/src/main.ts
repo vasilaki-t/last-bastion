@@ -613,7 +613,13 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,level:number) {
   const radius = area ? num(area.radius) : proj?.explodeRadius !== undefined ? num(proj.explodeRadius) : 1.2;
   return { range, radius:storyClusterRadius(a,level)??radius };
 }
-function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip(F('Пассивное умение — работает само','Passive ability — always active')); return; } sendCmd({ t: 'cast', key: k }); }
+function cast(k: SkillKey) {
+ const g=game;if(!g)return;const a=g.ability(k)!;
+ if(!a.effects){tip(F('Пассивное умение — работает само','Passive ability — always active'));return;}
+ const req=g.canCast(k)?g.skillTargetRequirement(k):null;
+ if(req&&req.target<0){tip(F('Нет врага в радиусе '+req.range+' м. Мана сохранена.','No enemy within '+req.range+'m. Mana preserved.'),2);return;}
+ sendCmd({t:'cast',key:k});
+}
 let bannerT = 0; function banner(s: string, sub = '', reward='',cleared=false,bossNotice=false) {
   const el=$('banner');el.classList.toggle('cleared',cleared);el.classList.toggle('bossNotice',bossNotice);
   el.innerHTML=s+(sub?`<small>${sub}</small>`:'')+(reward?`<small class="waveIncome">${escapeHtml(reward)}</small>`:'');
@@ -3522,20 +3528,20 @@ function hud() {
     const block=lv>0&&a.effects?g.skillDisabledReason():null;
     const cdLabel=block==='stun'?F('СТАН','STUN'):block==='dash'?F('РЫВОК','DASH'):block==='dead'?F('ЖДИ','WAIT'):g.cds[k]>0?String(Math.ceil(g.cds[k])):'';
     T('cd' + k,cdLabel);$('cd'+k).classList.toggle('skill-locked',!!block); P('cd' + k, g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100).toFixed(0) : '0');
-    const active=lv>0&&!!a.effects,cost=active?g.manaCost(k):0,ready=active&&g.canCast(k);
+    const active=lv>0&&!!a.effects,cost=active?g.manaCost(k):0,canCast=active&&g.canCast(k),req=canCast?g.skillTargetRequirement(k):null,noTarget=!!req&&req.target<0,ready=canCast&&!noTarget;
     const noMana=active&&g.mana<cost,learnable=g.hero.points>0&&canLearn(g.hero,k);
     const button=$('sk'+k);
     const buff=activeBuffs.find(b=>b.key===k);
     T('buff'+k,buff?Math.ceil(buff.seconds)+'s':'');button.classList.toggle('buffing',!!buff);button.classList.toggle('party-ward',g.partyBond&&partyBarrierAbility(a));
     T('mana'+k,cost>0?String(cost):'');
-    button.classList.toggle('nomp',noMana);
+    button.classList.toggle('nomp',noMana);button.classList.toggle('no-target',noTarget);
     button.classList.toggle('ready',ready);
     D('up'+k,learnable?'block':'none');
     button.classList.toggle('off',!lv||(active&&!ready));
     const status=!lv?F('Не изучено','Not learned'):!a.effects?F('Пассивное','Passive'):
       block==='dead'?F('Ожидание возрождения','Waiting for respawn'):block==='stun'?F('Оглушение','Stunned'):block==='dash'?F('Выполняется рывок','Dashing'):
       g.cds[k]>0?F(`Перезарядка ${Math.ceil(g.cds[k])} с`,`Cooldown ${Math.ceil(g.cds[k])}s`):
-      noMana?F('Не хватает маны','Not enough mana'):ready?F('Готово','Ready'):F('Недоступно','Unavailable');
+      noMana?F('Не хватает маны','Not enough mana'):noTarget?F('Нет врага в радиусе '+req!.range+' м','No enemy within '+req!.range+'m'):ready?F('Готово','Ready'):F('Недоступно','Unavailable');
     const label=`${t(names[a.id]??a.id)}, ${lv}/${a.maxLevel}, ${status}${buff?F(`, усиление ещё ${Math.ceil(buff.seconds)} с`,`, buff for ${Math.ceil(buff.seconds)}s`):''}${cost>0?F(`, ${cost} маны`,`, ${cost} mana`):''}`;
     const partyLabel=g.partyBond&&partyBarrierAbility(a)?F(', щит союзнику',', ally barrier'):'';
     if(!same('skill-label'+k,label+partyLabel))button.setAttribute('aria-label',label+partyLabel);

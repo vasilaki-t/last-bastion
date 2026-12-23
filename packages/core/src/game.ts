@@ -2023,6 +2023,15 @@ export class Game {
     this.buff=result;
   }
   activeSkillBuffs():{key:SkillKey;seconds:number}[]{return this.raidRoles?(Object.keys(this.skillBuffs) as SkillKey[]).map(key=>({key,seconds:this.skillBuffs[key]!.t})):[];}
+  /** Pure query for player UI: skills made solely of targeted marks/lightning
+   * have no effect at all without an eligible initial enemy. Do not alter
+   * historical command processing, casts, or bot simulations. */
+  skillTargetRequirement(key:SkillKey):{range:number;target:number}|null{
+    const effects=this.ability(key)?.effects;
+    if(!effects?.length||effects.some(e=>e.type!=='mark'&&e.type!=='chain'))return null;
+    const range=Math.max(...effects.map(e=>e.range??(e.type==='mark'?8:10)));
+    return {range,target:this.selectedSkillTarget(range)};
+  }
   private selectedSkillTarget(range:number){
     const h=this.heroId,t=this.focusedEnemy();
     return this.raidRoles&&t>=0&&!this.waitingBosses.has(t)&&this.w.gap(h,t)<=range?t:this.nearest(h,range,TEAM.enemies);
