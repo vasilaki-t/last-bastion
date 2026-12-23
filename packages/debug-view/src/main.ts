@@ -44,6 +44,7 @@ import {HeroTempo} from './heroTempo';
 import {AttackTempo,overlappingWarning} from './attackTempo';
 import {OpeningTempo} from './openingTempo';
 import {SafeTempoResume} from './safeTempoResume';
+import {RepairActivation} from './repairActivation';
 import {restoreCombatFocus,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -947,7 +948,7 @@ function protectTempo(g:Game){
  safeTempoResume.slow(g,settings.smartSpeed===true&&settings.resumeSpeed===true,speed);speed=1;$('spd').textContent='×1';tip(danger?F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'):heroDanger?F('Скорость снижена до ×1: герой ранен. Можно отступить к фонтану.','Speed reduced to ×1: hero wounded. Retreat to fountain if needed.'):F('Скорость ×1: герой в зоне удара! Выйди из круга или сделай уворот.','Speed ×1: hero in attack zone! Move out of the circle or dodge.'),5);
  return true;
 }
-const defenseReturn=new DefenseReturnIntent(),laneReturn=new LaneReturnIntent(),farmWatch=new FarmWatchIntent();
+const defenseReturn=new DefenseReturnIntent(),laneReturn=new LaneReturnIntent(),farmWatch=new FarmWatchIntent(),repairActivation=new RepairActivation();
 let bastionAlarm: { game: Game; until: number; from: number | null; source:DefenseRef|null } | null = null;
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
@@ -1864,9 +1865,10 @@ function equipmentKeep(g:Game){return g.equipmentStyle==='balanced'?undefined:g.
 function renderShop() {
   const g = game!, near = g.nearShop();
   if (shopWant && g.atShop(shopWant, true)) {
+    const activate=repairActivation.arrive(g,shopWant);
     const id=shopWant;shopWant=null;
     if(!net){const h=g.heroId,w=g.w;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});}
-    $('shop').scrollTop = 0; shopOpen = id;
+    if(activate){sendCmd({t:'autoRepair',on:true});tip(F('Авторемонт включён.','Auto-repair enabled.'),3);}else{$('shop').scrollTop = 0; shopOpen = id;}
   }
   const plaza = g.inPlaza();
   if (!g.w.alive[g.heroId] || g.state !== 'playing') shopOpen = shopWant = null;
@@ -3198,6 +3200,21 @@ function gearReturnChoice(g:Game){
  if(gearReturnCache?.game===g&&gearReturnCache.key===key)return gearReturnCache.choice;
  const choice=g.expeditionGearPreview(g.autoGear.style,g.autoGear.reserve).choice;gearReturnCache={game:g,key,choice};return choice;
 }
+function repairQuickAllowed(g:Game){return !net&&!g.academy&&!g.expedition?.friendChallenge&&fifth?.g!==g&&g.playerCount===1&&g.state==='playing'&&!!g.w.alive[g.heroId]&&!g.autoRepair;}
+function renderQuickRepair(g:Game){
+ const button=$('repairQuick') as HTMLButtonElement,allowed=repairQuickAllowed(g),pending=repairActivation.pending(g,shopWant);
+ button.hidden=!allowed||!!shopOpen||mapExpanded;button.disabled=!allowed||paused||!!g.returnAt||!$('settings').hidden||!$('storyOv').hidden;
+ if(!allowed)repairActivation.cancel();
+ const near=g.atShop('bastion',true);button.textContent=pending?F('⚒ Отмена','⚒ Cancel'):near?F('⚒ Вкл','⚒ Enable'):F('⚒ К базе','⚒ To base');
+ button.title=pending?F('Отменить путь и включение авторемонта.','Cancel route and auto-repair activation.'):near?F('Включить авторемонт без открытия магазина.','Enable auto-repair without opening shop.'):F('Идти к Бастиону и включить авторемонт по прибытии. Свиток не тратится.','Walk to Bastion and enable auto-repair on arrival. No scroll spent.');
+ button.setAttribute('aria-label',button.title);
+}
+$('repairQuick').onclick=()=>{
+ const g=game;if(!g||!repairQuickAllowed(g)||paused||shopOpen||g.returnAt||mapExpanded||!$('settings').hidden||!$('storyOv').hidden)return;
+ if(repairActivation.pending(g,shopWant)){repairActivation.cancel();shopWant=null;groundGuide=null;sendCmd({t:'moveTo',x:g.w.x[g.heroId],y:g.w.y[g.heroId]});return;}
+ if(g.atShop('bastion',true)){sendCmd({t:'autoRepair',on:true});return;}
+ if(approachBastionShop()){repairActivation.arm(g);tip(F('Идём к Бастиону, затем включим авторемонт.','Walking to Bastion, then enabling auto-repair.'),3);}
+};
 function renderGearReturn(g:Game){
  const el=$('gearReady') as HTMLButtonElement,choice=gearReturnAllowed(g)?gearReturnChoice(g):null;
  gearReturnShown=choice?{game:g,item:choice.item.id,cost:choice.cost,kind:choice.kind}:null;el.hidden=!choice;el.disabled=!choice;
@@ -3224,7 +3241,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  renderEmergencyDefense(g);renderGearReturn(g);
+  renderEmergencyDefense(g);renderGearReturn(g);renderQuickRepair(g);
   if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target'))+(g.fieldWorkForecast()?.paid!=null?F(' · Бирюзовый квадрат: заслон',' · Cyan square: barricade'):'')+(g.expedition?.contract==='recon'?F(' · Бирюзовые ромбы: посты',' · Cyan diamonds: survey posts'):''));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
