@@ -2759,6 +2759,8 @@ function hud() {
   if(g.expedition)T('realmGoal',expeditionGoal(g));
   const contract=g.expeditionContract(),contractGoal=$('realmContractGoal');contractGoal.hidden=!contract;
   if(contract){const text=contractLiveText(contract);T('realmContractGoal',text);contractGoal.classList.toggle('failed',contract.failed);const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text+(partyContract(contract.id)?' · '+contractPartyDetail(contract):'')+(contract.id==='raid'?F(' · Бирюзовое кольцо на карте: общий босс.',' · Cyan ring on map: shared boss.'):'');if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}}
+  const featGoal=$('realmFeatGoal'),featStatus=liveFeatStatus(g);featGoal.hidden=!featStatus;
+  if(featStatus){T('realmFeatGoal',featStatus.compact);featGoal.classList.toggle('ready',featStatus.complete===2);if(!same('feat-goal-label',featStatus.detail)){featGoal.title=featStatus.detail;featGoal.setAttribute('aria-label',featStatus.detail);}}
   const activeBuffs=g.activeSkillBuffs();
   for (const k of KEYS) {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
@@ -2851,6 +2853,15 @@ function featMetricLabel(k:FeatMetric,n:number){const x=Math.round(n).toLocaleSt
  wallHeal:F(`восстановить умениями ${x} ОЗ Бастиона`,`restore ${x} Bastion HP with abilities`),
  })[k];}
 function featTier(n:number|undefined){return n?t(content.difficulty[DIFFICULTY_IDS[n-1]].name):F('Не получен','Not earned');}
+function liveFeatStatus(g:Game){
+ if(!g.expedition||g.expedition.friendChallenge===1||g.state!=='playing')return null;
+ const hero=g.heroClassOf(net?me:0),d=HERO_SIGNATURES[hero];if(!d)return null;
+ const f=g.heroFeatFacts(net?me:0),cast=d.skill==='R'?1:3,signature=f.casts[d.skill]>=cast&&f[d.metric]>=d.required,counter=f.openingBosses>=2,complete=Number(signature)+Number(counter);
+ const skill=content.heroes[hero].abilities.find(a=>a.key===d.skill);
+ const detail=F('Почерк: ','Signature: ')+d.skill+' '+t(names[skill?.id??'']??d.skill)+' '+Math.min(cast,f.casts[d.skill])+'/'+cast+' · '+featMetricLabel(d.metric,d.required)+' ('+Math.floor(Math.min(d.required,f[d.metric])).toLocaleString(displayLocale())+'/'+d.required+')'+(signature?' ✓':'')+' · '+F('Контратака: разные боссы в окно уязвимости ','Counterattack: different bosses during openings ')+f.openingBosses+'/2'+(counter?' ✓':'')+' · '+F('Заверши поход победой.','Win the expedition.');
+ return {complete,compact:F('Подвиги ','Feats ')+complete+'/2',detail};
+}
+$('realmFeatGoal').onclick=()=>{const r=game&&liveFeatStatus(game);if(r)tip(r.detail,8);};
 function renderHeroFeatPreview(hero:string){
  const el=$('realmFeats'),d=HERO_SIGNATURES[hero];if(!d){el.hidden=true;return;}el.hidden=false;const m=heroBuild(loadExpedition(),hero).feats??{},skill=content.heroes[hero].abilities.find(a=>a.key===d.skill);
  const cast=d.skill==='R'?1:3;
