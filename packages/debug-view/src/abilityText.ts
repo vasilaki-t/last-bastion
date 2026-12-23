@@ -1,6 +1,7 @@
 // Human-readable ability description built from content data (for long-press tips on touch screens).
 import type { Ability } from '@lb/content';
 import { DRAGON_DEPLOY_RANGE } from '@lb/core';
+import {getLocale,t} from './localization';
 
 type Any = Record<string, unknown>;
 const pct = (v: number) => Math.round(v * 100) + '%';
@@ -55,4 +56,18 @@ export function describeAbility(a: Ability, level: number): string {
   if (a.id === 'lera_drake') parts.push(`перетащите кнопку, чтобы выбрать точку до ${DRAGON_DEPLOY_RANGE} м; нажатие призывает дракончика рядом с Лерой`);
   const cd = A.cooldown as number[] | undefined, mana = A.mana as number[] | undefined;
   return parts.join('; ') + '.' + (cd ? ` Перезарядка ${num(cd[L])} с` : '') + (mana ? `, мана ${mana[L]}` : '') + '.';
+}
+
+// Explicit phrases supplement the shared interface dictionary for generated
+// numeric descriptions, avoiding mixed-language paragraphs in the skill book.
+export function localizedAbility(a:Ability,level:number):string{
+ const raw=describeAbility(a,level);if(getLocale()==='ru')return raw;
+ return t(raw.replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
+ .replace(/перетащите кнопку, чтобы выбрать точку до ([\d.]+) м; нажатие призывает дракончика рядом с Лерой/g,'Drag the button to choose a point up to $1 m away; tap to summon a drake near Lera'))
+ .replace(/Перезарядка/g,'Cooldown').replace(/взрыв r/g,'blast r')
+ .replace(/щит/g,'shield').replace(/рывок на/g,'dash').replace(/телепорт на/g,'teleport')
+ .replace(/к урону атак/g,'attack damage').replace(/к урону/g,'damage').replace(/рикошет ×/g,'ricochet ×')
+ .replace(/молния по ([\d.]+) целям/g,'lightning hits $1 targets')
+ .replace(/регенерация маны/g,'mana regen').replace(/сила заклинаний/g,'spell power').replace(/speed движения/g,'movement speed')
+ .replace(/ на ([\d.]+) sec/g,' for $1 sec');
 }

@@ -80,7 +80,7 @@ import { LATEST_HERO_ART } from './latestHeroArt';
 const HERO_ART: Record<string,string>={...LEGACY_HERO_ART,...LATEST_HERO_ART};
 import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
-import { describeAbility } from './abilityText';
+import { describeAbility,localizedAbility } from './abilityText';
 import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
 import {strongestSkillIssue,blockedSkillSummary,previousSkillRun} from './skillCoach';
 import {parseBuildCode,encodeBuildCode,buildCodeBudget,applyBuildCode} from './buildCode';
@@ -3685,6 +3685,18 @@ $('realmRoster').addEventListener('toggle',renderRealmRoster);
 $('realmRosterSort').addEventListener('change',renderRealmRoster);
 $('realmRosterFilters').addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-roster-filter]'),f=b?.dataset.rosterFilter as RosterFilter;if(!ROSTER_FILTERS.includes(f))return;realmRosterFilter=f;renderRealmRoster();$('realmRosterFilters').querySelector<HTMLButtonElement>('[data-roster-filter="'+f+'"]')?.focus({preventScroll:true});});
 $('realmRosterCards').addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-realm-roster]'),id=b?.dataset.realmRoster;if(!id||!Object.hasOwn(content.heroes,id))return;realmHero.value=id;($('realmRoster') as HTMLDetailsElement).open=false;renderRealm();realmHero.focus({preventScroll:true});});
+let realmSkillBookMax=false;
+let realmSkillBookHero:import('@lb/content').HeroDef|undefined;
+function renderRealmSkillBook(){
+ const panel=$('realmSkillBook') as HTMLDetailsElement,hero=realmSkillBookHero;if(!hero)return;
+ T('realmSkillBookTitle',F('Книга умений','Skill book')+' · '+t(hero.name));
+ if(!panel.open)return;
+ $('realmSkillBookRanks').innerHTML='<button type="button" data-book-level="1" aria-pressed="'+!realmSkillBookMax+'">'+F('Уровень 1','Rank 1')+'</button><button type="button" data-book-level="max" aria-pressed="'+realmSkillBookMax+'">'+F('Максимум','Max rank')+'</button>';
+ T('realmSkillBookHint',F('Базовые параметры текущего режима. Экипировка, характеристики и таланты усиливают эффекты.','Base values in the current mode. Gear, attributes and talents amplify effects.'));
+ $('realmSkillBookCards').innerHTML=hero.abilities.map(a=>{const rank=realmSkillBookMax?a.maxLevel:1;return '<article data-book-skill="'+a.key+'"><div class="bookIcon">'+(ABILITY_ART[a.id]?'<img src="'+ABILITY_ART[a.id]+'" alt="">':'<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICON[ABIL_ICON[a.id]]??ICON.burst)+'</svg>')+a.key+'</div><div><b>'+escapeHtml(t(names[a.id]??a.id))+'</b><small>'+F('Уровень ','Rank ')+rank+'/'+a.maxLevel+' · '+(a.kind==='passive'?F('Пассивное','Passive'):a.kind==='ultimate'?F('Ультимейт','Ultimate'):F('Активное','Active'))+'</small><small>'+escapeHtml(localizedAbility(a,rank))+'</small></div></article>';}).join('');
+}
+$('realmSkillBook').addEventListener('toggle',renderRealmSkillBook);
+$('realmSkillBookRanks').addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-book-level]');if(!b)return;realmSkillBookMax=b.dataset.bookLevel==='max';renderRealmSkillBook();$('realmSkillBookRanks').querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});});
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
   renderRealmRoster();
@@ -3703,6 +3715,7 @@ function renderRealm(){
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
   const continuing=save?.compatible&&save.hero===realmHero.value;
   const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:(save.expedition?.heroBalance===4||save.expedition?.heroBalance===5)?expeditionHeroesV8:(save.expedition?.heroBalance===2||save.expedition?.heroBalance===3)?expeditionHeroesV7:save.expedition?.heroBalance===1?expeditionHeroesV6:save.expedition?.soloBalance===2?expeditionHeroesV5:save.expedition?.soloBalance===1?expeditionHeroesV4:save.expedition?.roles===1?expeditionHeroesV3:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):(frontierPreference||huntPreference||partyContract(selectedContract)?expeditionHeroesV5:expeditionHeroesV8))[realmHero.value];
+  realmSkillBookHero=hero;renderRealmSkillBook();
   const roleNotes:Record<string,string>={
     warrior:F('Соло: контратака восстанавливает здоровье и усиливает защиту рядом с Бастионом; рывок даёт щит.','Solo: Counterattack adds sustain and protection near the Bastion; Charge grants a shield.'),
     assassin:F('Соло: усиленный удар и уход в тень восстанавливают здоровье; клоны живут дольше.','Solo: empowered strike and escape restore health; clones last longer.'),
