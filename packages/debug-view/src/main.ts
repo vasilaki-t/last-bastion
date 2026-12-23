@@ -7,6 +7,7 @@ import {TITAN_ACADEMY_KEY,titanTrialId,titanTrialRecord,titanTrialWin,titanCheck
 import {TITAN_GAUNTLET_KEY,TITAN_GAUNTLET_ACTIVE_KEY,GAUNTLET_ORDER,GAUNTLET_FULL,GAUNTLET_HP_REST,GAUNTLET_MANA_REST,readGauntlet,gauntletRecords,mergeGauntletRecords,gauntletUnlocked,startGauntlet,nextGauntletBoss,restGauntlet,advanceGauntlet,betterGauntlet,type GauntletRun,type GauntletRecords,type GauntletRest} from './titanGauntlet';
 import {GAUNTLET_SHARE_PARAM,gauntletShareLink,parseGauntletShare,parseGauntletShareInput,compareGauntletShare,type GauntletShare} from './titanGauntletShare';
 import {adventureGuide,type AdventureGoal} from './adventureGuide';
+import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -498,6 +499,10 @@ $('view').onclick = () => setView(!view3d);
 // ---------- settings (remembered on this device) ----------
 const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false, smartSpeed:true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
+let autoBoonPreference=false;
+try{autoBoonPreference=store().getItem(AUTO_BOON_KEY)==='1';}catch{}
+function autoBoonAllowed(g:Game|null|undefined){return !!g?.expedition&&g.expedition.friendChallenge!==1&&g.playerCount===1&&!net;}
+function writeAutoBoon(on:boolean){autoBoonPreference=on;try{store().setItem(AUTO_BOON_KEY,on?'1':'0');}catch{}renderBoons();}
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 /** Phone: the item bar and the minimap fold away behind two small buttons on the left edge. */
 function applyPanels() { document.body.classList.toggle('noInv', !settings.inv); document.body.classList.toggle('noMm', !settings.mm); $('invTog').classList.toggle('on', settings.inv); $('mmTog').classList.toggle('on', settings.mm); }
@@ -511,6 +516,7 @@ function renderSettings() {
   $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave) || !!game.waveHold();
   $('sgGear').textContent=game?.autoGear?F('Автосборка: вкл','Auto gear: on'):F('Автосборка: выкл','Auto gear: off');
   $('sgGear').setAttribute('aria-pressed',String(!!game?.autoGear));
+  $('sgBoon').hidden=!autoBoonAllowed(game);$('sgBoon').textContent=autoBoonPreference?F('Автовыбор даров: вкл','Auto boons: on'):F('Автовыбор даров: выкл','Auto boons: off');$('sgBoon').setAttribute('aria-pressed',String(autoBoonPreference));
   mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0');mark('setTempo',settings.smartSpeed===true?'1':'0'); renderStoryLog();
 }
 let pausedBySettings = false;
@@ -519,6 +525,7 @@ $('cfg2').onclick = () => { renderSettings(); $('settings').hidden = false; };
 // Game controls inside Settings (on phones they are not on the screen).
 $('sgWave').onclick = () => { $('wave').click(); $('setClose').click(); };
 $('sgSpd').onclick = () => { $('spd').click(); renderSettings(); };
+$('sgBoon').onclick=()=>{if(autoBoonAllowed(game)){writeAutoBoon(!autoBoonPreference);renderSettings();}};
 $('sgGear').onclick=()=>{if(game?.state==='playing'){sendCmd({t:'autoGear',config:game.autoGear?null:{style:game.equipmentStyle,reserve:1}});$('setClose').click();}};
 $('sgZo').onclick = () => { $('zout').click(); }; $('sgZi').onclick = () => { $('zin').click(); };
 // ---------- hero stats sheet (tap the portrait) ----------
@@ -793,7 +800,7 @@ function handle(ev: GameEvent[]) {
     else if(e.t==='reconCaptured')tip(F('Пост разведан: ','Post surveyed: ')+laneName(e.gate)+' · '+Math.min(RECON_REQUIRED,e.captured)+'/'+RECON_REQUIRED,4);
     else if(e.t==='fieldWorkBuilt')tip(F('Заслон подготовлен: ','Barricade prepared: ')+laneName(e.gate),3);
     else if(e.t==='fieldWorkTriggered')tip(F('Заслон задержит врагов: ','Barricade will slow foes: ')+e.count,3);
-    else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
+    else if (e.t === 'boonOffer') { banner('Дар за победу над боссом',autoBoonAllowed(g)&&autoBoonPreference?F('Автовыбор','Auto choice'):F('Выберите один','Choose one')); renderBoons(); vib(40); }
     else if (e.t === 'boonPicked') { const d = boonDef(e.id); if (d) tip(`Дар: ${d.name} — ${d.desc}`, 3); renderBoons(); }
     else if (e.t === 'thunder') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.4, c: '#ffe25a' }); r3d?.shake(0.08); }
     else if (e.t === 'dodged') { rings.push({x:e.x,y:e.y,r:1.65,t:.3,c:'#b8f1ff'}); vib(18); }
@@ -1868,16 +1875,23 @@ const BOON_PATH: Record<string, string> = {
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>', wing: '<path d="M12 13c-2-4-6-6-10-6 1 4 3 7 7 8M12 13c2-4 6-6 10-6-1 4-3 7-7 8M12 9v10"/>',
 };
 const BOON_SVG = (icon: string) => `<svg class="bsv" viewBox="0 0 24 24">${BOON_PATH[icon] ?? BOON_PATH.orb}</svg>`;
-let boonKey = '';
+let boonKey='',boonGame:Game|null=null,boonRef:string[]|null=null,boonSent=false,boonRecommendation:BoonRecommendation|undefined;
+const boonReason=(reason:BoonReason)=>({bastion:F('Бастион под угрозой','Bastion under threat'),survival:F('Защита героя','Hero survival'),spell:F('Сила умений','Spell power'),attack:F('Урон и атаки','Damage and attacks'),economy:F('Ранняя экономика','Early economy'),fortification:F('Оборона и башни','Defense and towers'),balanced:F('Универсальный выбор','Balanced choice')})[reason];
 function renderBoons() {
-  const g = game; const off = g?.boonOffer ?? null, key = off ? off.join(',') : '';
-  if (key === boonKey) return; boonKey = key;
-  $('boonOv').hidden = !off;
-  if (!off || !g) return;
-  $('boonOv').innerHTML = `<div class="bh">Дар · выберите один</div><div class="bl">` + off.map((id, i) => { const d = boonDef(id)!, k = boonCount(g.hero.boons, id);
-    return `<button data-boon="${i}">${BOON_SVG(d.icon)}<b>${d.name}${k ? ` <s>×${k + 1}</s>` : ''}</b><span>${d.desc}</span></button>`; }).join('') + '</div>';
+  const g=game,off=g?.boonOffer??null;
+  if(boonGame!==g||boonRef!==off){boonGame=g;boonRef=off;boonSent=false;boonKey='';boonRecommendation=g&&off&&g.expedition?.friendChallenge!==1?chooseBoon(off,{primary:g.hero.def.primary,style:g.equipmentStyle,heroHp:g.w.hp[g.heroId]/Math.max(1,g.w.maxHp[g.heroId]),bastionHp:g.w.hp[g.bastionId]/Math.max(1,g.w.maxHp[g.bastionId]),towers:g.towersAlive(),wave:g.wave-g.chapter.waveOffset,lastWave:g.lastWave-g.chapter.waveOffset}):undefined;}
+  if(!g||!off||g.state!=='playing'){$('boonOv').hidden=true;boonKey='';return;}
+  const auto=autoBoonAllowed(g)&&autoBoonPreference;
+  if(auto&&boonRecommendation&&!paused&&!boonSent){boonSent=true;sendCmd({t:'boon',i:boonRecommendation.index});$('boonOv').hidden=true;return;}
+  if(boonSent){$('boonOv').hidden=true;return;}
+  const key=off.join(',')+'|'+autoBoonPreference+'|'+(boonRecommendation?.index??-1);
+  if(key===boonKey)return;boonKey=key;$('boonOv').hidden=false;
+  $('boonOv').innerHTML='<div class="bh">'+F('Дар · выберите один','Boon · choose one')+'</div><div class="bl">'+off.map((id,i)=>{const d=boonDef(id),k=boonCount(g.hero.boons,id),rec=boonRecommendation?.index===i;return d?'<button data-boon="'+i+'" '+(rec?'data-boon-recommended="1"':'')+'>'+BOON_SVG(d.icon)+'<b>'+escapeHtml(t(d.name))+(k?' <s>×'+(k+1)+'</s>':'')+'</b><span>'+escapeHtml(t(d.desc))+'</span>'+(rec?'<small class="boonRec">'+escapeHtml(F('Рекомендуется: ','Suggested: ')+boonReason(boonRecommendation!.reason))+'</small>':'')+'</button>':'';}).join('')+'</div>'+(autoBoonAllowed(g)?'<button type="button" class="boonAuto" data-boon-auto="1" aria-pressed="'+autoBoonPreference+'">'+F(autoBoonPreference?'Автовыбор включён · отключить':'Автовыбор даров в соло · включить',autoBoonPreference?'Auto choice on · disable':'Solo auto choice · enable')+'</button>':'');
 }
-document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest?.('[data-boon]') as HTMLElement | null; if (b && game?.boonOffer) { sendCmd({ t: 'boon', i: +b.dataset.boon! }); } });
+document.addEventListener('click',e=>{
+ const el=e.target as HTMLElement,auto=el.closest?.('[data-boon-auto]');if(auto&&autoBoonAllowed(game)){writeAutoBoon(!autoBoonPreference);return;}
+ const b=el.closest?.('[data-boon]') as HTMLElement|null,g=game;if(b&&g?.boonOffer&&!boonSent){const i=Number(b.dataset.boon);if(!Number.isInteger(i)||!g.boonOffer[i])return;if(!net){boonSent=true;$('boonOv').hidden=true;}sendCmd({t:'boon',i});}
+});
 // ---------- item card (long press on an inventory or backpack slot) ----------
 const TIER_LABEL = ['', 'Базовый', 'Составной', 'Легендарный', 'Мифический', 'Божественный', 'Первородный', 'Солнечный'];
 function showItemCard(id: string, hint = '') {
@@ -3164,10 +3178,10 @@ function writePrep(p:ExpeditionPrep){sessionPrep=p;try{const raw=JSON.stringify(
 function prepMarkup(grand:boolean,contract:ContractId|undefined,saved:boolean){
  const p=loadPrep(grand),hero=realmHero.value,style=prepStyle(hero,heroBuild(loadExpedition(),hero).style),manual=!p.gear&&!p.repair&&!p.builder,recommended=p.repair&&p.gear&&!p.builder&&p.reserve===1;
  const chk=(name:string,label:string,on:boolean)=>'<label><input type="checkbox" data-prep="'+name+'" '+(on?'checked ':'')+(saved?'disabled':'')+'> '+escapeHtml(label)+'</label>';
- return '<div class="expPrep" data-prep-mode="'+(grand?'grand':'solo')+'"><b>'+F('Подготовка соло-похода','Solo expedition preparation')+'</b><div class="prepPresets"><button type="button" data-prep-preset="manual" aria-pressed="'+manual+'" '+(saved?'disabled':'')+'>'+F('Вручную','Manual')+'</button><button type="button" data-prep-preset="recommended" aria-pressed="'+recommended+'" '+(saved?'disabled':'')+'>'+F('Снабжение','Recommended')+'</button></div>'+chk('repair',F('Авторемонт Бастиона','Automatic Bastion repairs'),p.repair)+chk('gear',F('Снабженец: ','Quartermaster: ')+equipmentStyleName(style),p.gear)+(contract==='fortifier'?chk('builder',F('Автостроитель контракта','Contract auto-builder'),p.builder):'')+'<label>'+F('Резерв золота на ремонт','Gold reserve for repairs')+' <select data-prep="reserve" '+(saved||!p.gear?'disabled':'')+'>'+[0,1,2].map(n=>'<option value="'+n+'" '+(p.reserve===n?'selected':'')+'>'+n+' '+F('рем.','repairs')+'</option>').join('')+'</select></label><small>'+F('Покупки оплачиваются обычным золотом. Настройки запоминаются для новых соло-походов, в текущем бою меняются у магазинов.','Purchases spend ordinary gold. Preferences apply to new solo expeditions, change them in battle at the shops.')+(p.repair&&p.gear&&!p.reserve?' '+F('Без резерва покупки могут оставить мало золота для ремонта.','Without a reserve, purchases may leave too little gold for repairs.'):'')+(saved?' '+F('Текущий бой не меняется.','Active run is unchanged.'):'')+'</small></div>';
+ return '<div class="expPrep" data-prep-mode="'+(grand?'grand':'solo')+'"><b>'+F('Подготовка соло-похода','Solo expedition preparation')+'</b><div class="prepPresets"><button type="button" data-prep-preset="manual" aria-pressed="'+manual+'" '+(saved?'disabled':'')+'>'+F('Вручную','Manual')+'</button><button type="button" data-prep-preset="recommended" aria-pressed="'+recommended+'" '+(saved?'disabled':'')+'>'+F('Снабжение','Recommended')+'</button></div>'+chk('repair',F('Авторемонт Бастиона','Automatic Bastion repairs'),p.repair)+chk('gear',F('Снабженец: ','Quartermaster: ')+equipmentStyleName(style),p.gear)+(contract==='fortifier'?chk('builder',F('Автостроитель контракта','Contract auto-builder'),p.builder):'')+'<label>'+F('Резерв золота на ремонт','Gold reserve for repairs')+' <select data-prep="reserve" '+(saved||!p.gear?'disabled':'')+'>'+[0,1,2].map(n=>'<option value="'+n+'" '+(p.reserve===n?'selected':'')+'>'+n+' '+F('рем.','repairs')+'</option>').join('')+'</select></label><small>'+F('Покупки оплачиваются обычным золотом. Настройки запоминаются для новых соло-походов, в текущем бою меняются у магазинов.','Purchases spend ordinary gold. Preferences apply to new solo expeditions, change them in battle at the shops.')+(p.repair&&p.gear&&!p.reserve?' '+F('Без резерва покупки могут оставить мало золота для ремонта.','Without a reserve, purchases may leave too little gold for repairs.'):'')+(saved?' '+F('Текущий бой не меняется.','Active run is unchanged.'):'')+'</small><label><input type="checkbox" data-prep-boon="1" '+(autoBoonPreference?'checked':'')+'> '+escapeHtml(F('Автовыбор даров после босса (только соло)','Auto-select boons after bosses (solo only)'))+'</label></div>';
 }
 function renderSoloPrep(){const el=$('realmPrep'),saved=!!savedRun(true);el.hidden=partyContract(selectedContract);el.innerHTML=prepMarkup(false,selectedContract,saved);}
-function updatePrep(e:Event){const input=e.target as HTMLInputElement,box=input.closest<HTMLElement>('.expPrep');if(!box||savedRun(true))return;const grand=box.dataset.prepMode==='grand',p=loadPrep(grand),action=input.closest<HTMLButtonElement>('[data-prep-preset]')?.dataset.prepPreset;
+function updatePrep(e:Event){const input=e.target as HTMLInputElement,box=input.closest<HTMLElement>('.expPrep');if(!box)return;if(e.type==='change'&&input.dataset.prepBoon==='1'){writeAutoBoon(input.checked);renderSoloPrep();renderGrandJourney();return;}if(savedRun(true))return;const grand=box.dataset.prepMode==='grand',p=loadPrep(grand),action=input.closest<HTMLButtonElement>('[data-prep-preset]')?.dataset.prepPreset;
  let next:ExpeditionPrep;if(action==='manual')next=manualPrep();else if(action==='recommended')next=recommendedPrep();else if(e.type==='change'&&input.dataset.prep==='reserve'){const reserve=Number(input.value);if(reserve!==0&&reserve!==1&&reserve!==2)return;next={...p,reserve};}else if(e.type==='change'&&(input.dataset.prep==='repair'||input.dataset.prep==='gear'||input.dataset.prep==='builder'))next={...p,[input.dataset.prep]:input.checked};else return;
  const selector=action?'[data-prep-preset="'+action+'"]':'[data-prep="'+input.dataset.prep+'"]',saved=writePrep(next);renderSoloPrep();renderGrandJourney();$(grand?'grandJourney':'realmPrep').querySelector<HTMLElement>(selector)?.focus({preventScroll:true});if(!saved)T('realmMsg',F('Настройки действуют до закрытия вкладки.','Preferences are available until this tab is closed.'));
 }
