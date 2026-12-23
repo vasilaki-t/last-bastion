@@ -24,7 +24,7 @@ declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
-import { drawStoryGround, drawStoryObstacles, drawFountain2d } from './storyTerrain2d';
+import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
 import {laneSnapshot} from './laneDispatch';
 import { enemyPriority,reconMarkerHalf,minimapContactPick,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
@@ -1438,7 +1438,7 @@ function draw() {
   c.fillStyle='#243520';c.fillRect(-half,-half,m.size,m.size);
   if(m.trainingArena)drawCourt2d(c,m);
   else{
-  drawIslandLayout(c,m);
+  drawIslandArt2d(c,m);
   // These are the same collision props used in every mode, not just story battles.
   drawStoryGround(c,m,g.chapter.theme);
   drawStoryObstacles(c,m,g.chapter.theme,hx,hy,W/(2*s),H/(2*s));

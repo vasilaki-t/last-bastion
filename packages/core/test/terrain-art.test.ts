@@ -18,3 +18,12 @@ it('all six map textures are cached and actual plaza and healing radius remain u
   }
  }finally{vi.unstubAllGlobals();}
 });
+import {drawIslandArt2d} from '../../debug-view/src/storyTerrain2d';
+it('sunken bridge boards are clipped to each real deck and shore follows the actual six ellipses',()=>{
+ const m=maps.map6,ellipses:number[][]=[],rects:number[][]=[],translations:number[][]=[],rotations:number[]=[];
+ const c=new Proxy({}, {get:(_,p)=>p==='ellipse'?(...a:number[])=>ellipses.push(a):p==='rect'?(...a:number[])=>rects.push(a):p==='translate'?(...a:number[])=>translations.push(a):p==='rotate'?(x:number)=>rotations.push(x):()=>{},set:()=>true}) as CanvasRenderingContext2D;
+ drawIslandArt2d(c,m);
+ expect(m.islands).toHaveLength(6);expect(m.bridges).toHaveLength(6);
+ for(const i of m.islands!)expect(ellipses.some(e=>e[0]===i.x&&e[1]===i.y&&e[2]===i.rx&&e[3]===i.ry)).toBe(true);
+ for(const [i,b] of m.bridges!.entries()){expect(translations[i]).toEqual(b.from);expect(rotations[i]).toBeCloseTo(Math.atan2(b.to[1]-b.from[1],b.to[0]-b.from[0]));expect(rects[i]).toEqual([0,-b.width/2,Math.hypot(b.to[0]-b.from[0],b.to[1]-b.from[1]),b.width]);}
+});

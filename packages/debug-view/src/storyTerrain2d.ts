@@ -9,7 +9,7 @@ const palette:Record<Theme, readonly [string,string,string,string,string,string,
   swamp:['#30413a','#41554a','#34423c','#6f7461','#536254','#a3a587','#43604d','#758967'],
   desert:['#66503a','#806648','#54402d','#af885b','#8d7052','#ccb38a','#6c583e','#ab9774'],
 };
-type TileKind='ground'|'road'|'paving';
+type TileKind='ground'|'road'|'paving'|'water';
 const patterns=new WeakMap<CanvasRenderingContext2D,Map<string,CanvasPattern|null>>();
 function terrainPattern(c:CanvasRenderingContext2D,theme:Theme,kind:TileKind){
   let cache=patterns.get(c);if(!cache){cache=new Map();patterns.set(c,cache);}
@@ -20,8 +20,10 @@ function terrainPattern(c:CanvasRenderingContext2D,theme:Theme,kind:TileKind){
   const [base,light,edge,trail,stone,paving]=palette[theme];
   let seed=127+kind.length*101;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  g.fillStyle=kind==='ground'?base:kind==='road'?trail:edge;g.fillRect(0,0,128,128);
-  if(kind==='paving'){
+  g.fillStyle=kind==='ground'?base:kind==='road'?trail:kind==='water'?'#244b60':edge;g.fillRect(0,0,128,128);
+  if(kind==='water'){
+    g.lineWidth=1;for(let i=0;i<34;i++){const x=rand()*128,y=rand()*128,len=6+rand()*16;g.globalAlpha=.10+rand()*.15;g.strokeStyle=i%3?'#6b9cb2':'#162f40';g.beginPath();g.moveTo(x-len/2,y);g.quadraticCurveTo(x,y-2.2,x+len/2,y);g.stroke();}
+  }else if(kind==='paving'){
     // Staggered flagstones stay inside the *existing* circular plaza; no new blockers.
     for(let row=-1;row<4;row++)for(let col=-1;col<5;col++){
       const x=col*32+(row&1?16:0),y=row*32;
@@ -38,7 +40,7 @@ function terrainPattern(c:CanvasRenderingContext2D,theme:Theme,kind:TileKind){
   }
   g.globalAlpha=1;
   const pattern=c.createPattern(tile,'repeat');if(pattern&&typeof pattern.setTransform==='function'){
-    pattern.setTransform(new DOMMatrix().scale((kind==='paving'?8:10)/128));cache.set(key,pattern);return pattern;
+    pattern.setTransform(new DOMMatrix().scale((kind==='paving'?8:kind==='water'?12:10)/128));cache.set(key,pattern);return pattern;
   }cache.set(key,null);return null;
 }
 export function drawStoryGround(c:CanvasRenderingContext2D,m:MapDef,theme:Theme){
@@ -88,4 +90,31 @@ export function drawStoryObstacles(c:CanvasRenderingContext2D,m:MapDef,theme:The
     c.fillStyle='#3d3033';c.beginPath();c.arc(p.x,p.y,.35,0,Math.PI*2);c.fill();
     c.fillStyle='#f7cc85';c.beginPath();c.arc(p.x,p.y-.1,.19,0,Math.PI*2);c.fill();
   }
+}
+
+/** Detailed battlefield only; minimap retains its clear geometry silhouette. Every
+ * island and footbridge follows the same ellipse, endpoints and width as collision. */
+export function drawIslandArt2d(c:CanvasRenderingContext2D,m:MapDef){
+ if(!m.islands)return;const h=m.size/2;c.save();
+ c.fillStyle=terrainPattern(c,'swamp','water')??'#244b60';c.fillRect(-h,-h,m.size,m.size);
+ for(const i of m.islands){
+  c.fillStyle=terrainPattern(c,'swamp','ground')??'#506d49';c.strokeStyle='#a59973';c.lineWidth=1.1;
+  c.beginPath();c.ellipse(i.x,i.y,i.rx,i.ry,0,0,Math.PI*2);c.fill();c.stroke();
+  c.strokeStyle='#c1b88c80';c.lineWidth=.18;c.beginPath();c.ellipse(i.x,i.y,Math.max(.1,i.rx-.65),Math.max(.1,i.ry-.65),0,0,Math.PI*2);c.stroke();
+ }
+ for(const b of m.bridges??[]){
+  const dx=b.to[0]-b.from[0],dy=b.to[1]-b.from[1],length=Math.hypot(dx,dy),half=b.width/2;
+  if(length<=0||half<=0)continue;c.save();c.translate(b.from[0],b.from[1]);c.rotate(Math.atan2(dy,dx));
+  c.fillStyle='#4d3d31';c.fillRect(0,-half-.35,length,b.width+.7);
+  c.fillStyle='#bc955e';c.fillRect(0,-half,length,b.width);
+  c.save();c.beginPath();c.rect(0,-half,length,b.width);c.clip();
+  for(let x=0,i=0;x<length;x+=.9,i++){
+   c.fillStyle=['#c39b66','#af8956','#c9a271','#b8905b'][i%4];c.fillRect(x,-half,.9,b.width);
+   c.strokeStyle='#6d5038';c.lineWidth=.10;c.beginPath();c.moveTo(x,-half);c.lineTo(x,half);c.stroke();
+   c.strokeStyle='#e1be8a80';c.lineWidth=.09;c.beginPath();c.moveTo(x+.13,-half+.13);c.lineTo(x+.13,half-.13);c.stroke();
+  }
+  c.fillStyle='#70543c';c.fillRect(0,-half,length,.18);c.fillRect(0,half-.18,length,.18);
+  c.restore();c.restore();
+ }
+ c.restore();
 }
