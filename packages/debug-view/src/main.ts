@@ -11,6 +11,7 @@ import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from '
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
 import {guildJourney} from './guildJourney';
+import {expeditionInsights,type JournalScope} from './journalInsights';
 import {GUILD_PATROL_KEY,GUILD_PATROL_LEGS,readGuildPatrol,startGuildPatrol,bindGuildPatrol,guildPatrolLeg,guildPatrolAvailable,advanceGuildPatrol,resetGuildPatrol,guildTeamOK,replaceGuildPatrolHero,type GuildPatrol} from './guildPatrol';
 import {recommendGuildTeam,guildHeroReadiness} from './guildPatrolPlan';
 import {expeditionMapArt} from './expeditionMap';
@@ -283,9 +284,25 @@ $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankI
   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false)}">${rankDifficultyName(balanceRankId(id,false))}</option>`).join('')
   +Object.keys(legacyDifficulty).map(id=>`<option value="${id}">${rankDifficultyName(id)}</option>`).join('');
 $('journalMap').innerHTML=chapters.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('')+'<option value="6">Затопленная крепость</option>';
+function renderJournalInsights(rows:RunEntry[]){
+ const panel=$('journalInsights'),scope=($('insightScope') as HTMLSelectElement).value as JournalScope,x=expeditionInsights(rows,scope);
+ T('insightTitle',F('Мои походы: статистика','My expeditions: statistics'));
+ T('insightScopeCurrent',F('Новый баланс v21','New balance v21'));T('insightScopeAll',F('Все версии','All versions'));
+ T('insightIntro',F('Только завершённые одиночные походы этого профиля. Не статистика других игроков.','Completed solo expeditions from this profile only, not other players.'));
+ const pct=(won:number,played:number)=>played?Math.round(100*won/played)+'%':'—';
+ const rate=(won:number,played:number)=>`<b>${pct(won,played)}</b><small>${won}/${played} ${F('побед','wins')}</small>`;
+ $('insightRates').innerHTML=x.tiers.map(tier=>'<article data-insight-tier="'+tier.level+'"><span>'+escapeHtml(t(content.difficulty[tier.level].name))+'</span>'+rate(tier.wins,tier.played)+'<progress max="'+Math.max(1,tier.played)+'" value="'+tier.wins+'"></progress></article>').join('');
+ T('insightTotal',x.played?F(`Всего: ${x.wins} из ${x.played} побед (${pct(x.wins,x.played)})`,`Total: ${x.wins} of ${x.played} wins (${pct(x.wins,x.played)})`):F('Пока нет завершённых походов в этой выборке.','No completed expeditions in this selection.'));
+ T('insightHeroTitle',F('Результаты героев','Hero results'));
+ $('insightHeroes').innerHTML=x.heroes.map(h=>'<div data-insight-hero="'+h.id+'"><span>'+escapeHtml(t(content.heroes[h.id].name))+'</span><small>'+h.wins+'/'+h.played+' · '+pct(h.wins,h.played)+' · '+F('волна ','wave ')+h.bestWave+'</small><button type="button" data-insight-open="'+h.id+'">'+F('К герою','Hero')+'</button></div>').join('');
+ const enemy=x.threat&&codexRoster[x.threat.id];
+ $('insightReview').innerHTML='<b>'+F('Разбор поражений','Loss review')+'</b><small>'+F(`Есть данные по ${x.reviewed} поражениям.`,`Review data for ${x.reviewed} losses.`)+'</small>'+(enemy&&x.threat?'<small>'+escapeHtml(t(enemy.name)+' · '+F(`чаще всего был главным источником урона стенам (${x.threat.count} боёв)`,`most frequent top source of wall damage (${x.threat.count} battles)`))+'</small>':'')+(x.worstWave?'<small>'+F('Чаще всего самая тяжёлая волна: ','Most frequent toughest wave: ')+(x.worstWave[0]||F('до первой','before the first'))+' · '+x.worstWave[1]+F(' боёв',' battles')+'</small>':'');
+ panel.querySelector<HTMLElement>('#insightHeroes')!.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-insight-open]');if(!b?.dataset.insightOpen)return;journalClose();realmHero.value=b.dataset.insightOpen;openRealm();};
+}
 function renderJournal(){
   let rows=historyMemory;
   try { const actual=readHistory(store().getItem(HISTORY_KEY));rows=[...actual,...historyMemory.filter(x=>!actual.some(y=>y.id===x.id))]; } catch { /* use current session */ }
+  renderJournalInsights(rows);
   const mode=selectValue('journalMode') as Mode, arena=mode==='arena',groupMode=mode==='expedition-coop',expMode=groupMode||mode==='expedition';
   const diffSelect=$('journalDiff') as HTMLSelectElement;
   const mapSelect=$('journalMap') as HTMLSelectElement,extra=mapSelect.querySelector<HTMLOptionElement>('option[value="6"]')!;
@@ -317,6 +334,7 @@ function renderJournal(){
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
 const journalClose=()=>{$('journal').hidden=true;$('start').inert=false;$('journalBtn').focus();};
 $('journalClose').onclick=journalClose;
+$('insightScope').onchange=renderJournal;
 $('journalRecent').onclick=()=>{rankMode=false;renderJournal();};
 $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
