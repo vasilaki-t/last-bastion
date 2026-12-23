@@ -5,7 +5,7 @@ import {titanTrialId} from '../../debug-view/src/titanAcademy';
 
 it('unlocks after three distinct victories, preserves HP and mana, requires a single rest choice, and ends after five',()=>{
  const hero='warrior',wins=Object.fromEntries(HUNT_BOSS_IDS.slice(0,3).map(b=>[titanTrialId(hero,b),1000]));
- expect(gauntletUnlocked(hero,wins)).toBe(true);expect(startGauntlet(hero,{})).toBeNull();expect(startGauntlet('mage',wins)).toBeNull();
+ expect(gauntletUnlocked(hero,wins)).toBe(true);expect(startGauntlet(hero,{})).toBeNull();expect(startGauntlet('mage',wins)).toBeNull();expect(startGauntlet('mage',{},'warrior')).toBeNull();expect(startGauntlet('mage',{},'mage')).toEqual({hero:'mage',cleared:0,hp:10000,mana:10000,ms:0,phase:'ready'});
  let run=startGauntlet(hero,wins)!;expect(run.hp).toBe(GAUNTLET_FULL);expect(run.mana).toBe(GAUNTLET_FULL);
  const seen=[];for(let i=0;i<5;i++){
   const boss=nextGauntletBoss(run)!;seen.push(boss);

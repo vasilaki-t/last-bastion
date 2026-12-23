@@ -31,8 +31,10 @@ export function readGauntlet(raw:string|null):GauntletRun|null {
 export function gauntletUnlocked(hero:string,records:TitanRecords):boolean{
  return validHero(hero)&&HUNT_BOSS_IDS.filter(b=>integer(records[titanTrialId(hero,b)],1,ACADEMY_LIMIT*1000)).length>=3;
 }
-export function startGauntlet(hero:string,records:TitanRecords):GauntletRun|null{
- return gauntletUnlocked(hero,records)?{hero,cleared:0,hp:GAUNTLET_FULL,mana:GAUNTLET_FULL,ms:0,phase:'ready'}:null;
+/** An explicit shared result permits the matching hero to try the same fixed challenge
+ * immediately. It creates no training victories or permanent combat bonus. */
+export function startGauntlet(hero:string,records:TitanRecords,invitedHero?:string):GauntletRun|null{
+ return (gauntletUnlocked(hero,records)||validHero(hero)&&invitedHero===hero)?{hero,cleared:0,hp:GAUNTLET_FULL,mana:GAUNTLET_FULL,ms:0,phase:'ready'}:null;
 }
 export function nextGauntletBoss(run:GauntletRun):HuntBossId|undefined{return GAUNTLET_ORDER[run.cleared];}
 export function restGauntlet(run:GauntletRun,choice:GauntletRest):GauntletRun|null{
