@@ -30,10 +30,10 @@ function terrainPattern(c:CanvasRenderingContext2D,theme:VisualTheme,kind:TileKi
     // Staggered flagstones stay inside the *existing* circular plaza; no new blockers.
     for(let row=-1;row<4;row++)for(let col=-1;col<5;col++){
       const x=col*32+(row&1?16:0),y=row*32;
-      g.globalAlpha=1;g.fillStyle=stone;g.fillRect(x+1,y+1,30,30);
+      g.globalAlpha=1;g.fillStyle=stone;g.fillRect(x+.5,y+.5,31,31);
       g.globalAlpha=.07+rand()*.17;g.fillStyle=rand()>.5?paving:'#1c2424';g.fillRect(x+2,y+2,28,28);
-      g.globalAlpha=.25;g.fillStyle=paving;g.fillRect(x+2,y+2,27,2);g.fillRect(x+2,y+4,2,24);
-      g.globalAlpha=.3;g.fillStyle=edge;g.fillRect(x+3,y+28,27,2);g.fillRect(x+28,y+4,2,24);
+      g.globalAlpha=.13;g.fillStyle=paving;g.fillRect(x+2,y+2,27,2);g.fillRect(x+2,y+4,2,24);
+      g.globalAlpha=.14;g.fillStyle=edge;g.fillRect(x+3,y+28,27,2);g.fillRect(x+28,y+4,2,24);
       for(let n=0;n<5;n++){g.globalAlpha=.08;g.fillStyle=paving;g.fillRect(x+5+(rand()*20|0),y+5+(rand()*20|0),2,1);}
     }
   }else for(let i=0;i<(kind==='road'?240:185);i++){

@@ -9,7 +9,7 @@ with sync_playwright() as p:
  pg.add_init_script("localStorage.setItem('lb_tut','1');localStorage.setItem('lb_settings',JSON.stringify({story:false,view:'2d'}))")
  pg.goto(Path(os.environ.get('BASTION_HTML','docs/index.html')).resolve().as_uri());pg.locator('#realmBtn').click();pg.locator('#realmSolo').click()
  pg.wait_for_function("()=>!!__g()?.raidGear&&__g().inPlaza()")
- data=pg.evaluate("""()=>{const g=__g(),w=g.w,h=g.heroId;g.nextWaveIn=1e6;const x=w.x[h]+7,y=w.y[h]-5,a=g.spawnEnemyAt('hound',x,y);g.refreshGrid();const sc=Math.min(innerWidth,innerHeight)/40*(Math.min(innerWidth,innerHeight)<600?1.4:1);return {a,x,y,sx:innerWidth/2+7*sc,sy:innerHeight/2-5*sc}}""")
+ data=pg.evaluate("""()=>{const g=__g(),w=g.w,h=g.heroId;g.nextWaveIn=1e6;const x=w.x[h]+7,y=w.y[h]-5,a=g.spawnEnemyAt('hound',x,y);g.refreshGrid();const sc=Math.min(innerWidth,innerHeight)/40;return {a,x,y,sx:innerWidth/2+7*sc,sy:innerHeight/2-5*sc}}""")
  def down(pointer):
   pg.evaluate("([x,y,id])=>document.querySelector('#cv').dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',isPrimary:true,pointerId:id,clientX:x,clientY:y,bubbles:true}))",[data['sx'],data['sy'],pointer])
  def up(pointer):
@@ -23,7 +23,7 @@ with sync_playwright() as p:
  # recycled entity at the same point (nor issue a ground move).
  pg.evaluate("()=>{const g=__g();g.push({t:'move',dx:0,dy:0});g.nextWaveIn=1e6}")
  pg.wait_for_timeout(80)
- data=pg.evaluate("""(a)=>{const g=__g(),w=g.w,h=g.heroId;const x=w.x[a],y=w.y[a];const sc=Math.min(innerWidth,innerHeight)/40*(Math.min(innerWidth,innerHeight)<600?1.4:1);return {a,x,y,sx:innerWidth/2+(x-w.x[h])*sc,sy:innerHeight/2+(y-w.y[h])*sc}}""",alternate)
+ data=pg.evaluate("""(a)=>{const g=__g(),w=g.w,h=g.heroId;const x=w.x[a],y=w.y[a];const sc=Math.min(innerWidth,innerHeight)/40;return {a,x,y,sx:innerWidth/2+(x-w.x[h])*sc,sy:innerHeight/2+(y-w.y[h])*sc}}""",alternate)
  down(112)
  replacement=pg.evaluate("({a,x,y})=>{const g=__g();g.w.remove(a);return g.spawnEnemyAt('hound',x,y)}",data)
  up(112);pg.wait_for_timeout(150)

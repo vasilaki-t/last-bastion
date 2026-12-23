@@ -592,10 +592,11 @@ export class Renderer3D {
     return g;
   }
 
+  private baseView(){ return Math.min(innerWidth,innerHeight)<600?34:28; }
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
-    const view = 26 / this.zoom, a = w / h;
+    const view = this.baseView() / this.zoom, a = w / h;
     const halfH = a >= 1 ? view / 2 : view / 2 / a, halfW = halfH * a;
     this.worldPerCssPixel = 2 * halfH / Math.max(1, h);
     // Shadow box sized to the visible ground (the tilted view sees ~1.6x more ground vertically): sharper when zoomed in.
@@ -826,7 +827,7 @@ export class Renderer3D {
     // Camera: frame-rate independent follow, leading a little in the direction of travel so you see where you go.
     if (dt > 0) {
       const vx = (tx - this.camPrev.x) / dt, vy = (ty - this.camPrev.y) / dt, sp = Math.hypot(vx, vy);
-      const maxLead = 26 / this.zoom * 0.16, lx = sp > 0.5 && sp < 40 ? vx * 0.55 : 0, ly = sp > 0.5 && sp < 40 ? vy * 0.55 : 0, ll = Math.hypot(lx, ly), k0 = ll > maxLead ? maxLead / ll : 1;
+      const maxLead = this.baseView() / this.zoom * 0.16, lx = sp > 0.5 && sp < 40 ? vx * 0.55 : 0, ly = sp > 0.5 && sp < 40 ? vy * 0.55 : 0, ll = Math.hypot(lx, ly), k0 = ll > maxLead ? maxLead / ll : 1;
       const kl = 1 - Math.exp(-dt * 2.5); this.lead.x += (lx * k0 - this.lead.x) * kl; this.lead.y += (ly * k0 - this.lead.y) * kl;
     }
     this.camPrev.x = tx; this.camPrev.y = ty;

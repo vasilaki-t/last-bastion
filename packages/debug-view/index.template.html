@@ -1027,3 +1027,20 @@ body:not(.fifthActive):has(#bossBar:not([hidden])) #tip{top:calc(var(--boss-hud-
 }
 </style>
 <style>#dodge.danger{white-space:pre-line;font-size:11px;line-height:1.12;padding:3px 2px}#dodge.danger:disabled{opacity:1;cursor:not-allowed;border-width:2px;color:#fff6e9}</style>
+
+<style>
+/* A wider tactical viewport needs a compact, edge-aligned portrait HUD; expanded maps and bespoke mission layouts retain their dedicated layout. */
+@media(pointer:coarse) and (max-width:600px) and (min-height:501px){
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel,body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel:has(#returnScroll:not([hidden])){width:min(278px,calc(100vw - 106px))!important;gap:4px;padding:4px 5px!important;border-radius:11px;}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel .portrait{width:36px;height:36px;font-size:17px}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel .portrait b{min-width:19px;height:19px;font-size:10px;bottom:-4px;right:-4px}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel .hbars{min-width:0;gap:2px}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel .hb{height:11px}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel .hb em{font-size:9px;line-height:11px}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #heroPanel :is(#returnScroll,#manaDraught){width:37px;min-height:40px;font-size:9px;line-height:1.12}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #mm{inset:calc(49px + var(--hud-extra,0px)) max(8px,env(safe-area-inset-right)) auto auto!important;translate:none!important;width:clamp(72px,22vw,96px)!important;height:clamp(72px,22vw,96px)!important;border-radius:50%;}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #farmBtn{top:calc(54px + var(--hud-extra,0px) + clamp(72px,22vw,96px))!important;left:auto!important;right:max(8px,env(safe-area-inset-right))!important;translate:none!important;max-width:116px;min-height:39px;font-size:11px}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #plaza:not([hidden]){top:var(--hero-panel-bottom,158px)!important;translate:none!important;margin-top:0!important}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):not(:has(#finalePrep:not([hidden]))):not(:has(#farmStatus:not([hidden]))) #tip{top:calc(var(--hero-panel-bottom,158px) + 4px)!important;left:56px!important;right:calc(clamp(72px,22vw,96px) + 15px)!important;transform:none!important;max-width:none!important;width:auto;padding:4px 6px;font-size:11px;line-height:1.2;}
+}
+</style>

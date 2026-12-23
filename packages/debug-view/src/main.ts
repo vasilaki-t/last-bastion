@@ -109,7 +109,7 @@ const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
 let storyAimRing:{game:Game;key:SkillKey;btn:HTMLElement;x:number;y:number;r:number;range:number;half?:number;cancel:boolean;direction?:AimDirection}|null=null;
 let companionMatch:Game|null=null,companionOrder:CompanionOrder='defend';
 const companionAllyPreferences=new Map<string,string>();
-let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
+let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = 1; // mobile starts with a tactical overview; pinch/zoom remains available
 let float: { x: number; y: number; s: string; c: string; t: number; big?: boolean; tid?: number; n?: number }[] = [];
 let fifth: FifthBattle | null = null;
 let fifthBreak:{outcome:'won'|'lost'|'replay'; remaining:number|null}|null=null;
@@ -302,7 +302,7 @@ function startRun(meta: SaveMeta,initial:Command[] = []) {
   persist(true); // make a new chapter resumable before the first tick
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
-  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(game.expedition.friendChallenge!==undefined?F('Испытание друзей: равные условия, 10 волн, отдельный результат.','Friend challenge: equal conditions, 10 waves, separate result.'):c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='recon'?F('. Бирюзовые ромбы на карте — разведывательные посты.','. Cyan diamonds are survey posts.'):c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
+  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(game.expedition.friendChallenge!==undefined?F('Испытание друзей: равные условия, 10 волн, отдельный результат.','Friend challenge: equal conditions, 10 waves, separate result.'):c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='recon'?F('. Бирюзовые ромбы на карте — разведывательные посты.','. Cyan diamonds are survey posts.'):c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),c||game.expedition.friendChallenge!==undefined?5:2.8); }
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 5 ? 'солнечные' : game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
