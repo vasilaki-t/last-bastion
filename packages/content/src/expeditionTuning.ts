@@ -266,3 +266,14 @@ export function tunedFrostKit(base:Record<string,HeroDef>):Record<string,HeroDef
  const r=skill(h,'R');r.damage=arrayScale(r.damage,1.06);r.mana=arrayScale(r.mana,.95);
  return {...base,frostwitch:h};
 }
+
+/** Solo outlaw: improve survival around marked targets, retain stealth and clones. */
+export function tunedAssassinKit(base:Record<string,HeroDef>):Record<string,HeroDef>{
+ const h=JSON.parse(JSON.stringify(base.assassin)) as HeroDef;
+ h.baseHp+=15;h.baseDamage+=2;
+ const q=skill(h,'Q');q.damage=arrayScale(q.damage,1.05);q.mana=arrayScale(q.mana,.97);
+ const e=effect(h,'E','shield');e.amount=scale(e.amount,1.12);
+ const w=effect(h,'W','mark');w.duration=(w.duration as number)+1;
+ const r=effect(h,'R','summon');r.duration=(r.duration as number)+1;r.dmgShare=scale(r.dmgShare,1.06);r.hpShare=Math.round(r.hpShare!*1.05*100)/100;
+ return {...base,assassin:h};
+}
