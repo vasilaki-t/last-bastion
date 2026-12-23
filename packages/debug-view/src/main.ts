@@ -42,6 +42,7 @@ import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {HeroTempo} from './heroTempo';
 import {AttackTempo,overlappingWarning} from './attackTempo';
+import {heroDangerCue,type HeroDangerCue} from './heroDangerCue';
 import {OpeningTempo} from './openingTempo';
 import {SafeTempoResume} from './safeTempoResume';
 import {RepairActivation} from './repairActivation';
@@ -2277,12 +2278,12 @@ $('grow').addEventListener('click',e=>{
   if(story){storyGrowOpen=false;renderGrow();}
 });
 
-let dangerGame:Game|null=null,dangerTick=-1,dangerAtHero=false;
+let dangerGame:Game|null=null,dangerTick=-1,dangerAtHero=false,dangerCue:HeroDangerCue|null=null;
 function dodgeWarning(g:Game) {
   if (dangerGame!==g || dangerTick!==g.tick) {
     dangerGame=g;dangerTick=g.tick;
     const w=g.w,h=g.heroId;
-    dangerAtHero=overlappingWarning(g.telegraphs(),w.x[h],w.y[h],w.r[h],fifth?.g!==g);
+    dangerAtHero=overlappingWarning(g.telegraphs(),w.x[h],w.y[h],w.r[h],fifth?.g!==g);dangerCue=dangerAtHero?heroDangerCue(g):null;
   }
   return dangerAtHero;
 }
@@ -3374,7 +3375,11 @@ function hud() {
   T('holdPosition',g.holdPosition?F('Стою','Holding'):F('Стоять','Hold'));
   const holdLabel=g.holdPosition?F('Стоять на месте: нажмите, чтобы снова преследовать (H).','Holding position: click to chase again (H).'):F('Удерживать позицию: атаковать только в своей дальности (H).','Hold position: attack within range only (H).');
   if(hold.title!==holdLabel){hold.title=holdLabel;hold.setAttribute('aria-label',holdLabel);}
-  T('dodge',dodgeSeconds?F(`${dodgeSeconds} с`,`${dodgeSeconds}s`):dodge.classList.contains('danger')?F('Уворот!','Dodge!'):F('Уворот','Dodge'));
+  const danger=dodge.classList.contains('danger'),cue=danger?dangerCue:null,cueSeconds=cue?(Math.ceil(cue.seconds*10)/10).toFixed(1):'',kind=cue?({stomp:F('Топот','Stomp'),fire_ring:F('Огонь','Fire'),marked_strike:F('Метка','Mark')}[cue.type]):F('Опасно!','Danger!');
+  const dodgeText=danger?(kind+(cueSeconds?F(' '+cueSeconds+'с',' '+cueSeconds+'s'):'')+'\n'+(dodge.disabled?F('Уходи!','Move away!'):F('Уворот!','Dodge!'))):dodgeSeconds?F(`${dodgeSeconds} с`,`${dodgeSeconds}s`):F('Уворот','Dodge');
+  T('dodge',dodgeText);
+  const dodgeLabel=danger?(cue?t(g.c.enemies[cue.enemy].name)+' · '+kind+F(' через '+cueSeconds+' игр. с',' in '+cueSeconds+' game s'):kind)+' · '+(dodge.disabled?F('Уворот недоступен, выйдите пешком из зоны!','Dodge unavailable, walk out of the zone!'):F('Уворот или выход из красной зоны.','Dodge or leave the red area.'))+(dodgeSeconds?F(' Откат '+dodgeSeconds+' с',' Cooldown '+dodgeSeconds+'s'):''):F('Уворот на 5 метров (пробел), без защиты от урона','Dodge 5 metres (space), no damage immunity');
+  if(!same('dodge-danger-label',dodgeLabel)){dodge.title=dodgeLabel;dodge.setAttribute('aria-label',dodgeLabel);}
   const scroll = $('returnScroll') as HTMLButtonElement;
   const beltItem=g.scrollBelt?g.item(RETURN_SCROLL):undefined,stock=!!beltItem&&g.inPlaza(),price=beltItem?g.itemPrice(beltItem):0,max=beltItem?.stack??1;
   scroll.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || (!stock&&(!charges||g.inPlaza()||!farmStatus.hidden));
