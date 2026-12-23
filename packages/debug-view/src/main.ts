@@ -74,6 +74,7 @@ import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
+import {strongestSkillIssue,blockedSkillSummary,previousSkillRun} from './skillCoach';
 
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
@@ -378,7 +379,7 @@ function renderJournal(){
     const lastFall=review?.lastFall?fallReviewText(review.lastFall,!!r.partySize||r.mode==='coop'||r.mode==='coop-endless'||r.mode==='expedition-coop'):'';
     const waveText=review?.worstWave===0?F('до первой','before the first'):String(review?.worstWave??'—');
     const reviewHtml=review?'<details class="journalReview"><summary>'+escapeHtml(F('Разбор боя','Battle review')+(review.wallDamage>0?F(' · урон по стенам '+fmt(review.wallDamage),' · wall damage '+fmt(review.wallDamage)):''))+'</summary>'+(review.wallDamage>0?'<small>'+escapeHtml(F('Самая тяжёлая волна: ','Toughest wave: ')+waveText+' · '+fmt(review.worstWaveDamage))+'</small>':'')+(threat&&review.topEnemy?'<small>'+escapeHtml(F('Главная угроза: ','Main threat: ')+t(threat.name)+' · '+fmt(review.topEnemy.damage))+'</small>':'')+'<small>'+escapeHtml(F(`Ремонтов: ${review.repairCount} (авто: ${review.autoRepairs}) · ${fmt(review.repairGold)} золота`,`Repairs: ${review.repairCount} (auto: ${review.autoRepairs}) · ${fmt(review.repairGold)} gold`))+'</small><small>'+escapeHtml(F(`Восстановлено: ${fmt(review.repairHp)} HP · падений: ${review.falls}`,`Restored: ${fmt(review.repairHp)} HP · falls: ${review.falls}`))+'</small>'+(lastFall?'<small>'+escapeHtml(lastFall)+'</small>':'')+practicePrompt(nextPractice)+'</details>':'';
-    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+(r.partySize?F(' · Отряд ',' · Party ')+r.partySize:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+reviewHtml+(r.skillUsage?skillReviewHtml(r.hero,r.skillUsage):'')+'</div>';
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+(r.partySize?F(' · Отряд ',' · Party ')+r.partySize:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+reviewHtml+(r.skillUsage?skillReviewHtml(r.hero,r.skillUsage,false,previousSkillRun(rows,r)?.skillUsage):'')+'</div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
@@ -1074,17 +1075,22 @@ for(const id of ['endReview','journalRows'])$(id).addEventListener('click',e=>{
  else if(!game||game.state==='playing'||$('end').hidden||net)return;
  launchReviewPractice(target);
 });
-function skillReviewHtml(hero:string,usage:SkillUsageReview,open=false){
+function skillReviewHtml(hero:string,usage:SkillUsageReview,open=false,previous?:SkillUsageReview){
  const def=content.heroes[hero];if(!def)return '';
  const active=REVIEW_SKILLS.filter(k=>def.abilities.find(a=>a.key===k)?.effects);
  const sum=(key:keyof SkillUsageReview['Q'])=>active.reduce((n,k)=>n+usage[k][key],0);
  const total=sum('casts'),mana=sum('blockedMana'),cool=sum('blockedCooldown');
- const advice=mana>=3&&mana>=cool?F('Часто не хватало маны: попробуй восстановление маны, фонтан или снадобья.','You often ran out of mana: try mana recovery, the fountain or potions.'):cool>=3?F('Следи за таймером перезарядки; чередуй готовые умения.','Watch cooldown timers and alternate ready abilities.'):F('Сравни применение умений в следующих боях.','Compare ability usage in your next battles.');
- return '<details class="skillReview"'+(open?' open':'')+'><summary>'+escapeHtml(F(`Применения умений: ${total}`,`Ability casts: ${total}`))+'</summary>'+active.map(k=>{const a=def.abilities.find(x=>x.key===k)!,r=usage[k];return '<div data-skill-review="'+k+'"><b>'+escapeHtml(k+' · '+t(names[a.id]??a.id))+'</b><span>'+r.casts+' '+F('раз','casts')+' · '+r.mana.toLocaleString(displayLocale())+' '+F('маны','mana')+'</span></div>';}).join('')+'<small>'+escapeHtml(F(`Неудачные нажатия: мана ${mana} · перезарядка ${cool}`,`Blocked attempts: mana ${mana} · cooldown ${cool}`))+'</small><small>'+escapeHtml(advice)+'</small></details>';
+ const issue=strongestSkillIssue(usage,active);
+ const label=(k:SkillKey)=>{const a=def.abilities.find(x=>x.key===k)!;return t(names[a.id]??a.id);};
+ const advice=issue?(issue.reason==='mana'?F(`«${label(issue.key)}»: ${issue.count} блок. по мане. Оставляй запас маны для этого умения и чередуй атаки с заклинаниями.`,`“${label(issue.key)}”: ${issue.count} mana blocks. Reserve mana for this ability and alternate attacks with spells.`):F(`«${label(issue.key)}»: ${issue.count} блок. по перезарядке. Дождись готовности и чередуй умения.`,`“${label(issue.key)}”: ${issue.count} cooldown blocks. Wait until ready and alternate abilities.`)):F('Сравни применение умений в следующих боях.','Compare ability usage in your next battles.');
+ const comparison=previous?'<small class="skillComparison">'+escapeHtml(F(`Предыдущий бой на этой карте и сложности: применений ${active.reduce((n,k)=>n+previous[k].casts,0)}, блокировок ${active.reduce((n,k)=>n+previous[k].blockedMana+previous[k].blockedCooldown,0)}. (длительность боёв может различаться)`,`Previous battle on this region and difficulty: ${active.reduce((n,k)=>n+previous[k].casts,0)} casts, ${active.reduce((n,k)=>n+previous[k].blockedMana+previous[k].blockedCooldown,0)} blocks (battle lengths may differ)`))+'</small>':'';
+ return '<details class="skillReview"'+(open?' open':'')+'><summary>'+escapeHtml(F(`Применения умений: ${total}`,`Ability casts: ${total}`))+'</summary>'+active.map(k=>{const r=usage[k],block=blockedSkillSummary(usage,k);return '<div data-skill-review="'+k+'"><b>'+escapeHtml(k+' · '+label(k))+'</b><span>'+r.casts+' '+F('раз','casts')+' · '+r.mana.toLocaleString(displayLocale())+' '+F('маны','mana')+'</span>'+(block.total?'<small class="skillBlocks">'+escapeHtml([block.mana?F('Нет маны: ','Mana: ')+block.mana:'',block.cooldown?F('Перезарядка: ','Cooldown: ')+block.cooldown:''].filter(Boolean).join(' · '))+'</small>':'')+'</div>';}).join('')+'<small>'+escapeHtml(F(`Неудачные нажатия: мана ${mana} · перезарядка ${cool}`,`Blocked attempts: mana ${mana} · cooldown ${cool}`))+'</small><small class="skillAdvice">'+escapeHtml(advice)+'</small>'+comparison+'</details>';
 }
 function renderSkillReview(g:Game){
  const el=$('endSkillReview'),usage=skillUsageForHistory(g.skillUsage(me));el.hidden=!usage;
- el.innerHTML=usage?skillReviewHtml(g.heroClassOf(me)??'warrior',usage,true):'';
+ const hero=g.heroClassOf(me)??'warrior',id=g.expedition?.id;
+ const current=id?historyMemory.find(r=>r.mode==='expedition'&&r.hero===hero&&r.id.startsWith('expedition-'+hero+'-'+id+'-')):undefined;
+ el.innerHTML=usage?skillReviewHtml(hero,usage,true,current?previousSkillRun(historyMemory,current)?.skillUsage:undefined):'';
 }
 function renderBattleReview(g:Game,won:boolean){
  const el=$('endReview'),r=g.battleReview();el.hidden=r.wallDamage<=0&&r.repairCount===0&&r.falls===0;if(el.hidden)return;
