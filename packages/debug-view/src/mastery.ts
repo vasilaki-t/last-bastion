@@ -2,6 +2,7 @@ import { chapters, content,HUNT_BOSS_IDS } from '@lb/content';
 import { ARENA_HEROES, arenaTotalXp, type ArenaSave } from './arena';
 import { chronicle } from './fifthChronicle';
 import { ACADEMY_BOSSES,ACADEMY_LIMIT,academyId,type AcademyRecords } from './academy';
+import {trophyMastery} from './titanTrophies';
 import {titanTrialId,type TitanRecords} from './titanAcademy';
 import { type ExpeditionProfile,heroBuild,emptyExpedition,heroFeatMastery } from './expeditionProfile';
 import { EXPEDITION_ROUTES,CONTRACT_IDS } from '@lb/core';
@@ -58,7 +59,7 @@ export function campaignXp(profile:Profile,id:string) {
   return Object.values(profile.campaign[id]??{}).reduce((xp,m)=>xp+(m?.won?CHAPTER_XP:0)+MILESTONES.reduce((s,[w,n])=>s+(w<=(m?.wave??0)?n:0),0),0);
 }
 export function journeyProgress(profile:Profile,id:string,sources:JourneySources={}){
-  if(!heroIds.includes(id))return {campaign:0,story:0,academy:0,titans:0,titansCleared:0,expedition:0,storyChapters:0,academyCleared:0,routeCount:0,seals:0,shared:0};
+  if(!heroIds.includes(id))return {campaign:0,story:0,academy:0,titans:0,titansCleared:0,trophyPoints:0,trophyCount:0,expedition:0,storyChapters:0,academyCleared:0,routeCount:0,seals:0,shared:0};
   const storyChapters=profile.story?.[id]??0;
   const story=storyChapters*STORY_CHAPTER_XP+(storyChapters===STORY_CHAPTER_ENDS.length?STORY_FINISH_XP:0);
   // Both versions are legitimate feats, but a victory against the same boss only counts once.
@@ -67,12 +68,13 @@ export function journeyProgress(profile:Profile,id:string,sources:JourneySources
   const titansCleared=HUNT_BOSS_IDS.filter(b=>{const time=sources.titans?.[titanTrialId(id,b)];return typeof time==='number'&&Number.isSafeInteger(time)&&time>0&&time<=ACADEMY_LIMIT*1000;}).length;
   const titans=titansCleared*TITAN_TRIAL_XP+(titansCleared===HUNT_BOSS_IDS.length?TITAN_SEAL_XP:0);
   const h=heroBuild(sources.expedition??emptyExpedition(),id);
+  const trophyPoints=trophyMastery(h.trophies),trophyCount=HUNT_BOSS_IDS.filter(id=>!!h.trophies?.[id]).length;
   const routeCount=EXPEDITION_ROUTES.filter(r=>!!h.routes?.[r.id]).length;
   const expedition=EXPEDITION_ROUTES.reduce((n,r)=>n+(h.routes?.[r.id]?25+10*(h.routes[r.id]!-1):0),0)
-    +CONTRACT_IDS.reduce((n,k)=>n+10*(h.medals?.[k]??0),0)+heroFeatMastery(h);
+    +CONTRACT_IDS.reduce((n,k)=>n+10*(h.medals?.[k]??0),0)+heroFeatMastery(h)+trophyPoints;
   const seals=CONTRACT_IDS.reduce((n,k)=>n+(h.medals?.[k]??0),0);
   const campaign=campaignXp(profile,id);
-  return {campaign,story,academy,titans,titansCleared,expedition,storyChapters,academyCleared,routeCount,seals,shared:campaign+story+academy+titans+expedition};
+  return {campaign,story,academy,titans,titansCleared,trophyPoints,trophyCount,expedition,storyChapters,academyCleared,routeCount,seals,shared:campaign+story+academy+titans+expedition};
 }
 export function mastery(profile:Profile, arena:ArenaSave,id:string,sources:JourneySources={}) {
   const journey=journeyProgress(profile,id,sources), ar=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id)?arena.heroes[id as keyof ArenaSave['heroes']]:null,duel=ar?arenaTotalXp(ar):0;

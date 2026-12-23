@@ -8,6 +8,7 @@ import {TITAN_GAUNTLET_KEY,TITAN_GAUNTLET_ACTIVE_KEY,GAUNTLET_ORDER,GAUNTLET_FUL
 import {GAUNTLET_SHARE_PARAM,gauntletShareLink,parseGauntletShare,parseGauntletShareInput,compareGauntletShare,type GauntletShare} from './titanGauntletShare';
 import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
+import {trophyMastery} from './titanTrophies';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -36,7 +37,7 @@ import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
-import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex } from './expeditionProfile';
+import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex,awardTitanTrophies } from './expeditionProfile';
 import {codexEntries,codexRole,codexAdvice,codexRoster} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP,TITAN_TRIAL_XP,TITAN_SEAL_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
@@ -167,7 +168,7 @@ function renderMastery() {
   const storyGoal=m.storyChapters>=STORY_CHAPTER_ENDS.length?F('Все главы пройдены','All chapters complete'):F(`Следующая глава +${STORY_CHAPTER_XP} ОМ`,`Next chapter +${STORY_CHAPTER_XP} MP`);
   const academyGoal=m.academyCleared>=3?F('Знак мастера получен','Master seal earned'):F(`Победи нового босса +${ACADEMY_BOSS_XP} ОМ`,`Beat a new boss +${ACADEMY_BOSS_XP} MP`);
   const titanGoal=m.titansCleared===HUNT_BOSS_IDS.length?F('Знак охотника получен','Hunter seal earned'):m.titansCleared===HUNT_BOSS_IDS.length-1?F(`Последний титан +${TITAN_TRIAL_XP+TITAN_SEAL_XP} ОМ`,`Final Titan +${TITAN_TRIAL_XP+TITAN_SEAL_XP} MP`):F(`Новый титан +${TITAN_TRIAL_XP} ОМ`,`New Titan +${TITAN_TRIAL_XP} MP`);
-  const routeGoal=(m.routeCount>=EXPEDITION_ROUTES.length?F('Все маршруты пройдены','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier'))+F(' · подвиги ',' · feats ')+heroFeatMastery(heroBuild(loadExpedition(),id))/20+'/8';
+  const routeGoal=(m.routeCount>=EXPEDITION_ROUTES.length?F('Все маршруты пройдены','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier'))+F(' · подвиги ',' · feats ')+heroFeatMastery(heroBuild(loadExpedition(),id))/20+'/8'+F(' · трофеи ',' · trophies ')+m.trophyCount+'/5';
   const ar=arenaHero?arena.heroes[id as keyof typeof arena.heroes]:null;
   $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ${F('ОМ','MP')}</b><progress aria-label="${F('До следующего ранга','Until next rank')}" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b}</small>
     <div class="journeySources">${row('campaign',F('Оборона Бастиона','Bastion defense'),m.campaign,goal,F('К герою','Hero'))}
@@ -846,7 +847,7 @@ function handle(ev: GameEvent[]) {
       $('endChallenge').hidden=true;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
-      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));
+      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));renderTitanTrophyResult(g);
       if(!net&&!g.expedition&&!g.endless&&e.won){
         const cp=nextChapterCheckpoint(g);
         if(cp)rememberChapter(cp);
@@ -2899,8 +2900,19 @@ function loadExpedition(){return parseExpedition(store().getItem(EXPEDITION_KEY)
 let codexKnown=new Set<string>(),codexFilter='boss';
 function noteCodexDefeats(g:Game,ev:GameEvent[]){
  if(!g.expedition||g.expedition.friendChallenge===1)return;
- const ids=ev.filter((e):e is Extract<GameEvent,{t:'death'}>=>e.t==='death'&&e.kind===KIND.enemy&&Object.hasOwn(g.c.enemies,e.type)&&!codexKnown.has(e.type)).map(e=>e.type);
- if(!ids.length)return;const p=loadExpedition(),next=awardCodex(p,ids);if(next===p||writeExpedition(next)){for(const id of next.codex??[])codexKnown.add(id);}
+ const defeated=ev.filter((e):e is Extract<GameEvent,{t:'death'}>=>e.t==='death'&&e.kind===KIND.enemy&&Object.hasOwn(g.c.enemies,e.type)).map(e=>e.type);
+ const ids=defeated.filter(id=>!codexKnown.has(id)),eligible=g.expedition.bossHunt===1&&g.playerCount===1&&!net;
+ const trophyIds=eligible?defeated.filter(id=>(HUNT_BOSS_IDS as readonly string[]).includes(id)):[];
+ if(!ids.length&&!trophyIds.length)return;const p=loadExpedition(),codex=awardCodex(p,ids),award=awardTitanTrophies(codex,g.heroClassOf(0),g.difficultyId,trophyIds,eligible),next=award.profile;
+ if(next===p||writeExpedition(next)){for(const id of next.codex??[])codexKnown.add(id);if(award.gain){tip(F('Трофей титана! +','Titan trophy! +')+award.gain+F(' ОМ',' MP'),4);}}
+
+}
+function renderTitanTrophyResult(g:Game){const el=$('endTrophies');el.hidden=g.expedition?.bossHunt!==1;if(el.hidden)return;const h=heroBuild(loadExpedition(),g.heroClassOf(0)),r=h.trophies??{},count=HUNT_BOSS_IDS.filter(id=>r[id]).length;el.innerHTML='<h3>'+F('Трофеи титанов','Titan trophies')+' · '+count+'/5</h3><p>'+escapeHtml(F('Сохранённая коллекция: ','Saved collection: ')+trophyMastery(r)+F(' ОМ',' MP'))+'</p><small>'+escapeHtml(HUNT_BOSS_IDS.filter(id=>r[id]).map(id=>F(HUNT_BOSS_NAMES[id].ru,HUNT_BOSS_NAMES[id].en)+' · '+featTier(r[id])).join(' • ')||F('Пока нет трофеев','No trophies yet'))+'</small>'; }
+function renderTitanTrophies(hero:string,p=loadExpedition()){
+ const h=heroBuild(p,hero),trophies=h.trophies??{},count=HUNT_BOSS_IDS.filter(id=>trophies[id]).length,panel=$('realmTrophies');
+ const cards=HUNT_BOSS_IDS.map(id=>{const tier=trophies[id],name=HUNT_BOSS_NAMES[id];return '<article data-trophy="'+id+'" data-tier="'+(tier??0)+'"><span style="color:#'+name.color.toString(16).padStart(6,'0')+'">◆</span><b>'+escapeHtml(F(name.ru,name.en))+'</b><small>'+escapeHtml(tier?featTier(tier):F('Не побеждён','Not defeated'))+'</small></article>';}).join('');
+ panel.innerHTML='<h3>'+F('Трофеи титанов','Titan trophies')+' · '+count+'/5 · '+trophyMastery(trophies)+F(' ОМ',' MP')+'</h3><small>'+F('Победи титана в настоящей одиночной Охоте. Сохраняется высшая сложность: +10 ОМ за каждый ранг. Даже если поход не завершён. В тренировках трофеи не выдаются.','Defeat a Titan in a real solo Hunt. Highest difficulty is retained: +10 MP per tier, even if the expedition fails. Training grants no trophies.')+'</small><div class="titanTrophiesGrid">'+cards+'</div><button type="button" id="realmTrophyHunt" '+(savedRun(true)||partyContract(selectedContract)?'disabled':'')+'>'+F('Включить охоту на титанов','Enable Titan hunt')+'</button>';
+ const b=panel.querySelector<HTMLButtonElement>('#realmTrophyHunt')!;b.onclick=()=>{if(savedRun(true)||partyContract(selectedContract))return;huntPreference=true;frontierPreference=false;try{store().setItem('lb_boss_hunt','1');store().setItem('lb_frontier_orders','0');}catch{}renderRealmWorld();renderRealmContracts();$('realmOrdersPanel')?.scrollIntoView({block:'nearest'});};
 }
 function renderEnemyCodex(p=loadExpedition()){
  const entries=codexEntries(),known=new Set(p.codex??[]),local=(c:{ru:string;en:string})=>F(c.ru,c.en);codexKnown=known;
@@ -3117,7 +3129,7 @@ function renderRealmContracts(){
 }
 $('realmContractChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-contract]');if(!b||b.disabled)return;
- selectedContract=CONTRACT_IDS.find(id=>id===b.dataset.contract);renderRealmContracts();
+ selectedContract=CONTRACT_IDS.find(id=>id===b.dataset.contract);renderRealmContracts();renderTitanTrophies(realmHero.value);
 });
 realmDiff.addEventListener('change',()=>{renderRealmContracts();renderGrandJourney();});
 function renderRealm(){
@@ -3167,7 +3179,7 @@ function renderRealm(){
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
-  renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderRealmWorld();renderGrandJourney();
+  renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();
 }
 // A local, linked campaign of actual expedition victories. Normal runs never
 // advance a journey unless their exact saved run id was bound to its next stage.
