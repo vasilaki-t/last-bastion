@@ -54,3 +54,12 @@ describe('combat art roster',()=>{
     }finally{Object.defineProperty(globalThis,'document',{configurable:true,value:doc});}
   });
 });
+import {drawShop2d} from '../../debug-view/src/battleArt2d';
+it('every building has a distinct drawing and is anchored at its actual center',()=>{
+ const output=new Set<string>();
+ for(const id of ['xp_altar','forge','training','arcane']){
+  const ops:string[]=[];const c=new Proxy({}, {get:(_,prop)=>(...a:unknown[])=>ops.push(String(prop)+JSON.stringify(a)),set:(_,prop,value)=>{ops.push(String(prop)+String(value));return true;}}) as CanvasRenderingContext2D;
+  drawShop2d(c,id,4,9);expect(ops).toContain('translate[4,9]');expect(ops).toContain('scale[2.15,2.15]');expect(ops.length).toBeGreaterThan(30);output.add(ops.join('|'));
+ }
+ expect(output.size).toBe(4);
+});

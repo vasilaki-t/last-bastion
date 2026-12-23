@@ -251,14 +251,49 @@ export function drawUnit2d(c:Ctx,g:Game,i:number){
   if(t==='bomber')disk(c,.58,.28,.31,'#ffbf73');
   c.restore();
 }
-const shopTints:Record<string,string>={xp_altar:'#9e6cab',arcane:'#667eb4',training:'#bb6550',forge:'#7b6b69'};
+/** Distinct shop silhouettes within the same 2.5-unit building footprint. */
 export function drawShop2d(c:Ctx,id:string,x:number,y:number){
-  c.save();c.translate(x,y);c.scale(2.15,2.15);c.lineWidth=.11;c.lineJoin='round';
+  c.save();c.translate(x,y);c.scale(2.15,2.15);c.lineWidth=.10;c.lineJoin='round';
   shadow(c,.11,.40,1.12,.69);
-  shape(c,'#af947e',[-.88,-.33,.88,-.33,.88,.76,-.88,.76]);
-  shape(c,shopTints[id]??'#a0836d',[-1.03,-.22,-.79,-.83,.79,-.83,1.03,-.22,0,.10]);
-  shape(c,'#493745',[-.23,.72,-.23,.26,0,.14,.23,.26,.23,.72]);
-  c.fillStyle='#ffde90';c.fillRect(-.67,.24,.26,.25);c.fillRect(.42,.24,.26,.25);
+  if(id==='xp_altar'){
+    // Experience: layered stone altar and a tall amethyst crystal.
+    shape(c,'#82768e',[-.95,.68,-.78,.35,.78,.35,.95,.68,.78,.88,-.78,.88]);
+    shape(c,'#b0a1bf',[-.69,.36,-.53,.10,.53,.10,.69,.36,.51,.53,-.51,.53]);
+    shape(c,'#5e3d82',[-.38,.10,-.43,-.48,0,-1.04,.43,-.48,.38,.10,0,.35]);
+    shape(c,'#b69bed',[-.38,.10,-.43,-.48,0,-1.04,0,.35]);
+    shape(c,'#e4c6ff',[0,-1.04,.26,-.40,0,-.18,-.20,-.41]);
+    disk(c,-.52,.48,.08,'#e7c2ff');disk(c,.52,.48,.08,'#e7c2ff');
+  }else if(id==='forge'){
+    // Forge: charcoal roof, orange furnace mouth and an anvil sign.
+    shape(c,'#9a8979',[-.88,-.24,.88,-.24,.88,.77,-.88,.77]);
+    shape(c,'#5f575a',[.48,-.38,.48,-.94,.80,-.94,.80,-.38]);
+    shape(c,'#776d6b',[-1.03,-.19,-.75,-.77,.77,-.77,1.03,-.19,0,.06]);
+    shape(c,'#382c2b',[-.44,.73,-.44,.26,-.25,.10,.25,.10,.44,.26,.44,.73]);
+    shape(c,'#e07839',[-.30,.69,-.26,.39,0,.28,.26,.39,.30,.69]);
+    shape(c,'#ffe18a',[-.15,.69,-.05,.38,.15,.58,.25,.69]);
+    shape(c,'#d5d1ca',[-.45,-.28,-.20,-.43,.39,-.43,.18,-.24,.10,-.15,-.10,-.15,-.10,-.25]);
+  }else if(id==='training'){
+    // Training hall: russet tiled roof, a shield and crossed practice sword.
+    shape(c,'#b39b7b',[-.90,-.23,.90,-.23,.90,.78,-.90,.78]);
+    shape(c,'#ac604d',[-1.05,-.20,-.78,-.80,.78,-.80,1.05,-.20,0,.05]);
+    c.strokeStyle='#e4a17d';c.lineWidth=.055;for(const q of [-.5,0,.5]){c.beginPath();c.moveTo(q*.72,-.74);c.lineTo(q,-.24);c.stroke();}
+    shape(c,'#513838',[-.25,.73,-.25,.21,0,.12,.25,.21,.25,.73]);
+    shape(c,'#e4c785',[-.23,-.60,.23,-.60,.21,-.35,0,-.18,-.21,-.35]);
+    c.strokeStyle='#fff0c2';c.lineWidth=.065;c.beginPath();c.moveTo(-.13,-.40);c.lineTo(.13,-.55);c.stroke();
+    c.fillStyle='#d8bd89';c.fillRect(-.67,.22,.22,.26);c.fillRect(.45,.22,.22,.26);
+  }else if(id==='arcane'){
+    // Arcane shop: hexagonal tower with indigo roof and a luminous rune.
+    shape(c,'#a2aab9',[-.81,.62,-.81,-.22,-.55,-.47,.55,-.47,.81,-.22,.81,.62,.56,.83,-.56,.83]);
+    shape(c,'#5268a2',[-.97,-.20,0,-1.04,.97,-.20,.57,.04,-.57,.04]);
+    shape(c,'#7e99d5',[-.97,-.20,0,-1.04,0,.04,-.57,.04]);
+    shape(c,'#292d53',[-.22,.73,-.22,.27,0,.13,.22,.27,.22,.73]);
+    shape(c,'#c6ecff',[0,-.70,.17,-.45,0,-.25,-.17,-.45]);
+    disk(c,-.52,.33,.13,'#96d8ef');disk(c,.52,.33,.13,'#96d8ef');
+  }else{
+    shape(c,'#af947e',[-.88,-.33,.88,-.33,.88,.76,-.88,.76]);
+    shape(c,'#a0836d',[-1.03,-.22,-.79,-.83,.79,-.83,1.03,-.22,0,.10]);
+    shape(c,'#493745',[-.23,.72,-.23,.26,0,.14,.23,.26,.23,.72]);
+  }
   c.restore();
 }
 export function drawGate2d(c:Ctx,x:number,y:number){
