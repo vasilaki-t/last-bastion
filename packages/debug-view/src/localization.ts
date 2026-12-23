@@ -1,3 +1,4 @@
+import {HUNT_BOSS_NAMES} from '@lb/content';
 import { EN_CONTENT } from './enContent';
 import { enStatic } from './enStatic';
 import { enUi, enFragments, uiPatterns } from './enUi';
@@ -5,9 +6,9 @@ import { LOCALE_KEY, resolveLocale, type Locale, type LocaleChoice } from './loc
 
 const russian=/[А-Яа-яЁё]/;
 const clean=(s:string)=>s.replace(/\s+/gu,' ').trim();
-const exact=new Map<string,string>([...Object.entries(EN_CONTENT),...Object.entries(enStatic),...Object.entries(enUi)].map(([ru,en])=>[clean(ru),en]));
+const exact=new Map<string,string>([...Object.values(HUNT_BOSS_NAMES).map(n=>[n.ru,n.en] as [string,string]),...Object.entries(EN_CONTENT),...Object.entries(enStatic),...Object.entries(enUi)].map(([ru,en])=>[clean(ru),en]));
 // Content labels are safe inside headlines/tooltips too. Longer phrases take precedence.
-const fragments=new Map<string,string>([...Object.entries(EN_CONTENT),...Object.entries(enFragments)].map(([ru,en])=>[clean(ru),en]));
+const fragments=new Map<string,string>([...Object.values(HUNT_BOSS_NAMES).map(n=>[n.ru,n.en] as [string,string]),...Object.entries(EN_CONTENT),...Object.entries(enFragments)].map(([ru,en])=>[clean(ru),en]));
 fragments.delete('');
 const literal=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const fragmentsRe=new RegExp('(?<![\\p{L}])(?:'+[...fragments.keys()].sort((a,b)=>b.length-a.length).map(literal).join('|')+')(?![\\p{L}])','gu');

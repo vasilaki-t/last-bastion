@@ -1,3 +1,4 @@
+import {codexRoster} from './enemyCodex';
 import {content,type StatKey} from '@lb/content';
 import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, CONTRACT_IDS, contractUnlocked, contractSeals, evaluateContract, readContractMedals, type ContractMedals, type ContractProgress, type ExpeditionBonus, EXPEDITION_ROUTES,readRouteRecords,contractTier,routeUnlocked,type ExpeditionRouteId,type RouteRecords,readEquipmentStyle,type EquipmentStyle,evaluateHeroFeats,type HeroFeatFacts,type ContractTier } from '@lb/core';
 
@@ -21,8 +22,8 @@ export const freePoints=(h:ExpeditionHero)=>points(h.xp)-STAT_KEYS.reduce((n,k)=
 // Global enemy encyclopedia is monotonic, independent of any hero's combat stats.
 export function readCodex(raw:unknown):string[]{
  if(!Array.isArray(raw))return [];
- const ids=new Set(raw.slice(0,500).filter(x=>typeof x==='string'&&Object.hasOwn(content.enemies,x)));
- return Object.keys(content.enemies).filter(id=>ids.has(id));
+ const ids=new Set(raw.slice(0,500).filter(x=>typeof x==='string'&&Object.hasOwn(codexRoster,x)));
+ return Object.keys(codexRoster).filter(id=>ids.has(id));
 }
 export function awardCodex(p:ExpeditionProfile,defeated:readonly string[]):ExpeditionProfile{
  const ids=readCodex([...(p.codex??[]),...defeated]);if(ids.length===(p.codex?.length??0))return p;

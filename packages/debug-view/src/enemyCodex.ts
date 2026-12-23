@@ -1,8 +1,9 @@
 // Dossiers come from the actual content definitions, not a second bestiary roster.
-import {content,type EnemyAbility,type EnemyDef} from '@lb/content';
+import {content,huntBossRoster,type EnemyAbility,type EnemyDef} from '@lb/content';
 type Copy={ru:string;en:string};
 const txt=(ru:string,en:string):Copy=>({ru,en});
-export const codexEntries=()=>Object.entries(content.enemies).sort((a,b)=>Number(!!b[1].boss)-Number(!!a[1].boss)||a[1].fromWave-b[1].fromWave);
+export const codexRoster:Record<string,EnemyDef>={...content.enemies,...huntBossRoster(content.enemies)};
+export const codexEntries=()=>Object.entries(codexRoster).sort((a,b)=>Number(!!b[1].boss)-Number(!!a[1].boss)||a[1].fromWave-b[1].fromWave);
 export function codexRole(d:EnemyDef):Copy{
  if(d.boss)return txt('Босс','Boss');
  if(d.siege||d.buildingsOnly)return txt('Осадный','Siege');

@@ -7,11 +7,11 @@ const seed=Number(process.argv[2]??926001),difficulty=process.argv[3]??'normal',
 const routes=EXPEDITION_ROUTES.map(r=>r.id).filter(r=>routeArg==='all'||routeArg===r);
 const heroes=Object.keys(content.heroes).filter(h=>heroArg==='all'||heroArg.split(',').includes(h));
 const strat=content.strategies.find(s=>s.id===strategy);
-if(!Number.isSafeInteger(seed)||seed<0||seed>999999999||!DIFFICULTY_IDS.some(d=>d===difficulty)||!routes.length||!heroes.length||!strat||!['current','previous','original','tactical','field'].includes(mode))throw new Error('Expected seed 0..999999999, difficulty, route/all, current/previous/original/tactical/field, strategy, optional heroes.');
+if(!Number.isSafeInteger(seed)||seed<0||seed>999999999||!DIFFICULTY_IDS.some(d=>d===difficulty)||!routes.length||!heroes.length||!strat||!['current','previous','original','tactical','field','hunt'].includes(mode))throw new Error('Expected seed 0..999999999, difficulty, route/all, current/previous/original/tactical/field/hunt, strategy, optional heroes.');
 let wins=0,losses=0,unfinished=0;
 for(const route of routes as ExpeditionRouteId[])for(const hero of heroes){
  const expedition:ExpeditionRun={id:'regionalaudit',bonus:[emptyBonus()],route,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,
-  ...(mode==='tactical'||mode==='field'?{frontierOrders:1 as const,...(mode==='field'?{fieldWorks:1 as const}:{})}:mode==='current'?(difficulty==='hell'?{hellBalance:1 as const}:{regionalBalance:1 as const}):mode!=='original'&&regionalHellCurve(route,difficulty)?{hellCurve:1 as const}:{})};
+  ...(mode==='tactical'||mode==='field'?{frontierOrders:1 as const,...(mode==='field'?{fieldWorks:1 as const}:{})}:(mode==='current'||mode==='hunt')?{...(difficulty==='hell'?{hellBalance:1 as const}:{regionalBalance:1 as const}),...(mode==='hunt'?{bossHunt:1 as const}:{})}:mode!=='original'&&regionalHellCurve(route,difficulty)?{hellCurve:1 as const}:{})};
  const g=new Game(seed,hero,undefined,{autoLearn:true,difficulty,expedition}),bot=newBot(strat,seed,true,true);
  g.push({t:'autoRepair',on:true});g.push({t:'autoGear',config:{style:strategy==='fortress'?'guardian':'balanced',reserve:1}});
  let fieldWorks=0,slowed=0;

@@ -210,6 +210,12 @@ export const HERO_LOOKS: Record<string, Look> = {
   chronist: { eye: 0x4ab8e0, skin: 0xf1c7a0, body: 0x2a3a9a, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe0e0ea, head: 'tall', weapon: 'hourglass', robe: true, helm: 0x6a4a2a, brim: 0x2a9aa0, hem: 0xd8b04a, sleeves: true, fringe: true },
 };
 export const ENEMY_LOOKS: Record<string, Look> = {
+  iron_colossus:{eye:0xffc057,skin:0x8c99aa,body:0x344357,trim:0xc8d8ea,accent:0xffa640,hair:0x2a303c,head:'helmet',weapon:'hammer',offhand:'kite',pauldron:0x8baabd,helm:0x627b91,shield:0x44576b,emblem:0xffa640},
+  venom_broodmother:{eye:0xd6ff76,skin:0x66a849,body:0x25493a,trim:0x8bbc4f,accent:0xc4fd59,hair:0x384320,head:'antlers',weapon:'staff',robe:true,cape:0x385b32,hem:0xaadd55,sleeves:true,long:true},
+  ember_judge:{eye:0xffbf40,skin:0xad6142,body:0x582f37,trim:0xf0a84a,accent:0xff7b35,hair:0x493132,head:'horned',weapon:'sword',robe:true,cape:0x923e29,hem:0xe77b35,pauldron:0xe88c45},
+  rime_hunter:{eye:0xc9faff,skin:0x88bfd2,body:0x365d82,trim:0xa8e9f6,accent:0xe0ffff,hair:0xd5e9ed,head:'hood',weapon:'bow',cape:0x557e9a,boots:0x233d55,pauldron:0xb1e9f6},
+  void_oracle:{eye:0xeabaff,skin:0x8274ab,body:0x362451,trim:0x8866ce,accent:0xd0a9ff,hair:0x625086,head:'skullhood',weapon:'staff',robe:true,cape:0x533b79,hem:0xc49bea,sleeves:true,long:true},
+
   siege_breaker: { eye: 0xf78e4c, skin: 0x808089, body: 0x3e4957, trim: 0x8a98a7, accent: 0xd9853c, hair: 0x282938, head: 'helmet', weapon: 'hammer', offhand: 'kite', pauldron: 0xa5a8b3, helm: 0x768391, shield: 0x303c4e, emblem: 0xd9853c },
   bog_matron: { eye: 0x98ff81, skin: 0x829548, body: 0x294332, trim: 0x92ad4c, accent: 0xbeff54, hair: 0x7b654e, head: 'antlers', weapon: 'staff', robe: true, cape: 0x304632, hem: 0x92ad4c, sleeves: true, long: true, fringe: true },
   storm_regent: { eye: 0x75dbe6, skin: 0x9c7a59, body: 0x2d3f60, trim: 0xc68c50, accent: 0x68edff, hair: 0x988480, head: 'tall', weapon: 'staff', robe: true, cape: 0x3c4565, hem: 0xc68c50, sleeves: true },

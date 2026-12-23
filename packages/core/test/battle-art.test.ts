@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { describe,expect,it } from 'vitest';
 import { Game } from '../src/game';
-import { content } from '@lb/content';
+import { content,HUNT_BOSS_IDS } from '@lb/content';
 import { HERO_LOOKS,ENEMY_LOOKS,buildMerged } from '../../debug-view/src/chibi';
 import { enemyModel } from '../../debug-view/src/models';
 import { battleSprite,drawUnit2d } from '../../debug-view/src/battleArt2d';
@@ -13,7 +13,7 @@ describe('combat art roster',()=>{
     expect(new Set(looks.map(l=>JSON.stringify(l))).size).toBe(looks.length);
   });
   it('boss variants are valid merged geometries, with unique silhouette pieces and bounded footprint',()=>{
-    for(const id of ['siege_breaker','bog_matron','storm_regent']){
+    for(const id of ['siege_breaker','bog_matron','storm_regent',...HUNT_BOSS_IDS]){
       const base=buildMerged(ENEMY_LOOKS[id],9),g=enemyModel(id,0x123456);
       expect(g.attributes.position.count).toBeGreaterThan(base.attributes.position.count);
       expect(g.attributes.normal.count).toBe(g.attributes.position.count);
@@ -34,7 +34,7 @@ describe('combat art roster',()=>{
           set:(_,prop,value)=>{ops.push(String(prop)+String(value));return true;}});
         return canv;
       }}});
-      for(const [kind,ids] of [['hero',Object.keys(content.heroes)],['boss',Object.keys(content.enemies).filter(id=>content.enemies[id].boss)]] as const){
+      for(const [kind,ids] of [['hero',Object.keys(content.heroes)],['boss',[...Object.keys(content.enemies).filter(id=>content.enemies[id].boss),...HUNT_BOSS_IDS]]] as const){
         for(const id of ids){
           const sprite=battleSprite(kind,id) as unknown as {ops:string[],width:number,height:number};
           expect(sprite.width).toBe(128);expect(sprite.height).toBe(128);expect(sprite.ops.length).toBeGreaterThan(20);
@@ -42,7 +42,7 @@ describe('combat art roster',()=>{
           outputs.set(id,JSON.stringify(sprite.ops));
         }
       }
-      expect(outputs.size).toBe(30);expect(new Set(outputs.values()).size).toBe(30);
+      expect(outputs.size).toBe(35);expect(new Set(outputs.values()).size).toBe(35);
       const game=new Game(123,'warrior',undefined,{coop:['warrior','mage','niva','mirra']});
       const drawn:HTMLCanvasElement[]=[];
       const ctx=new Proxy({}, {get:(_,prop)=>prop==='drawImage'?(img:HTMLCanvasElement)=>drawn.push(img):()=>{},set:()=>true}) as CanvasRenderingContext2D;

@@ -1,10 +1,10 @@
 import {expect,it} from 'vitest';
-import {content} from '@lb/content';
+import {content,HUNT_BOSS_IDS} from '@lb/content';
 import {codexEntries,codexAdvice,codexRole} from '../../debug-view/src/enemyCodex';
 import {emptyExpedition,awardCodex,parseExpedition,mergeExpedition,changeEquipmentStyle,heroBuild} from '../../debug-view/src/expeditionProfile';
 it('all actual content enemies are covered with bilingual data-derived advice',()=>{
- const rows=codexEntries();expect(rows.length).toBe(Object.keys(content.enemies).length);expect(new Set(rows.map(([id])=>id)).size).toBe(rows.length);
- for(const [id,d] of rows){expect(content.enemies[id]).toBe(d);expect(codexRole(d).ru).toBeTruthy();expect(codexAdvice(d).length).toBeGreaterThan(0);for(const a of codexAdvice(d)){expect(a.ru).toBeTruthy();expect(a.en).toBeTruthy();}}
+ const rows=codexEntries();expect(rows.length).toBe(Object.keys(content.enemies).length+HUNT_BOSS_IDS.length);expect(new Set(rows.map(([id])=>id)).size).toBe(rows.length);
+ for(const [id,d] of rows){if(content.enemies[id])expect(content.enemies[id]).toBe(d);else expect(HUNT_BOSS_IDS).toContain(id);expect(codexRole(d).ru).toBeTruthy();expect(codexAdvice(d).length).toBeGreaterThan(0);for(const a of codexAdvice(d)){expect(a.ru).toBeTruthy();expect(a.en).toBeTruthy();}}
  expect(codexAdvice(content.enemies.healer).some(x=>x.en.includes('Eliminate the healer first'))).toBe(true);
 });
 it('discoveries are global, idempotent, bounded by actual enemies, and preserve stats and backup merges',()=>{

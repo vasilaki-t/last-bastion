@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { addSunkenScenery } from './sunkenScenery';
 import {SCENERY_SIGHT_GLSL,SCENERY_SIGHT_DISCARD,sightObstructed,type SightStructure} from './scenerySight';
 import { landAt, roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
-import { content, farm, maps, academyCourtPalette, type MapDef } from '@lb/content';
+import { content, huntBossRoster,HUNT_BOSS_NAMES,farm, maps, academyCourtPalette, type MapDef } from '@lb/content';
 import { CAPACITY, FLAG, Game, KIND, type GameEvent } from '@lb/core';
 import { merge } from './chibi';
 import { glowTexture, runeTexture } from './fx';
@@ -162,8 +162,8 @@ export class Renderer3D {
 
     const vc = () => walkMaterial({ vertexColors: true }, this.uTime);
     const withWalk = (im: THREE.InstancedMesh, n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.geometry.setAttribute('aWalk', a); this.walkAttr.set(im, a); };
-    for (const [type, e] of Object.entries(content.enemies)) {
-      const n = e.boss ? 8 : 400, im = new THREE.InstancedMesh(enemyModel(type, TYPE_COL[type] ?? 0xc04a3a), vc(), n);
+    for (const [type, e] of Object.entries({...content.enemies,...huntBossRoster(content.enemies)})) {
+      const n = e.boss ? 8 : 400, im = new THREE.InstancedMesh(enemyModel(type, TYPE_COL[type] ?? HUNT_BOSS_NAMES[type as keyof typeof HUNT_BOSS_NAMES]?.color ?? 0xc04a3a), vc(), n);
       withWalk(im, n); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.enemyMesh.set(type, im); this.scene.add(im); this.addOutline(im, e.boss ? 0.07 : 0.05);
     }
     this.summonMeshes = SUMMON_TYPES.map(k => { if (k === 'clone') return null; const im = new THREE.InstancedMesh(summonModel(k), vc(), 64); withWalk(im, 64); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.scene.add(im); this.addOutline(im, 0.045); return im; });

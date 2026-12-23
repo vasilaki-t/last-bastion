@@ -1,6 +1,12 @@
 // Front-end labels and message fragments. Save data and game events retain stable IDs.
 const pairs=(source:string):Record<string,string>=>Object.fromEntries(source.trim().split('\n').filter(Boolean).map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)];}));
 export const enUi=pairs(`
+Уходи от топота и бей после спада брони.|Dodge the stomp and strike after the armor fades.
+Сначала лекари, затем босс. Береги массовые умения.|Healers first, then the boss. Save your area skills.
+Выходи из отмеченной зоны. В конце судья ускоряется.|Leave the marked area. The judge speeds up at low health.
+Береги уворот от прыжка и устраняй стрелков.|Save your dodge for the leap and eliminate archers.
+Уходи с метки. Уничтожай подкрепление.|Leave the marker. Eliminate the reinforcements.
+
 Язык|Language
 Путь героя|Hero journey
 Общий прогресс героя во всех пяти режимах. Сохраняется в этом браузере и не меняет боевые характеристики.|Hero progress across all five modes. Stored in this browser and does not change combat stats.
@@ -374,6 +380,7 @@ export const enUi=pairs(`
 Тренировочная победа, без наград.|Practice victory, no rewards.
 `);
 export const enFragments=pairs(`
+титаны v20|titans v20
 Второй стиль на арене через|Second Arena style in
 В меню|Main Menu
 Волна|Wave

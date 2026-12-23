@@ -1,5 +1,6 @@
 // A small device-only journal. This is intentionally not a public leaderboard:
 // the browser simulation does not provide authoritative server-side scores.
+import {codexRoster} from './enemyCodex';
 import { chapters, content, legacyDifficulty } from '@lb/content';
 import {readContractId,type ContractId,type ContractTier} from '@lb/core';
 import {ARENA_ENEMIES} from './arena';
@@ -11,8 +12,9 @@ export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:n
 export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
-export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false,field=false,regional=false,hellV19=false)=>(hellV19&&id==='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp19-':regional&&id!=='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp18-':field&&frontier&&soloV2&&scrollBelt&&soloBalance?'exp17-':frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
+export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false,field=false,regional=false,hellV19=false,hunt=false)=>(hunt&&(regional||hellV19)&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp20-':hellV19&&id==='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp19-':regional&&id!=='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp18-':field&&frontier&&soloV2&&scrollBelt&&soloBalance?'exp17-':frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
 export function rankDifficultyName(key:string):string {
+  if(key.startsWith('exp20-'))return Object.hasOwn(content.difficulty,key.slice(6))?content.difficulty[key.slice(6)].name+' (титаны v20)':'';
   if(key==='exp19-hell')return content.difficulty.hell.name+' (регионы v19)';
   if(key.startsWith('exp18-'))return ['easy','normal','hard'].includes(key.slice(6))?content.difficulty[key.slice(6)].name+' (регионы v18)':'';
   if(key.startsWith('exp17-'))return Object.hasOwn(content.difficulty,key.slice(6))?content.difficulty[key.slice(6)].name+' (заслоны v17)':'';
@@ -45,7 +47,7 @@ function readRunReview(raw:unknown,wave:number):RunReview|undefined{
  if(!amount(r.wallDamage)||!amount(r.worstWaveDamage)||r.worstWaveDamage>r.wallDamage||!count(r.repairCount)||!count(r.autoRepairs)||r.autoRepairs>r.repairCount||!amount(r.repairGold)||!amount(r.repairHp)||!count(r.falls))return;
  if(r.worstWave!==null&&!validInt(r.worstWave,wave))return;
  if((r.wallDamage>0)!==(r.worstWave!==null)||r.wallDamage>0&&r.worstWaveDamage<=0)return;
- if(r.topEnemy&&(!Object.hasOwn(content.enemies,r.topEnemy.id)||!amount(r.topEnemy.damage)||r.topEnemy.damage>r.wallDamage))return;
+ if(r.topEnemy&&(!Object.hasOwn(codexRoster,r.topEnemy.id)||!amount(r.topEnemy.damage)||r.topEnemy.damage>r.wallDamage))return;
  return {wallDamage:r.wallDamage,worstWave:r.worstWave as number|null,worstWaveDamage:r.worstWaveDamage,repairCount:r.repairCount,autoRepairs:r.autoRepairs,repairGold:r.repairGold,repairHp:r.repairHp,falls:r.falls,...(r.topEnemy?{topEnemy:{id:r.topEnemy.id,damage:r.topEnemy.damage}}:{})};
 }
 export function runReviewForHistory(r:BattleReviewSnapshot,wave:number):RunReview|undefined{
@@ -63,9 +65,9 @@ function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
       : (chapters.some(c=>c.id===r.chapter)||(r.chapter===6&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
-    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
+    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
     && (!/^exp(?:8|9|10|13)-/.test(r.difficulty)||r.mode==='expedition-coop')
-    && (!/^exp(?:11|12|14|15|16|17|18|19)-/.test(r.difficulty)||r.mode==='expedition')
+    && (!/^exp(?:11|12|14|15|16|17|18|19|20)-/.test(r.difficulty)||r.mode==='expedition')
     && (r.difficulty!=='exp15-hell'||r.chapter===1||r.chapter===4)
     && (r.protected===undefined||(r.mode==='expedition-coop'&&/^exp(?:9|10|13)-/.test(r.difficulty)&&validInt(r.protected,1e8)))
     && (/^exp(?:10|13)-/.test(r.difficulty)?[2,3,4].includes(r.partySize??0):r.partySize===undefined)

@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -424,6 +424,7 @@ export class Game {
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
     if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.soloBalance===2?expeditionHeroesV5:this.expedition?.soloBalance===1?expeditionHeroesV4:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
+    if(this.expedition?.bossHunt===1)c={...c,enemies:{...c.enemies,...huntBossRoster(c.enemies)}};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = this.expedition?expeditionRouteChapter(this.expedition.route):(chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0]);
@@ -883,7 +884,7 @@ export class Game {
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
       for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
     }
-    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);if(this.regionalBalance)mix(23122606);if(this.hellBalance)mix(23122607);if(this.expedition?.fieldWorks===1){mix(23122605);if(this.paidFieldWork){mix(this.paidFieldWork.wave);mix(this.paidFieldWork.gate);}for(const [i,s] of this.queue.entries())if(s.screened===1){mix(i);mix(s.gate);put(s.at);}for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.w.kind[i]===KIND.enemy&&this.w.slowT[i]>0){mix(i);put(this.w.slowT[i]);put(this.w.slow[i]);}}
+    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);if(this.regionalBalance)mix(23122606);if(this.hellBalance)mix(23122607);if(this.expedition?.bossHunt===1)mix(23122609);if(this.expedition?.fieldWorks===1){mix(23122605);if(this.paidFieldWork){mix(this.paidFieldWork.wave);mix(this.paidFieldWork.gate);}for(const [i,s] of this.queue.entries())if(s.screened===1){mix(i);mix(s.gate);put(s.at);}for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.w.kind[i]===KIND.enemy&&this.w.slowT[i]>0){mix(i);put(this.w.slowT[i]);put(this.w.slow[i]);}}
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
@@ -1106,13 +1107,13 @@ export class Game {
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
     const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
     const bw = w <= last ? (bossWaves.includes(w) ? w : E.isBossWave(w, ec) ? bossWaves.find(x => x > w) ?? -1 : -1) : E.isBossWave(w, ec) ? bossWaves[(Math.ceil(w / 10) - 1) % bossWaves.length] : -1; // endless: the cycle restarts
-    let bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw && !BOSS_VARIANT_IDS.includes(id));
+    let bossType = this.enemyTypes.findIndex(id => c.enemies[id].boss === bw && !BOSS_VARIANT_IDS.includes(id)&&!(HUNT_BOSS_IDS as readonly string[]).includes(id));
     if (bossType >= 0) {
       // Story: the chapter's own herald steps out on its last boss wave, with that wave's strength.
       let lastBoss = !this.endless && w <= this.lastWave;
       for (let x = w + 1; lastBoss && x <= this.lastWave; x++) if (E.isBossWave(x, ec)) lastBoss = false;
       const canonical = lastBoss && this.chapter.mainBoss && c.enemies[this.chapter.mainBoss] ? this.chapter.mainBoss : this.enemyTypes[bossType];
-      const chosen = pickBossVariant(canonical, this.chapter.id, w, false, this.seed, c.enemies);
+      const chosen = (this.expedition?.bossHunt===1?huntReplacement(canonical,c.enemies):undefined)??pickBossVariant(canonical, this.chapter.id, w, false, this.seed, c.enemies);
       bossType = this.enemyTypes.indexOf(chosen);
       pushSpawn(bossType);
       if (c.enemies[chosen].boss !== bw) this.queue[this.queue.length - 1].bossAs = bw;
@@ -1144,6 +1145,7 @@ export class Game {
     w.maxHp[id] = w.hp[id] = (boss ? boss.hp * bossScale : c.waves.enemyBase.hp * d.hpMult * E.hpMult(wave, ec) * eliteHp) * dh;
     w.dmg[id] = c.waves.enemyBase.damage * d.dmgMult * E.dmgMult(wave, ec) * eliteDmg * dd;
     if (boss) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * ((c.combat as { bossHpMult?: number }).bossHpMult ?? 1); w.dmg[id] *= (c.combat as { bossDmgMult?: number }).bossDmgMult ?? 1; }
+    if(boss&&this.expedition?.bossHunt===1&&(HUNT_BOSS_IDS as readonly string[]).includes(this.enemyTypes[s.type])){const hard=this.difficultyId==='hard',route=this.expedition.route??'meadow',strong=hard&&(route==='desert'||route==='swamp');w.maxHp[id]=w.hp[id]=w.maxHp[id]*(hard?(strong?1.25:1.07):1.12);w.dmg[id]*=hard?(strong?1.15:1.04):1.07;}
     if (this.adapt !== 1) { w.maxHp[id] = w.hp[id] = w.maxHp[id] * this.adapt; w.dmg[id] *= this.adapt; }
     w.armor[id] = slotDef.armor + E.armorBonus(wave, ec) + (ch.armor ?? 0);
     w.flags[id] = (s.elite ? FLAG.elite : 0) | (boss ? FLAG.boss : 0) | (d.buildingsOnly ? FLAG.buildingsOnly : 0);
@@ -3002,11 +3004,11 @@ export class Game {
   finalStage = 0; // 0 not yet, 1 bosses on the field
   private startFinal() {
     const c = this.c, w = this.w, h = this.heroId;
-    const bosses = Object.entries(c.enemies).filter(([id, d]) => d.boss && !BOSS_VARIANT_IDS.includes(id)).sort((a, b) => a[1].boss! - b[1].boss!).map(([id]) => id);
+    const bosses = Object.entries(c.enemies).filter(([id, d]) => d.boss && !BOSS_VARIANT_IDS.includes(id)&&!(HUNT_BOSS_IDS as readonly string[]).includes(id)).sort((a, b) => a[1].boss! - b[1].boss!).map(([id]) => id);
     const heroDps = w.dmg[h] / Math.max(0.2, w.atkInt[h]), names: string[] = [];
     c.map.gates.forEach((_, gi) => {
       const canonical = bosses[(bosses.length - c.map.gates.length + gi + bosses.length) % bosses.length];
-      const variant = this.legacyBalance ? canonical : pickBossVariant(canonical,this.chapter.id,this.wave,true,this.seed,c.enemies);
+      const variant = this.legacyBalance ? canonical : (this.expedition?.bossHunt===1?huntReplacement(canonical,c.enemies):undefined)??pickBossVariant(canonical,this.chapter.id,this.wave,true,this.seed,c.enemies);
       const type = names.includes(variant) ? canonical : variant;
       this.spawnEnemy({ at:0, type:this.enemyTypes.indexOf(type), gate:gi, elite:false, bossAs:type===canonical?undefined:c.enemies[canonical].boss });
       const id = this.lastSpawned;
