@@ -45,6 +45,7 @@ import {AttackTempo,overlappingWarning} from './attackTempo';
 import {OpeningTempo} from './openingTempo';
 import {SafeTempoResume} from './safeTempoResume';
 import {RepairActivation} from './repairActivation';
+import {gearSupplySnapshot,gearSupplyMatches,gearSupplyScrollAvailable} from './gearSupplyReturn';
 import {restoreCombatFocus,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -3216,17 +3217,24 @@ $('repairQuick').onclick=()=>{
  if(approachBastionShop()){repairActivation.arm(g);tip(F('Идём к Бастиону, затем включим авторемонт.','Walking to Bastion, then enabling auto-repair.'),3);}
 };
 function renderGearReturn(g:Game){
- const el=$('gearReady') as HTMLButtonElement,choice=gearReturnAllowed(g)?gearReturnChoice(g):null;
- gearReturnShown=choice?{game:g,item:choice.item.id,cost:choice.cost,kind:choice.kind}:null;el.hidden=!choice;el.disabled=!choice;
+ const el=$('gearReady') as HTMLButtonElement,tp=$('gearReadyTP') as HTMLButtonElement,choice=gearReturnAllowed(g)?gearReturnChoice(g):null;
+ const snapshot=gearSupplySnapshot(choice);gearReturnShown=snapshot?{game:g,...snapshot}:null;el.hidden=!choice;el.disabled=!choice;tp.hidden=!gearSupplyScrollAvailable(g,choice);tp.disabled=tp.hidden;
  if(!choice)return;
  const label=(choice.kind==='reforge'?F('Перековка: ','Reforge: '):choice.kind==='upgrade'?F('Улучшение: ','Upgrade: '):F('Покупка: ','Purchase: '))+t(choice.item.name)+F(' за ',' for ')+choice.cost+F(' з.',' g')+F('. Пешком к базе; снабженец купит там, если хватит золота. Резерв ремонта сохраняется.','. Walk to base; quartermaster buys there if affordable. Repair reserve is preserved.');
- T('gearReady',F('К снабжению: ','To supply: ')+choice.cost+F(' з.',' g'));
+ T('gearReady',t(choice.item.name)+' · '+choice.cost+F(' з.',' g'));
+ if(!tp.hidden){T('gearReadyTP',F('ТП к снабжению ×','TP to supply ×')+g.returnScrolls());const tpLabel=F('Потратить один свиток и вернуться за предметом: ','Spend one scroll and return for: ')+t(choice.item.name)+F(' · Снабженец купит при достатке золота, резерв ремонта сохранится.',' · Quartermaster buys if affordable; preserves repair reserve.');if(tp.title!==tpLabel){tp.title=tpLabel;tp.setAttribute('aria-label',tpLabel);}}
+
  if(el.title!==label){el.title=label;el.setAttribute('aria-label',label);}
 }
 $('gearReady').onclick=()=>{
  const g=game,shown=gearReturnShown;if(!g||shown?.game!==g||!gearReturnAllowed(g))return;
- const choice=gearReturnChoice(g);if(!choice||choice.item.id!==shown.item||choice.cost!==shown.cost||choice.kind!==shown.kind)return;
+ const choice=gearReturnChoice(g);if(!gearSupplyMatches(choice,shown))return;
  shopWant=null;moveToGround(g,g.c.map.heroSpawn);
+};
+$('gearReadyTP').onclick=()=>{
+ const g=game,shown=gearReturnShown;if(!g||shown?.game!==g||!gearReturnAllowed(g))return;
+ const choice=gearReturnChoice(g);if(!gearSupplyMatches(choice,shown)||!gearSupplyScrollAvailable(g,choice))return;
+ quickReturn();
 };
 
 function qualityLabel(value:string){return F(value,value.replace('высокое','high').replace('среднее','medium').replace('низкое','low').replace('зафиксировано','locked').replace('выбрано','selected'));}
