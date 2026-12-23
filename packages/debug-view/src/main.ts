@@ -2,7 +2,7 @@ import {defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefen
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
 import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
-import {REGIONAL_ACADEMY_KEY,REGIONAL_BOSSES,regionalBoss,regionalId,regionalName,regionalCheckpoint,regionalRecords,regionalWin,regionalCollection,regionalRoster,type RegionalBoss,type RegionalRecords} from './regionalAcademy';
+import {REGIONAL_ACADEMY_KEY,REGIONAL_BOSSES,regionalBoss,regionalId,regionalName,regionalCheckpoint,regionalRecords,regionalWin,regionalCollection,regionalRoster,nextRegionalMedal,type RegionalBoss,type RegionalRecords} from './regionalAcademy';
 import {PREP_KEY,manualPrep,recommendedPrep,readPrep,prepStyle,prepCommands,type ExpeditionPrep} from './expeditionPrep';
 import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame,preferredGrand} from './grandJourney';
 import {finaleTargets} from './finaleTargets';
@@ -1014,7 +1014,7 @@ function practicePrompt(target:BossPracticeTarget|null){
  if(!target)return '';
  const def=codexRoster[target.boss],advice=codexAdvice(def)[1]??codexAdvice(def)[0];
  const hint=F(advice.ru,advice.en);
- return '<div class="practicePrompt"><small>'+escapeHtml(hint)+'</small><button type="button" data-boss-training="'+target.boss+'" data-training-hero="'+target.hero+'">'+escapeHtml(F('Тренировка: ','Practice: ')+t(def.name))+'</button><small>'+escapeHtml(F('Отдельная арена; сохранения похода не меняются.','Separate arena; expedition saves are unchanged.'))+'</small></div>';
+ return '<div class="practicePrompt"><small>'+escapeHtml(hint)+'</small><button type="button" data-boss-training="'+target.boss+'" data-training-hero="'+target.hero+'">'+escapeHtml((target.kind==='regional'?F('Обычная тренировка: ','Standard practice: '):F('Испытание титана: ','Titan trial: '))+t(def.name))+'</button><small>'+escapeHtml((target.kind==='regional'?F('Без звёзд сложности. Отдельная арена; сохранения похода не меняются.','No difficulty medal. Separate arena; expedition saves are unchanged.'):F('Отдельная арена; сохранения похода не меняются.','Separate arena; expedition saves are unchanged.')))+'</small></div>';
 }
 function launchReviewPractice(target:BossPracticeTarget){
  academyNotice='';renderAcademy();academyPicker.value=target.hero;
@@ -4073,10 +4073,17 @@ function finishFifth(){
   if(!fifth||fifthBreak)return;
   if(fifth.academy){
     if(activeGauntletFight){finishGauntlet(fifth,activeGauntletFight);return;}
-    if(fifth.regionalBoss){selectedRegionalTier=fifth.regionalTier;const hero=fifth.checkpoint.hero,boss=fifth.regionalBoss,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
-      if(fifth.result==='won'){const next=regionalWin(readRegionalCurrent(),hero,boss,ms,fifth.regionalTier);if(next){regionalMemory=next;try{store().setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=regionalTierLabel(fifth.regionalTier)+' · '+F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');}
-      else academyNotice=F('Испытание не пройдено. Попробуй выйти из опасной зоны вовремя.','Trial not cleared. Try escaping the danger zone in time.');
-      clearFifthBattle();masterySelect.value=hero;renderMastery();openAcademy();academyPicker.value=hero;renderAcademy();return;
+    if(fifth.regionalBoss){
+      const hero=fifth.checkpoint.hero,boss=fifth.regionalBoss,tier=fifth.regionalTier,won=fifth.result==='won',ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
+      selectedRegionalTier=tier;let gained=0;
+      if(won){
+        const old=readRegionalCurrent(),before=regionalCollection(old,hero).stars,next=regionalWin(old,hero,boss,ms,tier);
+        if(next){regionalMemory=next;try{store().setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}
+        gained=regionalCollection(readRegionalCurrent(),hero).stars-before;
+        academyNotice=regionalTierLabel(tier)+' · '+F('Победа за ','Victory in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');
+      }else academyNotice=fifth.result==='lost'?F('Испытание не пройдено. Попробуй выйти из опасной зоны вовремя.','Trial not cleared. Try escaping the danger zone in time.'):F('Испытание завершено досрочно.','Trial left early.');
+      regionalFollowup={hero,boss,tier,won,gained};
+      clearFifthBattle();masterySelect.value=hero;renderMastery();openAcademy();academyPicker.value=hero;renderAcademy();$('academyRegionalFollowup').scrollIntoView({block:'nearest'});return;
     }
     if(fifth.titanBoss){const hero=fifth.checkpoint.hero,boss=fifth.titanBoss,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
       if(fifth.result==='won'){const before=journeyProgress(readMastery(),hero,readJourneySources()).titans,next=titanTrialWin(readTitanCurrent(),hero,boss,ms);if(next){titanMemory=next;try{store().setItem(TITAN_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=F('Победа над титаном за ','Titan defeated in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');const gained=journeyProgress(readMastery(),hero,readJourneySources()).titans-before;if(gained>0)academyNotice+=F(` · Путь героя +${gained} ОМ`,` · Hero journey +${gained} MP`);}
@@ -4488,7 +4495,24 @@ function renderGauntletShare(hero:string){
 }
 
 let selectedRegionalTier:RegionalTier='practice';
-const regionalTierLabel=(tier:RegionalTier)=>tier==='practice'?F('Тренировка','Practice'):tier==='easy'?F('Лёгкий','Easy'):tier==='normal'?F('Средний','Normal'):tier==='hard'?F('Сложный','Hard'):F('Ад','Hell');
+let regionalFollowup:{hero:string;boss:RegionalBoss;tier:RegionalTier;won:boolean;gained:number}|null=null;
+function renderRegionalFollowup(hero:string){
+ const f=regionalFollowup,box=$('academyRegionalFollowup');box.hidden=!f||f.hero!==hero;if(box.hidden||!f)return;
+ const name=regionalName(f.boss),next=f.won?nextRegionalMedal(readRegionalCurrent(),hero,f.boss):null;
+ T('regionalResultTitle',(f.won?F('Победа: ','Victory: '):F('Попытка: ','Attempt: '))+F(name.ru,name.en)+' · '+regionalTierLabel(f.tier));
+ const result=f.won?(f.tier==='practice'?F('Тренировка пройдена; за этот бой звёзды сложности не начисляются.','Practice cleared; this fight awards no difficulty medals.'):f.gained?F('Новые звёзды: +','New medals: +')+f.gained:F('Ранее полученные звёзды сохранены.','Previously earned medals retained.')):F('Можно повторить в удобном темпе.','Retry at your own pace.');
+ T('regionalResultText',result+(f.won&&!next?F(' Все звёзды этого босса получены.',' All medals for this boss earned.'):'')+(academyStorageFailed?F(' Сохранение может быть только в этой вкладке.',' Progress may last only in this tab.'):''));
+ const nextBtn=$('regionalNextMedal') as HTMLButtonElement,retry=$('regionalRetry') as HTMLButtonElement;nextBtn.hidden=!next;nextBtn.textContent=next?F('Следующая сложность: ','Next difficulty: ')+regionalTierLabel(next):'';retry.textContent=F('Повторить бой','Rematch');
+}
+function launchRegionalFollowup(advance:boolean){
+ const f=regionalFollowup;if(!f||academyPicker.value!==f.hero||$('academyOv').hidden)return;
+ const tier=advance&&f.won?nextRegionalMedal(readRegionalCurrent(),f.hero,f.boss):f.tier;if(!tier)return;
+ selectedRegionalTier=tier;academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(regionalCheckpoint(f.hero,f.boss),true,null,true,undefined,undefined,f.boss,tier);
+}
+$('regionalNextMedal').onclick=()=>launchRegionalFollowup(true);
+$('regionalRetry').onclick=()=>launchRegionalFollowup(false);
+
+const regionalTierLabel=(tier:RegionalTier)=>tier==='practice'?F('Обычная тренировка','Standard practice'):tier==='easy'?F('Лёгкий','Easy'):tier==='normal'?F('Средний','Normal'):tier==='hard'?F('Сложный','Hard'):F('Ад','Hell');
 function readRegionalCurrent(){let saved:RegionalRecords={};try{saved=regionalRecords(store().getItem(REGIONAL_ACADEMY_KEY));}catch{academyStorageFailed=true;}for(const [id,ms] of Object.entries(regionalMemory))saved[id]=Math.min(saved[id]??Infinity,ms);return saved;}
 function readTitanCurrent(){let saved:TitanRecords={};try{saved=titanTrialRecord(store().getItem(TITAN_ACADEMY_KEY));}catch{academyStorageFailed=true;}for(const [id,ms] of Object.entries(titanMemory))saved[id]=Math.min(saved[id]??Infinity,ms);return saved;}
 const academyPicker=$('academyHero') as HTMLSelectElement;
@@ -4507,6 +4531,7 @@ function renderAcademy(){
   T('academyTitle',F('Академия героев','Hero Academy'));
   T('academyIntro',F('Классическая академия, титаны и региональная арена с четырьмя сложностями. Одна жизнь, три минуты, фиксированное снаряжение. Первые победы дают очки Пути героя.','Three classic and five new Titan trials per hero. One life, three minutes, fixed starting gear. First victories grant Hero Journey points.'));
   T('academyHeroLabel',F('Герой','Hero'));
+  renderRegionalFollowup(h);
   ($('academyPortrait') as HTMLImageElement).src=previews[h];
   T('academyHeroName',t(content.heroes[h].name)+' · '+F('Уровень 12','Level 12'));
   const build=academyCheckpoint(h,3).carry![0].hero;
@@ -4553,9 +4578,9 @@ function renderAcademy(){
 }
 function openAcademy(){academyStorageFailed=academyStorageFailed||!canPersistRun();renderAcademy();$('academyOv').hidden=false;$('start').inert=true;academyPicker.focus();}
 function closeAcademy(){$('academyOv').hidden=true;$('start').inert=false;$('academyBtn').focus();}
-$('academyBtn').onclick=()=>{academyNotice='';openAcademy();};
+$('academyBtn').onclick=()=>{regionalFollowup=null;academyNotice='';openAcademy();};
 $('academyRegionalJump').onclick=()=>{$('regionalArenaHead').scrollIntoView({block:'start'});};
-$('academyClose').onclick=closeAcademy;academyPicker.onchange=()=>{academyNotice='';renderAcademy();};
+$('academyClose').onclick=closeAcademy;academyPicker.onchange=()=>{regionalFollowup=null;academyNotice='';renderAcademy();};
 $('academyOv').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeAcademy();}});
 $('fifthBtn').onclick=()=>{fifthNotice='';openFifth();};
 const exitFifthSheet=()=>{
@@ -4609,6 +4634,7 @@ $('fifthSiegePractice').onclick=()=>{
   runFifth({...p,stage:9,bonusRequested:undefined,sunken:undefined},true);
 };
 function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false,titanBoss?:HuntBossId,gauntlet?:GauntletRun,regionalBoss?:RegionalBoss,regionalTier:RegionalTier='practice'){
+  regionalFollowup=null;
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';fifthBreak=null;fifthLastReplay=null;
   if(!practice)fifthStorageLimited=!canPersistRun()||fifthStorageLimited;

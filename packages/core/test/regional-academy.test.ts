@@ -39,3 +39,11 @@ it('derives cosmetic medals and next goal from actual highest tier, not duplicat
  expect(regionalCollection(records,hero)).toMatchObject({rank:4,stars:32,next:null});expect(regionalRoster(records)).toMatchObject({stars:32,legends:1});
  expect(regionalCollection({'warrior:guardian:hell':-5} as any,hero).stars).toBe(0);
 });
+it('after practice or a victory suggests only the next unearned medal of that particular boss',async()=>{
+ const {nextRegionalMedal,regionalCollection}=await import('../../debug-view/src/regionalAcademy');
+ const h='druid',b='storm_regent';let r=regionalWin({},h,b,4000)!;
+ expect(nextRegionalMedal(r,h,b)).toBe('easy');r=regionalWin(r,h,b,7000,'easy')!;expect(nextRegionalMedal(r,h,b)).toBe('normal');
+ r=regionalWin(r,h,b,8000,'hard')!;expect(nextRegionalMedal(r,h,b)).toBe('hell');expect(nextRegionalMedal(r,h,'guardian')).toBe('easy');
+ r=regionalWin(r,h,b,9000,'hell')!;expect(nextRegionalMedal(r,h,b)).toBeNull();expect(regionalCollection(r,h).stars).toBe(4);
+ expect(nextRegionalMedal(r,'fake',b)).toBeNull();
+});

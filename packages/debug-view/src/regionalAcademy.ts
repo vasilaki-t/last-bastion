@@ -44,3 +44,9 @@ export function regionalRoster(records:RegionalRecords){
  const rows=ACADEMY_HEROES.map(hero=>({hero,...regionalCollection(records,hero)}));
  return {stars:rows.reduce((n,r)=>n+r.stars,0),completed:rows.reduce((n,r)=>n+r.completed,0),legends:rows.filter(r=>r.rank===4).length};
 }
+/** Next unearned medal on this exact boss, independent of other regional goals. */
+export function nextRegionalMedal(records:RegionalRecords,hero:string,boss:RegionalBoss):RegionalTier|null{
+ if(!ACADEMY_HEROES.includes(hero)||!regionalBoss(boss))return null;
+ const highest=regionalCollection(records,hero).medals[boss]??0;
+ return highest>=4?null:REGIONAL_TIERS[highest+1];
+}
