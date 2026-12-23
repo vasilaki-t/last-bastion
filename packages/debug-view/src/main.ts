@@ -1809,12 +1809,16 @@ const TOWER_NAME: Record<TowerKind, [string, string]> = { arrow: ['Стрелк�
 const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
 let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
 const storyShopPointers=new Set<number>();
+let pricedShopPress:{game:Game;shop:string;act:string;price:number}|null=null;
 $('shop').addEventListener('pointerdown',e=>{
   if(game&&fifth?.g===game&&shopOpen)storyShopPointers.add(e.pointerId);
+  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-price]');
+  pricedShopPress=game&&shopOpen&&b&&!b.disabled?{game,shop:shopOpen,act:b.dataset.act!,price:Number(b.dataset.price)}:null;
 });
 for(const type of ['pointerup','pointercancel'] as const)
   addEventListener(type,e=>storyShopPointers.delete(e.pointerId),true);
-addEventListener('blur',()=>storyShopPointers.clear());
+addEventListener('blur',()=>{storyShopPointers.clear();pricedShopPress=null;});
+$('shop').addEventListener('pointercancel',()=>{pricedShopPress=null;});
 const ELEM_NAME: Record<string, string> = { fire: 'огонь: поджог', poison: 'яд: долгий урон', ice: 'лёд: замедление', freeze: 'мороз: шанс заморозить' };
 const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
 /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
@@ -1931,7 +1935,7 @@ function renderShop() {
   if (!sh) { el.hidden = true; return; }
   el.hidden = false;
   let rows = '';
-  const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${!canTrade || price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
+  const btn = (act: string, label: string, price: number | null, ok = true) => `<button data-act="${act}" ${price==null||!/^(tome|book|stat|bu|guard|tw|twup)(:|$)/.test(act)?'':'data-price="'+price+'"'} ${!canTrade || price == null || !ok || g.gold < price ? 'disabled' : ''}>${label}<small>${price == null ? 'максимум' : price + ' з.'}</small></button>`;
   const owned = (id: string) => g.hero.items.includes(id) || g.hero.backpack.includes(id);
   const tierName = ['', '', 'составной · ', 'легендарный · ', 'мифический · ', 'божественный · ', 'первородный · ', 'солнечный · '];
   const pool = [...g.hero.items, ...g.hero.backpack],keep=equipmentKeep(g);
@@ -2083,9 +2087,28 @@ function renderShop() {
     }
   }
 }
+function currentShopPrice(g:Game,act:string):number|null{
+ const [a,v,n]=act.split(':');
+ if(a==='tome')return g.tomePrice();
+ if(a==='book')return g.bookPrice(v);
+ if(a==='stat')return g.statPrice(v as 'str'|'agi'|'int',n?Number(n):undefined);
+ if(a==='bu')return g.bastionPrice(v as BastionUpgrade);
+ if(a==='guard')return g.guardPrice();
+ if(a==='tw')return g.towerPrice();
+ if(a==='twup')return g.towerUpPrice();
+ return null;
+}
 $('shop').addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
+  const b = (e.target as HTMLElement).closest('button'),press=pricedShopPress;pricedShopPress=null;
+  if (!b || !game||!shopOpen||b.disabled) return;
   const [a, v, n] = b.dataset.act!.split(':');
+  if(b.dataset.price!==undefined){
+    const quoted=Number(b.dataset.price),fresh=currentShopPrice(game,b.dataset.act!);
+    if(fresh!==quoted||e.detail>0&&(!press||press.game!==game||press.shop!==shopOpen||press.act!==b.dataset.act||press.price!==quoted)){
+      tip(F('Цена изменилась. Проверь стоимость и нажми ещё раз.','Price changed. Check the price and tap again.'),2);
+      shopKey='';renderShop();return;
+    }
+  }
   if(a==='autoGearToggle'){
     sendCmd({t:'autoGear',config:game.autoGear?null:{style:game.equipmentStyle,reserve:1}});shopKey='';return;
   }
