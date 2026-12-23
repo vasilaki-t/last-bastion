@@ -15,3 +15,12 @@ it('filters all totals, recent results and loss diagnostics by actual hero and r
  expect(expeditionInsights(rows,'all',{hero:'mage',chapter:1}).recent.map(r=>r.id)).toEqual(['old','selected','testbattle1']);
  expect(expeditionInsights(rows,'current',{hero:'druid',chapter:6}).played).toBe(0);expect(JSON.stringify(rows)).toBe(before);
 });
+it('includes current Crystal Wardens results and prepares the same hero, region and tier without starting a game',async()=>{
+ const {journalRetryPlan}=await import('../../debug-view/src/journalInsights');
+ const crystal={...base,id:'crystalnew',chapter:7,difficulty:'exp29-hard'},bad={...base,id:'wrongregion',chapter:1,difficulty:'exp29-hard'};
+ expect(expeditionInsights([crystal,bad]).played).toBe(1);
+ expect(expeditionInsights([crystal,bad],'all').played).toBe(2);
+ expect(journalRetryPlan(crystal)).toEqual({hero:'mage',route:'crystal',difficulty:'hard'});
+ expect(journalRetryPlan({...crystal,mode:'expedition-coop'})).toBeNull();
+ expect(journalRetryPlan({...crystal,chapter:99})).toBeNull();
+});
