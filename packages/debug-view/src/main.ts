@@ -10,6 +10,7 @@ import {REGIONAL_ACADEMY_KEY,REGIONAL_BOSSES,regionalBoss,regionalId,regionalNam
 import {PREP_KEY,manualPrep,recommendedPrep,readPrep,prepStyle,prepCommands,type ExpeditionPrep} from './expeditionPrep';
 import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame,preferredGrand} from './grandJourney';
 import {finaleTargets} from './finaleTargets';
+import {finaleManaRecovery,finaleThreatRank} from './finaleRecovery';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {TITAN_ACADEMY_KEY,titanTrialId,titanTrialRecord,titanTrialWin,titanCheckpoint,type TitanRecords} from './titanAcademy';
@@ -2634,8 +2635,9 @@ function finalePreparationGame(){
 }
 function heroRetreatState(g:Game){
  const w=g.w,h=g.heroId,f=g.c.map.fountain,ratio=w.hp[h]/Math.max(1,w.maxHp[h]);
- const at=Math.hypot(w.x[h]-f.x,w.y[h]-f.y)<=f.radius+2;
- return {at,ratio,show:g.state==='playing'&&!!w.alive[h]&&!g.c.map.trainingArena&&(fifth?.g!==g||fifth.checkpoint.stage===3&&!fifth.practice)&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&(ratio<=(fifth?.g===g? .5:.4)||at&&ratio<.85)};
+ const at=Math.hypot(w.x[h]-f.x,w.y[h]-f.y)<=f.radius+2,mana=finaleManaRecovery(g);
+ const manaNeed=mana.starved||at&&mana.final&&mana.manaRatio<.85;
+ return {at,ratio,manaNeed,show:g.state==='playing'&&!!w.alive[h]&&!g.c.map.trainingArena&&(fifth?.g!==g||fifth.checkpoint.stage===3&&!fifth.practice)&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&(ratio<=(fifth?.g===g? .5:.4)||at&&ratio<.85||manaNeed)};
 }
 $('heroRetreat').onclick=()=>{
  const g=game;if(!g)return;const state=heroRetreatState(g);if(!state.show||state.at)return;
@@ -2700,7 +2702,7 @@ function bossHud() {
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
   const waiting=g.waitingBosses.has(b);
-  const nextRank=g.expedition?.curve===1?Math.min(4,g.finalAwakened+1):0;
+  const nextRank=g.expedition?.curve===1?Math.min(4,g.finalAwakened+1):0,shownRank=finaleThreatRank(g,b);
   const nextScale=waiting&&nextRank?EXPEDITION_FINAL_STAGES[nextRank-1].hp:1;
   const hp=Math.max(0,w.hp[b])*nextScale,max=w.maxHp[b]*nextScale;
   const ward=!!fifth?.ward&&fifth.g===g&&fifth.boss?.id===b;
@@ -2723,7 +2725,7 @@ function bossHud() {
   const baseHealth=Math.floor(100*w.hp[g.bastionId]/Math.max(1,w.maxHp[g.bastionId]));
   const repairPrice=g.bastionPrice('repair')??0,repairClose=g.atShop('bastion',true),canPrep=prep&&canTarget;
   const quickPending=finaleQuickPending?.game===g&&g.tick<=finaleQuickPending.until,prepSupply=prep&&g.raidGear&&g.raidSupplyWindow(),gearSignature=prepSupply?[g.equipmentStyle,g.autoGear,g.autoRepair,g.autoBuilderReserve(),g.hero.items,g.hero.backpack,g.hero.itemLevels,g.hero.reforges]:null;
-  const k=JSON.stringify([showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const k=JSON.stringify([showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,shownRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
   el.dataset.brood=String(tactic||showSupport);
@@ -2781,7 +2783,7 @@ function bossHud() {
       shield?shield.rear?F('За щитом: атакуй, броня не защищает с тыла.','Behind the shield: attack from the rear.'):F(`Щит ${shieldSeconds.toFixed(1)} с · обойди в зелёный сектор`,`Shield ${shieldSeconds.toFixed(1)}s · flank into the green sector`):
       brood?F(`Свита ${brood.alive}/${brood.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood.alive}/${brood.cap} · interrupt with attacks or stun`):
       finale?.cleanupCount?(finale.betweenCleanup?F(`Сначала свита: ${finale.cleanupCount}`,`Clear adds first: ${finale.cleanupCount}`):F(`Боссы побеждены · осталось врагов: ${finale.cleanupCount}`,`Bosses defeated · remaining enemies: ${finale.cleanupCount}`)):
-      nextRank?F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'совет #'+finale.preferred.number+' · ':''}сила ${nextRank}/4`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'suggest #'+finale.preferred.number+' · ':''}threat ${nextRank}/4`):F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · выбери босса`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · select a boss`);
+      nextRank?F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'совет #'+finale.preferred.number+' · ':''}сила ${shownRank}/4`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'suggest #'+finale.preferred.number+' · ':''}threat ${shownRank}/4`):F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · выбери босса`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · select a boss`);
     $('bossTacticText').textContent=text;
     $('bossGo').hidden=g.academy||!!warning||!!finale?.remaining&&!finale?.betweenCleanup;
     $('bossGo').textContent=finale?.cleanupCount?F('К врагу','To enemy'):F('К боссу','To boss');
@@ -3082,7 +3084,7 @@ function hud() {
   $('spd').classList.toggle('hero-tempo',heroSlowed);const tempoLabel=attackSlowed?F('Скорость снижена: опасная зона. Нажми, чтобы ускорить.','Speed reduced: attack zone. Select to accelerate.'):heroSlowed?F('Скорость снижена: герой ранен. Нажми, чтобы ускорить.','Speed reduced: hero wounded. Select to accelerate.'):F('Скорость игры','Game speed');if($('spd').title!==tempoLabel){$('spd').title=tempoLabel;$('spd').setAttribute('aria-label',tempoLabel);}
   $('heroHpBar').classList.toggle('critical',!!w.alive[h]&&retreat.ratio<=.40);
   retreatButton.hidden=!retreat.show;retreatButton.disabled=retreat.at;retreatButton.classList.toggle('healing',retreat.at);
-  if(retreat.show){T('heroRetreat',retreat.at?F('Лечение','Healing'):F('К фонтану','To fountain'));const label=retreat.at?F('Фонтан восстанавливает здоровье и ману','Fountain restores health and mana'):F('Отступить пешком к фонтану. Не тратит свиток, не гарантирует безопасность.','Retreat on foot to the fountain. No scroll used; not guaranteed safe.');if(retreatButton.title!==label){retreatButton.title=label;retreatButton.setAttribute('aria-label',label);}}
+  if(retreat.show){T('heroRetreat',retreat.at?(retreat.manaNeed?F('Мана ↑','Mana ↑'):F('Лечение','Healing')):retreat.manaNeed?F('Нет маны','Low mana'):F('К фонтану','To fountain'));const label=retreat.at?F('Фонтан восстанавливает здоровье и ману','Fountain restores health and mana'):retreat.manaNeed?F('Маны не хватает на умения. Отступить пешком к фонтану; свиток не тратится.','Not enough mana for abilities. Walk to the fountain; no scroll spent.'):F('Отступить пешком к фонтану. Не тратит свиток, не гарантирует безопасность.','Retreat on foot to the fountain. No scroll used; not guaranteed safe.');if(retreatButton.title!==label){retreatButton.title=label;retreatButton.setAttribute('aria-label',label);}}
   Wd('mpb', Math.min(1, g.mana / maxMana)); T('mpt', `${Math.floor(g.mana)} / ${Math.floor(maxMana)}`);
   Wd('xpb', g.hero.level >= content.stats.maxLevel ? 1 : g.hero.xp / need);
   T('pts', g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '');

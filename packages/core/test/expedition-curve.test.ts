@@ -92,3 +92,22 @@ it('preparation is safe only when all surviving portals sleep and their adds are
  g.damage(add,1e10,h);
  expect(finaleTargets(g).ready).toBe(true);
 });
+
+import {finaleManaRecovery,finaleThreatRank} from '../../debug-view/src/finaleRecovery';
+it('finale recovery checks learned abilities and actual mana, and leaves ordinary matches unchanged',()=>{
+ const g=final();g.mana=0;
+ expect(finaleManaRecovery(g).starved).toBe(false);
+ g.hero.skills.Q=1;expect(finaleManaRecovery(g).starved).toBe(true);
+ g.mana=g.maxMana();expect(finaleManaRecovery(g).starved).toBe(false);
+ const old=final(false);old.hero.skills.Q=1;old.mana=0;expect(finaleManaRecovery(old).starved).toBe(false);
+ for(const m of g.finalBossMarkers()){g.waitingBosses.delete(m.id);g.damage(m.id,1e10,g.heroId);}
+ g.mana=0;expect(finaleManaRecovery(g).starved).toBe(false);
+});
+it('shows current active boss rank and next rank only for sleeping portals',()=>{
+ const g=final();const m=wake(g,2);
+ expect(finaleThreatRank(g,m.id)).toBe(1);
+ expect(finaleThreatRank(g,g.finalBossMarkers()[0].id)).toBe(2);
+ g.damage(m.id,1e10,g.heroId);
+ const second=wake(g,1);expect(finaleThreatRank(g,second.id)).toBe(2);
+ expect(finaleThreatRank(g,g.finalBossMarkers()[2].id)).toBe(3);
+});
