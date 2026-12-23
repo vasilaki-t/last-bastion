@@ -609,8 +609,8 @@ function aimInfo(a: NonNullable<ReturnType<Game['ability']>>,level:number) {
   return { range, radius:storyClusterRadius(a,level)??radius };
 }
 function cast(k: SkillKey) { const g = game; if (!g) return; const a = g.ability(k)!; if (!a.effects) { tip(F('Пассивное умение — работает само','Passive ability — always active')); return; } sendCmd({ t: 'cast', key: k }); }
-let bannerT = 0; function banner(s: string, sub = '', reward='',cleared=false) {
-  const el=$('banner');el.classList.toggle('cleared',cleared);
+let bannerT = 0; function banner(s: string, sub = '', reward='',cleared=false,bossNotice=false) {
+  const el=$('banner');el.classList.toggle('cleared',cleared);el.classList.toggle('bossNotice',bossNotice);
   el.innerHTML=s+(sub?`<small>${sub}</small>`:'')+(reward?`<small class="waveIncome">${escapeHtml(reward)}</small>`:'');
   el.style.opacity='1';bannerT=reward?3.2:2.2;
 }
@@ -1040,7 +1040,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'chain') { if (e.from >= 0) boltFrom = { x: g.w.x[e.from], y: g.w.y[e.from] }; bolts.push({ x1: boltFrom.x, y1: boltFrom.y, x2: e.x, y2: e.y, t: 0.25 }); boltFrom = { x: e.x, y: e.y }; }
     else if (e.t === 'enemyAbility') { rings.push({ x: e.x, y: e.y, r: e.r, t: 0.5, c: e.ability === 'heal_allies' ? '#5ac070' : e.ability === 'spit' ? '#9fd8ff' : e.ability === 'harden' ? '#9ab8d8' : e.ability === 'leap' ? '#d8b078' : '#ff7a3a' }); if (!(g.w.flags[e.id] & FLAG.boss) && !seenAbility.has(e.ability) && ENEMY_AB_TIP[e.ability]) { seenAbility.add(e.ability); tip(ENEMY_AB_TIP[e.ability], 3.5); }
       else if ((g.w.flags[e.id] & FLAG.boss) && ['stomp', 'summon', 'summon_at_hp', 'enrage', 'fire_ring'].includes(e.ability)) tip({ stomp: 'Топот стража: оглушение!', summon: 'Босс призывает гончих', summon_at_hp: 'Босс зовёт подкрепление', enrage: 'Босс в ярости', fire_ring: 'Огненное кольцо' }[e.ability as 'stomp']); }
-    else if (e.t === 'bossAwake') { const id=g.enemyTypes[g.w.type[e.id]]; banner('Босс вступил в бой', g.c.enemies[id]?.name ?? ''); if (BOSS_HINT[id]) tip(bossHint(id), 5); }
+    else if (e.t === 'bossAwake') { const id=g.enemyTypes[g.w.type[e.id]]; banner('Босс вступил в бой', g.c.enemies[id]?.name ?? '','',false,true); if (BOSS_HINT[id]) tip(bossHint(id), 5); }
     else if (e.t === 'waveCleared') {
       const xp=g.expedition?earnExpedition(g,e.wave):earnMastery(g,e.wave);
       if(fifth?.g!==g&&!started&&!g.finalBossTotal){
@@ -1050,7 +1050,7 @@ function handle(ev: GameEvent[]) {
           xp?(g.expedition?F(`+${xp} опыта походов`,`+${xp} expedition XP`):F(`+${xp} мастерства героя`,`+${xp} hero mastery`)):'',true);
       }else if(xp)tip(g.expedition?`+${xp} опыта походов`:`+${xp} мастерства героя`,3);
     }
-    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', F('Выбери номер босса','Select a boss number')); tip(g.expedition?.curve===1?F('Первый пробуждённый босс слабее. Каждый следующий сильнее. Бастион получает на 28% меньше урона от этих боссов. Выбирай порядок.','The first awakened boss is weaker. Each next one is stronger. Final bosses deal 28% less damage to the Bastion. Choose the order.'):F('Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.','Tap a boss number below its health bar. Your hero approaches and attacks. Dodge out of red zones.'), 6); r3d?.shake(0.8); }
+    else if (e.t === 'finalBattle') { if (settings.story) window.setTimeout(() => tip(story.final, 4), 2600); banner('Финальная битва', F('Выбери номер босса','Select a boss number'),'',false,true); tip(g.expedition?.curve===1?F('Первый пробуждённый босс слабее. Каждый следующий сильнее. Бастион получает на 28% меньше урона от этих боссов. Выбирай порядок.','The first awakened boss is weaker. Each next one is stronger. Final bosses deal 28% less damage to the Bastion. Choose the order.'):F('Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.','Tap a boss number below its health bar. Your hero approaches and attacks. Dodge out of red zones.'), 6); r3d?.shake(0.8); }
     else if (e.t === 'storm') { if (e.on) { banner('Песчаная буря', 'враги быстрее, Бастион стреляет медленнее'); r3d?.shake(0.3); } else tip('Буря стихла', 2); }
     else if (e.t === 'campCleared') { const c=g.expeditionContract(),goal=c&&(c.id==='scout'||c.id==='champion')&&c.camps===1&&!c.failed;tip(goal?F(`Цель контракта выполнена: лагерь зачищен. +${e.gold} з. Теперь победи в походе.`,`Contract objective complete: camp cleared. +${e.gold} gold. Win the expedition next.`):`Лагерь зачищен: +${e.gold} золота. Сила рощи: +25% урона и скорости атаки на ${e.buff} с`, 4); }
     else if (e.t === 'campSpawned' && game && game.wave > 0) tip('В лагере снова засели стражи — там золото и Сила рощи', 3);
