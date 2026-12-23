@@ -5,7 +5,7 @@ export function contractNext(p:ContractProgress):ContractNext{
  if(p.completed)return 'completed';
  if(p.failed)return 'failed';
  if(p.id==='siegeEconomy'&&p.bastionHealth<SIEGE_ECONOMY_HEALTH)return 'repair';
- if(p.met)return ['warden','undying','champion','watch','siegeEconomy'].includes(p.id)?'maintain':'win';
+ if(p.met)return ['warden','undying','champion','watch','siegeEconomy','repairBudget'].includes(p.id)?'maintain':'win';
  if((p.id==='warden'||p.id==='champion'||p.id==='watch')&&p.bastionHealth<WARDEN_HEALTH)return 'repair';
  if(p.id==='recon')return 'survey';
  if(p.id==='interceptor')return 'intercept';
