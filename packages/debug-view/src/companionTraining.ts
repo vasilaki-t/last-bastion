@@ -3,7 +3,7 @@ import {Game,FLAG,KIND,emptyBonus,type Command,type ExpeditionRouteId,type Skill
 export type CompanionOrder='follow'|'defend';
 export type CompanionPlan={hero:string;ally:string;route:ExpeditionRouteId;difficulty:'easy'|'normal'|'hard'|'hell';seed:number};
 export function newCompanionTraining(plan:CompanionPlan):Game{
- const g=new Game(plan.seed,plan.hero,undefined,{difficulty:plan.difficulty,coop:[plan.hero,plan.ally],waves:10,endless:false,adaptive:false,expedition:{id:'training-'+plan.seed,route:plan.route,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,groupCurve:1,scrollBelt:1,bonus:[emptyBonus(),emptyBonus()]}});
+ const g=new Game(plan.seed,plan.hero,undefined,{difficulty:plan.difficulty,coop:[plan.hero,plan.ally],waves:10,endless:false,adaptive:false,expedition:{id:'training'+plan.seed.toString(36),route:plan.route,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,groupCurve:1,scrollBelt:1,bonus:[emptyBonus(),emptyBonus()]}});
  g.view(1);g.hero.autoLearn=true;g.view(0);g.push({t:'learn',key:'Q',p:1});g.push({t:'autoGear',p:1,config:{style:'balanced',reserve:1}});g.push({t:'autoRepair',p:1,on:true});
  return g;
 }

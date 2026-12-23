@@ -1,3 +1,4 @@
+import {COMPANION_RECORD_KEY,companionRecordId,companionResult,readCompanionRecords,mergeCompanionRecords,compareCompanion} from './companionRecords';
 import {newCompanionTraining,companionCommands,recommendedCompanion,type CompanionOrder,type CompanionPlan} from './companionTraining';
 import {STORY_SNAPSHOTS_KEY,readStoryEntries,emptyStoryEntries,captureStoryEntry,storyReplayBase} from './storySnapshots';
 import {STORY_ROSTER_KEY,readStoryRoster,storyForHero,persistStorySelection,rosterWithActive,emptyStoryRoster} from './storyRoster';
@@ -1017,6 +1018,7 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'gameOver') {
       if(fifth?.g===g) continue;
       if(companionMatch===g){finishCompanion(g,e.won);continue;}
+      $('endCompanionRecord').hidden=true;
       if(g.expedition?.friendChallenge!==undefined){finishFriendChallenge(g,e.won);continue;}
       $('endChallenge').hidden=true;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
@@ -3666,6 +3668,7 @@ function renderRealm(){
   T('realmCompanionStart',F('Играть со спутником','Play with a companion'));
   allyPick.replaceChildren(...Object.entries(content.heroes).filter(([id])=>id!==realmHero.value).map(([id,h])=>new Option(t(h.name),id)));
   allyPick.value=previousAlly&&previousAlly!==realmHero.value&&Object.hasOwn(content.heroes,previousAlly)?previousAlly:recommendedCompanion(realmHero.value);
+  renderCompanionRecords();
   const save=savedRun(true);realmDiff.disabled=!!save;if(save&&DIFFICULTY_IDS.some(id=>id===save.difficulty))realmDiff.value=save.difficulty;
   $('realmResume').hidden=!save?.compatible;$('realmDrop').hidden=!save;$('realmSolo').hidden=!!save;
   if(save?.compatible)$('realmResume').textContent='Продолжить: '+(content.heroes[save.hero]?.name??'герой')+' · волна '+save.wave;
@@ -3890,6 +3893,14 @@ $('realmStats').addEventListener('click',e=>{
   if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
   renderRealm();
 });
+function renderCompanionRecords(){
+ const rows=readCompanionRecords(store().getItem(COMPANION_RECORD_KEY)),hero=realmHero.value,ally=($('realmCompanionHero') as HTMLSelectElement).value;
+ const exact=rows.find(r=>r.hero===hero&&r.ally===ally&&r.route===selectedRoute&&r.difficulty===realmDiff.value);
+ T('realmCompanionBest',exact?F('Личный рекорд: ','Personal best: ')+(exact.won?F('Победа','Victory'):exact.waves+'/10')+' · '+exact.wall+'% '+F('Бастион','Bastion')+' · '+exact.seconds+F(' с','s'):F('У этой пары пока нет рекорда','This pair has no record yet'));
+ const count=rows.filter(r=>r.won).length;T('realmCompanionCollection',F('Победные комбинации: ','Winning combinations: ')+count+' / '+rows.length);
+ $('realmCompanionHistory').replaceChildren(...rows.slice(0,8).map(r=>{const row=document.createElement('small');row.textContent=t(content.heroes[r.hero].name)+' + '+t(content.heroes[r.ally].name)+' · '+routeName(r.route)+' · '+t(content.difficulty[r.difficulty].name)+' · '+(r.won?'★':'')+r.waves+'/10 · '+r.wall+'%';return row;}));
+}
+$('realmCompanionHero').addEventListener('change',renderCompanionRecords);
 function renderCompanionHud(){
  const g=game,el=$('companionHud');el.hidden=!g||g!==companionMatch||g.state!=='playing';if(el.hidden||!g)return;
  const ally=g.heroIds()[1],hp=g.w.alive[ally]?Math.ceil(100*g.w.hp[ally]/g.w.maxHp[ally]):0;
@@ -3903,13 +3914,19 @@ function leaveCompanion(ask:boolean){
  if(!game||game!==companionMatch)return;
  if(ask&&!confirm(F('Выйти из тренировки? Основные сохранения не изменятся.','Leave training? Your main saves will stay unchanged.')))return;
  stopTracking();game=null;companionMatch=null;acc=0;joy=null;shopOpen=shopWant=null;groundGuide=null;setBigMap(false);
- $('shop').hidden=true;$('end').hidden=true;$('boonOv').hidden=true;$('pauseOv').hidden=true;$('start').hidden=false;$('companionHud').hidden=true;setPaused(false);showResume();openRealm();
+ $('shop').hidden=true;$('end').hidden=true;$('endCompanionRecord').hidden=true;$('boonOv').hidden=true;$('pauseOv').hidden=true;$('start').hidden=false;$('companionHud').hidden=true;setPaused(false);showResume();openRealm();
 }
 function finishCompanion(g:Game,won:boolean){
  for(const id of ['endStory','endContract','endRoute','endGrand','endGuildPatrol','endFeats','endTrophies','endChallenge','endReview','endSkillReview','nextMap','retryChapter'])$(id).hidden=true;
  T('endT',won?F('Тренировка выиграна!','Training won!'):F('Тренировка завершена','Training finished'));
  const hero=g.heroClassOf(0),ally=g.heroClassOf(1);$('endHero').textContent=t(content.heroes[hero].name)+' + '+t(content.heroes[ally].name);
  $('endS').innerHTML=[[F('Волны','Waves'),g.clearedWave+'/10'],[F('Бастион','Bastion'),Math.ceil(100*g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId])+'%'],[F('Время','Time'),Math.floor(g.tick*g.dt)+F(' с','s')],[F('Режим','Mode'),F('Тренировка','Training')]].map(([a,b])=>'<div><b>'+b+'</b>'+a+'</div>').join('');
+ const record=companionResult(g,Date.now());
+ if(record){const old=readCompanionRecords(store().getItem(COMPANION_RECORD_KEY)),prior=old.find(r=>companionRecordId(r)===companionRecordId(record)),improved=!prior||compareCompanion(record,prior)<0;
+  try{if(improved)store().setItem(COMPANION_RECORD_KEY,JSON.stringify({version:1,records:mergeCompanionRecords(old,[record])}));T('endCompanionRecord',improved?F('Новый отдельный рекорд тренировки!','New separate training record!'):F('Личный рекорд сохранён.','Personal record kept.'));}
+  catch{T('endCompanionRecord',F('Браузер не сохранил рекорд.','Browser could not save record.'));}
+  $('endCompanionRecord').hidden=false;
+ }
  T('again',F('К тренировке','Back to training'));$('companionHud').hidden=true;$('end').hidden=false;bannerT=0;$('banner').style.opacity='0';
 }
 $('realmCompanionStart').onclick=()=>{
@@ -4025,7 +4042,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_GAUNTLET_KEY?F('Марафон титанов','Titan gauntlet'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GUILD_PATROL_KEY?F('Дозор гильдии','Guild Patrol'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===STORY_SNAPSHOTS_KEY?F('История снаряжения этапов','Mission entry gear'):key===STORY_ROSTER_KEY?F('Кампании героев','Hero campaigns'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_GAUNTLET_KEY?F('Марафон титанов','Titan gauntlet'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GUILD_PATROL_KEY?F('Дозор гильдии','Guild Patrol'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===COMPANION_RECORD_KEY?F('Рекорды спутников','Companion records'):key===STORY_SNAPSHOTS_KEY?F('История снаряжения этапов','Mission entry gear'):key===STORY_ROSTER_KEY?F('Кампании героев','Hero campaigns'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+

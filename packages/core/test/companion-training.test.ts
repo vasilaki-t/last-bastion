@@ -5,7 +5,7 @@ it('all heroes train with an independent real ally, use ordinary commands and re
  for(const hero of Object.keys(content.heroes)){
   const ally=recommendedCompanion(hero);expect(ally).not.toBe(hero);
   const g=newCompanionTraining({hero,ally,route:'meadow',difficulty:'easy',seed:47});
-  expect(g.playerCount).toBe(2);expect(g.heroClassOf(0)).toBe(hero);expect(g.heroClassOf(1)).toBe(ally);
+  expect(g.playerCount).toBe(2);expect(g.expedition?.route).toBe('meadow');expect(g.partyRescue).toBe(true);expect(g.groupCurve).toBe(true);expect(g.raidGear).toBe(true);expect(g.heroClassOf(0)).toBe(hero);expect(g.heroClassOf(1)).toBe(ally);
   for(let i=0;i<260;i++){for(const cmd of companionCommands(g,'defend')){expect(cmd.p).toBe(1);g.push(cmd);}g.step();expect(g.cur).toBe(0);}
   g.view(1);expect(g.hero.autoLearn).toBe(true);expect(g.hero.skills.Q).toBeGreaterThan(0);expect(g.autoGear?.style).toBe('balanced');g.view(0);expect(g.hero.autoLearn).toBe(false);
  }
@@ -14,4 +14,12 @@ it('follows the actual hero position rather than consuming player gold or issuin
  const g=newCompanionTraining({hero:'archer',ally:'warrior',route:'meadow',difficulty:'easy',seed:50}),[player,ally]=g.heroIds();
  g.w.x[player]=g.w.x[ally]+14;g.w.y[player]=g.w.y[ally];const commands=companionCommands(g,'follow');
  expect(commands.some(c=>c.t==='moveTo'&&c.p===1)).toBe(true);expect(g.cur).toBe(0);
+});
+
+it('all six selected maps use actual expedition terrain and party rules',()=>{
+ for(const route of ['meadow','winter','ash','swamp','desert','sunken'] as const){
+  const g=newCompanionTraining({hero:'warrior',ally:'niva',route,difficulty:'normal',seed:2});
+  expect(g.expedition?.route).toBe(route);expect(g.partyRescue).toBe(true);expect(g.partyBond).toBe(true);
+  if(route==='sunken')expect(g.c.map.islands?.length).toBeGreaterThan(0);
+ }
 });

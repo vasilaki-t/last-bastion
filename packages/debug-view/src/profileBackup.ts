@@ -1,3 +1,4 @@
+import {COMPANION_RECORD_KEY,readCompanionRecords,mergeCompanionRecords} from './companionRecords';
 import {STORY_SNAPSHOTS_KEY,readStoryEntries,mergeStoryEntries} from './storySnapshots';
 import {STORY_ROSTER_KEY,readStoryRoster,mergeStoryRoster,rosterWithActive,emptyStoryRoster} from './storyRoster';
 import {STORY_CAMPAIGN_RECORD_KEY,readCampaignRecords,mergeCampaignRecords} from './campaignRecords';
@@ -23,7 +24,7 @@ import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './s
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
 export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,TITAN_GAUNTLET_KEY,REGIONAL_ACADEMY_KEY,
-  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,STORY_ROSTER_KEY,STORY_SNAPSHOTS_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
+  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,STORY_ROSTER_KEY,STORY_SNAPSHOTS_KEY,COMPANION_RECORD_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
 export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
@@ -100,6 +101,7 @@ function canonical(key:BackupKey,raw:string):unknown|null{
     case FIFTH_KEY:return trustedCheckpoint(raw);
     case STORY_ROSTER_KEY:return readStoryRoster(raw,trustedCheckpoint);
     case STORY_SNAPSHOTS_KEY:return readStoryEntries(raw,trustedCheckpoint);
+    case COMPANION_RECORD_KEY:return v.version===1&&Array.isArray(v.records)?{version:1,records:readCompanionRecords(raw)}:null;
   }
 }
 export function exportBackup(s:BackupStore,createdAt=Date.now()):{backup:Backup;skipped:BackupKey[]}{
@@ -179,6 +181,7 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case FRIENDLY_HISTORY_KEY:case PRACTICE_HISTORY_KEY:{const practice=key===PRACTICE_HISTORY_KEY,a=parseDuelHistory(before,practice)!,b=parseDuelHistory(incoming,practice)!,merged=mergeDuelHistory(a,b);historyCount+=merged.filter(r=>!a.some(x=>x.gid===r.gid)).length;result=merged;break;}
       case STORY_ROSTER_KEY:continue;
       case STORY_SNAPSHOTS_KEY:result=mergeStoryEntries(readStoryEntries(before,trustedCheckpoint)!,readStoryEntries(incoming,trustedCheckpoint)!);break;
+      case COMPANION_RECORD_KEY:result={version:1,records:mergeCompanionRecords(readCompanionRecords(before),readCompanionRecords(incoming))};break;
       case FIFTH_KEY:{
         if(before!==null){story='kept';continue;}
         const roster=readStoryRoster(s.getItem(STORY_ROSTER_KEY),trustedCheckpoint),source=src as FifthCheckpoint;
