@@ -5,6 +5,7 @@ import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from '.
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {TITAN_ACADEMY_KEY,titanTrialId,titanTrialRecord,titanTrialWin,titanCheckpoint,type TitanRecords} from './titanAcademy';
 import {TITAN_GAUNTLET_KEY,TITAN_GAUNTLET_ACTIVE_KEY,GAUNTLET_ORDER,GAUNTLET_FULL,GAUNTLET_HP_REST,GAUNTLET_MANA_REST,readGauntlet,gauntletRecords,mergeGauntletRecords,gauntletUnlocked,startGauntlet,nextGauntletBoss,restGauntlet,advanceGauntlet,betterGauntlet,type GauntletRun,type GauntletRecords,type GauntletRest} from './titanGauntlet';
+import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -138,6 +139,7 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
 const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
 function renderMastery() {
+  dispatchEvent(new Event('lb-adventure-refresh'));
   refreshGrandLaunch();refreshTacticLaunch();
   $('profileBackupTitle').textContent=F('Резервная копия профиля','Profile backup');
   $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, отметки Школы тактики, рубежи Великого похода, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, Tactical School marks, Grand Expedition frontiers, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
@@ -3170,7 +3172,7 @@ function updatePrep(e:Event){const input=e.target as HTMLInputElement,box=input.
 }
 for(const id of ['realmPrep','grandJourney']){$(id).addEventListener('change',updatePrep);$(id).addEventListener('click',updatePrep);}
 function loadGrand(){return readGrand(store().getItem(GRAND_KEY));}
-function writeGrand(p:ReturnType<typeof emptyGrand>){if(!canPersistRun())return false;try{const raw=JSON.stringify(p);store().setItem(GRAND_KEY,raw);const ok=store().getItem(GRAND_KEY)===raw;if(ok)refreshGrandLaunch();return ok;}catch{return false;}}
+function writeGrand(p:ReturnType<typeof emptyGrand>){if(!canPersistRun())return false;try{const raw=JSON.stringify(p);store().setItem(GRAND_KEY,raw);const ok=store().getItem(GRAND_KEY)===raw;if(ok){refreshGrandLaunch();dispatchEvent(new Event('lb-adventure-refresh'));}return ok;}catch{return false;}}
 function refreshGrandLaunch(){const b=$('grandBtn'),title=b.querySelector('b'),sub=b.querySelector('small');if(!title||!sub)return;const p=loadGrand(),last=p&&preferredGrand(p);title.textContent=last&&last.trail.legs.length<GRAND_LEGS?F('Продолжить Великий поход','Continue Grand Expedition'):F('Великий поход','Grand Expedition');sub.textContent=last?heroLabelForGrand(last.hero)+' · '+F('Рубежи ','Frontiers ')+last.trail.legs.length+'/6 · '+t(content.difficulty[grandDifficulty(last.trail.tier)].name):F('Шесть рубежей · один герой','Six frontiers · one hero');}
 function heroLabelForGrand(id:string){return t(content.heroes[id]?.name??id);}
 function earnGrand(g:Game){
@@ -3378,7 +3380,7 @@ const storyStarters=[
 ] as const;
 function renderQuickStart(){
   const section=$('quickStart');
-  const show=!fifthMemory&&!savedRun()&&!nextRun()&&!tutDone()&&!readHistory(store().getItem(HISTORY_KEY)).length;
+  const show=!fifthMemory&&!savedRun()&&!savedRun(true)&&!nextRun()&&!readGauntlet(store().getItem(TITAN_GAUNTLET_ACTIVE_KEY))&&!(loadGrand()?.lastHero)&&!tutDone()&&!readHistory(store().getItem(HISTORY_KEY)).length&&!Object.keys(readAcademy(store().getItem(ACADEMY_KEY))).length&&!Object.keys(titanTrialRecord(store().getItem(TITAN_ACADEMY_KEY))).length&&!Object.keys(loadExpedition().heroes).length;
   section.hidden=!show;
   if(!show)return;
   T('quickStartKicker',F('Начало приключения · 7 глав','Start your adventure · 7 chapters'));
@@ -3401,7 +3403,7 @@ function renderQuickStart(){
 $('quickStartModes').onclick=()=>{$('fifthBtn').scrollIntoView({block:'start',behavior:'smooth'});$('fifthBtn').focus({preventScroll:true});};
 addEventListener('lb-menu-refresh',renderQuickStart);
 function refreshStoryLaunch(){
-  renderQuickStart();
+  renderQuickStart();dispatchEvent(new Event('lb-adventure-refresh'));
   const cp=fifthMemory,done=!!cp&&cp.stage>=FIFTH_TOTAL;
   const title=done?F('Пятый удар: итоги кампании','The Fifth Strike: campaign results'):
     cp?F('Продолжить сюжет «Пятый удар»','Continue The Fifth Strike'):F('Играть: сюжет «Пятый удар»','Play The Fifth Strike');
@@ -4141,7 +4143,7 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
 let academyMemory:AcademyRecords={},academyNotice='';
 let activeGauntletFight:GauntletRun|null=null,gauntletFallback:GauntletRun|null|undefined,gauntletBestMemory:GauntletRecords={};
 function readActiveGauntlet(){if(gauntletFallback!==undefined)return gauntletFallback;try{return readGauntlet(store().getItem(TITAN_GAUNTLET_ACTIVE_KEY));}catch{return null;}}
-function writeActiveGauntlet(run:GauntletRun|null){try{if(run)store().setItem(TITAN_GAUNTLET_ACTIVE_KEY,JSON.stringify({version:1,...run}));else store().removeItem(TITAN_GAUNTLET_ACTIVE_KEY);gauntletFallback=undefined;}catch{gauntletFallback=run;academyStorageFailed=true;}}
+function writeActiveGauntlet(run:GauntletRun|null){try{if(run)store().setItem(TITAN_GAUNTLET_ACTIVE_KEY,JSON.stringify({version:1,...run}));else store().removeItem(TITAN_GAUNTLET_ACTIVE_KEY);gauntletFallback=undefined;}catch{gauntletFallback=run;academyStorageFailed=true;}dispatchEvent(new Event('lb-adventure-refresh'));}
 function readGauntletBest(){let saved:GauntletRecords={};try{saved=gauntletRecords(store().getItem(TITAN_GAUNTLET_KEY));}catch{academyStorageFailed=true;}return mergeGauntletRecords(saved,gauntletBestMemory);}
 function writeGauntletBest(scores:GauntletRecords){gauntletBestMemory=scores;try{store().setItem(TITAN_GAUNTLET_KEY,JSON.stringify({version:1,best:scores}));}catch{academyStorageFailed=true;}}
 function launchGauntlet(run:GauntletRun){const boss=nextGauntletBoss(run);if(!boss||run.phase!=='ready')return;academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(titanCheckpoint(run.hero,boss),true,null,true,boss,run);}
@@ -4447,3 +4449,49 @@ $('challengeResume').onclick=async()=>{const b=$('challengeResume') as HTMLButto
 addEventListener('lb-language-change',()=>{if(!$('friendChallengeOv').hidden){const c=friendFields();($('challengeHero') as HTMLSelectElement).innerHTML='';openFriendChallenge(c);}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('friendChallengeOv').hidden){e.preventDefault();e.stopImmediatePropagation();closeFriendChallenge();}},{capture:true});
 queueMicrotask(()=>{if(location.hash)return;const p=new URLSearchParams(location.search),c=parseChallenge(p.get('challenge')),r=parseChallengeResult(p.get('result'));if(c){if(r&&challengeCode(c)===challengeCode(r.challenge))friendOpponent=r;openFriendChallenge(c);}});
+
+
+// A short list of actual checkpoints and a single contextual goal reduces the
+// number of menu decisions, without replacing or starting other modes.
+let guideHeroChoice:string|undefined;
+function currentAdventureGuide(){
+ const history=readHistory(store().getItem(HISTORY_KEY)),profile=loadExpedition(),grand=loadGrand(),story=fifthMemory,defense=savedRun(),expedition=savedRun(true);
+ const preferred=guideHeroChoice??(history[0]?.hero??story?.hero??(grand&&preferredGrand(grand)?.hero)??Object.keys(profile.heroes).sort((a,b)=>heroBuild(profile,b).xp-heroBuild(profile,a).xp)[0]??'warrior');
+ return adventureGuide({defense,expedition,chapter:nextRun(),story,storyTotal:FIFTH_TOTAL,grand:grand?preferredGrand(grand):null,gauntlet:readActiveGauntlet(),preferred,fresh:!$('quickStart').hidden,profile,academy:{...readAcademyOld(),...readAcademyCurrent()},titans:readTitanCurrent(),gauntletBest:readGauntletBest()});
+}
+function adventureLabel(g:AdventureGoal){
+ const hero=t(content.heroes[g.hero].name),n=g.progress??0;
+ switch(g.action){
+ case 'resume-defense':return [F('Продолжить оборону','Resume defense'),hero+F(' · волна ',' · wave ')+n];
+ case 'resume-expedition':return [F('Продолжить поход','Resume expedition'),hero+F(' · волна ',' · wave ')+n];
+ case 'chapter-checkpoint':return [F('К сохранённой главе','Saved chapter'),hero+F(' · глава ',' · chapter ')+n];
+ case 'story':return [F('Продолжить сюжет','Continue story'),hero+' · '+fifthName(n)+F(' · этап ',' · stage ')+(n+1)+'/'+FIFTH_TOTAL];
+ case 'grand':return [n?F('Продолжить Великий поход','Continue Grand Expedition'):F('Великий поход','Grand Expedition'),hero+' · '+n+'/6 '+F('рубежей','frontiers')];
+ case 'gauntlet':return [F('Марафон титанов','Titan gauntlet'),hero+' · '+n+'/5 '+F('боссов','bosses')];
+ case 'expedition':return [F('Новая земля: ','New land: ')+routeName(g.route??'meadow'),hero+' · '+F('постоянный опыт и характеристики','permanent XP and attributes')];
+ case 'academy':return [F('Испытать героя в Академии','Train in the Academy'),hero+' · '+n+'/3 '+F('боссов','bosses')];
+ case 'titans':return [F('Испытания титанов','Titan trials'),hero+' · '+n+'/5 '+F('побед · мастерство','wins · mastery')];
+ case 'new-story':return [F('Начать сюжет','Start the story'),F('Семь глав · обучение в бою','Seven chapters · learn in battle')];
+ }
+}
+function actAdventure(goal:AdventureGoal){
+ const fresh=currentAdventureGuide(),found=[...fresh.active,...(fresh.goal?[fresh.goal]:[])].find(g=>g.action===goal.action&&g.hero===goal.hero&&g.progress===goal.progress&&g.route===goal.route);
+ if(!found){renderAdventureGuide();return;} // never act on a stale checkpoint
+ switch(goal.action){
+ case 'resume-defense':document.getElementById('resumeGo')?.click();break;
+ case 'resume-expedition':realmHero.value=goal.hero;openRealm();$('realmResume').click();break;
+ case 'chapter-checkpoint':document.getElementById('nextGo')?.click();break;
+ case 'story':case 'new-story':openFifth();if(!fifthMemory){fifthHero.value=goal.hero;syncStarterChoice();}break;
+ case 'grand':{const grand=loadGrand(),trail=grand&&grandHero(grand,goal.hero).trail;realmHero.value=goal.hero;if(trail)realmDiff.value=grandDifficulty(trail.tier);openRealm();$('grandJourney').scrollIntoView({block:'start'});break;}
+ case 'expedition':realmHero.value=goal.hero;selectedRoute=goal.route??'meadow';selectedContract=undefined;openRealm();$('realmWorld').setAttribute('open','');renderRealmWorld();$('realmWorld').scrollIntoView({block:'nearest'});break;
+ case 'academy':case 'titans':case 'gauntlet':openAcademy();academyPicker.value=goal.hero;renderAcademy();(goal.action==='gauntlet'?$('titanGauntletPanel'):goal.action==='titans'?$('academyTrials').querySelector<HTMLElement>('[data-titan][data-cleared="0"]')??$('academyTrials'):$('academyTrials').querySelector<HTMLElement>('[data-stage][data-cleared="0"]')??$('academyTrials')).scrollIntoView({block:'nearest'});break;
+ }
+}
+function renderAdventureGuide(){
+ const plan=currentAdventureGuide(),goals=plan.active.length?plan.active:plan.goal?[plan.goal]:[],panel=$('adventureGuide');panel.hidden=!goals.length;if(!goals.length)return;
+ T('adventureGuideTitle',plan.active.length?F('Продолжить приключение','Continue your adventure'):F('Следующее приключение','Next adventure'));
+ T('adventureGuideIntro',plan.active.length?F('Твои сохранённые приключения. Выбери любое, остальные останутся.','Your saved adventures. Choose any; the others stay saved.'):F('Одна ближайшая цель для героя. Все режимы доступны ниже.','One next goal for your hero. All modes are still available below.'));
+ $('adventureGuideActions').replaceChildren(...goals.map(goal=>{const [title,detail]=adventureLabel(goal),b=document.createElement('button'),name=document.createElement('b'),sub=document.createElement('small');b.type='button';b.dataset.adventure=goal.action;b.dataset.hero=goal.hero;name.textContent=title;sub.textContent=detail;b.append(name,sub);b.onclick=()=>actAdventure(goal);return b;}));
+}
+masterySelect.addEventListener('change',()=>{guideHeroChoice=masterySelect.value;renderAdventureGuide();});
+addEventListener('lb-adventure-refresh',renderAdventureGuide);addEventListener('lb-menu-refresh',renderAdventureGuide);addEventListener('lb-language-change',renderAdventureGuide);addEventListener('storage',renderAdventureGuide);renderAdventureGuide();
