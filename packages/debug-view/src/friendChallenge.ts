@@ -6,6 +6,30 @@ export const FRIEND_CHALLENGE_LIMIT=50;
 export type FriendChallenge={version:1;hero:string;difficulty:DifficultyId;route:ExpeditionRouteId;seed:number};
 export type ChallengeScore={wave:number;won:boolean;wall:number;falls:number;ticks:number};
 export type ChallengeRecord={code:string;score:ChallengeScore;at:number};
+// Curated challenges use the existing fixed v1 combat rules. All remain available;
+// spotlight rotates without expiring records, combat power, or access.
+export const LEAGUE_TRIALS=[
+ {code:'v1.warrior.easy.meadow.925221',cup:0,ru:'Первый дозор',en:'First Watch',gold:70},
+ {code:'v1.shaman.easy.winter.925221',cup:0,ru:'Северные духи',en:'Northern Spirits',gold:90},
+ {code:'v1.mirra.easy.swamp.925221',cup:0,ru:'Грозовые топи',en:'Storm Marshes',gold:85},
+ {code:'v1.archer.easy.ash.925221',cup:0,ru:'Огненный рубеж',en:'Ember Frontier',gold:85},
+ {code:'v1.assassin.normal.desert.925221',cup:1,ru:'Тень барханов',en:'Dune Shadow',gold:85},
+ {code:'v1.mage.normal.sunken.925221',cup:1,ru:'Магия мостов',en:'Bridge Magic',gold:80},
+ {code:'v1.paladin.normal.swamp.925221',cup:1,ru:'Последний щит',en:'Last Shield',gold:85},
+ {code:'v1.sokol.normal.meadow.925221',cup:1,ru:'Стальной сокол',en:'Steel Falcon',gold:80},
+ {code:'v1.frostwitch.hard.sunken.925221',cup:2,ru:'Ледяная цитадель',en:'Frozen Citadel',gold:75},
+ {code:'v1.roma.hard.winter.925225',cup:2,ru:'Крюк на перевале',en:'Hook at the Pass',gold:85},
+ {code:'v1.lera.hard.ash.925221',cup:2,ru:'Зов дракона',en:'Dragon Call',gold:75},
+ {code:'v1.engineer.hard.desert.925221',cup:2,ru:'Крепость в песках',en:'Sand Fortress',gold:95},
+] as const;
+export function leagueTrial(code:string){return LEAGUE_TRIALS.find(t=>t.code===code);}
+export function leagueMedal(code:string,score:ChallengeScore|undefined){
+ const t=leagueTrial(code);if(!t||!score)return 0;
+ return score.won?(score.wall>=t.gold?3:2):score.wave>=7?1:0;
+}
+export function leagueProgress(rows:ChallengeRecord[]){return LEAGUE_TRIALS.map(t=>leagueMedal(t.code,rows.find(r=>r.code===t.code)?.score));}
+export function leagueSpotlight(now:number){const week=Math.floor((now-Date.UTC(2026,11,21))/604800000);return LEAGUE_TRIALS[((week%LEAGUE_TRIALS.length)+LEAGUE_TRIALS.length)%LEAGUE_TRIALS.length];}
+
 const integer=(x:unknown,max:number):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=max;
 export function parseChallenge(raw:unknown):FriendChallenge|undefined{
  if(typeof raw!=='string'||raw.length>80)return;
@@ -50,5 +74,7 @@ export function readChallengeRecords(raw:string|null):ChallengeRecord[]{
 export function recordChallenge(rows:ChallengeRecord[],code:string,score:ChallengeScore,at:number){
  if(!parseChallenge(code)||!parseChallengeScore(score)||!integer(at,253402300799999))return rows;
  const prev=rows.find(r=>r.code===code);if(prev&&compareChallenge(prev.score,score)<=0)return rows;
- return [{code,score,at},...rows.filter(r=>r.code!==code)].sort((a,b)=>b.at-a.at).slice(0,FRIEND_CHALLENGE_LIMIT);
+ const merged=[{code,score,at},...rows.filter(r=>r.code!==code)].sort((a,b)=>b.at-a.at);
+ const curated=merged.filter(r=>leagueTrial(r.code)),ordinary=merged.filter(r=>!leagueTrial(r.code));
+ return [...curated,...ordinary.slice(0,FRIEND_CHALLENGE_LIMIT-curated.length)].sort((a,b)=>b.at-a.at);
 }

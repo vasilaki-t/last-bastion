@@ -262,6 +262,8 @@ export const enUi=pairs(`
 Дуэль с другом|Friendly duel
 Испытание друзей|Friend challenge
 Один бой · одинаковый старт · сравни результат|Same battle · equal start · compare scores
+Лига и друзья|League & friends
+12 испытаний · равный старт · сравни результат|12 trials · equal start · compare scores
 С другом или офлайн · равные условия|Friend or offline · fair start
 Играть с друзьями|Play with Friends
 Комната на 2–4 игрока|Room for 2–4 players
