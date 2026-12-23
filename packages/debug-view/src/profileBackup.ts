@@ -4,6 +4,7 @@ import {ARENA_KEY,ARENA_HEROES,ARENA_CUPS,gauntletPending,readArena,type ArenaSa
 import {EXPEDITION_KEY,mergeExpedition,parseExpedition,emptyExpedition} from './expeditionProfile';
 import {ACADEMY_KEY,ACADEMY_V2_KEY,ACADEMY_OLD_KEY,readAcademy} from './academy';
 import {TITAN_ACADEMY_KEY,titanTrialRecord} from './titanAcademy';
+import {TITAN_GAUNTLET_KEY,gauntletRecords,mergeGauntletRecords} from './titanGauntlet';
 import {HISTORY_KEY,HISTORY_LIMIT,appendRun,readHistory} from './history';
 import {RECORDS_KEY,readPersonalRecords,mergePersonalRecords} from './recordData';
 import {FIFTH_KEY,readFifth,type FifthCheckpoint} from './fifthStrike';
@@ -15,7 +16,7 @@ import {FRIEND_CHALLENGE_KEY,readChallengeRecords,recordChallenge} from './frien
 import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './storyReplayRecords';
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
-export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,
+export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,TITAN_GAUNTLET_KEY,
   HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
@@ -79,6 +80,7 @@ function canonical(key:BackupKey,raw:string):unknown|null{
       const version=key===ACADEMY_OLD_KEY?1:key===ACADEMY_V2_KEY?2:3;
       return v.version===version&&object(v.best)?{version,best:readAcademy(raw)}:null;
     }
+    case TITAN_GAUNTLET_KEY:return v.version===1&&object(v.best)?{version:1,best:gauntletRecords(raw)}:null;
     case TITAN_ACADEMY_KEY:return v.version===1&&object(v.best)?{version:1,best:titanTrialRecord(raw)}:null;
     case FRIEND_CHALLENGE_KEY:return v.version===1&&Array.isArray(v.records)?{version:1,records:readChallengeRecords(raw)}:null;
     case HISTORY_KEY:return v.version===1&&Array.isArray(v.runs)?{version:1,runs:readHistory(raw)}:null;
@@ -150,6 +152,7 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case ACADEMY_OLD_KEY:case ACADEMY_V2_KEY:case ACADEMY_KEY:{
         const v=key===ACADEMY_OLD_KEY?1:key===ACADEMY_V2_KEY?2:3;result={version:v,best:minMerge(readAcademy(before),readAcademy(incoming))};break;
       }
+      case TITAN_GAUNTLET_KEY:result={version:1,best:mergeGauntletRecords(gauntletRecords(before),gauntletRecords(incoming))};break;
       case TITAN_ACADEMY_KEY:result={version:1,best:minMerge(titanTrialRecord(before),titanTrialRecord(incoming))};break;
       case FRIEND_CHALLENGE_KEY:{const a=readChallengeRecords(before),p=readChallengeRecords(incoming);let records=a;for(const r of p)records=recordChallenge(records,r.code,r.score,r.at);historyCount+=records.filter(r=>!a.some(x=>x.code===r.code)).length;result={version:1,records};break;}
       case HISTORY_KEY:{const a=readHistory(before),p=readHistory(incoming);let merged=a;for(const row of p)merged=appendRun(merged,row);historyCount=merged.filter(r=>!a.some(x=>x.id===r.id)).length;result={version:1,runs:merged.slice(0,HISTORY_LIMIT)};break;}
