@@ -10,6 +10,7 @@ import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {AUTO_TRAIN_KEY,nextTrainingCommand} from './trainingGuide';
 import {planPermanentStats} from './permanentAllocation';
+import {purchasePreview} from './purchasePreview';
 import {HERO_LEAGUE_TRIALS,heroLeagueTrial,heroLeagueMedal,heroLeagueProgress} from './heroLeague';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
@@ -1674,7 +1675,7 @@ function renderShop() {
   const shopItem = (i: typeof content.items[number]) => {
     const lv = g.hero.itemLevels[i.id] ?? 1, up = i.levels && owned(i.id);
     const plan = !up && i.recipe ? g.recipePlan(i,keep) : null;
-    const price = up ? (lv < i.levels!.max ? i.levels!.upgradeCost[lv - 1] : null) : plan ? plan.cost : g.itemPrice(i);
+    const purchase=purchasePreview(g,i,keep),price=purchase.cost;
     const title = up ? `${i.name} → ур. ${Math.min(lv + 1, i.levels!.max)}` : i.name;
     const info = `${i.element ? ELEM_NAME[i.element] + ' · ' : ''}${tierName[i.tier ?? 1]}${i.recipe ? 'из: ' + i.recipe.components.map(c => `<span class="ci">${itemIcon(c, g.item(c)!.tier)}</span>${g.item(c)!.name}`).join(' + ') + '. ' : ''}${i.id === RETURN_SCROLL ? `К бастиону за ${RETURN_CHANNEL.toLocaleString(displayLocale())} с. Движение и урон прерывают. Перезарядка ${RETURN_COOLDOWN} с · до ${i.stack} в стопке${g.scrollBelt?F(' · отдельный подсумок '+g.returnScrolls()+'/'+i.stack,' · separate pouch '+g.returnScrolls()+'/'+i.stack):''}` : i.consumable ? 'расходник' : modsText(i.mods as Record<string, number>)}${BOOTS.has(i.id) ? ' · скорость только от лучшей пары' : ''}${i.active ? '. Активный' : ''}`;
     const replaced = plan?.use.length === 1 && i.recipe?.components.length === 1 && plan.use[0] === i.recipe.components[0] ? g.item(plan.use[0]) : undefined;
@@ -1682,7 +1683,10 @@ function renderShop() {
     const lostBonus = replaced ? Object.fromEntries(Object.entries(replaced.mods ?? {}).filter(([k, v]) => ((i.mods as Record<string, number> | undefined)?.[k] ?? 0) < v).map(([k, v]) => [k, v])) : {};
     const warning = lostActive || Object.keys(lostBonus).length ? `<em class="rdy">При замене: ${lostActive ? 'пропадёт активное умение' : 'часть бонусов исходного предмета снизится'}</em>` : '';
     const upgrade = up && lv < i.levels!.max ? `<em>На следующем уровне: ${modsText(i.levels!.perLevel)}</em>` : '';
-    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}`, price, i.id!==RETURN_SCROLL||!g.scrollBelt||g.returnScrolls()<(i.stack??1));
+    const reason=purchase.block?{maxed:F('Все уровни куплены','All levels bought'),unique:F('Уже есть уникальный предмет','Unique item already owned'),stack:F('Стопка заполнена','Stack is full'),boots:F('Уже есть обувь: улучшите или продайте её','Boots owned: upgrade or sell them'),slots:F('Нет свободного слота для результата','No free slot for the result')}[purchase.block]:'';
+    const recipeDetails=plan?'<em class="purchaseBreakdown" data-recipe-total="'+purchase.cost+'">'+escapeHtml(F('Полная цена: ','Total cost: ')+purchase.cost+F(' з. = сборка ',' g = assembly ')+purchase.fee+F(' + недостающие части ',' + missing parts ')+purchase.missing)+(purchase.use.length?' · '+escapeHtml(F('Будут использованы: ','Will consume: ')+purchase.use.map(id=>t(g.item(id)?.name??id)).join(', ')):'')+'</em>':'';
+    const slotDetails=reason?'<em class="purchaseBlock">'+escapeHtml(reason)+'</em>':purchase.destination==='backpack'?'<em class="purchaseBreakdown">'+escapeHtml(F('Предмет попадёт в рюкзак ','Item goes to backpack ')+purchase.packed+'/'+PACK_SLOTS)+'</em>':plan?'<em class="purchaseBreakdown">'+F('После покупки: ','After purchase: ')+purchase.equipped+'/'+ITEM_SLOTS+' · '+F('рюкзак ','backpack ')+purchase.packed+'/'+PACK_SLOTS+'</em>':'';
+    return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}${recipeDetails}${slotDetails}`, price, !purchase.block);
   };
   const previewGain=(choice:QuickBuyChoice)=>{
     const specs:readonly [keyof QuickBuyChoice['delta'],string,string,number][]=[
