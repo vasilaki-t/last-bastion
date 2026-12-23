@@ -2,7 +2,7 @@
 // so a whole enemy type is one InstancedMesh (one draw call). Original designs, no external assets.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {HUNT_BOSS_NAMES} from '@lb/content';
+import {HUNT_BOSS_NAMES,CRYSTAL_WARDEN_NAMES} from '@lb/content';
 import { bossModel, summonGeo, variantAdornment } from './beasts';
 import { buildMerged, buildRig, ENEMY_LOOKS, HERO_LOOKS } from './chibi';
 
@@ -32,7 +32,7 @@ export function enemyModel(type: string, color: number): THREE.BufferGeometry {
   const body: Part[] = [[at(cyl(0.55, 0.7, 1.05), 0, 1.07, 0), color], [at(new THREE.IcosahedronGeometry(0.48, 0), 0, 1.85, 0.05), dark], ...legs];
   const eyes: Part[] = [[at(new THREE.BoxGeometry(0.12, 0.08, 0.05), -0.16, 1.93, 0.44), 0xffe24a], [at(new THREE.BoxGeometry(0.12, 0.08, 0.05), 0.16, 1.93, 0.44), 0xffe24a]];
   if (ENEMY_LOOKS[type]) {
-    const hunt=HUNT_BOSS_NAMES[type as keyof typeof HUNT_BOSS_NAMES];const base=buildMerged(ENEMY_LOOKS[type],9), detail=hunt?build([[-.46,0,.46].map(x=>[at(new THREE.OctahedronGeometry(.17,0),x,2.85-Math.abs(x)*.30,0),hunt.color] as Part)].flat()):variantAdornment(type);
+    const hunt=(HUNT_BOSS_NAMES[type as keyof typeof HUNT_BOSS_NAMES]??CRYSTAL_WARDEN_NAMES[type as keyof typeof CRYSTAL_WARDEN_NAMES]);const base=buildMerged(ENEMY_LOOKS[type],9), detail=hunt?build([[-.46,0,.46].map(x=>[at(new THREE.OctahedronGeometry(.17,0),x,2.85-Math.abs(x)*.30,0),hunt.color] as Part)].flat()):variantAdornment(type);
     if(!detail)return base;
     const combined=mergeGeometries([base,detail])!;base.dispose();detail.dispose();return combined;
   }

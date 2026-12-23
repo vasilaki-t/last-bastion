@@ -212,6 +212,11 @@ export const HERO_LOOKS: Record<string, Look> = {
   chronist: { eye: 0x4ab8e0, skin: 0xf1c7a0, body: 0x2a3a9a, trim: 0xd8b04a, accent: 0x9ae0ff, hair: 0xe0e0ea, head: 'tall', weapon: 'hourglass', robe: true, helm: 0x6a4a2a, brim: 0x2a9aa0, hem: 0xd8b04a, sleeves: true, fringe: true },
 };
 export const ENEMY_LOOKS: Record<string, Look> = {
+  prism_sentinel:{eye:0xe1ffff,skin:0x7cbdcf,body:0x244f69,trim:0x8bf0ff,accent:0x64d6ee,hair:0x31586c,head:'helmet',weapon:'hammer',offhand:'kite',pauldron:0xa5e8f2,helm:0x60b5d4,shield:0x416a8a,emblem:0x64d6ee},
+  mirror_weaver:{eye:0xf5d6ff,skin:0xc09bde,body:0x493147,trim:0xf0cef9,accent:0xd9a4fa,hair:0x735587,head:'antlers',weapon:'staff',robe:true,cape:0x8661a8,hem:0xd9a4fa,sleeves:true,long:true},
+  glacier_lancer:{eye:0xc9ffff,skin:0x90bcdb,body:0x233f68,trim:0xb7ecff,accent:0xf2ffff,hair:0xd5e9ed,head:'horned',weapon:'spear',cape:0x527cb3,boots:0x293c59,pauldron:0xb1e9f6,helm:0x6087b6,horn:0xb7ecff},
+  amethyst_oracle:{eye:0xf3d9ff,skin:0x9875bd,body:0x352552,trim:0xb782e8,accent:0x9266e8,hair:0x695085,head:'skullhood',weapon:'staff',robe:true,cape:0x654d99,hem:0xc49bea,sleeves:true,long:true},
+
   iron_colossus:{eye:0xffc057,skin:0x8c99aa,body:0x344357,trim:0xc8d8ea,accent:0xffa640,hair:0x2a303c,head:'helmet',weapon:'hammer',offhand:'kite',pauldron:0x8baabd,helm:0x627b91,shield:0x44576b,emblem:0xffa640},
   venom_broodmother:{eye:0xd6ff76,skin:0x66a849,body:0x25493a,trim:0x8bbc4f,accent:0xc4fd59,hair:0x384320,head:'antlers',weapon:'staff',robe:true,cape:0x385b32,hem:0xaadd55,sleeves:true,long:true},
   ember_judge:{eye:0xffbf40,skin:0xad6142,body:0x582f37,trim:0xf0a84a,accent:0xff7b35,hair:0x493132,head:'horned',weapon:'sword',robe:true,cape:0x923e29,hem:0xe77b35,pauldron:0xe88c45},

@@ -380,6 +380,7 @@ export const enUi=pairs(`
 Тренировочная победа, без наград.|Practice victory, no rewards.
 `);
 export const enFragments=pairs(`
+Хрустальные хранители|Crystal Wardens
 титаны v20|titans v20
 Второй стиль на арене через|Second Arena style in
 В меню|Main Menu

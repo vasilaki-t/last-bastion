@@ -1,5 +1,5 @@
 import { FLAG, KIND, SUMMON_TYPES, type Game } from '@lb/core';
-import {HUNT_BOSS_NAMES} from '@lb/content';
+import {HUNT_BOSS_NAMES,CRYSTAL_WARDEN_NAMES} from '@lb/content';
 import { HERO_LOOKS, ENEMY_LOOKS, type Look } from './chibi';
 
 type Ctx=CanvasRenderingContext2D;
@@ -139,7 +139,7 @@ function lookPerson(c:Ctx,L:Look){
   weapon(c,L);
 }
 function bossBody(c:Ctx,t:string){
-  const hunt=HUNT_BOSS_NAMES[t as keyof typeof HUNT_BOSS_NAMES];if(hunt){lookPerson(c,ENEMY_LOOKS[t]);const glow='#'+hunt.color.toString(16).padStart(6,'0');for(const x of [-.70,0,.70])jewel(c,x,-1.14+Math.abs(x)*.24,.11,glow);return;}
+  const hunt=(HUNT_BOSS_NAMES[t as keyof typeof HUNT_BOSS_NAMES]??CRYSTAL_WARDEN_NAMES[t as keyof typeof CRYSTAL_WARDEN_NAMES]);if(hunt){lookPerson(c,ENEMY_LOOKS[t]);const glow='#'+hunt.color.toString(16).padStart(6,'0');for(const x of [-.70,0,.70])jewel(c,x,-1.14+Math.abs(x)*.24,.11,glow);return;}
 
   if(t==='siege_breaker'||t==='bog_matron'||t==='storm_regent'){
     const L=ENEMY_LOOKS[t];lookPerson(c,L);

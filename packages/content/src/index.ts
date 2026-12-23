@@ -205,3 +205,4 @@ export { BOSS_VARIANT_IDS, pickBossVariant } from './bossRoster';
 export {crystalHeroPressure,CRYSTAL_HERO_FACTORS,sairaSoloPressure,alchemistSoloPressure,expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,regionalV25Factor,regionalV27Factor,EXPEDITION_HARD_V27,EXPEDITION_REGION_V25,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
 
 export {HUNT_BOSS_IDS,HUNT_BOSS_NAMES,HUNT_REPLACEMENTS,huntBossRoster,huntReplacement,type HuntBossId} from './huntBosses';
+export {CRYSTAL_WARDEN_IDS,CRYSTAL_WARDEN_NAMES,CRYSTAL_WARDEN_REPLACEMENT,crystalWardenRoster,crystalWardenReplacement,crystalWardenPressure,crystalWardenBossScale,type CrystalWardenId} from './crystalWardens';
