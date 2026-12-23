@@ -19,3 +19,6 @@ export function frontierGate(seed:number,wave:number,open:readonly number[]):num
  if(!open.length)return;const key=(Math.imul(seed|0,0x45d9f3b)^Math.imul(wave,0x9e3779b9))>>>0;
  return open[key%open.length];
 }
+
+// A paid, single-use obstacle at an eligible gate, before a non-boss wave.
+export const FIELD_WORK_COST=130, FIELD_WORK_COUNT=6, FIELD_WORK_SLOW=.45, FIELD_WORK_SECONDS=8;

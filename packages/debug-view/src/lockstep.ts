@@ -53,6 +53,7 @@ function readCommand(raw:unknown,player:number):Command|undefined {
       if(!['balanced','assault','guardian'].includes(a.style as string)||!integer(a.reserve,0,2))return;
       out={t:c.t,config:{style:a.style,reserve:a.reserve}};break;
     }
+    case 'fieldWork':if(!integer(c.gate,0,15)||!integer(c.wave,3,10))return;out={t:c.t,gate:c.gate,wave:c.wave};break;
     case 'boon':if(!integer(c.i,0,10))return;out={t:c.t,i:c.i};break;
     case 'builderNext':case 'guard':case 'dodge':case 'callWave':case 'returnScroll':out={t:c.t};break;
     default:return;

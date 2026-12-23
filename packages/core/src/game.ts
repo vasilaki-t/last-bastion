@@ -16,7 +16,7 @@ import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
 import {evaluateContract,contractTier,partyContract,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
-import {frontierOrder,frontierGate,type WaveObjective} from './frontierOrders';
+import {frontierOrder,frontierGate,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,type WaveObjective} from './frontierOrders';
 import {emptyFeatFacts,type HeroFeatFacts} from './heroFeats';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
@@ -55,6 +55,7 @@ type CommandBody =
   | { t: 'bastion'; plaza?: boolean; upgrade: BastionUpgrade } // at the Bastion
   | { t: 'guard' }
   | { t: 'tower'; plaza?: boolean; kind: TowerKind } | { t: 'towerUp'; plaza?: boolean } // towers, bought at the Bastion
+  | { t: 'fieldWork'; gate:number; wave:number }
   | { t: 'boon'; i: number }; // pick one of the offered «Дары»
 export type TowerKind = 'arrow' | 'fire' | 'ice' | 'poison';
 export type BastionUpgrade = 'hp' | 'armor' | 'dps' | 'repair';
@@ -68,6 +69,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
   | { t: 'boonOffer'; options: string[] } | { t: 'boonPicked'; id: string } | { t: 'thunder'; x: number; y: number; r: number }
+  | { t:'fieldWorkBuilt';gate:string;wave:number;cost:number } | {t:'fieldWorkTriggered';gate:string;wave:number;count:number}
   | { t: 'waveCleared'; wave: number }
   | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string; objective?: WaveObjective; frontierGate?:string }
   | { t: 'speed'; v: number }
@@ -142,7 +144,7 @@ export const RAID_OPENING_SECONDS=2.75, RAID_OPENING_DAMAGE=1.25;
 export const RAID_HEAL_RESERVE=.18,RAID_HEAL_AURA_RATE=.0035,RAID_HEAL_PULSE=.04;
 export const BROOD_WINDUP=1.8,BROOD_ENGAGE=18,BROOD_BREAK_SHARE=.03,BROOD_REWARDED_GROUPS=2;
 type BroodState={children:{id:number;gen:number}[];rewarded:number;until:number;damage:number};
-interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
+interface Spawn { at: number; type: number; gate: number; elite: boolean; screened?:1; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
 
 export class Game {
   private readonly review=new BattleReview();
@@ -157,6 +159,7 @@ export class Game {
   private rng: Rng;
   private projectiles: Projectile[] = [];
   private queue: Spawn[] = [];
+  private paidFieldWork:{wave:number;gate:number}|null=null;
   private cmds: Command[] = [];
   events: GameEvent[] = [];
 
@@ -859,7 +862,7 @@ export class Game {
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
       for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
     }
-    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);
+    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);if(this.expedition?.fieldWorks===1){mix(23122605);if(this.paidFieldWork){mix(this.paidFieldWork.wave);mix(this.paidFieldWork.gate);}for(const [i,s] of this.queue.entries())if(s.screened===1){mix(i);mix(s.gate);put(s.at);}for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.w.kind[i]===KIND.enemy&&this.w.slowT[i]>0){mix(i);put(this.w.slowT[i]);put(this.w.slow[i]);}}
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
@@ -928,6 +931,7 @@ export class Game {
       else if (c.t === 'guard') this.buyGuard();
       else if (c.t === 'tower') this.buildTower(c.kind, c.plaza);
       else if (c.t === 'towerUp') this.upgradeTowers(c.plaza);
+      else if(c.t==='fieldWork')this.buyFieldWork(c.gate,c.wave);
       else if (c.t === 'boon') { if (this.boonOffer) this.pickBoon(this.boonOffer, c.i); }
       else if (c.t === 'learn') { if (learn(this.hero, c.key, this.c)) this.events.push({ t: 'learned', key: c.key, level: this.hero.skills[c.key] }); }
     }
@@ -998,6 +1002,17 @@ export class Game {
     const gate=frontierGate(this.seed,wave,this.waveOpenGateIndices(wave));if(gate===undefined)return;
     return {...order,gate,gateId:this.c.map.gates[gate].id};
   }
+  fieldWorkForecast(){
+    const wave=this.wave+1;
+    if(this.expedition?.fieldWorks!==1||this.state!=='playing'||wave<3||wave>this.lastWave||E.isBossWave(wave,this.c.economy))return;
+    const gates=this.waveOpenGateIndices(wave);
+    return {wave,gates,paid:this.paidFieldWork?.wave===wave?this.paidFieldWork.gate:null,cost:FIELD_WORK_COST,affordable:this.gold>=FIELD_WORK_COST};
+  }
+  private buyFieldWork(gate:number,wave:number){
+    const f=this.fieldWorkForecast();
+    if(!f||wave!==f.wave||f.paid!==null||!f.affordable||!Number.isInteger(gate)||!f.gates.includes(gate))return;
+    this.gold-=FIELD_WORK_COST;this.paidFieldWork={wave,gate};this.events.push({t:'fieldWorkBuilt',wave,gate:this.c.map.gates[gate].id,cost:FIELD_WORK_COST});
+  }
   nextWaveObjective(): WaveObjective | undefined {
     return this.state === 'playing' && (this.endless || this.wave < this.lastWave)
       ? this.frontierWaveOrder()?.formation??this.waveObjective(this.wave + 1) : undefined;
@@ -1031,7 +1046,7 @@ export class Game {
     this.waveBastionHp = this.w.hp[this.bastionId]; this.waveDeaths = 0; this.waveSpawnedTick = -1; this.waveClearTick = -1;
     const w = ++this.wave;
     this.nextWaveIn = w < this.lastWave || this.endless ? this.diff.waveInterval : Infinity;
-    const open = this.waveOpenGateIndices(w);
+    const open = this.waveOpenGateIndices(w), queueStart=this.queue.length;
     const pool = this.enemyTypes.map((id, i) => ({ i, d: c.enemies[id] })).filter(e => !e.d.boss && e.d.fromWave <= w);
     const total = pool.reduce((a, e) => a + e.d.weight, 0);
     const ee = this.diff.extraEliteEvery;
@@ -1081,6 +1096,11 @@ export class Game {
       pushSpawn(bossType);
       if (c.enemies[chosen].boss !== bw) this.queue[this.queue.length - 1].bossAs = bw;
     }
+    if(this.expedition?.fieldWorks===1&&this.paidFieldWork?.wave===w){
+      const gate=this.paidFieldWork.gate;
+      let count=0;for(const spawn of this.queue.slice(queueStart)){if(count>=FIELD_WORK_COUNT)break;if(spawn.gate!==gate||c.enemies[this.enemyTypes[spawn.type]].boss||spawn.bossAs!==undefined)continue;spawn.screened=1;count++;}
+      this.paidFieldWork=null;this.events.push({t:'fieldWorkTriggered',wave:w,gate:c.map.gates[gate].id,count});
+    }
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
     this.events.push({ t: 'waveStarted', wave: w, objective, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id,...(order?{frontierGate:order.gateId}:{}) });
   }
@@ -1117,6 +1137,7 @@ export class Game {
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
       aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1, hard: 0, hardArmor: 0 };
+    if(s.screened===1&&this.expedition?.fieldWorks===1&&!boss&&!home)this.applySlow(id,FIELD_WORK_SLOW,FIELD_WORK_SECONDS);
   }
   /** Spawns a unit next to (x, y) that continues along the same road (boss summons). */
   private spawnBeside(type: string, x: number, y: number, gate: number, wp: number, elite: boolean) {
