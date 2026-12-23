@@ -15,7 +15,7 @@ import {TITAN_GAUNTLET_KEY,TITAN_GAUNTLET_ACTIVE_KEY,GAUNTLET_ORDER,GAUNTLET_FUL
 import {GAUNTLET_SHARE_PARAM,gauntletShareLink,parseGauntletShare,parseGauntletShareInput,compareGauntletShare,type GauntletShare} from './titanGauntletShare';
 import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
-import {AUTO_TRAIN_KEY,nextTrainingCommand} from './trainingGuide';
+import {AUTO_TRAIN_KEY,nextTrainingCommand,storyGrowthOpportunity} from './trainingGuide';
 import {AUTO_SCROLL_KEY,autoScrollEligible,scrollSupplyCommand} from './scrollSupply';
 import {planPermanentStats} from './permanentAllocation';
 import {purchasePreview} from './purchasePreview';
@@ -2065,23 +2065,47 @@ function statButtons() {
   return (['str', 'agi', 'int'] as const).map(st =>
     `<button data-pt="${st}">${STAT_NAME[st]} +${content.stats.spareStatAmount}</button>`).join('');
 }
-let growKey = '';
-function renderGrow() {
-  if(game?.academy){$('grow').hidden=true;return;}
-  const g = game!, h = g.hero, tiers = (h.def.talents ?? []).map((_, i) => i).filter(i => canPickTalent(h, i, g.c));
-  const key = h.points + '|' + tiers.join(',') + '|' + h.level + '|' + JSON.stringify(h.skills);
-  if (key === growKey) return; growKey = key;
-  const t = tiers[0];
-  let html = '';
-  if (t !== undefined) html += `<b>Талант ${g.c.stats.talentLevels[t]} ур.</b>` + h.def.talents![t].map((x, k) => `<button data-tal="${t}:${k}">${x.name}</button>`).join('');
-  if (h.points > 0 && !skillsMaxed(h) && KEYS.every(k => !canLearn(h, k, g.c)))
-    html += '<b>Вложить очко</b>' + statButtons();
-  $('grow').innerHTML = html; $('grow').hidden = !html;
+let growKey='',growGame:Game|null=null,storyGrowOpen=false;
+function renderGrow(){
+  const g=game!;const button=$('fifthGrowth'),panel=$('grow');
+  if(growGame!==g){growGame=g;growKey='';storyGrowOpen=false;}
+  const story=fifth?.g===g&&!g.academy;
+  if(g.academy){panel.hidden=true;button.hidden=true;return;}
+  const h=g.hero,choice=storyGrowthOpportunity(g);
+  const tier=choice.tier>=0?choice.tier:undefined;
+  const spare=story?choice.spare:choice.spare&&!skillsMaxed(h);
+  const available=tier!==undefined||spare;
+  const unsafe=story&&(dodgeWarning(g)||!g.w.alive[g.heroId]||g.state!=='playing'||paused||!!shopOpen||mapExpanded);
+  if(!available||unsafe)storyGrowOpen=false;
+  button.hidden=!story||!available||unsafe;
+  if(story&&available){
+    T('fifthGrowth',tier!==undefined?F(`Талант ${g.c.stats.talentLevels[tier]} ур.`,`Talent lv. ${g.c.stats.talentLevels[tier]}`):F('Очки характеристик','Attribute points'));
+    button.setAttribute('aria-expanded',String(storyGrowOpen));
+  }
+  const key=[h.points,tier,h.level,JSON.stringify(h.skills),story,storyGrowOpen,displayLocale()].join('|');
+  if(key!==growKey){
+    growKey=key;
+    let html='';
+    if(tier!==undefined)html+=`<b>${F('Талант ','Talent ')}${g.c.stats.talentLevels[tier]} ${F('ур.','lv.')}</b>`+
+      h.def.talents![tier].map((x,k)=>`<button data-tal="${tier}:${k}">${escapeHtml(t(x.name))}</button>`).join('');
+    if(spare)html+='<b>'+F('Вложить очко','Spend a point')+'</b>'+statButtons();
+    if(story&&html)html+='<button type="button" data-grow-close="1">'+F('Вернуться к бою','Back to battle')+'</button>';
+    panel.innerHTML=html;
+  }
+  panel.hidden=!available||story&&!storyGrowOpen;
 }
-$('grow').addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button'); if (!b || !game) return;
-  if (b.dataset.tal) { const [t, k] = b.dataset.tal.split(':').map(Number); sendCmd({ t: 'talent', tier: t, choice: k as 0 | 1 }); }
-  if (b.dataset.pt) sendCmd({ t: 'pointToStat', stat: b.dataset.pt as 'str' | 'agi' | 'int' });
+$('fifthGrowth').onclick=()=>{
+  if(!game||fifth?.g!==game||$('fifthGrowth').hidden||dodgeWarning(game)||shopOpen||paused)return;
+  storyGrowOpen=!storyGrowOpen;renderGrow();
+};
+$('grow').addEventListener('click',e=>{
+  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button'),g=game;if(!b||!g)return;
+  const story=fifth?.g===g;
+  if(b.dataset.growClose){storyGrowOpen=false;renderGrow();return;}
+  if(story&&(dodgeWarning(g)||!g.w.alive[g.heroId]||paused||shopOpen||!storyGrowOpen))return;
+  if(b.dataset.tal){const [tier,k]=b.dataset.tal.split(':').map(Number);if(canPickTalent(g.hero,tier,g.c)&&(k===0||k===1))sendCmd({t:'talent',tier,choice:k});}
+  if(b.dataset.pt&&['str','agi','int'].includes(b.dataset.pt)&&g.hero.points>0)sendCmd({t:'pointToStat',stat:b.dataset.pt as 'str'|'agi'|'int'});
+  if(story){storyGrowOpen=false;renderGrow();}
 });
 
 let dangerGame:Game|null=null,dangerTick=-1,dangerAtHero=false;

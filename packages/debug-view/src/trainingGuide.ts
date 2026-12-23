@@ -11,3 +11,11 @@ export function nextTrainingCommand(g:Game):Command|undefined{
  const tier=(h.def.talents??[]).findIndex((_,i)=>canPickTalent(h,i,g.c));
  if(tier>=0){const choice=h.def.talents![tier].findIndex(t=>!!t.ability&&(h.skills[t.ability.key]??0)>0);return {t:'talent',tier,choice:choice===1?1:0};}
 }
+
+/** Manual growth choices; independent of automatic training and usable in story. */
+export function storyGrowthOpportunity(g:Game){
+ const h=g.hero;
+ const tier=(h.def.talents??[]).findIndex((_,i)=>canPickTalent(h,i,g.c));
+ const spare=h.points>0&&h.def.abilities.every(a=>!canLearn(h,a.key,g.c));
+ return {tier,spare};
+}
