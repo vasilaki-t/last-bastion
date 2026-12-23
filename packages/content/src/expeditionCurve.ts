@@ -54,6 +54,11 @@ export const EXPEDITION_REGION_V25:Readonly<Record<string,Readonly<Record<string
 export function regionalV25Factor(route:string|undefined,difficulty:string):number|undefined{
  const old=heroBalanceSoloFactor(route,difficulty);return old===undefined?undefined:old*(EXPEDITION_REGION_V25[difficulty]?.[route??'meadow']??1);
 }
+/** Keep all other tiers unchanged; calibrate the hard plateau by region. */
+export const EXPEDITION_HARD_V27:Readonly<Record<string,number>>={meadow:1.015,winter:.98,ash:1.025,swamp:1.02,desert:1.04,sunken:1.015};
+export function regionalV27Factor(route:string|undefined,difficulty:string):number|undefined{
+ const old=regionalV25Factor(route,difficulty);return old===undefined?undefined:old*(difficulty==='hard'?(EXPEDITION_HARD_V27[route??'meadow']??1):1);
+}
 export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number,regionalHell=false){
  const peak=regionalHell&&gear&&regionalHellCurve(route,difficulty)?EXPEDITION_HELL_REGIONAL_PEAK[route??'meadow']:(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
  const factor=override??(route==='sunken'&&gear?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1,k=Math.min(1,Math.max(0,(wave-3)/7));
