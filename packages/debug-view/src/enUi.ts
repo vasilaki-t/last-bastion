@@ -1,6 +1,10 @@
 // Front-end labels and message fragments. Save data and game events retain stable IDs.
 const pairs=(source:string):Record<string,string>=>Object.fromEntries(source.trim().split('\n').filter(Boolean).map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)];}));
 export const enUi=pairs(`
+Настройки ниже относятся только к классической обороне. Выбор героя начинает новый бой.|These settings only apply to classic defense. Choosing a hero starts a new battle.
+Выбери героя, сложность и волны|Choose a hero, difficulty and waves
+Испытай каждого героя · 17 боссов|Train every hero · 17 bosses
+Равный старт · сравни результат|Equal start · compare your result
 Уходи от топота и бей после спада брони.|Dodge the stomp and strike after the armor fades.
 Сначала лекари, затем босс. Береги массовые умения.|Healers first, then the boss. Save your area skills.
 Выходи из отмеченной зоны. В конце судья ускоряется.|Leave the marked area. The judge speeds up at low health.

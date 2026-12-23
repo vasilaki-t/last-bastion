@@ -89,6 +89,7 @@ import {parseBuildCode,encodeBuildCode,buildCodeBudget,applyBuildCode} from './b
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, runReviewForHistory, skillUsageForHistory, type RunEntry, type Mode } from './history';
+import {readClassicLobbyPlan} from './classicLobby';
 import {relayTransport,readRelayUrl,listRelayRooms,type ListedRelayRoom} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,LEAGUE_TRIALS,leagueTrial,leagueMedal,leagueProgress,leagueSpotlight,type FriendChallenge,type ChallengeScore} from './friendChallenge';
@@ -1249,9 +1250,15 @@ function hostId(): string { if (transport?.lead) return transport.lead; const id
 function groupDefenseLabel(id:string){
  const h=expeditionHeroesV3[id];return h?.abilities.some(partyBarrierAbility)?F('Щит союзника','Ally barrier'):'';
 }
+function classicLobbyPlan(){return readClassicLobbyPlan({difficulty:selectValue('diff'),waves:wavesOn(),endless:($('endless') as HTMLInputElement).checked,adaptive:adaptOn()})??{difficulty:'normal' as const,waves:50 as const,endless:false,adaptive:false};}
+function renderClassicLobby(ps:NetPeer[],host:string){
+ const box=$('coopClassicSettings');box.hidden=lobbyExpedition;if(box.hidden)return;const own=transport?.me===host,lock=ps.some(p=>!!(p.state.lobby as {ready?:boolean})?.ready),remote=ps.find(p=>p.id===host)?.state.lobby as {classic?:ReturnType<typeof classicLobbyPlan>}|undefined,plan=own?classicLobbyPlan():readClassicLobbyPlan(remote?.classic);
+ $('coopClassicHost').hidden=!own;T('coopClassicSummary',plan?F('Оборона · ','Defense · ')+t(content.difficulty[plan.difficulty]?.name??'')+' · '+(plan.endless?F('Бесконечный режим','Endless'):plan.waves+F(' волн',' waves'))+(plan.adaptive?F(' · подстройка',' · adaptive'):''):F('Ведущий выбирает условия боя.','Host sets the battle conditions.'));
+ if(own){const d=$('coopClassicDiff') as HTMLSelectElement;if(!d.options.length)d.innerHTML=diffOptions;const current=classicLobbyPlan(),w=$('coopClassicWaves') as HTMLSelectElement;if(d.value!==current.difficulty)d.value=current.difficulty;if(w.value!==String(current.waves))w.value=String(current.waves);($('coopClassicEndless') as HTMLInputElement).checked=classicLobbyPlan().endless;($('coopClassicAdaptive') as HTMLInputElement).checked=classicLobbyPlan().adaptive;for(const id of ['coopClassicDiff','coopClassicWaves','coopClassicEndless','coopClassicAdaptive'])($(id) as HTMLInputElement).disabled=lock;}
+}
 function renderLobby() {
   if (!transport) return;
-  const ps = lobbyPeers().sort(byLead), host = hostId();
+  const ps = lobbyPeers().sort(byLead), host = hostId();renderClassicLobby(ps,host);
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
     return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '')+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
   const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
@@ -1287,7 +1294,7 @@ function renderLobby() {
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
-function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition,...(transport?.kind==='relay'&&transport.me===hostId()&&invitePublic?{listed:true}:{}), ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
+function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition,...(transport?.kind==='relay'&&transport.me===hostId()&&invitePublic?{listed:true}:{}),...(!lobbyExpedition&&transport?.me===hostId()?{classic:classicLobbyPlan()}:{}), ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
 function onPeers(peers: NetPeer[]) {
   if (net && game?.state === 'playing') { net.receive(peers); return; }
   renderLobby();
@@ -1409,7 +1416,7 @@ async function openCoop(realm:boolean) {
   if(transport && realm!==lobbyExpedition)leaveRoom();
   lobbyExpedition=realm;
   $('coopMission').hidden=!realm;$('coopMission').textContent=realm?F('Выберите комнату. План задаёт ведущий.','Choose a room. The host selects the mission.'):'';
-  $('coopTitle').textContent=realm?'Поход с друзьями':'Кооператив';
+  $('coopTitle').textContent=realm?'Поход с друзьями':'Кооператив';$('coopClassicSettings').hidden=true;
   $('coopOv').hidden = false; $('coopList').innerHTML = ''; $('roomLeave').hidden=!transport;
   if (transport) { lobbyPublish(); renderLobby(); return; }
   if (!inClaude() && !location.hash.includes('coop-local')) {
@@ -1428,6 +1435,10 @@ $('coopBtn').onclick=()=>void openCoop(inviteIsExpedition());
 if(parseInvite()) setTimeout(()=>$('coopBtn').click(),0);
 $('coopHero').innerHTML = Object.entries(content.heroes).map(([id, h]) => `<option value="${id}">${escapeHtml(h.name)} · ${ROLE[id]?.[0] ?? ''}</option>`).join('');
 $('coopHero').addEventListener('change', () => { lobbyHero = ($('coopHero') as HTMLSelectElement).value; lobbyReady=false;lobbyAccepted='';lobbyPublish(); renderLobby(); });
+for(const [local,main] of [['coopClassicDiff','diff'],['coopClassicWaves','wavesSel'],['coopClassicEndless','endless'],['coopClassicAdaptive','adapt']] as const)$(local).addEventListener('change',()=>{
+ if(!transport||transport.me!==hostId()||lobbyExpedition||lobbyPeers().some(p=>!!(p.state.lobby as {ready?:boolean})?.ready)){renderLobby();return;}
+ const a=$(local) as HTMLInputElement,b=$(main) as HTMLInputElement;if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change'));lobbyPublish();renderLobby();
+});
 $('coopReady').onclick = () => {const plan=hostGroupPlan(),size=lobbyPeers().length;if(lobbyExpedition&&(size<2||!canAcceptPlan(plan)))return;lobbyReady = !lobbyReady;lobbyReconfirmUntil=0;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan,size):''; lobbyPublish(); renderLobby(); };
 $('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
 $('coopStart').onclick = () => doCoopStart();
@@ -1435,7 +1446,8 @@ function doCoopStart() {
   if (!transport || transport.me !== hostId() || game) return;
   const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan,ps.length);
   if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
-  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignHeroTuning:true,campaignDifficultyRevision:true,
+  const classic=readClassicLobbyPlan((ps.find(p=>p.id===hostId())?.state.lobby as {classic?:unknown}|undefined)?.classic)??classicLobbyPlan();
+  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff:classic.difficulty,endless:classic.endless,adaptive:classic.adaptive,waves:classic.waves,campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
     if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,groupCurve:1,scrollBelt:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};
@@ -2119,13 +2131,14 @@ $('stSkip').onclick = e => { e.stopPropagation(); endScene(); };
 $('storyOv').addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) return; $('stNext').click(); });
 /** New run or next chapter: the prologue (first time) and the chapter's opening, once each. */
 function storyOnStart(ch: number, hero: string, endless: boolean) {
-  if (!settings.story) return;
+  // Co-op has a shared clock. Never cover combat controls with a local cutscene.
+  if (!settings.story || net) return;
   if (endless) { tip(story.endless, 4); return; }
   const seen = storySeen(), lines: [string, string][] = [], keys: string[] = [];
   if (ch === 1 && !seen.has('prologue')) { lines.push(...story.prologue); keys.push('prologue');
     const h = content.heroes[hero], why = story.heroes[hero]; if (h && why) lines.push(['narrator', `${h.name}: ${why}`]); }
   const sc = story.chapters[String(ch)]; if (sc && !seen.has(`c${ch}i`)) { lines.push(...sc.intro); keys.push(`c${ch}i`); }
-  if (lines.length) window.setTimeout(() => playScene(lines, keys), 350);
+  const origin=game;if(lines.length)window.setTimeout(()=>{if(game===origin&&game?.state==='playing'&&!net)playScene(lines,keys);},350);
 }
 /** End screen: the chapter's victory scene in a few lines, and after the last chapter the epilogue. */
 function storyOnEnd(g: Game, won: boolean) {
@@ -2135,7 +2148,7 @@ function storyOnEnd(g: Game, won: boolean) {
   if (!show) return;
   $('endStory').innerHTML = sc.win.map(([who, t]) => { const sp = story.speakers[who]; return `<p class="${sp?.name ? '' : 'nar'}">${sp?.name ? `<b>${sp.name.split(' ').pop()}:</b> ` : ''}${escapeHtml(t)}</p>`; }).join('');
   markSeen(`c${g.chapter.id}w`);
-  if (!chapters.some(c => c.id === g.chapter.id + 1) && !storySeen().has('epilogue')) window.setTimeout(() => playScene(story.epilogue, ['epilogue']), 1200);
+  if (!net&&!chapters.some(c => c.id === g.chapter.id + 1) && !storySeen().has('epilogue')) window.setTimeout(() => {if(game===g&&g.state==='won'&&!net)playScene(story.epilogue,['epilogue']);},1200);
 }
 function renderStoryLog() {
   const seen = storySeen(), sc = allScenes().filter(x => seen.has(x.key));
@@ -3403,13 +3416,15 @@ function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 
 // ---------- interface icons (SVG instead of emoji) ----------
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');
 const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
+menuAction('defenseBtn','shield','Оборона Бастиона','Выбери героя, сложность и волны');
+$('defenseBtn').onclick=()=>{$('defensePanel').scrollIntoView({block:'start',behavior:'smooth'});$('diff').focus({preventScroll:true});};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
 menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');refreshGrandLaunch();
-menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 8 боссов');
+menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 17 боссов');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
 menuAction('tacticBtn','arena','Школа тактики','11 задач · изучите сильные стороны героев');refreshTacticLaunch();
 menuAction('friendlyBtn','arena','Дуэль с другом','С другом или офлайн · равные условия');
-menuAction('friendChallengeBtn','arena','Лига и друзья','12 испытаний · равный старт · сравни результат');
+menuAction('friendChallengeBtn','arena','Лига и друзья','Равный старт · сравни результат');
 menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
 menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
 menuAction('cfg2','gear','Настройки','Графика, звук и игра');
