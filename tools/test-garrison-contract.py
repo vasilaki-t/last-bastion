@@ -24,5 +24,13 @@ with sync_playwright() as p:
  pg.evaluate("()=>__g().nextWaveIn=.05")
  pg.wait_for_function("()=>__g().expeditionContract().garrison.waves.length===1")
  assert '1/2' in goal.inner_text()
+ assert ('Жди волну' if locale=='ru-RU' else 'Await wave') in goal.inner_text()
+ # The ninth wave leaves one opportunity with one credit, not yet failed.
+ pg.evaluate("()=>{const g=__g();g.wave=9;g.nextWaveIn=1e6}")
+ pg.wait_for_function("()=>document.querySelector('#realmContractGoal').textContent.includes(" + repr('последний шанс' if locale=='ru-RU' else 'last chance') + ")")
+ pg.evaluate("()=>{const g=__g();g.wave=10}")
+ pg.wait_for_function("()=>__g().expeditionContract().failed&&document.querySelector('#realmContractGoal').classList.contains('failed')")
+ assert pg.evaluate("()=>__g().state")=='playing'
+
  assert not errs,errs
  print(w,locale,'two paid guards; actual started wave credits garrison',flush=True);b.close()

@@ -24,7 +24,7 @@ export type BuildFacts={towerKinds:number;towerLevel:number;player:number;equipm
 function validBuildFacts(b:BuildFacts|undefined):b is BuildFacts{
  return !!b&&Number.isInteger(b.towerKinds)&&b.towerKinds>=0&&b.towerKinds<=4&&Number.isInteger(b.towerLevel)&&b.towerLevel>=0&&b.towerLevel<=5&&Array.isArray(b.equipment)&&b.equipment.length>=1&&b.equipment.length<=4&&Number.isInteger(b.player)&&b.player>=0&&b.player<b.equipment.length&&b.equipment.every(e=>Number.isInteger(e.items)&&e.items>=0&&e.items<=9&&Number.isInteger(e.reforged)&&e.reforged>=0&&e.reforged<=e.items);
 }
-export type ContractFacts={cleared:number;won:boolean;lost:boolean;deaths:number;camps:number;bastionHealth:number;party?:PartyFacts;build?:BuildFacts;recon?:{captured:number;total:number;closed:boolean};interceptor?:{waves:number[]};siegeEconomy?:{farmClosed:boolean;eligible:boolean};repairs?:number;garrison?:{guards:number;waves:number[]}};
+export type ContractFacts={cleared:number;won:boolean;lost:boolean;deaths:number;camps:number;bastionHealth:number;party?:PartyFacts;build?:BuildFacts;recon?:{captured:number;total:number;closed:boolean};interceptor?:{waves:number[]};siegeEconomy?:{farmClosed:boolean;eligible:boolean};repairs?:number;garrison?:{guards:number;waves:number[];remaining?:number}};
 export type ContractProgress=ContractFacts&{id:ContractId;tier:ContractTier;completed:boolean;failed:boolean;met:boolean};
 export function evaluateContract(id:ContractId,tier:ContractTier,f:ContractFacts):ContractProgress {
  const keep=id==='warden'||id==='champion',alive=id==='undying'||id==='champion',camp=id==='scout'||id==='champion';
@@ -35,8 +35,9 @@ export function evaluateContract(id:ContractId,tier:ContractTier,f:ContractFacts
  const economyMet=id!=='siegeEconomy'||f.siegeEconomy?.farmClosed===true&&f.siegeEconomy?.eligible===true&&f.bastionHealth>=SIEGE_ECONOMY_HEALTH;
  const repairMet=id!=='repairBudget'||Number.isInteger(f.repairs)&&f.repairs!>=0&&f.repairs!<=REPAIR_BUDGET;
  const garrisonMet=id!=='garrison'||Array.isArray(f.garrison?.waves)&&f.garrison.waves.every(w=>Number.isInteger(w)&&w>=1&&w<=10)&&new Set(f.garrison.waves).size>=GARRISON_WAVES;
+ const garrisonImpossible=id==='garrison'&&!garrisonMet&&Number.isInteger(f.garrison?.remaining)&&f.garrison!.remaining!>=0&&new Set(f.garrison?.waves??[]).size+f.garrison!.remaining!<GARRISON_WAVES;
  const met=garrisonMet&&repairMet&&economyMet&&partyMet&&buildMet&&reconMet&&interceptMet&&(!keep||f.bastionHealth>=WARDEN_HEALTH)&&(!alive||f.deaths===0)&&(!camp||f.camps>=1);
- return {...f,id,tier,met,completed:f.won&&!f.lost&&f.cleared>=10&&met,failed:f.lost||(id==='repairBudget'&&!repairMet)||(id==='recon'&&f.recon?.closed===true&&!reconMet)||(alive&&f.deaths>0)||(f.won&&(!met||f.cleared<10))};
+ return {...f,id,tier,met,completed:f.won&&!f.lost&&f.cleared>=10&&met,failed:f.lost||garrisonImpossible||(id==='repairBudget'&&!repairMet)||(id==='recon'&&f.recon?.closed===true&&!reconMet)||(alive&&f.deaths>0)||(f.won&&(!met||f.cleared<10))};
 }
 export function contractUnlocked(id:ContractId,medals:ContractMedals):boolean {
  return id!=='champion'||BASE_CONTRACTS.every(c=>(medals[c]??0)>=1);

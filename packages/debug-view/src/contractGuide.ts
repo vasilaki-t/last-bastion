@@ -1,5 +1,5 @@
 import {type ContractProgress,WARDEN_HEALTH,SIEGE_ECONOMY_HEALTH,REPAIR_BUDGET,GARRISON_GUARDS,FORTIFIER_KINDS,ARSENAL_ITEMS} from '@lb/core';
-export type ContractNext='failed'|'completed'|'win'|'maintain'|'repair'|'survey'|'camp'|'build'|'upgrade'|'gear'|'reforge'|'party'|'intercept'|'stopRepair'|'guard';
+export type ContractNext='failed'|'completed'|'win'|'maintain'|'repair'|'survey'|'camp'|'build'|'upgrade'|'gear'|'reforge'|'party'|'intercept'|'stopRepair'|'guard'|'waitGuard';
 /** An explanation of the next unmet real condition; never awards progress or buys anything. */
 export function contractNext(p:ContractProgress,autoRepair=false):ContractNext{
  if(p.completed)return 'completed';
@@ -8,7 +8,7 @@ export function contractNext(p:ContractProgress,autoRepair=false):ContractNext{
  if(p.id==='siegeEconomy'&&p.bastionHealth<SIEGE_ECONOMY_HEALTH)return 'repair';
  if(p.met)return ['warden','undying','champion','watch','siegeEconomy','repairBudget'].includes(p.id)?'maintain':'win';
  if((p.id==='warden'||p.id==='champion'||p.id==='watch')&&p.bastionHealth<WARDEN_HEALTH)return 'repair';
- if(p.id==='garrison')return (p.garrison?.guards??0)<GARRISON_GUARDS?'guard':'maintain';
+ if(p.id==='garrison')return (p.garrison?.guards??0)<GARRISON_GUARDS?'guard':'waitGuard';
  if(p.id==='recon')return 'survey';
  if(p.id==='interceptor')return 'intercept';
  if(p.id==='scout'||p.id==='champion'&&p.camps<1)return 'camp';

@@ -16,7 +16,7 @@ it('counts only actual started waves with at least two living paid guards; repla
   }throw new Error('wave not cleared '+wave);
  };
  hire();expect(contractNext(g.expeditionContract()!)).toBe('guard');clear(1);expect(g.expeditionContract()?.garrison?.waves).toEqual([]);
- hire();clear(2);expect(g.expeditionContract()?.garrison?.waves).toEqual([2]);
+ hire();expect(contractNext(g.expeditionContract()!)).toBe('waitGuard');clear(2);expect(g.expeditionContract()?.garrison?.waves).toEqual([2]);
  const guard=[...g.guards.keys()][0];g.damage(guard,1e9,-1);expect(g.guards.size).toBe(1);clear(3);expect(g.expeditionContract()?.garrison?.waves).toEqual([2]);
  hire();clear(4);expect(g.expeditionContract()?.garrison?.waves).toEqual([2,4]);expect(contractNext(g.expeditionContract()!)).toBe('win');
 });
@@ -33,4 +33,17 @@ it('new contract and old regular saves replay without changing combat state',asy
   const g=new Game(meta.seed,meta.hero,undefined,meta);track(g,meta);g.push({t:'callWave'});g.run(140);persist(true);
   const r=await resume(()=>{},true);expect(r?.expedition?.contract).toBe(contract);expect(r?.stateHash()).toBe(g.stateHash());expect(r?.expeditionContract()?.garrison).toEqual(g.expeditionContract()?.garrison);clearSave(true);
  }
+});
+
+it('marks impossible garrison early without ending the fight, and remains compatible with old facts',()=>{
+ const base={cleared:8,won:false,lost:false,deaths:0,camps:0,bastionHealth:.5};
+ expect(evaluateContract('garrison',2,{...base,garrison:{guards:2,waves:[],remaining:2}}).failed).toBe(false);
+ expect(evaluateContract('garrison',2,{...base,garrison:{guards:2,waves:[],remaining:1}}).failed).toBe(true);
+ expect(evaluateContract('garrison',2,{...base,garrison:{guards:2,waves:[1],remaining:1}}).failed).toBe(false);
+ expect(evaluateContract('garrison',2,{...base,garrison:{guards:0,waves:[1,2],remaining:0}}).failed).toBe(false);
+ expect(evaluateContract('garrison',2,{...base,garrison:{guards:0,waves:[]}}).failed).toBe(false);
+ const g=new Game(47,'warrior',undefined,{expedition:e});
+ g.wave=8;expect(g.expeditionContract()?.garrison?.remaining).toBe(2);expect(g.expeditionContract()?.failed).toBe(false);
+ g.wave=9;expect(g.expeditionContract()?.garrison?.remaining).toBe(1);expect(g.expeditionContract()?.failed).toBe(true);
+ expect(g.state).toBe('playing');
 });
