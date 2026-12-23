@@ -157,11 +157,11 @@ it('careless heavy/quick spam no longer wins the entire tournament, while planne
  }
 });
 
-it('migrates the old five-hero profile without changing its active duel and creates 17 independent arena profiles',()=>{
+it('migrates the old five-hero profile without changing its active duel and creates independent arena profiles for all new heroes',()=>{
  const original=freshArena();original.heroes.lera=beginDuel('lera',purchaseGear(original.heroes.lera,'vest'));
  const legacy={version:1,hero:'lera',heroes:Object.fromEntries(['warrior','archer','ravna','mirra','lera'].map(id=>[id,original.heroes[id as ArenaHero]]))};
  const migrated=readArena(JSON.stringify(legacy));
- expect(Object.keys(migrated.heroes)).toHaveLength(22);
+ expect(Object.keys(migrated.heroes)).toHaveLength(Object.keys(ARENA_HEROES).length);
  expect(migrated.heroes.lera).toEqual(original.heroes.lera);
  expect(migrated.heroes.roma).toEqual(freshArena().heroes.roma);
  migrated.heroes.roma=purchaseGear(migrated.heroes.roma,'blade');

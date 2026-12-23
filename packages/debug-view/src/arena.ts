@@ -24,11 +24,13 @@ export const ARENA_HEROES = {
   vera: {"name":"Вера","nameEn":"Vera","role":"Натиск и щит","roleEn":"Charge and shield","hp":115,"damage":14,"range":1,"group":"front","skill":"Таран","alt":"Разворот щита"},
   sokol: {"name":"Сокол","nameEn":"Sokol","role":"Точные дальние удары","roleEn":"Precise ranged strikes","hp":96,"damage":11,"range":3,"group":"agile","skill":"Перекрёстный залп","alt":"Отскок сокола"},
   niva: {"name":"Нива","nameEn":"Niva","role":"Роща и поддержка","roleEn":"Grove and support","hp":103,"damage":12,"range":2,"group":"magic","skill":"Сила рощи","alt":"Живые лозы"},
+  alchemist: {name:'Кайрен',nameEn:'Kairen',role:'Ослабляет и защищается',roleEn:'Weakens foes and guards',hp:104,damage:12,range:2,group:'magic',skill:'Катализатор',alt:'Эликсир стойкости'},
 } as const;
 export type ArenaHero = keyof typeof ARENA_HEROES;
 type ArenaSkill = {bonus:number;reach?:number;advance?:number;retreat?:number;push?:number;pull?:boolean;defend?:boolean;pierce?:boolean;heal?:number;drain?:number;restore?:number;root?:boolean;interrupt?:boolean;lowBonus?:number;guardBonus?:number};
 type ArenaSkillEntry = {nameEn:string;hint:string;hintEn:string;effect:ArenaSkill};
 const EXPANDED_STYLES:Partial<Record<ArenaHero,readonly [ArenaSkillEntry,ArenaSkillEntry]>> = {
+  alchemist:[{nameEn:'Catalyst',hint:'Разряд на три клетки: пробивает стойку и отнимает 2 силы.',hintEn:'Piercing three-cell blast drains 2 stamina.',effect:{bonus:6,reach:1,pierce:true,drain:2}},{nameEn:'Guarding Elixir',hint:'Ответный удар под защитой, восстанавливает 9 ОЗ.',hintEn:'Guarded counterstrike restores 9 HP.',effect:{bonus:4,defend:true,heal:9}}],
   mage: [{"nameEn":"Rune Blast","hint":"Разряд на три клетки, пробивает защиту.","hintEn":"Piercing blast with three-cell reach.","effect":{"bonus":7,"reach":1,"pierce":true}},{"nameEn":"Fire Seal","hint":"Сильный удар на две клетки, лишает врага сил.","hintEn":"Powerful two-cell strike drains enemy stamina.","effect":{"bonus":11,"drain":3}}],
   assassin: [{"nameEn":"Shadow Step","hint":"Выпад на две клетки и удар, враг теряет силы.","hintEn":"Dash from two cells and drain enemy stamina.","effect":{"bonus":9,"reach":1,"advance":1,"drain":2}},{"nameEn":"Backstab","hint":"Пробивает стойку, особенно силён против защищающегося врага.","hintEn":"Pierces guard; extra damage against guarding foes.","effect":{"bonus":7,"pierce":true,"guardBonus":7}}],
   paladin: [{"nameEn":"Radiant Blade","hint":"Удар с восстановлением 10 ОЗ.","hintEn":"Strike that restores 10 HP.","effect":{"bonus":6,"heal":10}},{"nameEn":"Sacred Shield","hint":"Удар под защитой и восстановление 6 ОЗ.","hintEn":"Guarded strike that restores 6 HP.","effect":{"bonus":3,"defend":true,"heal":6}}],

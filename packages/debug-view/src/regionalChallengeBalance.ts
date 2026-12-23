@@ -26,5 +26,6 @@ const factors:Record<string,readonly [number,number,number,number]>={
  vera: [2.1,2.3,2.4,2.6],
  sokol: [2.9,3.3,3.7,3.8],
  niva: [3.7,4.0,4.9,5.1],
+ alchemist:[2.9,3.5,4.1,5.0],
 };
 export function regionalScaling(hero:string,tier:RegionalTier){const i=REGIONAL_TIERS.indexOf(tier)-1,hp=i<0?1:factors[hero]?.[i]??1;return {hp,damage:Math.round((.9*hp+.1)*100)/100};}

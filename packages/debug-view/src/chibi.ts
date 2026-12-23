@@ -186,6 +186,7 @@ export function buildMerged(L: Look, q = 10): THREE.BufferGeometry {
 
 // Matched to the owner's hand-drawn portraits (assets/heroes).
 export const HERO_LOOKS: Record<string, Look> = {
+  alchemist:{eye:0x98d94b,skin:0xe2bd91,body:0x53664d,trim:0xc8ae79,accent:0x9be843,hair:0x463323,head:'goggles',weapon:'staff',back:'pack',apron:0x69573d,boots:0x37342d,sleeves:true,robe:true,hem:0xb59f6e},
   vera: { eye:0xd4a350,skin:0xd39c83,body:0x94492f,trim:0xe0ad64,accent:0xffdc87,hair:0x3b2220,head:'band',weapon:'spear',offhand:'kite',cape:0x5e332c,shield:0x8a3b2e,emblem:0xffdc87,fringe:true },
   sokol: { eye:0x89d2c4,skin:0xd0ac88,body:0x3d5361,trim:0x775647,accent:0xbde4ec,hair:0x261c20,head:'hood',weapon:'bow',back:'quiver',cape:0x293841,boots:0x774c36 },
   niva: { eye:0x81cf72,skin:0xedbf91,body:0x416543,trim:0xd9b065,accent:0xf6e3a3,hair:0x937255,head:'antlers',weapon:'staff',robe:true,hem:0xbeb470,sleeves:true,braid:true,cape:0x214f3a },

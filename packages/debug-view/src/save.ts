@@ -1,3 +1,4 @@
+import {CURRENT_BUILD as BUILD,isCurrentRosterBuild} from './saveFingerprint';
 // Run save/resume by command log: the core is deterministic (seeded RNG, fixed tick, command-driven),
 // so a run is fully described by its seed, options and the commands with the tick they were issued on.
 import { content, farm, legacyDifficulty, expeditionDifficulty, expeditionHeroes, BOSS_VARIANT_IDS, type Content } from '@lb/content';
@@ -18,11 +19,7 @@ export const legacyContent:Content = {
   items:content.items.filter(i=>!ADDED_ITEM_IDS.includes(i.id)),
   enemies:Object.fromEntries(Object.entries(content.enemies).filter(([id])=>!BOSS_VARIANT_IDS.includes(id))),
 };
-function fingerprint() {
-  const s = 'chapters-10' + JSON.stringify(content) + JSON.stringify(farm) + JSON.stringify(expeditionDifficulty) + JSON.stringify(expeditionHeroes);
-  let h = 2166136261; for(let i=0;i<s.length;i++) {h^=s.charCodeAt(i);h=Math.imul(h,16777619);} return h>>>0;
-}
-const BUILD = fingerprint(), PRE_DODGE=3682988999, PRE_HERO_TUNING=2178102133, PRE_BALANCE=269835977, PRE_MOBILITY=3940331526, PRE_TRADE=472358521, SOLO=3525110928, CLASSIC=556047840, PREVIOUS=1595832183, ORIGINAL=2613699486;
+const PRE_DODGE=3682988999, PRE_HERO_TUNING=2178102133, PRE_BALANCE=269835977, PRE_MOBILITY=3940331526, PRE_TRADE=472358521, SOLO=3525110928, CLASSIC=556047840, PREVIOUS=1595832183, ORIGINAL=2613699486;
 
 /** localStorage when the page may use it, else an in-memory stand-in (the cloud copy below then carries the run). */
 const memStore = new Map<string, string>();
@@ -94,14 +91,14 @@ export function clearSave(realm = false,challenge=false) { store().removeItem(sa
 export function stopTracking() { meta = null; game = null; cmds = []; }
 
 export function savedRun(realm=false,challenge=false): (SaveData & { compatible: boolean }) | null {
-  try { const raw = store().getItem(saveKey(realm,challenge)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)||challenge!== (!!d.expedition?.friendChallenge)) return null; if(challenge&&(!realm||d.build!==BUILD||d.legacyBalance||d.endless||d.adaptive||d.carry||d.expeditionHeroTuning===false||!challengeSpecFromRun(d.seed,d.hero,d.difficulty,d.expedition)||readExpedition(d.expedition,1)?.friendChallenge!==d.expedition?.friendChallenge))return null; return { ...d, legacyBalance:(d.build!==BUILD && d.build!==PRE_DODGE && d.build!==PRE_HERO_TUNING) || d.legacyBalance===true, compatible: d.build === BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
+  try { const raw = store().getItem(saveKey(realm,challenge)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || !Object.hasOwn(content.heroes,d.hero) || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)||challenge!== (!!d.expedition?.friendChallenge)) return null; if(challenge&&(!realm||!isCurrentRosterBuild(d.build,d.hero)||d.legacyBalance||d.endless||d.adaptive||d.carry||d.expeditionHeroTuning===false||!challengeSpecFromRun(d.seed,d.hero,d.difficulty,d.expedition)||readExpedition(d.expedition,1)?.friendChallenge!==d.expedition?.friendChallenge))return null; return { ...d, legacyBalance:(!isCurrentRosterBuild(d.build,d.hero) && d.build!==PRE_DODGE && d.build!==PRE_HERO_TUNING) || d.legacyBalance===true, compatible: isCurrentRosterBuild(d.build,d.hero) || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
 }
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
 export async function resume(onProgress: (k: number) => void,realm=false,challenge=false): Promise<Game | null> {
   const d = savedRun(realm,challenge); if (!d || !d.compatible) return null;
   const legacyBalance=d.legacyBalance===true;
-  const currentTerrain=d.build===BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING;
-  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true,campaignDifficultyRevision:d.campaignDifficultyRevision===true, expeditionHeroTuning:(d.build===BUILD || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
+  const currentTerrain=isCurrentRosterBuild(d.build,d.hero) || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING;
+  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true,campaignDifficultyRevision:d.campaignDifficultyRevision===true, expeditionHeroTuning:(isCurrentRosterBuild(d.build,d.hero) || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
   // Saves written before campaign terrain routing must reproduce their historical direct orders.
   g.campaignTerrainThroughTick=d.campaignTerrainThroughTick??d.tick;
   g.campaignHealingThroughTick=d.campaignHealingThroughTick??d.tick;

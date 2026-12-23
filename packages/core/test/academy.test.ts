@@ -5,8 +5,8 @@ import {FifthBattle} from '../../debug-view/src/fifthStrike';
 import {ACADEMY_BOSSES,ACADEMY_HEROES,ACADEMY_LIMIT,academyCheckpoint,academyId,academyWin,readAcademy,academyMerge,academyHistory} from '../../debug-view/src/academy';
 
 describe('Academy independent hero trials',()=>{
- it('plays all 22 heroes against all three real bosses with fixed legal loadouts and no campaign checkpoint',()=>{
-  expect(ACADEMY_HEROES).toHaveLength(22);
+ it('plays all 23 heroes against all three real bosses with fixed legal loadouts and no campaign checkpoint',()=>{
+  expect(ACADEMY_HEROES).toHaveLength(Object.keys(content.heroes).length);
   for(const h of ACADEMY_HEROES) for(const stage of ACADEMY_BOSSES){
    const p=academyCheckpoint(h,stage),before=JSON.stringify(p),b=new FifthBattle(p,true,true),g=b.g,id=b.boss!.id;
    expect(g.academy).toBe(true);expect(g.c.map.trainingArena).toBe(academyCourt(stage).trainingArena);expect(g.hero.def).toEqual(campaignHeroesV4[h]);

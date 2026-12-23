@@ -42,7 +42,7 @@ describe('combat art roster',()=>{
           outputs.set(id,JSON.stringify(sprite.ops));
         }
       }
-      expect(outputs.size).toBe(35);expect(new Set(outputs.values()).size).toBe(35);
+      const expected=Object.keys(content.heroes).length+new Set([...Object.keys(content.enemies).filter(id=>content.enemies[id].boss),...HUNT_BOSS_IDS]).size;expect(outputs.size).toBe(expected);expect(new Set(outputs.values()).size).toBe(expected);
       const game=new Game(123,'warrior',undefined,{coop:['warrior','mage','niva','mirra']});
       const drawn:HTMLCanvasElement[]=[];
       const ctx=new Proxy({}, {get:(_,prop)=>prop==='drawImage'?(img:HTMLCanvasElement)=>drawn.push(img):()=>{},set:()=>true}) as CanvasRenderingContext2D;

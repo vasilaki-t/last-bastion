@@ -9,8 +9,8 @@ const next={...prev,roles:1 as const};
 function create(hero:string,revised=true){const g=new Game(219,hero,undefined,{expedition:revised?next:prev});g.nextWaveIn=1e6;return g;}
 function cast(g:Game,k:'Q'|'W'|'E'|'R'){g.hero.skills[k]=1;g.mana=g.maxMana();g.push({t:'cast',key:k});g.step();expect(g.events.some(e=>e.t==='cast'&&e.key===k)).toBeTruthy();g.events.length=0;}
 afterEach(()=>clearSave(true));
-it('third raid roster covers all 22 and preserves the prior revision and campaign',()=>{
- expect(Object.keys(expeditionHeroesV3)).toHaveLength(22);
+it('third raid roster covers all current heroes and preserves the prior revision and campaign',()=>{
+ expect(Object.keys(expeditionHeroesV3)).toHaveLength(Object.keys(content.heroes).length);
  expect(validateContent({...content,heroes:expeditionHeroesV3})).toEqual([]);
  for(const id of Object.keys(content.heroes)){
   expect(create(id).hero.def).toBe(expeditionHeroesV3[id]);expect(create(id,false).hero.def).toBe(expeditionHeroesV2[id]);

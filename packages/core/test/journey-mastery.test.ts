@@ -68,7 +68,7 @@ it('awards Titan Academy mastery once per boss and one full-series seal for each
    expect(journeyProgress(p,hero,{titans:records})).toEqual(progress);
   }
  }
- expect(Object.keys(records)).toHaveLength(110);
+ expect(Object.keys(records)).toHaveLength(Object.keys(content.heroes).length*HUNT_BOSS_IDS.length);
  const stored=titanTrialRecord(JSON.stringify({version:1,best:records}));expect(stored).toEqual(records);
  const bad={[titanTrialId('warrior',HUNT_BOSS_IDS[0])]:180001,[titanTrialId('warrior',HUNT_BOSS_IDS[1])]:-1};
  expect(journeyProgress(p,'warrior',{titans:bad}).titans).toBe(0);

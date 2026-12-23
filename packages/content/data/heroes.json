@@ -9734,5 +9734,492 @@
    "bastion_aegis"
   ],
   "element": "fire"
- }
+ },
+  "alchemist": {
+    "name": "Кайрен",
+    "primary": "int",
+    "base": {
+      "str": 16,
+      "agi": 15,
+      "int": 24
+    },
+    "growth": {
+      "str": 1.02,
+      "agi": 0.82,
+      "int": 2.15
+    },
+    "baseHp": 235,
+    "baseMana": 115,
+    "baseDamage": 22,
+    "attackInterval": 1.55,
+    "range": 7.2,
+    "moveSpeed": 5.35,
+    "baseArmor": 2,
+    "skillOrder": [
+      "R",
+      "Q",
+      "E",
+      "W"
+    ],
+    "element": "poison",
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "alchemist_flask",
+        "kind": "active",
+        "maxLevel": 10,
+        "target": "direction",
+        "cooldown": [
+          4.6,
+          4.6,
+          4.6,
+          4.6,
+          4.6,
+          4.6,
+          4.6,
+          4.6,
+          4.6,
+          4.6
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          220,
+          330,
+          440,
+          550,
+          660,
+          770,
+          880,
+          990,
+          1100,
+          1210
+        ],
+        "avgTargets": 4,
+        "botUse": "target",
+        "botRadius": 9,
+        "range": 12,
+        "effects": [
+          {
+            "type": "projectiles",
+            "count": 1,
+            "spread": 0,
+            "speed": 17,
+            "range": 12,
+            "amount": "damage",
+            "explodeRadius": 4.2,
+            "hitRadius": 0.85,
+            "slow": 0.25,
+            "slowDuration": 2
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "alchemist_corrode",
+        "kind": "active",
+        "maxLevel": 10,
+        "target": "cluster",
+        "cooldown": [
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9
+        ],
+        "mana": [
+          65,
+          65,
+          65,
+          65,
+          65,
+          65,
+          65,
+          65,
+          65,
+          65
+        ],
+        "damage": [
+          95,
+          150,
+          205,
+          260,
+          315,
+          370,
+          425,
+          480,
+          535,
+          590
+        ],
+        "avgTargets": 4,
+        "botUse": "aoe",
+        "botRadius": 6,
+        "range": 10,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 5.0,
+            "amount": "damage"
+          },
+          {
+            "type": "curse",
+            "radius": 5.0,
+            "armor": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ],
+            "duration": 6
+          },
+          {
+            "type": "slow_area",
+            "radius": 5.0,
+            "amount": 0.3,
+            "duration": 3
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "alchemist_elixir",
+        "kind": "active",
+        "maxLevel": 10,
+        "target": "self",
+        "cooldown": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14
+        ],
+        "mana": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          75
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "avgTargets": 2,
+        "botUse": "defend",
+        "botRadius": 0,
+        "effects": [
+          {
+            "type": "heal_self",
+            "amount": [
+              130,
+              158,
+              186,
+              214,
+              242,
+              270,
+              298,
+              326,
+              354,
+              382
+            ]
+          },
+          {
+            "type": "shield",
+            "amount": [
+              90,
+              120,
+              150,
+              180,
+              210,
+              240,
+              270,
+              300,
+              330,
+              360
+            ],
+            "duration": 4
+          },
+          {
+            "type": "zone",
+            "atCaster": true,
+            "radius": 4.7,
+            "duration": 5,
+            "tick": 0.5,
+            "heal": [
+              20,
+              26,
+              32,
+              38,
+              44,
+              50,
+              56,
+              62,
+              68,
+              74
+            ],
+            "healAllies": true
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "alchemist_reaction",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "target": "cluster",
+        "cooldown": [
+          48,
+          48,
+          48,
+          48,
+          48
+        ],
+        "mana": [
+          150,
+          180,
+          210,
+          240,
+          270
+        ],
+        "damage": [
+          200,
+          340,
+          480,
+          620,
+          760
+        ],
+        "avgTargets": 6,
+        "botUse": "aoe",
+        "botRadius": 7,
+        "range": 12,
+        "effects": [
+          {
+            "type": "delayed",
+            "delay": 0.65,
+            "effects": [
+              {
+                "type": "damage_area",
+                "radius": 5,
+                "amount": [
+                  280,
+                  420,
+                  560,
+                  700,
+                  840
+                ]
+              },
+              {
+                "type": "zone",
+                "radius": 6,
+                "duration": 7,
+                "tick": 0.5,
+                "amount": "damage",
+                "perSecond": true,
+                "slow": 0.4,
+                "slowDuration": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "talents": [
+      [
+        {
+          "name": "+4 интеллекта",
+          "mods": {
+            "int": 4
+          }
+        },
+        {
+          "name": "Ключевое умение: +9% урона",
+          "ability": {
+            "key": "Q",
+            "damage": 0.09
+          }
+        }
+      ],
+      [
+        {
+          "name": "+5 интеллекта",
+          "mods": {
+            "int": 5
+          }
+        },
+        {
+          "name": "−12% перезарядки ключевого умения",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.12
+          }
+        }
+      ],
+      [
+        {
+          "name": "+7 интеллекта",
+          "mods": {
+            "int": 7
+          }
+        },
+        {
+          "name": "Ключевое умение: +9% урона",
+          "ability": {
+            "key": "Q",
+            "damage": 0.09
+          }
+        }
+      ],
+      [
+        {
+          "name": "+8 интеллекта",
+          "mods": {
+            "int": 8
+          }
+        },
+        {
+          "name": "−12% перезарядки ключевого умения",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.12
+          }
+        }
+      ],
+      [
+        {
+          "name": "+10 интеллекта",
+          "mods": {
+            "int": 10
+          }
+        },
+        {
+          "name": "Ключевое умение: +9% урона",
+          "ability": {
+            "key": "Q",
+            "damage": 0.09
+          }
+        }
+      ],
+      [
+        {
+          "name": "+12 интеллекта",
+          "mods": {
+            "int": 12
+          }
+        },
+        {
+          "name": "−12% перезарядки ключевого умения",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.12
+          }
+        }
+      ],
+      [
+        {
+          "name": "+13 интеллекта",
+          "mods": {
+            "int": 13
+          }
+        },
+        {
+          "name": "Ключевое умение: +9% урона",
+          "ability": {
+            "key": "R",
+            "damage": 0.09
+          }
+        }
+      ],
+      [
+        {
+          "name": "+15 интеллекта",
+          "mods": {
+            "int": 15
+          }
+        },
+        {
+          "name": "−12% перезарядки ключевого умения",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.12
+          }
+        }
+      ],
+      [
+        {
+          "name": "+16 интеллекта",
+          "mods": {
+            "int": 16
+          }
+        },
+        {
+          "name": "Ключевое умение: +9% урона",
+          "ability": {
+            "key": "R",
+            "damage": 0.09
+          }
+        }
+      ],
+      [
+        {
+          "name": "+18 интеллекта",
+          "mods": {
+            "int": 18
+          }
+        },
+        {
+          "name": "−12% перезарядки ключевого умения",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.12
+          }
+        }
+      ]
+    ],
+    "botGoals": [
+      "pilgrim_boots",
+      "sage_crown",
+      "eternity_staff",
+      "bastion_aegis",
+      "titan_plate"
+    ]
+  }
 }

@@ -14,7 +14,7 @@ export const HERO_SIGNATURES:Record<string,HeroSignature>={
  stoneguard:{skill:'E',metric:'summonKills',required:5},roma:{skill:'Q',metric:'intercepts',required:110},
  lera:{skill:'W',metric:'summonKills',required:28},ravna:{skill:'W',metric:'shield',required:10000},
  mirra:{skill:'Q',metric:'skillKills',required:125},vera:{skill:'W',metric:'sustain',required:30000},
- sokol:{skill:'Q',metric:'intercepts',required:120},niva:{skill:'W',metric:'sustain',required:25000},
+ sokol:{skill:'Q',metric:'intercepts',required:120},niva:{skill:'W',metric:'sustain',required:25000},alchemist:{skill:'W',metric:'skillKills',required:100},
 };
 export function evaluateHeroFeats(hero:string,f:HeroFeatFacts,won:boolean){
  const def=HERO_SIGNATURES[hero];

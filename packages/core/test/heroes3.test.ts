@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { content } from '@lb/content';
 import { Game, KIND, type SkillKey } from '../src/index';
 
-const NEW = ['berserk', 'shaman', 'engineer', 'druid', 'huntress', 'chronist'];
+const NEW = ['berserk', 'shaman', 'engineer', 'druid', 'huntress', 'chronist', 'alchemist'];
 const summons = (g: Game) => { let k = 0; for (let i = 0; i < g.w.n; i++) if (g.w.alive[i] && g.w.kind[i] === KIND.summon) k++; return k; };
 
 describe('07-D heroes', () => {
-  it('roster has 22 heroes and every new hero has 4 abilities and 10 talent tiers', () => {
-    expect(Object.keys(content.heroes).length).toBe(22);
+  it('roster has 23 heroes and every new hero has 4 abilities and 10 talent tiers', () => {
+    expect(Object.keys(content.heroes).length).toBe(23);
     for (const id of [...NEW, 'ravna', 'mirra', 'vera', 'sokol', 'niva']) { expect(content.heroes[id].abilities.length).toBe(4); expect(content.heroes[id].talents!.length).toBe(10); }
   });
   for (const id of NEW) for (const key of ['Q', 'W', 'E', 'R'] as SkillKey[]) {

@@ -23,6 +23,7 @@ export const HERO_LEAGUE_TRIALS=[
  {code:'v2.lancer.hell.swamp.927031',tier:'hell',gold:75},
  {code:'v2.chronist.hell.meadow.927031',tier:'hell',gold:85},
  {code:'v2.druid.hell.winter.927431',tier:'hell',gold:75},
+ {code:'v2.alchemist.easy.desert.927610',tier:'easy',gold:85},
  ] as const;
 export function heroLeagueTrial(code:string){return HERO_LEAGUE_TRIALS.find(t=>t.code===code);}
 export function heroLeagueMedal(code:string,score:ChallengeScore|undefined){

@@ -677,6 +677,10 @@ export class Renderer3D {
   private abilityFx(id: string, hx: number, hy: number, x: number, y: number, col: number) {
     const atT = (d: number, f: () => void) => setTimeout(f, d * 1000);
     switch (id) {
+      case 'alchemist_flask': this.sparkle(hx,hy,1.4,0x8ce661,14,2,.5);this.glowFx(hx,hy,1.2,0xa9ff69,.35);break;
+      case 'alchemist_corrode':this.ring(x,y,5,0x9cdb49,.6);this.glowFx(x,y,5,0x69a82f,.6);this.sparkle(x,y,4.5,0xd0ff7a,18,2);break;
+      case 'alchemist_elixir':this.ring(hx,hy,4.7,0x8af0af,.7);this.glowFx(hx,hy,1.6,0xbdf8b3,.9,true);this.sparkle(hx,hy,4,0x99f2b8,25,2,.9);break;
+      case 'alchemist_reaction':this.ring(x,y,6,0xccf86d,.65);atT(.65,()=>{this.glowFx(x,y,6,0x92e847,.9);this.burst(x,y,0xc7ff76,26,6,4,.25);});break;
       case 'warrior_smash': this.ring(hx, hy, 3.5, 0xffd76a); this.glowFx(hx, hy, 3.5, 0xffd76a); this.burst(hx, hy, 0xb89a68, 18, 6, 2, 0.3); break;
       case 'warrior_quake': [0, 0.2, 0.4].forEach(d => atT(d, () => { this.ring(hx, hy, 6, 0xd8a060, 0.6); this.burst(hx, hy, 0x8a7a6a, 14, 7, 5, 0.3, 0.7); })); this.glowFx(hx, hy, 6, 0xffb060, 0.7); this.shake(0.35); break;
       case 'warrior_charge': case 'archer_leap': case 'assassin_shadowstep': case 'berserk_leap': this.burst(hx, hy, id === 'assassin_shadowstep' ? 0x6a4a9a : 0xd8c8a8, 16, 3, 2, 0.5, 0.7); if (id === 'berserk_leap') atT(0.35, () => { this.ring(x, y, 4, 0xff7a5a); this.glowFx(x, y, 4, 0xff5a3a); this.burst(x, y, 0x8a6a4a, 20, 7, 4, 0.3); this.shake(0.3); }); break;
