@@ -11,13 +11,14 @@ import {FIFTH_KEY,readFifth,type FifthCheckpoint} from './fifthStrike';
 import {FROST_RECORD_KEY,readFrostRecords} from './frostRecord';
 import {TACTIC_KEY,readTactics,mergeTactics} from './tacticPuzzles';
 import {GRAND_KEY,readGrand,portableGrand,mergeGrand} from './grandJourney';
+import {GUILD_PATROL_KEY,readGuildPatrol,portableGuildPatrol,mergeGuildPatrol} from './guildPatrol';
 import {FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,parseDuelHistory,mergeDuelHistory} from './duelHistory';
 import {FRIEND_CHALLENGE_KEY,readChallengeRecords,recordChallenge} from './friendChallenge';
 import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './storyReplayRecords';
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
 export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,TITAN_GAUNTLET_KEY,
-  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
+  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
 export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
@@ -73,6 +74,7 @@ function canonical(key:BackupKey,raw:string):unknown|null{
   switch(key){
     case TACTIC_KEY:return readTactics(raw);
     case GRAND_KEY:{const p=readGrand(raw);return p?portableGrand(p):null;}
+    case GUILD_PATROL_KEY:{const p=readGuildPatrol(raw);return p?portableGuildPatrol(p):null;}
     case PROFILE_KEY:return v.version===1&&object(v.campaign)?readProfile(raw):null;
     case EXPEDITION_KEY:return parseExpedition(raw);
     case ARENA_KEY:return v.version===1&&object(v.heroes)&&typeof v.hero==='string'&&Object.hasOwn(ARENA_HEROES,v.hero)?readArena(raw,()=>10000):null;
@@ -160,6 +162,7 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case STORY_REPLAY_RECORD_KEY:{let scores=readReplayRecords(before);for(const [id,v] of Object.entries(readReplayRecords(incoming)))if(v)scores=improveReplayRecord(scores,id,v)??scores;result={version:1,scores};break;}
       case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':result={version:1,byHero:minMerge(readFrostRecords(before),readFrostRecords(incoming))};break;
       case TACTIC_KEY:result=mergeTactics(readTactics(before)!,readTactics(incoming)!);break;
+      case GUILD_PATROL_KEY:{const a=readGuildPatrol(before)!,p=readGuildPatrol(incoming)!;result=mergeGuildPatrol(a,p);p.trail?.heroes.forEach(id=>importedHeroes.add(id));break;}
       case GRAND_KEY:{const a=readGrand(before)!,b=readGrand(incoming)!;result=mergeGrand(a,b);Object.keys(b.heroes).forEach(id=>importedHeroes.add(id));break;}
       case FRIENDLY_HISTORY_KEY:case PRACTICE_HISTORY_KEY:{const practice=key===PRACTICE_HISTORY_KEY,a=parseDuelHistory(before,practice)!,b=parseDuelHistory(incoming,practice)!,merged=mergeDuelHistory(a,b);historyCount+=merged.filter(r=>!a.some(x=>x.gid===r.gid)).length;result=merged;break;}
       case FIFTH_KEY:if(before!==null){story='kept';continue;}else story='restored';break;

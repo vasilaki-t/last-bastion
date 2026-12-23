@@ -1,0 +1,31 @@
+import {expect,it} from 'vitest';
+import {emptyGuildPatrol,startGuildPatrol,bindGuildPatrol,advanceGuildPatrol,guildPatrolLeg,readGuildPatrol,portableGuildPatrol,mergeGuildPatrol,guildPatrolAvailable,resetGuildPatrol} from '../../debug-view/src/guildPatrol';
+const team=['warrior','archer','mage'],base=emptyGuildPatrol();
+it('requires distinct schools, grants only matched real solo victories, retries and persists three legs',()=>{
+ expect(startGuildPatrol(base,['warrior','paladin','mage'],2)).toBe(base);
+ expect(guildPatrolAvailable({seals:0,xp:89})).toBe(false);expect(guildPatrolAvailable({seals:0,xp:90})).toBe(true);
+ let p=startGuildPatrol(base,team,2);
+ for(let i=0;i<3;i++){const l=guildPatrolLeg(p)!;expect(l.hero).toBe(team[i]);const id='guildrun0'+i;p=bindGuildPatrol(p,id);const r={id,hero:l.hero,difficulty:'normal',route:l.route,contract:l.contract,won:true,cleared:10,medal:i!==1,solo:true};
+  expect(advanceGuildPatrol(p,{...r,hero:'necro'}).matched).toBe(false);expect(advanceGuildPatrol(p,{...r,solo:false}).matched).toBe(false);expect(advanceGuildPatrol(p,{...r,difficulty:'hard'}).matched).toBe(false);expect(advanceGuildPatrol(p,{...r,id:'wrongid000'}).matched).toBe(false);
+  const lost=advanceGuildPatrol(p,{...r,won:false});expect(lost.matched).toBe(true);expect(lost.profile.trail?.stars.length).toBe(i);expect(lost.profile.trail?.pending).toBeUndefined();
+  p=bindGuildPatrol(lost.profile,id);const win=advanceGuildPatrol(p,r);expect(win.advanced).toBe(true);p=win.profile;expect(advanceGuildPatrol(p,r).matched).toBe(false);expect(readGuildPatrol(JSON.stringify(p))).toEqual(p);
+ }
+ expect(p.records[2]).toBe(2);expect(guildPatrolLeg(p)).toBeUndefined();
+ expect(mergeGuildPatrol(base,p)).toEqual(p);
+ const active=bindGuildPatrol(startGuildPatrol(base,team,1),'guildactive1');
+ expect(portableGuildPatrol(active).trail?.pending).toBeUndefined();const merged=mergeGuildPatrol(active,p);expect(merged.trail).toEqual(active.trail);expect(merged.records[2]).toBe(2);
+ expect(readGuildPatrol(JSON.stringify({...p,trail:{...p.trail,pending:'guildactive'}}))).toBeNull();
+});
+
+import {exportBackup,readBackup,planBackup,applyBackup} from '../../debug-view/src/profileBackup';
+it('transfers guild record and cleared stages without overwriting a bound local attempt',()=>{
+ let p=startGuildPatrol(base,team,2);p=bindGuildPatrol(p,'guildrun01');const l=guildPatrolLeg(p)!;
+ p=advanceGuildPatrol(p,{id:'guildrun01',hero:l.hero,route:l.route,contract:l.contract,difficulty:'normal',won:true,cleared:10,medal:true,solo:true}).profile;
+ p=bindGuildPatrol(p,'guildrun02');
+ const store=(data:Record<string,string>)=>({getItem:(k:string)=>data[k]??null,setItem:(k:string,v:string)=>{data[k]=v;},removeItem:(k:string)=>{delete data[k];}});
+ const src=store({lb_guild_patrol_v1:JSON.stringify(p)});const bk=readBackup(JSON.stringify(exportBackup(src).backup))!;
+ const dest=store({});expect(applyBackup(dest,planBackup(dest,bk))).toBe('ok');
+ const restored=readGuildPatrol(dest.getItem('lb_guild_patrol_v1'))!;expect(restored.trail?.stars).toEqual([true]);expect(restored.trail?.pending).toBeUndefined();
+ const active=bindGuildPatrol(startGuildPatrol(base,team,1),'activegift1'),local=store({lb_guild_patrol_v1:JSON.stringify(active)});expect(planBackup(local,bk).changes).toEqual([]);
+ expect(resetGuildPatrol({...p,records:{2:3}})).toEqual({version:1,records:{2:3}});
+});

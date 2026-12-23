@@ -11,6 +11,7 @@ import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from '
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
 import {guildJourney} from './guildJourney';
+import {GUILD_PATROL_KEY,GUILD_PATROL_LEGS,readGuildPatrol,startGuildPatrol,bindGuildPatrol,guildPatrolLeg,guildPatrolAvailable,advanceGuildPatrol,resetGuildPatrol,type GuildPatrol} from './guildPatrol';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -155,6 +156,8 @@ function renderGuildJourney(data:ReturnType<typeof guildJourney>){
  text('guildRosterTitle',F('Все герои','All heroes')+' · '+data.roster.length);
  const ranks=[F('Новобранец','Recruit'),F('Дозорный','Warden'),F('Защитник','Defender'),F('Ветеран','Veteran'),F('Хранитель','Guardian'),F('Легенда','Legend')];
  $('guildRoster').innerHTML=data.roster.slice().sort((a,b)=>b.xp-a.xp||a.id.localeCompare(b.id)).map(h=>candidate(h.id,ranks[h.level-1]+' · '+h.xp+F(' ОМ',' MP'))).join('');
+ text('guildPatrolLaunch',F('Играть в Дозор гильдии','Play Guild Patrol'));
+ $('guildPatrolLaunch').onclick=()=>{openRealm();$('guildPatrol').scrollIntoView({block:'start'});};
  text('guildInfo',F('Знаки гильдии открываются за достижения разных героев. Это постоянная коллекция, а не боевой бонус.','Guild badges unlock through achievements across different heroes. These are permanent milestones, not combat bonuses.'));
  panel.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-hero]');if(!b?.dataset.guildHero)return;masterySelect.value=b.dataset.guildHero;renderMastery();$('masteryDetail').scrollIntoView({block:'nearest'});};
 }
@@ -341,7 +344,7 @@ function renderRecords() {
 }
 $('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
 renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
-$('again').onclick = () => { if(game?.expedition?.friendChallenge===1){const c=challengeSpecFromRun(game.seed,game.heroClassOf(0),game.difficultyId,game.expedition);clearSave(true,true);$('end').hidden=true;$('start').hidden=false;game=null;showResume();openFriendChallenge(c);return;} if(game?.expedition&&game.state==='won'){const r=earnGrand(game);if(r.matched&&!r.saved){renderGrandResult(r);return;}}const wasCoop = !!net, realm=!!game?.expedition,returnGrand=grandReturnGame===game; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm){if(returnGrand)selectedContract=undefined;openRealm();if(returnGrand)$('grandJourney').scrollIntoView({block:'start'});} };
+$('again').onclick = () => { if(game?.expedition?.friendChallenge===1){const c=challengeSpecFromRun(game.seed,game.heroClassOf(0),game.difficultyId,game.expedition);clearSave(true,true);$('end').hidden=true;$('start').hidden=false;game=null;showResume();openFriendChallenge(c);return;} if(game?.expedition){const guild=earnGuildPatrol(game);if(guild.matched&&!guild.saved){renderGuildPatrolResult(guild);return;}} if(game?.expedition&&game.state==='won'){const r=earnGrand(game);if(r.matched&&!r.saved){renderGrandResult(r);return;}}const wasCoop = !!net, realm=!!game?.expedition,returnGrand=grandReturnGame===game,returnGuild=guildReturnGame===game; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm){if(returnGrand)selectedContract=undefined;openRealm();if(returnGrand)$('grandJourney').scrollIntoView({block:'start'});if(returnGuild)$('guildPatrol').scrollIntoView({block:'start'});} };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
@@ -869,7 +872,7 @@ function handle(ev: GameEvent[]) {
       $('endChallenge').hidden=true;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
-      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));renderTitanTrophyResult(g);
+      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);renderGuildPatrolResult(earnGuildPatrol(g));renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));renderTitanTrophyResult(g);
       if(!net&&!g.expedition&&!g.endless&&e.won){
         const cp=nextChapterCheckpoint(g);
         if(cp)rememberChapter(cp);
@@ -3163,7 +3166,7 @@ $('realmContractChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-contract]');if(!b||b.disabled)return;
  selectedContract=CONTRACT_IDS.find(id=>id===b.dataset.contract);renderRealmContracts();renderTitanTrophies(realmHero.value);
 });
-realmDiff.addEventListener('change',()=>{renderRealmContracts();renderGrandJourney();});
+realmDiff.addEventListener('change',()=>{renderRealmContracts();renderGrandJourney();renderGuildPatrol();});
 function renderRealm(){
   const p=loadExpedition(), h=heroBuild(p,realmHero.value), n=points(h.xp), free=freePoints(h), next=ASCENT[n];
   const save=savedRun(true);realmDiff.disabled=!!save;if(save&&DIFFICULTY_IDS.some(id=>id===save.difficulty))realmDiff.value=save.difficulty;
@@ -3211,7 +3214,7 @@ function renderRealm(){
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
-  renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();
+  renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();renderGuildPatrol();
 }
 // A local, linked campaign of actual expedition victories. Normal runs never
 // advance a journey unless their exact saved run id was bound to its next stage.
@@ -3276,6 +3279,39 @@ $('grandJourney').addEventListener('click',e=>{
  const initial=prepCommands(loadPrep(true),hero,build.style,contract);
  startRun({seed:(Math.random()*1e9)|0,hero,difficulty:grandDifficulty(tr.tier),endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,bonus:[build.bonus],route:grandChoice,contract}},initial);
 });
+let guildReturnGame:Game|null=null;
+const loadGuildPatrol=()=>readGuildPatrol(store().getItem(GUILD_PATROL_KEY));
+function writeGuildPatrol(p:GuildPatrol){if(!canPersistRun())return false;try{const raw=JSON.stringify(p);store().setItem(GUILD_PATROL_KEY,raw);return store().getItem(GUILD_PATROL_KEY)===raw;}catch{return false;}}
+function earnGuildPatrol(g:Game){
+ const p=loadGuildPatrol(),r=grandResultFromGame(g,!net);
+ if(!p||!r||g.expedition?.friendChallenge===1)return {matched:false,advanced:false,complete:false,saved:true};
+ const out=advanceGuildPatrol(p,r);return {...out,saved:!out.matched||out.profile===p||writeGuildPatrol(out.profile)};
+}
+function renderGuildPatrolResult(r:ReturnType<typeof earnGuildPatrol>){
+ const el=$('endGuildPatrol');el.hidden=!r.matched;guildReturnGame=r.matched?game:null;
+ if(r.matched)el.textContent=!r.saved?F('Не удалось сохранить рубеж гильдии. Не удаляйте сохранение.','Guild frontier could not be saved. Keep the battle save.'):r.complete?F('Дозор гильдии завершён! Три героя удержали земли.','Guild Patrol complete! Three heroes defended the lands.'):r.advanced?F('Рубеж гильдии пройден. Следующий герой готов!','Guild frontier cleared. The next hero is ready!'):F('Дозор гильдии: повторите этот рубеж. Предыдущие победы сохранены.','Guild Patrol: retry this frontier. Previous victories are preserved.');
+}
+function renderGuildPatrol(){
+ const el=$('guildPatrol'),p=loadGuildPatrol(),saved=savedRun(true),open=guildPatrolAvailable(realmWorldProgress(loadExpedition()));
+ const title='<h2>'+F('Дозор гильдии','Guild Patrol')+'</h2>',desc='<p>'+F('Три героя трёх школ защищают три разных региона. Победа передаёт эстафету следующему герою. Дополнительный контракт даёт звезду.','Three heroes of different schools defend three regions. Win to pass the torch; optional contracts earn stars.')+'</p>';
+ if(!p||!canPersistRun()){el.innerHTML=title+desc+'<small>'+F('Нужно доступное постоянное сохранение.','Persistent storage is required.')+'</small>';return;}
+ const tr=p.trail,l=guildPatrolLeg(p),best=Object.entries(p.records).sort((a,b)=>Number(b[0])-Number(a[0]))[0];
+ const record=best?'<small>'+F('Рекорд: ','Best: ')+escapeHtml(t(content.difficulty[grandDifficulty(Number(best[0]) as 1|2|3|4)].name))+' · '+best[1]+'/3 ★</small>':'';
+ if(!l){const school=(stat:string,name:string)=>'<label>'+name+' <select data-guild-school="'+stat+'">'+Object.entries(content.heroes).filter(([id,h])=>h.primary===stat).map(([id,h])=>'<option value="'+id+'">'+escapeHtml(t(h.name))+'</option>').join('')+'</select></label>';
+ el.innerHTML=title+desc+record+(tr?'<p>'+F('Пройдено 3/3 · звёзды ','Cleared 3/3 · stars ')+tr.stars.filter(Boolean).length+'/3</p>':'')+school('str',F('Сила','Strength'))+school('agi',F('Ловкость','Agility'))+school('int',F('Интеллект','Intellect'))+'<button type="button" data-guild-patrol="new" '+(saved||!open?'disabled':'')+'>'+F('Начать дозор','Start patrol')+' · '+escapeHtml(t(content.difficulty[realmDiff.value].name))+'</button>'+(open?'':'<small>'+F('Открой Зелёную долину, Ледяной перевал и Пепельные земли.','Unlock Green Valley, Ice Pass and Ashlands.')+'</small>');return;}
+ el.innerHTML=title+record+'<p>'+F('Рубеж ','Frontier ')+(l.index+1)+'/3 · '+escapeHtml(t(content.difficulty[grandDifficulty(l.tier)].name))+'</p><div class="grandSteps">'+GUILD_PATROL_LEGS.map((step,i)=>'<span class="'+(i<l.index?'done':i===l.index?'current':'')+'">'+(i<l.index?(tr!.stars[i]?'★':'✓'):i+1)+'</span>').join('')+'</div><b>'+escapeHtml(heroLabelForGrand(l.hero))+' · '+escapeHtml(routeName(l.route))+'</b><small>'+F('Дополнительная цель: ','Optional objective: ')+escapeHtml(contractName(l.contract))+' · '+escapeHtml(contractRule(l.contract))+'</small><button type="button" data-guild-patrol="start" '+(saved||!open?'disabled':'')+'>'+F('Начать рубеж','Start frontier')+'</button><small>'+(saved?F('Сначала продолжите или завершите сохранённый поход.','Resume or finish the saved expedition first.'):F('Поражение не сбрасывает пройденные рубежи.','Defeat preserves cleared frontiers.'))+'</small><button type="button" data-guild-patrol="reset" '+(saved?'disabled':'')+'>'+F('Сменить состав и начать заново','Change team and restart')+'</button>';
+}
+$('guildPatrol').onclick=e=>{
+ const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-patrol]');if(!b||b.disabled||savedRun(true))return;
+ const p=loadGuildPatrol(),tier=contractTier(realmDiff.value);if(!p||!tier||!guildPatrolAvailable(realmWorldProgress(loadExpedition())))return;
+ if(b.dataset.guildPatrol==='reset'){if(confirm(F('Начать дозор заново? Пройденные рубежи текущего дозора сбросятся, рекорды и прогресс героев останутся.','Restart patrol? Current frontiers reset, but records and hero progress stay.'))&&writeGuildPatrol(resetGuildPatrol(p)))renderGuildPatrol();return;}
+ if(b.dataset.guildPatrol==='new'){const heroes=Array.from($('guildPatrol').querySelectorAll<HTMLSelectElement>('select[data-guild-school]'),x=>x.value),next=startGuildPatrol(p,heroes,tier);if(next!==p&&writeGuildPatrol(next))renderGuildPatrol();return;}
+ const l=guildPatrolLeg(p);if(!l||b.dataset.guildPatrol!=='start')return;
+ const id=expeditionId(),next=bindGuildPatrol(p,id);if(next===p||!writeGuildPatrol(next)){T('realmMsg',F('Не удалось сохранить дозор.','Could not save Guild Patrol.'));return;}
+ if(transport)leaveRoom();const build=heroBuild(loadExpedition(),l.hero),difficulty=grandDifficulty(l.tier);realmHero.value=l.hero;realmDiff.value=difficulty;selectedRoute=l.route;selectedContract=l.contract;
+ unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
+ startRun({seed:(Math.random()*1e9)|0,hero:l.hero,difficulty,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,bonus:[build.bonus],route:l.route,contract:l.contract,...(difficulty==='hell'?{hellBalance:1 as const}:{regionalBalance:1 as const})}},prepCommands(loadPrep(false),l.hero,build.style,l.contract));
+};
 function openRealm(){
   $('realmMsg').textContent='';renderRealm();$('realmOv').hidden=false;$('start').inert=true;$('realmClose').focus();
 }
@@ -3311,7 +3347,7 @@ $('realmResume').onclick=async()=>{
   try{
     const g=await resume(k=>button.textContent='Загрузка… '+Math.round(k*100)+'%',true);
     if(!g){$('realmMsg').textContent='Сейв похода не удалось открыть.';return;}
-    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;selectedContract=g.expedition?.contract;selectedRoute=g.expedition?.route??'meadow';showRealmTarget();earnExpedition(g,g.state==='won'?g.lastWave-g.chapter.waveOffset:g.clearedWave,g.state==='won');if(g.state==='won'){earnContract(g);earnRoute(g);earnGrand(g);}float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
+    game=g;realmHero.value=g.heroClassOf(0);realmDiff.value=g.difficultyId;selectedContract=g.expedition?.contract;selectedRoute=g.expedition?.route??'meadow';showRealmTarget();earnExpedition(g,g.state==='won'?g.lastWave-g.chapter.waveOffset:g.clearedWave,g.state==='won');if(g.state==='won'){earnContract(g);earnRoute(g);earnGrand(g);earnGuildPatrol(g);}float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();
     closeRealm(false);$('start').hidden=true;$('end').hidden=true;tut.step=-1;buildSkills();setPaused(true);
   }finally{button.disabled=false;renderRealm();}
 };
@@ -3403,7 +3439,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_GAUNTLET_KEY?F('Марафон титанов','Titan gauntlet'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_GAUNTLET_KEY?F('Марафон титанов','Titan gauntlet'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GUILD_PATROL_KEY?F('Дозор гильдии','Guild Patrol'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+
@@ -4504,7 +4540,7 @@ function finishFriendChallenge(g:Game,won:boolean){
  const score:ChallengeScore={wave:won?10:Math.max(0,Math.min(10,g.clearedWave)),won,wall:Math.floor(Math.max(0,Math.min(100,100*g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]))),falls:g.battleReview().falls,ticks:g.tick};
  const rows=friendLocal(),updated=recordChallenge(rows,challengeCode(c),score,Date.now());let saved=true;try{store().setItem(FRIEND_CHALLENGE_KEY,JSON.stringify({version:1,records:updated}));}catch{saved=false;}
  friendLast={challenge:c,score};$('endChallengeLink').hidden=true;T('endChallengeStatus','');persist(true);
- for(const id of ['endStory','endContract','endRoute','endGrand','endFeats','nextMap','retryChapter'])$(id).hidden=true;
+ for(const id of ['endStory','endContract','endRoute','endGrand','endGuildPatrol','endFeats','nextMap','retryChapter'])$(id).hidden=true;
  $('endT').textContent=won?F('Испытание выиграно!','Challenge won!'):F('Испытание завершено','Challenge finished');
  $('endHero').innerHTML=(previews[c.hero]?'<img src="'+previews[c.hero]+'" alt="">':'')+'<span><b>'+escapeHtml(t(content.heroes[c.hero].name))+'</b><small>'+escapeHtml(routeName(c.route))+'</small></span>';
  const league=leagueTrial(challengeCode(c)),leagueEarned=league?F(league.ru,league.en)+' · '+leagueMedalName(leagueMedal(league.code,score))+' · ':'';
