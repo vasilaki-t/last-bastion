@@ -1,3 +1,4 @@
+import {FL_LANDMARKS,flLandmarkAvailable,type FlLandmarkId} from './forgottenLandmarks';
 import {FL_WATCH,flWatchSatisfied,flWatchActive} from './forgottenLandsWatch';
 /** Separate, single-player persistent RPG. No dependency on Game, campaign or multiplayer saves. */
 export const FORGOTTEN_SAVE_KEY='lb_forgotten_lands_v1';
@@ -75,7 +76,7 @@ const MOB_SPAWNS:{id:string;kind:FlMobKind;p:FlPoint}[]=[
  {id:'guard',kind:'guard',p:{x:43,y:26}},{id:'king',kind:'king',p:{x:45,y:29}},
 ];
 export type FlMob={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;raid?:true};
-export type FlState={v:1;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
+export type FlState={v:1;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
 export const FL_QUESTS=[
  {name:'Опасные волки',en:'Dangerous wolves',npc:'elder',description:'Убей 3 волков и вернись к старейшине.',descEn:'Defeat 3 wolves and return to the elder.'},
  {name:'Помощь кузнецу',en:'Smith supplies',npc:'smith',description:'Собери 3 руды и 2 древесины, вернись к кузнецу.',descEn:'Gather 3 ore and 2 wood and return to the smith.'},
@@ -86,7 +87,7 @@ export const FL_QUESTS=[
 ] as const;
 const mobKinds=Object.keys(FL_MOBS) as FlMobKind[];
 const newMob=(id:string,kind:FlMobKind,p:FlPoint,raid?:true):FlMob=>({id,kind,p:{...p},home:{...p},hp:FL_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid}:{})});
-export function newForgottenLands():FlState{return {v:1,tick:0,hero:{...FL_HOME},hp:100,stats:{health:0,physical:0,magic:0,crush:0,armor:0,regen:0,attackSpeed:0,moveSpeed:0,critDamage:0,lifesteal:0},xp:0,gold:25,ore:0,wood:0,crystals:0,souls:0,shards:0,pots:2,weaponLevels:{sword:1,axe:1,hammer:1,staff:1,hook:1},gear:[],abilityUnlocked:false,abilityCd:0,returnCd:0,dodgeCd:0,owned:['sword'],slots:['sword',null,null,null,null],unlockedSlots:1,weaponCd:[0,0,0,0,0],mobs:MOB_SPAWNS.map(m=>newMob(m.id,m.kind,m.p)),kills:Object.fromEntries(mobKinds.map(k=>[k,0])) as FlState['kills'],quest:0,watchQuest:0,claimed:[],breaks:[],nodes:{},bastionHp:260,bastionMax:260,defense:0,patrolRaids:0,raidActive:false,nextRaidAt:0,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,deaths:0,log:[]};}
+export function newForgottenLands():FlState{return {v:1,tick:0,hero:{...FL_HOME},hp:100,stats:{health:0,physical:0,magic:0,crush:0,armor:0,regen:0,attackSpeed:0,moveSpeed:0,critDamage:0,lifesteal:0},xp:0,gold:25,ore:0,wood:0,crystals:0,souls:0,shards:0,pots:2,weaponLevels:{sword:1,axe:1,hammer:1,staff:1,hook:1},gear:[],abilityUnlocked:false,abilityCd:0,returnCd:0,dodgeCd:0,owned:['sword'],slots:['sword',null,null,null,null],unlockedSlots:1,weaponCd:[0,0,0,0,0],mobs:MOB_SPAWNS.map(m=>newMob(m.id,m.kind,m.p)),kills:Object.fromEntries(mobKinds.map(k=>[k,0])) as FlState['kills'],quest:0,watchQuest:0,landmarks:['green.haven'],claimed:[],breaks:[],nodes:{},bastionHp:260,bastionMax:260,defense:0,patrolRaids:0,raidActive:false,nextRaidAt:0,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,deaths:0,log:[]};}
 const box=(x:number,y:number,a:number,b:number,c:number,d:number)=>x>=a&&x<=c&&y>=b&&y<=d;
 export type FlTerrain='grass'|'road'|'water'|'rock'|'ruin'|'forest'|'bridge'|'cliff';
 /** The same geometry drives collisions, pathfinding and both map renderers. */
@@ -122,13 +123,15 @@ export function flPath(s:FlState,from:FlPoint,to:FlPoint,range=0):FlPoint[]{
  for(let i=0;i<queue.length;i++){const p=queue[i],k=key(p);if(flDistance(p,to)<=range){end=k;break;}for(const d of DIRS){const n={x:p.x+d.x,y:p.y+d.y},j=key(n);if(!seen.has(j)&&flWalkable(n,s)){seen.add(j);prev.set(j,k);queue.push(n);}}}
  const path:FlPoint[]=[];while(end!==undefined&&end!==start){path.push({x:end%FL_WIDTH,y:Math.floor(end/FL_WIDTH)});end=prev.get(end);}return path.reverse();
 }
+/** Reveal real, reachable places near the hero. Exploration grants lore only, not power. */
+export function flVisitLandmarks(s:FlState){const visited:FlLandmarkId[]=[];for(const l of FL_LANDMARKS){if(s.landmarks.includes(l.id)||!flLandmarkAvailable(s,l.id)||flDistance(s.hero,l.p)>2||!flWalkable(l.p,s))continue;const d=flDistance(s.hero,l.p);if(d){const path=flPath(s,s.hero,l.p);if(!path.length||path.length>2)continue;}s.landmarks.push(l.id);visited.push(l.id);}return visited;}
 export const flLevel=(s:FlState)=>1+Math.floor(Math.sqrt(s.xp/35));
 export const flEffective=(s:FlState,stat:FlStat)=>s.stats[stat]+s.gear.reduce((n,k)=>n+(FL_GEAR[k].stat===stat?FL_GEAR[k].amount:0),0);
 export const flMaxHp=(s:FlState)=>100+flEffective(s,'health')*5+(flLevel(s)-1)*8;
 export const flMoveInterval=(s:FlState)=>Math.max(1,3-Math.min(2,Math.floor(flEffective(s,'moveSpeed')/(flEffective(s,'moveSpeed')+12)*3)));
 
 const msg=(s:FlState,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
-export function flMove(s:FlState,p:FlPoint){if(flDistance(s.hero,p)!==1||!flWalkable(p,s))return false;s.hero={...p};return true;}
+export function flMove(s:FlState,p:FlPoint){if(flDistance(s.hero,p)!==1||!flWalkable(p,s))return false;s.hero={...p};flVisitLandmarks(s);return true;}
 /** Two collision-checked tiles, no damage or immunity; cooldown is saved and cannot be skipped by reloading. */
 export function flDash(s:FlState,dx:number,dy:number){
  if(s.dodgeCd>0||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;
@@ -191,6 +194,7 @@ export function flStep(s:FlState,target?:string){
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&s.gold>=40){s.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;s.nextRaidAt=s.completed?0:s.tick+100;s.gold=Math.floor(s.gold*.9);msg(s,'raidLost');}
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);if(s.completed){s.patrolRaids++;s.nextRaidAt=0;s.gold+=85+Math.min(15,s.patrolRaids)*5;msg(s,'patrol:'+s.patrolRaids);}else{s.defense++;s.nextRaidAt=s.defense<3?s.tick+150:0;s.gold+=50+s.defense*25;msg(s,'raid:'+s.defense);}}
+ flVisitLandmarks(s);
 }
 export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
 export function flSpendSoul(s:FlState,stat:FlStat){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
@@ -206,7 +210,7 @@ export function readForgottenLands(raw:string|null):FlState|null{
  if(!raw||raw.length>150000)return null;
  try{
   const s=JSON.parse(raw) as FlState;
-  s.patrolRaids=s.patrolRaids??0;s.dodgeCd=s.dodgeCd??0;if(s.watchQuest===undefined)s.watchQuest=0;
+  s.patrolRaids=s.patrolRaids??0;s.dodgeCd=s.dodgeCd??0;if(s.watchQuest===undefined)s.watchQuest=0;if(s.landmarks===undefined)s.landmarks=[];
   const integer=(v:unknown,min=0,max=1e9)=>Number.isInteger(v)&&Number(v)>=min&&Number(v)<=max;
   const point=(p:FlPoint)=>!!p&&integer(p.x,1,FL_WIDTH-2)&&integer(p.y,1,FL_HEIGHT-2);
   if(s.v!==1||!integer(s.tick)||!point(s.hero)||!flWalkable(s.hero,s)||!integer(s.quest,0,6)||!integer(s.watchQuest,0,FL_WATCH.length)||!integer(s.defense,0,3)||!integer(s.patrolRaids)||!integer(s.unlockedSlots,1,2)||typeof s.abilityUnlocked!=='boolean'||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.quest===6)||s.quest===6&&(s.defense!==3||!s.kills.king))return null;
@@ -216,6 +220,7 @@ export function readForgottenLands(raw:string|null):FlState|null{
   if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||s.unlockedSlots!==(s.kills.king?2:1)||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)))return null;
   if(!MOB_SPAWNS.every(m=>s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0))||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0))return null;
   if(!Array.isArray(s.claimed)||!s.claimed.every(id=>['chest','hiddenChest','prisoner','relic','secretGate','portal','ruinCamp'].includes(id))||!Array.isArray(s.breaks)||!s.breaks.every(id=>id==='crate1'||id==='crate2')||!s.nodes||typeof s.nodes!=='object'||!Object.values(s.nodes).every(v=>integer(v))||!Array.isArray(s.log)||s.log.length>8||!s.log.every(v=>typeof v==='string'&&v.length<80))return null;
+  if(!Array.isArray(s.landmarks)||s.landmarks.length>FL_LANDMARKS.length||new Set(s.landmarks).size!==s.landmarks.length||!s.landmarks.every(id=>FL_LANDMARKS.some(l=>l.id===id)&&flLandmarkAvailable(s,id)))return null;
   for(let i=0;i<s.watchQuest;i++)if(!flWatchSatisfied(s,i))return null;
   return s;
  }catch{return null;}
