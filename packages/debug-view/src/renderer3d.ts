@@ -3,6 +3,7 @@ import {RenderTiming} from './renderTiming';
 // draws the map, the Bastion, units (one InstancedMesh per model), projectiles, ability effects and HP bars.
 // The game logic never sees it.
 import * as THREE from 'three';
+import {FORGOTTEN_ART,type ForgottenSprite} from './forgottenArt';
 import { addSunkenScenery } from './sunkenScenery';
 import {SCENERY_SIGHT_GLSL,SCENERY_SIGHT_DISCARD,sightObstructed,type SightStructure} from './scenerySight';
 import { landAt, roadDist as roadDistOf, trees as treesOf, lanterns as lanternsOf, housePos } from '@lb/core';
@@ -69,6 +70,33 @@ function decorate<M extends THREE.Material>(m: M, cutaway=false,structureFade={v
 }
 const mat = (color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
 const UP = new THREE.Vector3(0, 1, 0);
+// A single cached texture per original painted asset; no external request and no
+// per-tree materials. The low-poly forest remains visible if decoding fails.
+const paintedTextures=new Map<ForgottenSprite,Promise<THREE.Texture>>();
+function paintedTexture(id:ForgottenSprite){
+ let texture=paintedTextures.get(id);
+ if(!texture){texture=new THREE.TextureLoader().loadAsync(FORGOTTEN_ART[id]!).then(t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=2;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;return t;});paintedTextures.set(id,texture);}
+ return texture;
+}
+function paintedMaterial(texture:THREE.Texture){
+ const m=new THREE.MeshBasicMaterial({map:texture,alphaTest:.58,transparent:false,depthWrite:true,side:THREE.DoubleSide});
+ m.onBeforeCompile=sh=>{
+  Object.assign(sh.uniforms,{uHeroSight,uEnemySight,uSightHeight,uSightView,uStructureFade:{value:0}});
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vDW; varying float vLocalHeight;')
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+    #ifdef USE_INSTANCING
+    vec4 instanceP=instanceMatrix*vec4(transformed,1.0);
+    vDW=(modelMatrix*instanceP).xyz;vLocalHeight=instanceP.y-instanceMatrix[3].y;
+    #else
+    vDW=(modelMatrix*vec4(transformed,1.0)).xyz;vLocalHeight=transformed.y;
+    #endif`);
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+    varying vec3 vDW; ${SCENERY_SIGHT_GLSL}`).replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+    ${SCENERY_SIGHT_DISCARD}`);
+ };
+ m.customProgramCacheKey=()=> 'painted-world-sight-1';return m;
+}
+
 
 /** Instances gathered like an InstancedMesh, then split into square cells (one InstancedMesh each, with a tight
  *  bounding sphere) so frustum culling drops off-screen trees in both the main and the shadow pass. */
@@ -509,7 +537,36 @@ export class Renderer3D {
       }
       far.count = nf; far.build(G, false, true); }
     // Split into map cells so the camera and the shadow map skip whatever is off screen.
-    conifers.build(G, true, true); rounds.build(G, true, true); bushes.build(G, false, true); rocks.build(G, true, true);
+    const foliageFallback=new THREE.Group();G.add(foliageFallback);
+    conifers.build(foliageFallback, true, true); rounds.build(foliageFallback, true, true); bushes.build(G, false, true); rocks.build(G, true, true);
+    if(!winter&&!ash&&!swamp&&!desert&&!m.crystals&&!m.islands){
+      const treeList=treesOf(m),decorR=rng(71231+m.size);
+      void Promise.all([paintedTexture('pine'),paintedTexture('oak'),paintedTexture('firCluster'),paintedTexture('broadleaf'),paintedTexture('flowers')]).then(([pine,oak,firs,broadleaf,flowers])=>{
+        if(this.mapGroup!==G)return;
+        const billboard=new THREE.PlaneGeometry(1,1).translate(0,.5,0);
+        const paints=[pine,oak,firs,broadleaf].map(t=>new Chunked(billboard,paintedMaterial(t)));
+        const cover=new Chunked(billboard,paintedMaterial(flowers));
+        const shadows=new Chunked(new THREE.CircleGeometry(1,16).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x152c19,transparent:true,opacity:.22,depthWrite:false}));
+        const group=new THREE.Group(),counters=[0,0,0,0];let n=0,ns=0;
+        const mx=new THREE.Matrix4(),pos=new THREE.Vector3(),q=new THREE.Quaternion(),scale=new THREE.Vector3(),rotation=q.setFromAxisAngle(UP,Math.PI/4),identity=new THREE.Quaternion();
+        for(const t of treeList){
+          const cluster=Math.abs(Math.round(t.x*53+t.y*31))%5===0,idx=t.round?(cluster?3:1):(cluster?2:0),sc=t.s,{h}=lift(t.x,t.y);
+          // Exact same tree base and canopy footprint; only the rendered silhouette changes.
+          mx.compose(pos.set(t.x,h-.06,t.y),rotation,scale.set(sc*(cluster?4.05:t.round?3.7:3.25),sc*(t.round?4.65:5.17),1));paints[idx].setMatrixAt(counters[idx]++,mx);
+          mx.compose(pos.set(t.x-.10,h+.025,t.y-.10),identity,scale.set(sc*1.34,1,sc*1.08));shadows.setMatrixAt(ns++,mx);
+          if(n<(PHONE?480:900)&&Math.abs(t.x)<halfMap-4&&Math.abs(t.y)<halfMap-4){
+            const a=decorR()*Math.PI*2,d=1.5+decorR()*1.5,x=t.x+Math.cos(a)*d,y=t.y+Math.sin(a)*d;
+            if(landAt(m,x,y)&&!onFarm(x,y)&&Math.hypot(x,y)>m.plazaRadius+2.5&&roadDist(x,y)>3.7&&Math.hypot(x-m.fountain.x,y-m.fountain.y)>m.fountain.radius+2.2){
+              const z=lift(x,y).h,sz=1.1+decorR()*.65;
+              mx.compose(pos.set(x,z+.015,y),rotation,scale.set(sz,sz*.78,1));cover.setMatrixAt(n++,mx);
+            }
+          }
+        }
+        paints.forEach((a,i)=>{a.count=counters[i];a.build(group,false,false);});
+        shadows.count=ns;shadows.build(group,false,false);cover.count=n;cover.build(group,false,false);
+        G.add(group);group.name='painted-meadow';foliageFallback.visible=false;
+      }).catch(()=>{/* original polygon forest stays available */});
+    }
     // (No grass tufts or flowers: a calmer, more laconic ground.)
     if (swamp && !m.islands) { // murky pools with lily pads along the boardwalks and in the grass (decoration, walkable)
       const n = 70, pool = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c4438, transparent: true, opacity: 0.88, depthWrite: false }), n);
@@ -838,7 +895,7 @@ export class Renderer3D {
     this.camera.lookAt(this.target); this.wCenter.value.copy(this.target);
     uSightView.value.copy(this.camera.position).sub(this.target).normalize();
     uHeroSight.value.set(tx,.55,ty,w.alive[h]?Math.max(1.75,w.r[h]+.9):0);
-    uSightHeight.value.x=2.45;
+    uSightHeight.value.x=2.85;
     const explicit=g.focusedEnemy(),auto=w.alive[h]?w.validTarget(h):-1;
     const visibleTarget=explicit>=0?explicit:auto>=0&&w.gap(h,auto)<12?auto:-1;
     if(visibleTarget>=0&&w.kind[visibleTarget]===KIND.enemy&&w.alive[h]){
@@ -947,7 +1004,7 @@ export class Renderer3D {
       ids.forEach((id, p) => {
         if (p === this.me) return;
         let o = this.others.get(p);
-        if (!o) { const rig = heroRig(g.heroClassOf(p), 0); const parts: THREE.Mesh[] = []; rig.root.traverse(x => { if ((x as THREE.Mesh).isMesh) parts.push(x as THREE.Mesh); }); for (const x of parts) { x.castShadow = true; x.add(new THREE.Mesh(x.geometry, this.heroOutline)); } rig.root.scale.setScalar(1.3); this.scene.add(rig.root); o = { rig, walk: 0, ang: 0, px: w.x[id], py: w.y[id] }; this.others.set(p, o); }
+        if (!o) { const rig = heroRig(g.heroClassOf(p), 0); const parts: THREE.Mesh[] = []; rig.root.traverse(x => { if ((x as THREE.Mesh).isMesh) parts.push(x as THREE.Mesh); }); for (const x of parts) { x.castShadow = true; x.add(new THREE.Mesh(x.geometry, this.heroOutline)); } rig.root.scale.setScalar(1.55); this.scene.add(rig.root); o = { rig, walk: 0, ang: 0, px: w.x[id], py: w.y[id] }; this.others.set(p, o); }
         const alive = w.alive[id] === 1; o.rig.root.visible = alive; if (!alive) return;
         const mv = (this.ipTick === g.tick ? Math.hypot(w.x[id] - this.ipx[id], w.y[id] - this.ipy[id]) > 0.008 : Math.hypot(w.x[id] - o.px, w.y[id] - o.py) > 1e-3), tg = w.validTarget(id);
         const want = !mv && tg >= 0 && w.kind[tg] === KIND.enemy ? Math.atan2(w.x[tg] - w.x[id], w.y[tg] - w.y[id]) : mv ? Math.atan2(w.x[id] - o.px, w.y[id] - o.py) : o.ang;
@@ -957,7 +1014,7 @@ export class Renderer3D {
         const leg = mv ? Math.sin(o.walk) * 0.65 : 0, swing = this.lunge[id] > 0 ? -1.4 * Math.sin((0.18 - this.lunge[id]) / 0.18 * Math.PI) : leg * 0.6;
         o.rig.legL.rotation.x = leg; o.rig.legR.rotation.x = -leg; o.rig.armL.rotation.x = -leg * 0.6; o.rig.armR.rotation.x = swing;
         o.rig.root.position.set(this.sx[id], mv ? (1 - Math.cos(2 * o.walk)) * 0.065 : 0, this.sy[id]); o.rig.root.rotation.y = o.ang;
-        bar(this.sx[id], this.sy[id], 3.6, 2.4, w.hp[id] / w.maxHp[id], 0x65cbff, id, true);
+        bar(this.sx[id], this.sy[id], 4.15, 2.4, w.hp[id] / w.maxHp[id], 0x65cbff, id, true);
       });
     }
     // Hero, its ring, shield bubble and the level-up pillar.
@@ -1048,7 +1105,7 @@ export class Renderer3D {
       }
       if (nLeg > 0 && (this.auraT -= dt) <= 0) { this.auraT = 0.3 / nLeg; this.sparkle(w.x[h], w.y[h], 1.3, 0xffe08a, 2, 2.5, 0.9); }
       (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(HERO_COL[cls] ?? 0xf2c14e).lerp(Renderer3D.HERO_RIM_LIGHT, 0.32);
-      bar(hx, hy, 3.6, 2.4, w.hp[h] / w.maxHp[h], 0x76e39a, h, true);
+      bar(hx, hy, 4.15, 2.4, w.hp[h] / w.maxHp[h], 0x76e39a, h, true);
       if (this.lunge[h] > 0) this.lunge[h] -= dt;
     }
     const shielded = alive && ((g.shieldT > 0 && g.shield > 0) || g.invulnT > 0);
@@ -1233,7 +1290,7 @@ export class Renderer3D {
     this.hero = this.rig.root;
     const parts: THREE.Mesh[] = []; this.hero.traverse(o => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); });
     for (const p of parts) { p.castShadow = true; const ol = new THREE.Mesh(p.geometry, this.heroOutline); p.add(ol); }
-    this.hero.scale.setScalar(1.3);
+    this.hero.scale.setScalar(1.55);
     this.clones = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), transparent: true, opacity: 0.55 }), 16);
     this.clones.count = 0; this.clones.frustumCulled = false;
     this.scene.add(this.hero, this.clones);

@@ -213,7 +213,7 @@ function keep(c:Ctx){
   c.fillStyle='#ffdd87';c.fillRect(-.08,-.13,.16,.11);
   banner(c,.04,-.80,'#edbb63');
 }
-export const heroArtSize=(r:number)=>Math.max(r,1.18);
+export const heroArtSize=(r:number)=>Math.max(r,1.42);
 export function drawUnit2d(c:Ctx,g:Game,i:number){
   const w=g.w,k=w.kind[i],x=w.x[i],y=w.y[i],r=w.r[i],boss=!!(w.flags[i]&FLAG.boss);
   const hero=k===KIND.hero, ally=hero&&i!==g.heroId;
