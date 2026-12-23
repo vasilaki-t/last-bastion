@@ -108,3 +108,17 @@ it('gear revision has explicit fixed difficulty peaks, previous roles retain the
   for(let i=1;i<p.length;i++){expect(p[i].enemyHp).toBeGreaterThan(p[i-1].enemyHp);expect(p[i].enemyDmg).toBeGreaterThan(p[i-1].enemyDmg);}
  }
 });
+
+it('previews exactly the next legal base purchase on all 66 builds without changing state or allowing a remote buy',()=>{
+ for(const hero of Object.keys(content.heroes))for(const style of EQUIPMENT_STYLES){
+  const g=game(hero,style),w=g.w,h=g.heroId;g.gold=3000;
+  for(let k=0;k<4;k++){const q=g.expeditionGearQuote(style,1).choice!;expect(g.buy(q.item.id,true,q.keep)).toBe(true);}
+  const base=g.expeditionGearQuote(style,1),x=w.x[h],y=w.y[h];expect(base.choice).not.toBeNull();
+  w.x[h]=35;w.y[h]=30;g.refreshGrid();const hash=g.stateHash(),gold=g.gold,items=g.hero.items.slice();
+  expect(g.expeditionGearQuote(style,1).choice).toBeNull();expect(g.expeditionGearPreview(style,1)).toEqual(base);
+  expect(g.stateHash()).toBe(hash);expect(g.gold).toBe(gold);expect(g.hero.items).toEqual(items);
+  const q=base.choice!;expect(g.buy(q.item.id,true,q.keep)).toBe(false);expect(g.gold).toBe(gold);
+  w.x[h]=x;w.y[h]=y;g.refreshGrid();expect(g.expeditionGearQuote(style,1)).toEqual(base);expect(g.buy(q.item.id,true,q.keep)).toBe(true);
+  expect(g.gold).toBe(gold-q.cost);expect(g.gold).toBeGreaterThanOrEqual(base.reserve);
+ }
+});

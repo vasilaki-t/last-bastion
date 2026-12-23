@@ -2882,6 +2882,32 @@ $('defendNow').addEventListener('click',e=>{
  const fresh=defenseThreat(g,recentBastionHit(g)?.source);if(!fresh||fresh.id!==a.target.id||fresh.gen!==a.target.gen)return;
  groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.id});
 });
+type GearReturnChoice=ReturnType<Game['expeditionGearPreview']>['choice'];
+let gearReturnCache:{game:Game;key:string;choice:GearReturnChoice}|null=null;
+let gearReturnShown:{game:Game;item:string;cost:number;kind:string}|null=null;
+function gearReturnAllowed(g:Game){
+ return !net&&g.playerCount===1&&!!g.autoGear&&g.raidGear&&g.state==='playing'&&!!g.w.alive[g.heroId]&&!g.gearSupplyOpen()&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&!dodgeWarning(g)&&g.focusedEnemy()<0&&!emergencyTarget&&$('settings').hidden&&$('storyOv').hidden;
+}
+function gearReturnChoice(g:Game){
+ if(!g.autoGear)return null;
+ const h=g.hero,key=JSON.stringify([g.gold,g.shopChapter,g.autoGear,g.gearReserve(g.autoGear.reserve),h.items,h.backpack,h.reforges,h.itemLevels]);
+ if(gearReturnCache?.game===g&&gearReturnCache.key===key)return gearReturnCache.choice;
+ const choice=g.expeditionGearPreview(g.autoGear.style,g.autoGear.reserve).choice;gearReturnCache={game:g,key,choice};return choice;
+}
+function renderGearReturn(g:Game){
+ const el=$('gearReady') as HTMLButtonElement,choice=gearReturnAllowed(g)?gearReturnChoice(g):null;
+ gearReturnShown=choice?{game:g,item:choice.item.id,cost:choice.cost,kind:choice.kind}:null;el.hidden=!choice;el.disabled=!choice;
+ if(!choice)return;
+ const label=(choice.kind==='reforge'?F('Перековка: ','Reforge: '):choice.kind==='upgrade'?F('Улучшение: ','Upgrade: '):F('Покупка: ','Purchase: '))+t(choice.item.name)+F(' за ',' for ')+choice.cost+F(' з.',' g')+F('. Пешком к базе; снабженец купит там, если хватит золота. Резерв ремонта сохраняется.','. Walk to base; quartermaster buys there if affordable. Repair reserve is preserved.');
+ T('gearReady',F('К снабжению: ','To supply: ')+choice.cost+F(' з.',' g'));
+ if(el.title!==label){el.title=label;el.setAttribute('aria-label',label);}
+}
+$('gearReady').onclick=()=>{
+ const g=game,shown=gearReturnShown;if(!g||shown?.game!==g||!gearReturnAllowed(g))return;
+ const choice=gearReturnChoice(g);if(!choice||choice.item.id!==shown.item||choice.cost!==shown.cost||choice.kind!==shown.kind)return;
+ shopWant=null;moveToGround(g,g.c.map.heroSpawn);
+};
+
 function hud() {
   if (game) warnCatapult(game);
   renderPartyRescue();bossHud(); tutorial();
@@ -2892,7 +2918,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  renderEmergencyDefense(g);
+  renderEmergencyDefense(g);renderGearReturn(g);
   if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target'))+(g.fieldWorkForecast()?.paid!=null?F(' · Бирюзовый квадрат: заслон',' · Cyan square: barricade'):'')+(g.expedition?.contract==='recon'?F(' · Бирюзовые ромбы: посты',' · Cyan diamonds: survey posts'):''));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';

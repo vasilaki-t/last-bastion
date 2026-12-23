@@ -2804,11 +2804,19 @@ export class Game {
    * First fill all nine cheap paths. Then upgrade each slot in-place; no sales,
    * no free items or duplicated boots. A full manual inventory is respected. */
   expeditionGearQuote(style:EquipmentStyle=this.equipmentStyle,reserveCount:0|1|2=1):{reserve:number;budget:number;choice:AutoGearChoice|null}{
+    return this.planExpeditionGear(style,reserveCount,false);
+  }
+  /** Read-only forecast at the base. Does not authorize a remote purchase. */
+  expeditionGearPreview(style:EquipmentStyle=this.equipmentStyle,reserveCount:0|1|2=1):{reserve:number;budget:number;choice:AutoGearChoice|null}{
+    return this.planExpeditionGear(style,reserveCount,true);
+  }
+  private planExpeditionGear(style:EquipmentStyle,reserveCount:0|1|2,preview:boolean):{reserve:number;budget:number;choice:AutoGearChoice|null}{
     const reserve=this.gearReserve(reserveCount),budget=Math.max(0,Math.floor(this.gold-reserve)),empty={reserve,budget,choice:null};
-    if(!this.raidGear||this.state!=='playing'||!this.gearSupplyOpen())return empty;
+    if(!this.raidGear||this.state!=='playing'||(preview?!this.w.alive[this.heroId]:!this.gearSupplyOpen()))return empty;
     const h=this.hero,slots=this.expeditionGearSlots(style),owned=[...h.items,...h.backpack];
+    const shopAvailable=(id:string)=>preview?(id==='forge'||this.c.map.shops.some(s=>s.id===id)):this.atShop(id,true);
     const safe=(item:ItemDef,old?:ItemDef):AutoGearChoice|null=>{
-      if(this.owned(item.id)||!this.atShop(item.shop,true))return null;
+      if(this.owned(item.id)||!shopAvailable(item.shop))return null;
       const keep=[...new Set(owned.filter(id=>id!==old?.id))];
       const plan=this.recipePlan(item,keep);
       if(plan.cost<=0||!Number.isFinite(plan.cost)||plan.cost>budget)return null;
@@ -2827,7 +2835,7 @@ export class Game {
       if(!slot.current||!slot.next)continue;
       const choice=safe(slot.next,slot.current);if(choice)return {reserve,budget,choice};
     }
-    for(const slot of slots)if(slot.current&&!slot.next&&this.atShop(slot.current.shop,true)){
+    for(const slot of slots)if(slot.current&&!slot.next&&shopAvailable(slot.current.shop)){
       const item=slot.current,r=this.reforgeInfo(item.id);
       if(r&&r.cost!==null&&r.cost>0&&r.cost<=budget)return {reserve,budget,choice:{item,cost:r.cost,kind:'reforge',keep:[]}};
       const lv=h.itemLevels[item.id]??1,cost=item.levels?.upgradeCost[lv-1];
