@@ -1,6 +1,6 @@
 import {FORGOTTEN_ART,type ForgottenSprite} from './forgottenArt';
 import {FORGOTTEN_SAVE_KEY,FL_REGIONS,FL_WIDTH,FL_HEIGHT,FL_WEAPONS,FL_GEAR,FL_STATS,FL_MOBS,FL_OBJECTS,FL_QUESTS,FL_HOME,
- newForgottenLands,readForgottenLands,serializeForgottenLands,flTerrain,flPath,flWalkable,flDistance,flMove,flMoveInterval,flStep,flLevel,flMaxHp,flEffective,flAvailableMobs,flQuestReady,flInteract,flBuy,flEquip,flPotion,flUpgradeWeapon,flSpendSoul,flAbility,flTeleport,flStartRaid,flFortify,
+ newForgottenLands,readForgottenLands,serializeForgottenLands,flTerrain,flPath,flWalkable,flDistance,flMove,flDash,flMoveInterval,flStep,flLevel,flMaxHp,flEffective,flAvailableMobs,flQuestReady,flInteract,flBuy,flEquip,flPotion,flUpgradeWeapon,flSpendSoul,flAbility,flTeleport,flStartRaid,flFortify,
  type FlState,type FlPoint,type FlMob,type FlObject,type FlObjectId,type FlWeaponId,type FlGear,type FlStat} from '../../core/src/forgottenLands';
 type Intent={kind:'ground';p:FlPoint}|{kind:'mob';id:string}|{kind:'object';id:FlObjectId};
 type Panel='journal'|'gear'|'stats'|'base'|'map'|'regions'|'';
@@ -8,13 +8,16 @@ const TICK=135;
 const palette={grass:'#5c7e3e',road:'#b2996b',water:'#287da0',rock:'#858a78',ruin:'#827563',forest:'#456c35',bridge:'#9d7946',cliff:'#74776d'};
 export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,F:(ru:string,en:string)=>string){
  let lastSaved:string|null=null,saveBlocked=false,saveConflict=false;const backupKey=FORGOTTEN_SAVE_KEY+'_backup';
+ let holding=false,holdTarget:string|null=null,cameraZoom=1,lastDir={x:1,y:0},manualNext=0;
+ const keys=new Set<string>();let fieldJoy:{id:number;x:number;y:number;cx:number;cy:number;far:boolean;eligible:boolean;capture:Intent|null;t0:number}|null=null;
+ const fieldTouches=new Map<number,{x:number;y:number}>();let fieldPinch:{d0:number;zoom:number}|null=null;
  let state:FlState|null=null,intent:Intent|null=null,loop:number|undefined,active=false,panel:Panel='',tickTime=0,paused=false,storageError=false,uiKey='',lastNote='',mapView=false;
  const root=document.createElement('section');root.id='flWorld';root.hidden=true;root.setAttribute('aria-label','Forgotten Lands');
  root.innerHTML=`<div id="flHead"><button id="flBack" type="button">‹</button><div><b id="flTitle"></b><small id="flSubtitle"></small></div><button id="flPause" type="button">Ⅱ</button></div>
  <div id="flHud"><div id="flHp"></div><div id="flMoney"></div><div id="flWeaponsHud"></div><div id="flAlert" role="status"></div></div>
- <div id="flStage"><canvas id="flCanvas" tabindex="0" aria-label="World map"></canvas><canvas id="flMini" aria-label="Minimap"></canvas><div id="flMarker"></div></div>
+ <div id="flStage"><canvas id="flCanvas" tabindex="0" aria-label="World map"></canvas><canvas id="flMini" aria-label="Minimap"></canvas><div id="flMarker"></div><div id="flFloatingJoy" hidden aria-hidden="true"><i></i></div></div>
  <div id="flQuest"><div><b id="flQuestTitle"></b><small id="flQuestText"></small></div><button id="flGuide" type="button"></button></div>
- <div id="flControls"><div id="flDpad"><button data-dir="0,-1">↑</button><button data-dir="-1,0">←</button><button data-dir="1,0">→</button><button data-dir="0,1">↓</button><button id="flStick" aria-label="Joystick">●</button></div><div id="flActions"><button id="flInteract" type="button"></button><button id="flPotion" type="button"></button><button id="flAbility" type="button"></button><button id="flReturn" type="button"></button></div></div>
+ <div id="flControls"><div id="flDpad"><button data-dir="0,-1">↑</button><button data-dir="-1,0">←</button><button data-dir="1,0">→</button><button data-dir="0,1">↓</button><button id="flStick" aria-label="Joystick">●</button></div><div id="flActions"><button id="flAttack" type="button"></button><button id="flDodge" type="button"></button><button id="flHold" type="button"></button><button id="flInteract" type="button"></button><button id="flPotion" type="button"></button><button id="flAbility" type="button"></button><button id="flReturn" type="button"></button></div></div>
  <nav id="flNav"><button data-panel="journal">▤</button><button data-panel="gear">⚔</button><button data-panel="stats">★</button><button data-panel="base">▣</button><button data-panel="map">◉</button><button data-panel="regions">◆</button></nav>
  <section id="flPanel" hidden><header><b id="flPanelTitle"></b><button id="flPanelClose">×</button></header><div id="flPanelBody"></div></section>
  <div id="flToast" role="status"></div>`;
@@ -32,6 +35,24 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  @media(min-width:850px){#flWorld{grid-template-rows:auto auto minmax(160px,1fr) auto auto auto}#flStage{margin-inline:auto;width:min(100%,1180px)}#flDpad{grid-template-columns:repeat(3,45px);grid-template-rows:repeat(2,40px)}#flPanel{left:50%;right:0;bottom:60px}#flHud,#flQuest,#flControls,#flNav{padding-inline:18px}#flMini{width:126px;height:126px}}
  @media(max-height:490px) and (min-width:500px){#flWorld{grid-template-columns:minmax(0,1fr) 220px;grid-template-rows:auto auto minmax(130px,1fr) auto;gap:0}#flHead{grid-column:1/-1;padding:2px 6px}#flHead button{min-height:30px}#flHud{grid-column:1/-1;grid-template-columns:1fr auto minmax(240px,1fr);padding:2px 6px;align-items:center}#flWeaponsHud{grid-column:auto}#flStage{grid-row:3;grid-column:1;width:100%;margin:0}#flQuest{grid-column:2;grid-row:3;align-self:start;flex-direction:column;align-items:stretch;border-top:0;padding:7px 6px}#flControls{grid-column:2;grid-row:3;align-self:end;flex-wrap:wrap;justify-content:center;padding:4px}#flDpad{grid-template-columns:repeat(3,31px);grid-template-rows:repeat(2,29px)}#flDpad button{min-height:28px;min-width:28px}#flActions{flex-basis:100%;gap:3px}#flActions button{min-height:27px;font-size:10px}#flNav{grid-column:1/-1;grid-row:4;padding:2px 6px}#flNav button{min-height:29px}#flMini{width:75px;height:75px}#flPanel{bottom:35px}}
  @media(max-width:360px){#flWorld{font-size:12px}#flHead b{font-size:14px}#flDpad{grid-template-columns:repeat(3,31px);grid-template-rows:repeat(2,32px)}#flDpad button{min-width:30px;min-height:30px}#flNav button{font-size:10px}#flQuest button{font-size:11px;padding:4px}#flMini{width:78px;height:78px}#flMoney{font-size:11px}}
+
+ /* Landscape and portrait share the same main-game style: world fills the frame,
+    floating left stick, compact right action cluster. Panels still sit above it. */
+ #flWorld{grid-template-rows:auto auto minmax(105px,1fr) auto auto}
+ #flControls{position:absolute;grid-column:auto;grid-row:auto;align-self:auto;z-index:2;left:0;right:0;bottom:var(--fl-controls-bottom,90px);background:transparent;border:0;pointer-events:none;padding:5px 8px;align-items:end;gap:4px}
+ #flDpad,#flActions,#flControls button{pointer-events:auto}
+ #flActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none;max-width:none;width:min(57vw,256px)}
+ #flActions button{width:100%;aspect-ratio:1;border-radius:50%;min-height:0;min-width:0;padding:3px 2px;font-size:10px;font-weight:700;line-height:1.1;white-space:normal;overflow:hidden;background:radial-gradient(circle at 38% 26%,#526e4bdb,#172b20ee);border:2px solid #c9a760;box-shadow:0 2px 6px #0008}
+ #flActions button:disabled{opacity:.46}#flAttack:not(:disabled){border-color:#ffc96f;color:#ffe4ab}#flDodge:not(:disabled){border-color:#85d3ef;color:#d6f4ff}#flHold[aria-pressed=true]{background:#8b7438;color:#fff4c2}
+ #flMarker{bottom:calc(clamp(78px,26vw,120px) + 10px)}
+ #flFloatingJoy{position:absolute;z-index:2;pointer-events:none;width:94px;height:94px;border:2px solid #e2d08890;border-radius:50%;background:#14271c38;transform:translate(-50%,-50%);box-shadow:inset 0 0 16px #0006}
+ #flFloatingJoy i{position:absolute;left:50%;top:50%;width:37px;height:37px;border-radius:50%;background:#a8cf84b5;border:2px solid #eff6cc;transform:translate(-50%,-50%);box-shadow:0 2px 4px #0007}
+ #flFloatingJoy[hidden]{display:none}
+ @media(max-width:360px){#flActions{width:57vw;gap:3px}#flActions button{font-size:9px}#flMarker{bottom:95px}}
+ @media(max-height:490px) and (min-width:500px){#flWorld{grid-template-columns:minmax(0,1fr) 194px;grid-template-rows:auto auto minmax(130px,1fr) auto}
+   #flControls{position:absolute;left:0;right:0;bottom:var(--fl-controls-bottom,35px);display:flex;justify-content:space-between;flex-wrap:nowrap;align-items:end;padding:5px 7px}
+   #flActions{width:186px;gap:3px}#flActions button{font-size:9px}#flMarker{bottom:5px;left:104px}
+   #flQuest{align-self:start}#flDpad{width:96px;height:82px}}
  `;document.head.append(style);
  const art=new Map<ForgottenSprite,HTMLImageElement>();for(const [key,src] of Object.entries(FORGOTTEN_ART)){if(!src)continue;const img=new Image();img.src=src;art.set(key as ForgottenSprite,img);}
  const sprite=(c:CanvasRenderingContext2D,name:ForgottenSprite,x:number,y:number,z:number,scale=1.5)=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const w=z*scale,h=w*img.naturalHeight/img.naturalWidth;c.drawImage(img,x-w/2,y-h+z*.25,w,h);return true;};
@@ -73,16 +94,16 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   else if(o.kind==='npc')toast(F(FL_QUESTS[s.quest]?.description??'Глава завершена.',FL_QUESTS[s.quest]?.descEn??'Chapter complete.'));
   else toast(F('Пока недоступно / уже собрано.','Not available / already collected.'));
  }
- function setIntent(i:Intent|null){intent=i;paused=false;uiKey='';}
+ function setIntent(i:Intent|null){intent=i;paused=false;holding=false;holdTarget=null;uiKey='';}
  function advance(){
   const s=state;if(!s||paused||panel)return;
   const beforeHp=s.hp,before=new Map(flAvailableMobs(s).map(m=>[m.id,m.hp]));
-  let target:string|undefined;
+  let target:string|undefined=holding&&holdTarget?holdTarget:undefined;const axis=manualAxis();if(axis.x||axis.y){stepDir(axis.x,axis.y);}
   if(intent){
    const p=targetPoint(intent,s);if(!p)intent=null;else{
     let range=0;if(intent.kind==='mob'){target=intent.id;range=Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));}else if(intent.kind==='object')range=1;
     if(flDistance(s.hero,p)<=range){if(intent.kind==='object'){const o=byId(intent.id);intent=null;interaction(o);}else if(intent.kind==='ground')intent=null;}
-    else if(s.tick%flMoveInterval(s)===0){const step=flPath(s,s.hero,p,range)[0];if(step)flMove(s,step);else{intent=null;toast(F('Проход закрыт. Найди другой путь.','Path blocked. Find another route.'));}}
+    else if(s.tick%flMoveInterval(s)===0){const step=flPath(s,s.hero,p,range)[0];if(step){lastDir={x:step.x-s.hero.x,y:step.y-s.hero.y};flMove(s,step);}else{intent=null;toast(F('Проход закрыт. Найди другой путь.','Path blocked. Find another route.'));}}
    }
   }
   flStep(s,target);for(const m of s.mobs){const old=before.get(m.id);if(old!==undefined&&old>m.hp)floats.push({p:{...m.p},amount:Math.ceil(old-m.hp),expires:s.tick+7,hero:false});}if(beforeHp>s.hp)floats.push({p:{...s.hero},amount:Math.ceil(beforeHp-s.hp),expires:s.tick+7,hero:true});while(floats.length&&floats[0].expires<s.tick)floats.shift();if(floats.length>40)floats.splice(0,floats.length-40);if(s.tick%12===0)save();
@@ -127,7 +148,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   ground=cv;return cv;
  }
  function renderWorld(c:CanvasRenderingContext2D,w:number,h:number,s:FlState,full=false){
-  const z=full?Math.min(w/FL_WIDTH,h/FL_HEIGHT):Math.max(21,Math.min(w/12,h/7)),ratio=full?1:.73,zh=z*ratio;const cols=w/z,rows=h/zh,dX=full?(w-FL_WIDTH*z)/2:0,dY=full?(h-FL_HEIGHT*zh)/2:0;
+  const z=full?Math.min(w/FL_WIDTH,h/FL_HEIGHT):Math.max(14,Math.min(w/12,h/7)*cameraZoom),ratio=full?1:.73,zh=z*ratio;const cols=w/z,rows=h/zh,dX=full?(w-FL_WIDTH*z)/2:0,dY=full?(h-FL_HEIGHT*zh)/2:0;
   const scene:{foot:number;draw:()=>void}[]=[],labels:(()=>void)[]=[];if(!full)hits=[];
   const sceneSprite=(name:ForgottenSprite,x:number,y:number,_z:number,scale=1.5,target?:Intent)=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const ww=z*scale,hh=ww*img.naturalHeight/img.naturalWidth,top=y-hh+z*.25;scene.push({foot:y,draw:()=>{const plant=['pine','oak','firCluster','broadleaf'].includes(name),hr=point(s.hero);c.save();if(plant&&Math.abs(hr.x-x)<ww*.48&&hr.y>top&&hr.y<y+z*.25)c.globalAlpha=.44;if(name!=='bridge'){c.fillStyle='#1c251b32';c.beginPath();c.ellipse(x,y+z*.14,ww*.33,z*.18,0,0,Math.PI*2);c.fill();}c.drawImage(img,x-ww/2,top,ww,hh);c.restore();}});if(target)hits.push({x:x-ww/2,y:top,w:ww,h:hh,foot:y,intent:target});return true;};
 
@@ -185,7 +206,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   if(!full)for(const f of floats){const at=point(f.p),rise=(7-Math.max(0,f.expires-s.tick))*z*.09;c.font='800 '+Math.max(10,z*.35)+'px system-ui';c.textAlign='center';c.fillStyle=f.hero?'#ff8079':'#ffe18b';c.strokeStyle='#1c2a19';c.lineWidth=2;c.strokeText('−'+f.amount,at.x,at.y-z*.6-rise);c.fillText('−'+f.amount,at.x,at.y-z*.6-rise);}
 
  }
- function render(){if(!state||!active)return;const s=state,{w,h}=fit(canvas);renderWorld(ctx,w,h,s);const mi=fit(mini,1);renderWorld(mctx,mi.w,mi.h,s,true);
+ function render(){if(!state||!active)return;const stage=el('flStage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const s=state,{w,h}=fit(canvas);renderWorld(ctx,w,h,s);const mi=fit(mini,1);renderWorld(mctx,mi.w,mi.h,s,true);
   const quest=FL_QUESTS[s.quest],ready=flQuestReady(s),target=questTarget(s),point=targetPoint(target,s);
   el('flTitle').textContent=F('Забытые земли','Forgotten Lands');el('flSubtitle').textContent=F('Зелёные земли · Ур. ','Green Lands · Lv. ')+flLevel(s)+(paused?F(' · пауза',' · paused'):'');
   el('flHp').textContent='♥ '+Math.ceil(s.hp)+'/'+flMaxHp(s)+' · ▣ '+Math.ceil(s.bastionHp)+'/'+s.bastionMax;
@@ -200,7 +221,10 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   el<HTMLButtonElement>('flGuide').disabled=!target;el('flGuide').textContent=F('К цели','To goal');
   const selectedMob=intent?.kind==='mob'?s.mobs.find(m=>m.id===(intent as {kind:'mob';id:string}).id&&m.hp>0):undefined;
   el('flMarker').textContent=selectedMob?label(FL_MOBS[selectedMob.kind])+' · '+Math.ceil(selectedMob.hp)+'/'+FL_MOBS[selectedMob.kind].hp+' ♥ · +'+F(...FL_STATS[FL_MOBS[selectedMob.kind].stat]):point?F('Цель: ','Goal: ')+flDistance(s.hero,point)+F(' кл.',' tiles'):F('Свободный мир','Free roam');
-  const near=FL_OBJECTS.filter(o=>objectAvailable(s,o)&&flDistance(s.hero,o.p)<=1).sort((a,b)=>Number(a.id!==(target?.kind==='object'?target.id:undefined))-Number(b.id!==(target?.kind==='object'?target.id:undefined))||flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];const interactBtn=el<HTMLButtonElement>('flInteract');interactBtn.disabled=!near;interactBtn.textContent=near?label(near):F('Действие','Interact');interactBtn.dataset.object=near?.id??'';
+  const near=FL_OBJECTS.filter(o=>objectAvailable(s,o)&&flDistance(s.hero,o.p)<=1).sort((a,b)=>Number(a.id!==(target?.kind==='object'?target.id:undefined))-Number(b.id!==(target?.kind==='object'?target.id:undefined))||flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];const interactBtn=el<HTMLButtonElement>('flInteract');interactBtn.disabled=!near;interactBtn.textContent=near?F('✋ Действие','✋ Interact'):F('Действие','Interact');interactBtn.title=near?label(near):F('Действие','Interact');interactBtn.dataset.object=near?.id??'';if(near&&!selectedMob)el('flMarker').textContent=label(near)+' · '+F('Действие','Interact');
+  el('flAttack').textContent=F('⚔ Удар','⚔ Attack');el<HTMLButtonElement>('flAttack').disabled=!nearestAttackable(s);
+  el('flHold').textContent=holding?F('Стою ✓','Hold ✓'):F('Стоять','Hold');el('flHold').setAttribute('aria-pressed',String(holding));
+  el('flDodge').textContent=F('➜ Рывок','➜ Dash')+(s.dodgeCd?' '+Math.ceil(s.dodgeCd*TICK/1000):'');el<HTMLButtonElement>('flDodge').disabled=!!s.dodgeCd;
   el('flPotion').textContent=F('Зелье ','Potion ')+s.pots;el<HTMLButtonElement>('flPotion').disabled=!s.pots||s.hp>=flMaxHp(s);
   el('flAbility').textContent=(s.abilityUnlocked?F('Круг света','Light circle'):F('Свет · 1◇','Light · 1◇'))+(s.abilityCd?' '+s.abilityCd:'');el<HTMLButtonElement>('flAbility').disabled=!s.abilityUnlocked&&!s.shards||!!s.abilityCd;
   el('flReturn').textContent=F('ТП домой','TP home')+(s.returnCd?' '+s.returnCd:'');el<HTMLButtonElement>('flReturn').disabled=!s.claimed.includes('portal')||!!s.returnCd;
@@ -208,7 +232,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   if(toastTime&&performance.now()>toastTime){el('flToast').textContent='';toastTime=0;}
  }
  function frame(now:number){if(!active)return;if(!tickTime)tickTime=now;const n=Math.min(3,Math.floor((now-tickTime)/TICK));if(n){tickTime+=n*TICK;for(let i=0;i<n;i++)advance();render();}loop=requestAnimationFrame(frame);}
- function openPanel(kind:Panel){panel=kind;panelEl.hidden=!kind;root.querySelectorAll<HTMLElement>('[data-panel]').forEach(b=>b.dataset.active=String(b.dataset.panel===kind));if(!kind)return;uiKey='';renderPanel();}
+ function openPanel(kind:Panel){if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;root.querySelectorAll<HTMLElement>('[data-panel]').forEach(b=>b.dataset.active=String(b.dataset.panel===kind));if(!kind)return;uiKey='';renderPanel();}
  function renderPanel(){
   if(!state||!panel)return;const s=state,section=panel;
   const titles={journal:F('Журнал заданий','Quest journal'),gear:F('Оружие и лавки','Weapons and shops'),stats:F('Характеристики героя','Hero stats'),base:F('Оборона Бастиона','Bastion defense'),map:F('Карта Зелёных земель','Map of Green Lands'),regions:F('Регионы мира','World regions')};el('flPanelTitle').textContent=titles[section];
@@ -229,22 +253,55 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  root.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach(b=>{b.textContent=({journal:F('Задания','Quests'),gear:F('Оружие','Gear'),stats:F('Статы','Stats'),base:F('База','Base'),map:F('Карта','Map'),regions:F('Мир','World')} as Record<string,string>)[b.dataset.panel!];b.onclick=()=>openPanel(panel===b.dataset.panel?'':b.dataset.panel as Panel);});
  body.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(b&&!b.disabled)handleAction(b.dataset.act!);});
  body.addEventListener('change',e=>{const se=e.target as HTMLSelectElement;if(se.dataset.slot!==undefined&&state){flEquip(state,Number(se.dataset.slot),se.value?se.value as FlWeaponId:null);save();renderPanel();}});
- click('flPanelClose',()=>openPanel(''));click('flPause',()=>{paused=!paused;el('flPause').textContent=paused?'▶':'Ⅱ';});click('flGuide',()=>{if(state)setIntent(questTarget(state));});click('flInteract',()=>{const id=el('flInteract').dataset.object as FlObjectId;if(id)interaction(byId(id));});
+ click('flPanelClose',()=>openPanel(''));click('flPause',()=>{paused=!paused;if(paused)clearMovement();el('flPause').textContent=paused?'▶':'Ⅱ';});click('flGuide',()=>{if(state)setIntent(questTarget(state));});click('flInteract',()=>{const id=el('flInteract').dataset.object as FlObjectId;if(id)interaction(byId(id));});
  click('flPotion',()=>{if(state&&flPotion(state))save();});click('flAbility',()=>{if(state&&flAbility(state))save();});click('flReturn',()=>{if(state&&flTeleport(state)){intent=null;save();}});
  mini.onclick=()=>openPanel('map');
- function choosePoint(p:FlPoint){if(!state)return;const s=state,o=FL_OBJECTS.filter(o=>objectAvailable(s,o)&&flDistance(o.p,p)===0).sort((a,b)=>Number(a.id!==goalId(s))-Number(b.id!==goalId(s)))[0],m=flAvailableMobs(s).find(m=>flDistance(m.p,p)===0);
-  if(m)setIntent({kind:'mob',id:m.id});else if(o)setIntent({kind:'object',id:o.id});else if(flWalkable(p,s))setIntent({kind:'ground',p});else toast(F('Здесь нельзя пройти.','Cannot walk there.'));
+ function captureAt(cx:number,cy:number):Intent|null{
+  if(!state)return null;const s=state,r=canvas.getBoundingClientRect(),px=(cx-r.left)*view.w/r.width,py=(cy-r.top)*view.h/r.height;
+  const hit=hits.filter(h=>px>=h.x&&px<=h.x+h.w&&py>=h.y&&py<=h.y+h.h).sort((a,b)=>b.foot-a.foot)[0];
+  if(hit)return hit.intent;
+  const p={x:Math.floor(view.x+px/view.scale),y:Math.floor(view.y+py/view.scaleY)},m=flAvailableMobs(s).find(m=>flDistance(m.p,p)===0),o=FL_OBJECTS.filter(o=>objectAvailable(s,o)&&flDistance(o.p,p)===0).sort((a,b)=>Number(a.id!==goalId(s))-Number(b.id!==goalId(s)))[0];
+  return m?{kind:'mob',id:m.id}:o?{kind:'object',id:o.id}:flWalkable(p,s)?{kind:'ground',p}:null;
  }
- canvas.addEventListener('pointerdown',e=>{if(!active||panel||!state)return;const r=canvas.getBoundingClientRect(),px=(e.clientX-r.left)*view.w/r.width,py=(e.clientY-r.top)*view.h/r.height;const hit=hits.filter(h=>px>=h.x&&px<=h.x+h.w&&py>=h.y&&py<=h.y+h.h).sort((a,b)=>b.foot-a.foot)[0];if(hit)setIntent(hit.intent);else choosePoint({x:Math.floor(view.x+px/view.scale),y:Math.floor(view.y+py/view.scaleY)});});
- let manualNext=0;
- function stepDir(dx:number,dy:number){if(!active||panel||!state||state.tick<manualNext)return;intent=null;paused=false;if(flMove(state,{x:state.hero.x+dx,y:state.hero.y+dy})){manualNext=state.tick+flMoveInterval(state);render();}}
- let repeat:number|undefined;const stop=()=>{if(repeat!==undefined)clearInterval(repeat);repeat=undefined;};
- root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [dx,dy]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);stop();stepDir(dx,dy);repeat=window.setInterval(()=>stepDir(dx,dy),TICK);};b.onpointerup=stop;b.onpointercancel=stop;b.onlostpointercapture=stop;b.onclick=e=>{if(e.detail===0)stepDir(dx,dy);};});
- const stick=el<HTMLButtonElement>('flStick');let stickDir={x:0,y:0},stickOn=false;const steer=(e:PointerEvent)=>{const r=el('flDpad').getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy);stickDir=len<9?{x:0,y:0}:Math.abs(dx)>Math.abs(dy)?{x:Math.sign(dx),y:0}:{x:0,y:Math.sign(dy)};stick.style.transform='translate('+Math.max(-16,Math.min(16,dx))+'px,'+Math.max(-14,Math.min(14,dy))+'px)';};const stopStick=()=>{stickOn=false;stickDir={x:0,y:0};stick.style.transform='';stop();};stick.onpointerdown=e=>{e.preventDefault();stop();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);repeat=window.setInterval(()=>{if(stickOn&&(stickDir.x||stickDir.y))stepDir(stickDir.x,stickDir.y);},TICK);};stick.onpointermove=e=>{if(stickOn)steer(e);};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=stopStick;
- document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Escape'){e.preventDefault();if(panel)openPanel('');else close();return;}if(panel)return;const dir=({ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]} as Record<string,number[]>)[e.key];if(dir){e.preventDefault();e.stopImmediatePropagation();stepDir(dir[0],dir[1]);}},true);
- function close(){if(!active)return;save();active=false;stopStick();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;home.inert=false;home.hidden=false;button.focus();}
+ function applyCaptured(cap:Intent|null){if(!state)return;if(!cap){toast(F('Здесь нельзя пройти.','Cannot walk there.'));return;}if(cap.kind==='mob'&&!flAvailableMobs(state).some(m=>m.id===cap.id)||cap.kind==='object'&&!objectAvailable(state,byId(cap.id))){toast(F('Цель недоступна.','Target no longer available.'));return;}setIntent(cap);}
+ const axisFor=(dx:number,dy:number)=>Math.hypot(dx,dy)<9?{x:0,y:0}:Math.abs(dx)>Math.abs(dy)?{x:Math.sign(dx),y:0}:{x:0,y:Math.sign(dy)};
+ const floating=el('flFloatingJoy'),floatKnob=floating.querySelector<HTMLElement>('i')!;
+ const hideFloating=()=>{floating.hidden=true;fieldJoy=null;};
+ function drawFloating(j:NonNullable<typeof fieldJoy>){const r=canvas.getBoundingClientRect(),dx=j.cx-j.x,dy=j.cy-j.y,d=Math.hypot(dx,dy)||1,k=Math.min(1,27/d);floating.hidden=false;floating.style.left=(j.x-r.left)+'px';floating.style.top=(j.y-r.top)+'px';floatKnob.style.transform='translate(calc(-50% + '+dx*k+'px),calc(-50% + '+dy*k+'px))';}
+ const pinchDistance=()=>{const [a,b]=[...fieldTouches.values()];return a&&b?Math.hypot(a.x-b.x,a.y-b.y)||1:1;};
+ canvas.addEventListener('pointerdown',e=>{if(!active||panel||!state)return;e.preventDefault();if(e.pointerType==='mouse'){applyCaptured(captureAt(e.clientX,e.clientY));return;}
+  fieldTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);
+  if(fieldTouches.size===2){fieldPinch={d0:pinchDistance(),zoom:cameraZoom};hideFloating();intent=null;return;}
+  if(fieldTouches.size>1||fieldPinch)return;
+  const r=canvas.getBoundingClientRect();fieldJoy={id:e.pointerId,x:e.clientX,y:e.clientY,cx:e.clientX,cy:e.clientY,far:false,eligible:e.clientX-r.left<r.width*.45||e.clientY-r.top>=r.height/2,capture:captureAt(e.clientX,e.clientY),t0:performance.now()};
+ });
+ canvas.addEventListener('pointermove',e=>{const p=fieldTouches.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;
+  if(fieldPinch&&fieldTouches.size>=2){cameraZoom=Math.max(.72,Math.min(1.65,fieldPinch.zoom*pinchDistance()/fieldPinch.d0));render();return;}
+  const j=fieldJoy;if(!j||j.id!==e.pointerId)return;j.cx=e.clientX;j.cy=e.clientY;
+  if(Math.hypot(j.cx-j.x,j.cy-j.y)>10){j.far=true;if(j.eligible){intent=null;holding=false;paused=false;drawFloating(j);}}
+ });
+ const endField=(e:PointerEvent)=>{const j=fieldJoy;if(!fieldTouches.delete(e.pointerId))return;if(j?.id===e.pointerId){hideFloating();if(!fieldPinch&&!j.far&&e.type==='pointerup'&&performance.now()-j.t0<500)applyCaptured(j.capture);}if(!fieldTouches.size)fieldPinch=null;};
+ canvas.addEventListener('pointerup',endField);canvas.addEventListener('pointercancel',endField);canvas.addEventListener('lostpointercapture',endField);
+ canvas.addEventListener('wheel',e=>{if(!active||panel)return;e.preventDefault();cameraZoom=Math.max(.72,Math.min(1.65,cameraZoom*Math.exp(-e.deltaY*.0015)));render();},{passive:false});
+ const dirKeys:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+ let dpadDir={x:0,y:0},stickDir={x:0,y:0},stickOn=false;
+ function manualAxis(){if(fieldJoy?.eligible&&fieldJoy.far)return axisFor(fieldJoy.cx-fieldJoy.x,fieldJoy.cy-fieldJoy.y);if(stickOn)return stickDir;if(dpadDir.x||dpadDir.y)return dpadDir;let x=0,y=0;for(const k of keys){const d=dirKeys[k];if(d){x+=d[0];y+=d[1];}}return x||y?Math.abs(x)>Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)}:{x:0,y:0};}
+ function stepDir(dx:number,dy:number){if(!active||panel||!state||state.tick<manualNext||!dx&&!dy)return;intent=null;holding=false;paused=false;lastDir={x:dx,y:dy};if(flMove(state,{x:state.hero.x+dx,y:state.hero.y+dy}))manualNext=state.tick+flMoveInterval(state);}
+ function stopDpad(){dpadDir={x:0,y:0};}
+ root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [dx,dy]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);dpadDir={x:dx,y:dy};stepDir(dx,dy);render();};b.onpointerup=stopDpad;b.onpointercancel=stopDpad;b.onlostpointercapture=stopDpad;b.onclick=e=>{if(e.detail===0){stepDir(dx,dy);render();}};});
+ const stick=el<HTMLButtonElement>('flStick');const steer=(e:PointerEvent)=>{const r=el('flDpad').getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;stickDir=axisFor(dx,dy);stick.style.transform='translate('+Math.max(-16,Math.min(16,dx))+'px,'+Math.max(-14,Math.min(14,dy))+'px)';};
+ const stopStick=()=>{stickOn=false;stickDir={x:0,y:0};stick.style.transform='';};stick.onpointerdown=e=>{e.preventDefault();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);};stick.onpointermove=e=>{if(stickOn)steer(e);};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=stopStick;
+ function clearMovement(){keys.clear();stopDpad();stopStick();hideFloating();fieldTouches.clear();fieldPinch=null;}
+ function nearestAttackable(s:FlState){const range=holding?Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):8;return flAvailableMobs(s).filter(m=>flDistance(s.hero,m.p)<=range).sort((a,b)=>flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];}
+ function attack(){if(!state||panel)return;const m=nearestAttackable(state);if(!m){toast(F('Рядом нет врага.','No enemy nearby.'));return;}if(holding){holdTarget=m.id;render();}else setIntent({kind:'mob',id:m.id});}
+ function hold(){holding=!holding;holdTarget=null;intent=null;clearMovement();render();}
+ function dodge(){if(!state||panel)return;const axis=manualAxis(),d=axis.x||axis.y?axis:lastDir;if(flDash(state,d.x,d.y)){intent=null;holding=false;paused=false;lastDir=d;manualNext=state.tick+flMoveInterval(state);save();render();}else toast(F('Рывок недоступен.','Dash unavailable.'));}
+ click('flAttack',attack);click('flHold',hold);click('flDodge',dodge);
+ document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(panel)openPanel('');else close();return;}if(panel||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(dirKeys[key]){e.preventDefault();e.stopImmediatePropagation();keys.add(key);const d=manualAxis();stepDir(d.x,d.y);render();}else if([' ','q','e','f','r'].includes(key)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(key===' ')dodge();if(key==='q')attack();if(key==='e')el<HTMLButtonElement>('flInteract').click();if(key==='f')hold();if(key==='r')el<HTMLButtonElement>('flAbility').click();}},true);
+ document.addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key);},true);window.addEventListener('blur',clearMovement);
+ function close(){if(!active)return;save();active=false;clearMovement();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;home.inert=false;home.hidden=false;button.focus();}
  click('flBack',close);
- button.onclick=()=>{if(active)return;state=load();floats.length=0;manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;openPanel('');el('flPause').textContent='Ⅱ';canvas.focus();render();loop=requestAnimationFrame(frame);};
- window.addEventListener('pagehide',()=>{if(active)save();});
+ button.onclick=()=>{if(active)return;state=load();clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};floats.length=0;manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;openPanel('');el('flPause').textContent='Ⅱ';canvas.focus();render();loop=requestAnimationFrame(frame);};
+ window.addEventListener('pagehide',()=>{if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
 }

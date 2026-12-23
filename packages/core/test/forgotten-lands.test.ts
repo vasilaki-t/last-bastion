@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {FL_HOME,FL_OBJECTS,FL_REGIONS,FL_WEAPONS,FL_MOBS,FL_STATS,flAbility,flBuy,flDistance,flEquip,flFortify,flInteract,flLevel,flMaxHp,flMove,flPath,flPotion,flQuestReady,flSpendSoul,flStartRaid,flStep,flTerrain,flUpgradeWeapon,flWalkable,newForgottenLands,readForgottenLands,serializeForgottenLands,type FlState,type FlPoint,type FlObjectId} from '../src/forgottenLands';
+import {FL_HOME,FL_OBJECTS,FL_REGIONS,FL_WEAPONS,FL_MOBS,FL_STATS,flAbility,flBuy,flDistance,flEquip,flFortify,flInteract,flLevel,flMaxHp,flMove,flDash,flPath,flPotion,flQuestReady,flSpendSoul,flStartRaid,flStep,flTerrain,flUpgradeWeapon,flWalkable,newForgottenLands,readForgottenLands,serializeForgottenLands,type FlState,type FlPoint,type FlObjectId} from '../src/forgottenLands';
 const walk=(s:FlState,to:FlPoint,range=1)=>{
  for(let n=0;n<180&&flDistance(s.hero,to)>range;n++){const step=flPath(s,s.hero,to,range)[0];expect(step).toBeDefined();expect(flMove(s,step)).toBe(true);flStep(s);}
  expect(flDistance(s.hero,to)).toBeLessThanOrEqual(range);
@@ -61,4 +61,12 @@ it('river collisions and actual bridges agree with ground tiles and all green co
  const route=flPath(s,FL_HOME,{x:8,y:12});expect(route.length>0).toBe(true);
  expect(route.some(p=>flTerrain(p)==='bridge')).toBe(true);expect(route.every(p=>flTerrain(p)!=='water'&&flTerrain(p)!=='cliff')).toBe(true);
  expect(flWalkable({x:19,y:15},s)).toBe(false);expect(flWalkable({x:19,y:17},s)).toBe(true);
+});
+
+it('dash is a collision-checked movement-only action with saved cooldown and legacy save migration',()=>{
+ const s=newForgottenLands();const before={...s.stats};s.hero={x:20,y:15};expect(flWalkable({x:19,y:15},s)).toBe(false);expect(flDash(s,-1,0)).toBe(false);expect(s.dodgeCd).toBe(0);
+ s.hero={x:28,y:20};expect(flDash(s,1,0)).toBe(true);expect(s.hero).toEqual({x:30,y:20});expect(s.dodgeCd).toBe(12);expect(s.stats).toEqual(before);expect(flDash(s,1,0)).toBe(false);
+ const loaded=readForgottenLands(serializeForgottenLands(s));expect(loaded?.dodgeCd).toBe(12);for(let n=0;n<12;n++)flStep(s);expect(s.dodgeCd).toBe(0);
+ const legacy=JSON.parse(JSON.stringify(newForgottenLands()));delete legacy.dodgeCd;expect(readForgottenLands(JSON.stringify(legacy))?.dodgeCd).toBe(0);
+ expect(flDash(s,1,1)).toBe(false);
 });
