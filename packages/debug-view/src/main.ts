@@ -9,6 +9,7 @@ import {GAUNTLET_SHARE_PARAM,gauntletShareLink,parseGauntletShare,parseGauntletS
 import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {trophyMastery} from './titanTrophies';
+import {titanHuntPlan,huntPotential,bestHuntRoute} from './titanHuntPlan';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -3080,11 +3081,20 @@ function renderFrontierPreference(){
 $('realmOrders').addEventListener('change',()=>{if(savedRun(true))return;frontierPreference=($('realmOrders') as HTMLInputElement).checked;if(frontierPreference)huntPreference=false;try{store().setItem('lb_boss_hunt',huntPreference?'1':'0');store().setItem('lb_frontier_orders',frontierPreference?'1':'0');}catch{}renderRealmWorld();});
 $('realmHunt').addEventListener('change',()=>{if(savedRun(true)||frontierPreference)return;huntPreference=($('realmHunt') as HTMLInputElement).checked;try{store().setItem('lb_boss_hunt',huntPreference?'1':'0');}catch{}renderRealmWorld();});
 $('realmField').addEventListener('change',()=>{if(savedRun(true))return;fieldPreference=($('realmField') as HTMLInputElement).checked;try{store().setItem('lb_field_works',fieldPreference?'1':'0');}catch{}renderFrontierPreference();});
+function renderTitanHuntPlan(){
+ const el=$('realmHuntPlan'),saved=savedRun(true),enabled=saved?saved.expedition?.bossHunt===1:huntPreference&&!frontierPreference&&!partyContract(selectedContract);
+ el.hidden=!enabled;if(!enabled)return;
+ const p=loadExpedition(),route=saved?(saved.expedition?.route??'meadow'):selectedRoute,trophies=heroBuild(p,saved?.hero??realmHero.value).trophies??{},tier=contractTier(saved?.difficulty??realmDiff.value)??1;
+ const plan=titanHuntPlan(route),potential=huntPotential(route,trophies,tier),best=bestHuntRoute(route,trophies,tier,realmWorldProgress(p)),name=(id:HuntBossId)=>F(HUNT_BOSS_NAMES[id].ru,HUNT_BOSS_NAMES[id].en);
+ const label=(id:HuntBossId)=>escapeHtml(name(id))+(potential.missing.includes(id)?' <b class="huntNew">◆</b>':'');
+ el.innerHTML='<h3>'+F('План охоты','Hunt plan')+' · '+escapeHtml(routeName(route))+'</h3><small>'+F('Волны: ','Waves: ')+plan.encounters.map(e=>e.wave+' — '+label(e.id)).join(' · ')+'</small><p>'+F('Финал: ','Finale: ')+plan.final.map(label).join(' · ')+'</p><small>'+F('◆ Новый или улучшенный трофей. При победе над всеми отмеченными: ','◆ New or upgraded trophy. Defeat all marked Titans for: ')+'+'+potential.gain+F(' ОМ',' MP')+'</small><p>'+F('До финала: ','Before finale: ')+'+'+potential.earlyGain+F(' ОМ',' MP')+'</p>';
+ if(!saved&&best&&best.earlyGain>potential.earlyGain){const b=document.createElement('button');b.type='button';b.id='realmBestHuntRoute';b.textContent=F('Больше трофеев до финала: ','More trophies before finale: ')+routeName(best.id)+' (+'+best.earlyGain+F(' ОМ)',' MP)');b.onclick=()=>{if(savedRun(true))return;selectedRoute=best.id;renderRealmWorld();};el.append(b);}
+}
 function renderRealmWorld(){
  const p=loadExpedition(),world=realmWorldProgress(p),h=heroBuild(p,realmHero.value),saved=savedRun(true);
  if(!routeUnlocked(selectedRoute,world))selectedRoute='meadow';
  const current=saved?(saved.expedition?.route??'meadow'):selectedRoute,open=EXPEDITION_ROUTES.filter(r=>routeUnlocked(r.id,world)).length;
- showRealmTarget();renderFrontierPreference();
+ showRealmTarget();renderFrontierPreference();renderTitanHuntPlan();
  T('realmWorldTitle',F(`Карта мира · ${open}/${EXPEDITION_ROUTES.length} · `,`World map · ${open}/${EXPEDITION_ROUTES.length} · `)+routeName(current));
  const cleared=EXPEDITION_ROUTES.filter(r=>h.routes?.[r.id]).length;
  T('realmRouteProgress',F(`Лучший герой: ${world.seals} печатей · ${world.xp} опыта. Этим героем пройдено ${cleared}/${EXPEDITION_ROUTES.length}. Регионы открываются для всех.`,`Best hero: ${world.seals} seals · ${world.xp} XP. This hero cleared ${cleared}/${EXPEDITION_ROUTES.length}. Unlocks apply to all heroes.`));
@@ -3125,7 +3135,7 @@ function renderRealmContracts(){
  if(current==='arsenal')$('realmContractInfo').textContent+=F(' Снабженец заполнит комплект и затем перекуёт предметы; расходники и рюкзак не считаются.',' Quartermaster fills the loadout then reforges gear; consumables and backpack do not count.');
  const groupOnly=partyContract(selectedContract);
  ($('realmSolo') as HTMLButtonElement).disabled=groupOnly;
- $('realmSolo').textContent=groupOnly?F('Нужны 2–4 игрока','Requires 2–4 players'):selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');renderSoloPrep();renderFrontierPreference();
+ $('realmSolo').textContent=groupOnly?F('Нужны 2–4 игрока','Requires 2–4 players'):selectedContract?F('Начать контракт','Start contract'):F('В поход одному','Solo expedition');renderSoloPrep();renderFrontierPreference();renderTitanHuntPlan();
 }
 $('realmContractChoices').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-contract]');if(!b||b.disabled)return;
