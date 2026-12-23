@@ -225,3 +225,21 @@ export function tunedExpeditionHeroesV7(base:Record<string,HeroDef>){
  edit('chronist',h=>{dmg(h,'Q',.92);dmg(h,'R',.9);});
  return result;
 }
+
+/** V8 role-specific candidate: improve sustained melee participation and mana
+ * economy, and trim two dominant caster kits without changing regional pressure. */
+export function tunedExpeditionHeroesV8(base:Record<string,HeroDef>){
+ const result={...base},edit=(id:string,f:Edit)=>{const h=JSON.parse(JSON.stringify(base[id])) as HeroDef;f(h);result[id]=h;};
+ const dmg=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.damage=arrayScale(a.damage,m);};
+ const cd=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.cooldown=arrayScale(a.cooldown,m);};
+ const mana=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.mana=arrayScale(a.mana,m);};
+ edit('berserk',h=>{h.baseDamage+=5;h.attackInterval*=.98;mana(h,'Q',.96);mana(h,'W',.96);mana(h,'E',.96);mana(h,'R',.96);effect(h,'Q','zone').radius!+=.2;const w=effect(h,'W','buff');w.lifesteal=scale(w.lifesteal,1.1);});
+ edit('assassin',h=>{h.baseDamage+=5;mana(h,'Q',.93);cd(h,'Q',.95);mana(h,'W',.95);const w=effect(h,'W','mark');w.duration=(w.duration as number)+2;w.amount=scale(w.amount,1.08);cd(h,'E',.95);mana(h,'R',.93);const r=effect(h,'R','summon');r.duration=(r.duration as number)+1;r.dmgShare=scale(r.dmgShare,1.08);});
+ edit('warrior',h=>{h.baseDamage+=3;h.attackInterval*=.98;mana(h,'Q',.97);mana(h,'E',.96);mana(h,'R',.98);cd(h,'R',.97);});
+ edit('vera',h=>{mana(h,'Q',.97);mana(h,'R',.97);effect(h,'W','heal_self').amount=scale(effect(h,'W','heal_self').amount,1.05);});
+ edit('stoneguard',h=>{h.moveSpeed+=.3;mana(h,'Q',.85);mana(h,'W',.85);mana(h,'E',.85);dmg(h,'R',1.1);cd(h,'R',.9);});
+ edit('necromancer',h=>{h.baseHp+=50;mana(h,'Q',.85);mana(h,'R',.85);mana(h,'E',.82);mana(h,'W',.8);dmg(h,'E',1.22);cd(h,'E',.9);effect(h,'E','projectiles').hitRadius=1.1;const curse=effect(h,'W','curse');curse.radius!+=.7;curse.armor=scale(curse.armor,1.15);const q=effect(h,'Q','summon'),r=effect(h,'R','summon');q.hp=scale(q.hp,1.1);q.dmg=scale(q.dmg,1.15);r.hp=scale(r.hp,1.1);r.dmg=scale(r.dmg,1.1);});
+ edit('mage',h=>{dmg(h,'Q',.9);dmg(h,'W',.93);dmg(h,'R',.88);});
+ edit('shaman',h=>{dmg(h,'Q',.86);dmg(h,'R',.86);effect(h,'E','summon').dmg=scale(effect(h,'E','summon').dmg,.9);});
+ return result;
+}

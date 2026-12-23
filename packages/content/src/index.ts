@@ -19,7 +19,7 @@ import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
-import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7 } from './expeditionTuning';
+import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8 } from './expeditionTuning';
 import {campaignV4Heroes} from './campaignV4';
 export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure} from './campaignV4';
 import {tunedCampaignHeroes} from './campaignHeroTuning';
@@ -164,6 +164,7 @@ export const expeditionHeroesV4 = tunedExpeditionHeroesV4(expeditionHeroesV3);
 export const expeditionHeroesV5 = tunedExpeditionHeroesV5(expeditionHeroesV4);
 export const expeditionHeroesV6=tunedExpeditionHeroesV6(expeditionHeroesV5);
 export const expeditionHeroesV7=tunedExpeditionHeroesV7(expeditionHeroesV6);
+export const expeditionHeroesV8=tunedExpeditionHeroesV8(expeditionHeroesV7);
 export const campaignHeroes = tunedCampaignHeroes(heroes);
 export const campaignHeroesV4=campaignV4Heroes(campaignHeroes);
 
