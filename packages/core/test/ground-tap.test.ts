@@ -1,7 +1,8 @@
 import {expect,it} from 'vitest';
 import {content,maps} from '@lb/content';
 import {obstacles,landAt} from '../src/props';
-import {groundTapGoal} from '../../debug-view/src/groundTap';
+import {Game} from '../src';
+import {groundTapGoal,fieldTapAt,fieldTapTargetLive} from '../../debug-view/src/groundTap';
 
 it('snaps obstacle centers to real open terrain without changing free targets',()=>{
   for(const map of Object.values(maps)){
@@ -46,4 +47,14 @@ it('finds a walkable healing spot at every real fountain from distant approaches
       expect(obstacles(map).every(o=>Math.hypot(p!.x-o.x,p!.y-o.y)>=o.r+.7)).toBe(true);
     }
   }
+});
+
+it('captures world taps and enemy identity even when the hero camera or enemy moves',()=>{
+ const g=new Game(42,'warrior'),h=g.heroId,w=g.w;
+ const point={x:w.x[h]+5,y:w.y[h]-5},a=g.spawnEnemyAt('hound',point.x,point.y);
+ const saved=fieldTapAt(g,point);expect(saved.target?.id).toBe(a);
+ w.x[h]+=10;w.x[a]+=6;expect(fieldTapTargetLive(g,saved.target!)).toBe(true);
+ expect(saved.point).toEqual(point);
+ w.remove(a);expect(fieldTapTargetLive(g,saved.target!)).toBe(false);
+ const ground=fieldTapAt(g,{x:0,y:0});expect(ground.point).toEqual({x:0,y:0});
 });

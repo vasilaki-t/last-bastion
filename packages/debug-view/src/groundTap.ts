@@ -1,5 +1,5 @@
 import type {MapDef} from '@lb/content';
-import {landAt,obstacles} from '@lb/core';
+import {landAt,obstacles,KIND,type Game} from '@lb/core';
 type Point={x:number;y:number};
 
 /** Resolve ground clicks using the actual collision footprints. No change to engine movement/replay. */
@@ -21,4 +21,19 @@ export function groundTapGoal(map:MapDef,from:Point,requested:Point,radius:numbe
     if(free(p))return p;
   }
   return null;
+}
+
+export type FieldTap={point:Point;target?:{id:number;gen:number}};
+/** Capture the actual hit when a world touch begins. The hero camera and foes
+ * can both move before release; a ground tap remains the same world point. */
+export function fieldTapAt(g:Game,point:Point):FieldTap{
+ const w=g.w;let best=-1,bd=1.5;
+ for(let i=0;i<w.n;i++)if(w.alive[i]&&w.kind[i]===KIND.enemy){
+  const d=Math.hypot(w.x[i]-point.x,w.y[i]-point.y)-w.r[i];
+  if(d<bd){bd=d;best=i;}
+ }
+ return {point:{...point},...(best>=0?{target:{id:best,gen:w.gen[best]}}:{})};
+}
+export function fieldTapTargetLive(g:Game,t:NonNullable<FieldTap['target']>){
+ return !!g.w.alive[t.id]&&g.w.kind[t.id]===KIND.enemy&&g.w.gen[t.id]===t.gen;
 }

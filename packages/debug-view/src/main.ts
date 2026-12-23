@@ -61,7 +61,7 @@ import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint,storyMarkerRadius,minimapShopHalf,minimapShopPick } from './storyMinimap';
-import { groundTapGoal } from './groundTap';
+import { groundTapGoal,fieldTapAt,fieldTapTargetLive,type FieldTap } from './groundTap';
 import { aimOutline, aimTarget, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
@@ -120,7 +120,8 @@ function saveJournal(entry:RunEntry) {
 }
 let rings: { x: number; y: number; r: number; t: number; c: string }[] = [];
 let bolts: { x1: number; y1: number; x2: number; y2: number; t: number }[] = []; let boltFrom = { x: 0, y: 0 };
-let joy: { id: number; ox: number; oy: number; x: number; y: number; t0?: number; far?: boolean } | null = null;
+type HeldFieldTap={game:Game;tap:FieldTap};
+let joy: { intent?:HeldFieldTap;id: number; ox: number; oy: number; x: number; y: number; t0?: number; far?: boolean } | null = null;
 const keys: Record<string, boolean> = {};
 let dpr = 1, W = 0, H = 0;
 function resize() { dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; } // phones: a lighter overlay (it is redrawn every frame)
@@ -778,10 +779,14 @@ addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive
 const toWorld = (sx: number, sy: number) => { if (view3d && r3d) return r3d.screenToWorld(sx, sy); const s = scale(), h = game!.heroId, w = game!.w; return { x: w.x[h] + (sx - W / 2) / s, y: w.y[h] + (sy - H / 2) / s }; };
 // Touch: left side = joystick, tap on the right = move/attack (on release), two fingers = pinch zoom.
 const touches = new Map<number, { x: number; y: number }>();
-let pinch: { d0: number; z0: number } | null = null, pendingTap: { id: number; x: number; y: number } | null = null;
+let pinch: { d0: number; z0: number } | null = null, pendingTap: { intent?:HeldFieldTap;id: number; x: number; y: number } | null = null;
+function captureWorldTap(x:number,y:number):HeldFieldTap|undefined{
+ const g=game;if(!g||fifth?.g===g||g.state!=='playing'||combatModalOpen())return;
+ return {game:g,tap:fieldTapAt(g,toWorld(x,y))};
+}
 const touchDist = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
 cv.addEventListener('pointerdown', e => {
-  if (!game) return;
+  if (!game||game.state!=='playing'||combatModalOpen()) return;
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 2) {
@@ -793,10 +798,10 @@ cv.addEventListener('pointerdown', e => {
     if (e.clientX < W * 0.45 || e.clientY >= H / 2) {
       cv.setPointerCapture(e.pointerId);
       shopWant = null;
-      joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now() };
+      joy = { intent:captureWorldTap(e.clientX,e.clientY),id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now() };
       return;
     }
-    pendingTap = { id: e.pointerId, x: e.clientX, y: e.clientY }; return;
+    pendingTap = { intent:captureWorldTap(e.clientX,e.clientY),id: e.pointerId, x: e.clientX, y: e.clientY }; return;
   }
   tapAt(e.clientX, e.clientY);
 });
@@ -807,7 +812,7 @@ addEventListener('pointermove', e => {
 });
 const endTouch = (e: PointerEvent) => {
   if (!touches.delete(e.pointerId)) return;
-  if (pendingTap && pendingTap.id === e.pointerId) { if (!pinch && Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) < 24 && e.type === 'pointerup') tapAt(pendingTap.x, pendingTap.y); pendingTap = null; }
+  if (pendingTap && pendingTap.id === e.pointerId) { if (!pinch && Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) < 24 && e.type === 'pointerup') tapAt(pendingTap.x, pendingTap.y,pendingTap.intent); pendingTap = null; }
   if (touches.size < 2) pinch = null;
 };
 addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
@@ -820,8 +825,8 @@ function goStoryObjective(p:{x:number;y:number},preferred?:readonly {x:number;y:
   const path=preferred??storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h]);
   if(path)g.guideSoloPath(path);else sendCmd({t:'moveTo',x:p.x,y:p.y});
 }
-function tapAt(cx: number, cy: number) {
-  if (!game) return;
+function tapAt(cx: number, cy: number,intent?:HeldFieldTap) {
+  if (!game||game.state!=='playing'||combatModalOpen()||intent&&intent.game!==game) return;
   // Clamped story markers remain real navigation targets on narrow screens.
   if(fifth?.g===game){
     const opening=fifth.checkpoint.stage<=1,clearedSite=fifth.readySite;
@@ -839,17 +844,18 @@ function tapAt(cx: number, cy: number) {
       return;
     }
   }
-  const p = toWorld(cx, cy), w = game.w;
-  let best = -1, bd = 1.5;
-  for (let i = 0; i < w.n; i++) if (w.alive[i] && w.kind[i] === KIND.enemy) { const d = Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - w.r[i]; if (d < bd) { bd = d; best = i; } }
-  const s = best < 0 ? shopAt(p) : null;
-  if(s){approachShop(s);return;}
-  if(best<0){moveToGround(game,p);return;}
-  shopWant=null;sendCmd({t:'attack',target:best});
+  const tap=intent?.tap??fieldTapAt(game,toWorld(cx,cy)),target=tap.target;
+  if(target){
+    if(!fieldTapTargetLive(game,target)){tip(F('Цель исчезла. Выбери другую.','Target is gone. Choose another.'),2);return;}
+    shopWant=null;sendCmd({t:'attack',target:target.id});return;
+  }
+  const shop=shopAt(tap.point);
+  if(shop){approachShop(shop);return;}
+  moveToGround(game,tap.point);
 }
 addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY; if (Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 10) joy.far = true; } });
 // A short touch on the joystick side that never moved is a tap (e.g. on a shop or an enemy there).
-const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const j = joy; joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); if (!j.far && !pinch && e.type === 'pointerup' && performance.now() - (j.t0 ?? 0) < 350) tapAt(j.ox, j.oy); } };
+const endJoy = (e: PointerEvent) => { if (joy && e.pointerId === joy.id) { const j = joy; joy = null; sendCmd({ t: 'move', dx: 0, dy: 0 }); if (!j.far && !pinch && e.type === 'pointerup' && performance.now() - (j.t0 ?? 0) < 350) tapAt(j.ox, j.oy,j.intent); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
 function combatModalOpen(){return paused||!!shopOpen||mapExpanded||!!document.querySelector('.ov:not([hidden]),#boonOv:not([hidden])');}
 let keyboardFocusEpoch=0;
