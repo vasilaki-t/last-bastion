@@ -1,4 +1,4 @@
-import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, ARENA_CUPS, ARENA_GAUNTLET, beginGauntlet, advanceGauntlet, gauntletPending, abandonGauntlet, arenaCup, arenaTotalXp, beginCup, MASTERY_UNLOCK, readArena, combatStats, beginDuel, purchaseGear,
+import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, ARENA_CUPS, ARENA_GAUNTLET, beginGauntlet, advanceGauntlet, gauntletPending, abandonGauntlet, arenaCup, arenaTotalXp, arenaGearOffer, beginCup, MASTERY_UNLOCK, readArena, combatStats, beginDuel, purchaseGear,
   duelTurn, allowed, canAim, incoming, opponentIndex, arenaDivision, arenaOwns, gearUnlock, expandedStyle, arenaGroup, type ArenaGroup, type ArenaHero, type ArenaAction, type GearId, type Fight, type ArenaArchivedDuel } from './arena';
 
 import { getLocale, t } from './localization';
@@ -122,6 +122,8 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         const shortfall=locked?`<small class="ar-shortfall">${en?'Unlock: ':'Откроется: '}${divisionName(gearUnlock(g))}</small>`:!current&&p.coins<cost?`<small class="ar-shortfall">${en?`Need ${cost-p.coins} more tokens`:`Не хватает ${cost-p.coins} жет.`}</small>`:'';
         return `<button type="button" data-ar="buy:${g.id}" data-equipped="${!!current}" ${current||locked||p.coins<cost?'disabled':''}><span class="ar-item-art" aria-hidden="true">${itemIcon(GEAR_ART[g.id])}</span><b>${gearName(g)}</b><small>${gearText(g)}</small>${replaces}<small>${current?(en?'Equipped':'Надето'):collected?(en?'Equip (free)':'Надеть бесплатно'):cost+(en?' tokens':' жет.')}</small>${shortfall}</button>`;
       };
+      const offer=arenaGearOffer(id,p),recGear=offer&&ARENA_GEAR.find(g=>g.id===offer.id),oldGear=offer?.replaces&&ARENA_GEAR.find(g=>g.id===offer.replaces);
+      const recommendation=offer&&recGear?'<section class="ar-gear-recommendation"><b>'+(en?'Recommended improvement':'Рекомендуемое усиление')+'</b><small>'+[offer.damage?'+'+offer.damage+(en?' damage':' урон'):'',offer.hp?'+'+offer.hp+(en?' HP':' ОЗ'):'',offer.stamina?'+'+offer.stamina+(en?' stamina':' выносливость'):''].filter(Boolean).join(' · ')+(oldGear?' · '+(en?'Replaces ':'Заменит ')+escape(gearName(oldGear))+(en?' (kept in collection)':' (останется в коллекции)'):'')+'</small><button type="button" data-ar="recommend:'+offer.id+'" data-rec-cost="'+offer.cost+'"><span class="ar-item-art" aria-hidden="true">'+itemIcon(GEAR_ART[offer.id])+'</span><span><b>'+escape(gearName(recGear))+'</b><small>'+(offer.cost?(en?'Buy for ':'Купить за ')+offer.cost+(en?' marks':' жет.'):(en?'Equip for free':'Надеть бесплатно'))+'</small></span></button></section>':'';
       const shop=ARENA_GEAR.filter(g=>gearUnlock(g)<=p.wins).map(shopCard).join('');
       const futureShop=ARENA_GEAR.filter(g=>gearUnlock(g)>p.wins);
       const future=futureShop.length?`<details class="ar-future"><summary>${en?'Gear in later divisions':'Снаряжение следующих лиг'} · ${futureShop.length}</summary><div class="ar-gear">${futureShop.map(shopCard).join('')}</div></details>`:'';
@@ -131,9 +133,9 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         return `<button data-ar="cup:${c.id}" data-cleared="${!!best}" type="button" ${locked?'disabled':''}><span>🏆 <b>${en?c.en:c.ru}</b></span><small>${en?c.hintEn:c.hint}</small><small>${en?'Gear: ':'Набор: '}${ARENA_GEAR.filter(g=>(c.gear as readonly string[]).includes(g.id)).map(gearName).join(' · ')}</small><small>${locked?(en?'Unlock at ':'Откроется после ')+c.unlock+(en?' wins':' побед'):best?(en?'Best: ':'Рекорд: ')+best.rounds+(en?' turns':' ходов')+' · '+best.hp+'% '+(en?'HP':'ОЗ'):(en?'First win: +':'Первая победа: +')+c.xp+(en?' MP':' ОМ')}</small></button>`;
       }).join('')}</div></details>`;
       const endurance=`<section class="ar-endurance ar-cup-rule"><b>${en?'Endurance trial':'Испытание на выносливость'} · 3 ${en?'duels':'боя'}</b><small>${en?'Three consecutive opponents. Fixed gear, separate record and +60 mastery once, no ladder rewards.':'Три соперника подряд. Фиксированный комплект, отдельный рекорд и +60 ОМ один раз, без наград турнира.'}</small>${p.gauntletBest?`<small>${en?'Endurance seal +60 MP · Personal record':'Знак выносливости +60 ОМ · Личный рекорд'}: ${p.gauntletBest.rounds} ${en?'turns':'ходов'} · ${p.gauntletBest.hp}% ${en?'HP':'ОЗ'}</small>`:''}<button type="button" data-ar="gauntlet" ${p.wins<ARENA_GAUNTLET.unlock?'disabled':''}>${p.wins<ARENA_GAUNTLET.unlock?(en?'Unlock after four wins':'После четырёх побед'):(en?'Start endurance trial':'Начать испытание')}</button></section>`;
-      screen=`${summary}${ladder}${endurance}
+      screen=`${summary}${ladder}
         ${next?`<div class="ar-next">${portrait(enemyArt(p.wins))}<div><small>${divisionName(p.wins)} · ${en?'Duel':'Дуэль'} ${p.wins+1}/${ARENA_ENEMIES.length}</small><b>${enemyName(p.wins)}</b><p>${enemyPlan(p.wins)}</p><small class="ar-nextReward">${en?'Victory reward: ':'За победу: '}+${next.coins} ${en?'tokens':'жет.'} · +${next.xp} ${en?'mastery':'мастерства'}</small></div></div><button type="button" data-ar="fight" class="ar-go">${f?.replay===undefined&&(f?.status==='lost'||f?.status==='draw')?'Реванш':'Начать дуэль'}</button>`:'<div class="ar-next"><div><b>Турнир пройден</b><p>Пройди кубки мастерства или испытай другого героя.</p></div></div>'}
-        ${cupCards}
+        ${recommendation}${endurance}${cupCards}
         ${p.wins ? `<details class="ar-practice" ${p.wins===ARENA_ENEMIES.length?'open':''}><summary>Тренировка: повторить пройденный бой</summary><p>Любой побеждённый соперник, без наград и изменения турнирного прогресса.</p><div class="ar-gear">${ARENA_ENEMIES.slice(0,p.wins).map((e,i)=>`<button type="button" data-ar="replay:${i}">${enemyName(i)}${p.records?.[i]?'<small>'+ (en?'Best: ':'Рекорд: ')+p.records[i]!.rounds+(en?' turns · ':' ходов · ')+p.records[i]!.hp+'% '+(en?'HP':'ОЗ')+'</small>':''}</button>`).join('')}</div></details>` : ''}
         <details class="ar-shop"><summary>Снаряжение · ${p.coins} жетонов</summary><p>${en?'Bought gear stays in your collection. Switch it for free between fights.':'Купленные вещи остаются в коллекции. Меняй их бесплатно между боями.'}</p><div class="ar-gear">${shop}</div>${future}</details>`;
     }
@@ -183,7 +185,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-gear .ar-net{font-weight:800}
       #arena .ar-net.better{color:#b5e6a8}#arena .ar-net.worse{color:#ffc099}
       #arena .ar-gear .ar-shortfall{color:#e9bd91}
-      #arena .ar-shop button:disabled{opacity:1;background:#211f25;border-color:#4e4540;color:#c5b8ad}
+      #arena .ar-gear-recommendation{display:grid;gap:5px;border:1px solid #a7c38e;background:#27382b;border-radius:10px;padding:8px;margin:7px 0;color:#ddf3d2}#arena .ar-gear-recommendation button{display:flex;align-items:center;text-align:left;gap:8px;min-height:56px;padding:6px 8px;background:#334b32;border-color:#a7c38e;color:#f0f9da}#arena .ar-gear-recommendation span.ar-item-art{width:40px;height:40px;flex:none}#arena .ar-gear-recommendation small,#arena .ar-gear-recommendation button b{display:block}#arena .ar-shop button:disabled{opacity:1;background:#211f25;border-color:#4e4540;color:#c5b8ad}
       #arena .ar-shop button:disabled small{color:#d0bdab}
       #arena .ar-shop button:disabled[data-equipped=true]{background:#27312a;border-color:#66835c;color:#d8efc9}
       #arena .ar-shop button:disabled .ar-net.better{color:#b5e6a8}
@@ -283,6 +285,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
     impact=null;
     if(cmd==='hero' && HEROES.includes(val as ArenaHero)){profile.hero=val as ArenaHero;aim=false;}
     else if(cmd==='buy') profile.heroes[id]=purchaseGear(p,val as GearId);
+    else if(cmd==='recommend'){const offer=arenaGearOffer(id,p);if(!offer||offer.id!==val||offer.cost!==Number(b.dataset.recCost))return;profile.heroes[id]=purchaseGear(p,offer.id);}
     else if(cmd==='fight'||cmd==='replay'){profile.heroes[id]=beginDuel(id,p,cmd==='replay'?Number(val):undefined);aim=false;}
     else if(cmd==='cup'){profile.heroes[id]=beginCup(id,p,val);aim=false;}
     else if(cmd==='gauntlet'){profile.heroes[id]=beginGauntlet(id,p);aim=false;}
