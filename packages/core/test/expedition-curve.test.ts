@@ -111,3 +111,21 @@ it('shows current active boss rank and next rank only for sleeping portals',()=>
  const second=wake(g,1);expect(finaleThreatRank(g,second.id)).toBe(2);
  expect(finaleThreatRank(g,g.finalBossMarkers()[2].id)).toBe(3);
 });
+
+import {finaleScout} from '../../debug-view/src/finaleScout';
+it('scouting lists actual sleeping portal enemies with next-rank stats and real abilities, no state mutation',()=>{
+ const g=final(),w=g.w,hash=g.stateHash(),plan=finaleScout(g)!;
+ expect(plan.rank).toBe(1);expect(plan.rows).toHaveLength(4);
+ expect(plan.rows.filter(r=>r.recommended)).toHaveLength(1);
+ for(const r of plan.rows){
+  expect(r.hp).toBe(Math.ceil(w.maxHp[r.id]*EXPEDITION_FINAL_STAGES[0].hp));
+  expect(r.damage).toBe(Math.ceil(w.dmg[r.id]*EXPEDITION_FINAL_STAGES[0].damage));
+  const def=g.c.enemies[g.enemyTypes[w.type[r.id]]];expect(r.name).toBe(def.name);expect(r.advice.length).toBe(def.abilities?.length??0);
+ }
+ expect(g.stateHash()).toBe(hash);
+ const first=wake(g,2);expect(finaleScout(g)).toBeNull();g.damage(first.id,1e10,g.heroId);
+ const next=finaleScout(g)!;expect(next.rank).toBe(2);expect(next.rows).toHaveLength(3);
+ expect(next.rows.some(r=>r.id===first.id)).toBe(false);
+ const add=g.spawnEnemyAt('raider',42,42);expect(finaleScout(g)).toBeNull();g.damage(add,1e10,g.heroId);expect(finaleScout(g)?.rows).toHaveLength(3);
+ expect(finaleScout(final(false))).toBeNull();
+});

@@ -11,6 +11,7 @@ import {PREP_KEY,manualPrep,recommendedPrep,readPrep,prepStyle,prepCommands,type
 import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame,preferredGrand} from './grandJourney';
 import {finaleTargets} from './finaleTargets';
 import {finaleManaRecovery,finaleThreatRank} from './finaleRecovery';
+import {finaleScout} from './finaleScout';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
 import {TITAN_ACADEMY_KEY,titanTrialId,titanTrialRecord,titanTrialWin,titanCheckpoint,type TitanRecords} from './titanAcademy';
@@ -2633,6 +2634,28 @@ function finalePreparationGame(){
  const g=game;if(!g||g.state!=='playing'||g.expedition?.curve!==1||paused||shopOpen||!g.w.alive[g.heroId]||!g.finalBossTotal||!finaleTargets(g).ready)return null;
  return g;
 }
+let scoutGame:Game|null=null;
+function closeFinaleScout(){scoutGame=null;$('finaleScoutOv').hidden=true;}
+$('finaleScoutClose').onclick=closeFinaleScout;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('finaleScoutOv').hidden){e.preventDefault();e.stopImmediatePropagation();closeFinaleScout();}},{capture:true});
+$('finaleScoutOv').addEventListener('click',e=>{if(e.target===$('finaleScoutOv'))closeFinaleScout();});
+$('finaleScout').onclick=()=>{
+ const g=finalePreparationGame();if(!g)return;const plan=finaleScout(g);if(!plan)return;
+ scoutGame=g;$('finaleScoutTitle').textContent=F('Разведка порталов','Portal scouting');
+ $('finaleScoutHint').textContent=F('Следующая сила '+plan.rank+'/4. Выбери соперника по его атакам; не подходи близко к остальным порталам.','Next threat '+plan.rank+'/4. Choose an opponent by its attacks; avoid approaching other portals.');
+ const rows=$('finaleScoutRows');rows.replaceChildren();
+ for(const row of plan.rows){
+  const card=document.createElement('article');card.dataset.recommended=String(row.recommended);
+  const title=document.createElement('h3');title.textContent='#'+row.number+' '+t(row.name)+(row.recommended?F(' · совет',' · suggested'):'');
+  const stats=document.createElement('small');stats.textContent=F('ОЗ ','HP ')+row.hp.toLocaleString(displayLocale())+F(' · базовый удар ',' · base attack ')+row.damage.toLocaleString(displayLocale())+' · '+Math.ceil(row.distance)+F(' м',' m');
+  card.append(title,stats);
+  for(const advice of row.advice){const p=document.createElement('p');p.textContent=F(advice.ru,advice.en);card.append(p);}
+  const button=document.createElement('button');button.type='button';button.dataset.portal=String(row.number);button.textContent=F('К боссу #','To boss #')+row.number;
+  button.onclick=()=>{const current=finalePreparationGame();if(current!==g||scoutGame!==g||!finaleScout(g)?.rows.some(r=>r.id===row.id&&r.gen===row.gen))return closeFinaleScout();closeFinaleScout();attackBoss({id:row.id,gen:row.gen,game:g});};
+  card.append(button);rows.append(card);
+ }
+ $('finaleScoutOv').hidden=false;
+};
 function heroRetreatState(g:Game){
  const w=g.w,h=g.heroId,f=g.c.map.fountain,ratio=w.hp[h]/Math.max(1,w.maxHp[h]);
  const at=Math.hypot(w.x[h]-f.x,w.y[h]-f.y)<=f.radius+2,mana=finaleManaRecovery(g);
@@ -2669,6 +2692,7 @@ $('finaleQuick').onclick=()=>{
 };
 function bossHud() {
   const g = game, w = g?.w;
+  if(scoutGame&&finalePreparationGame()!==scoutGame)closeFinaleScout();
   const focus=g?.state==='playing'?g.focusedEnemy():-1;
   const finale=g&&g.state==='playing'&&g.finalBossTotal?finaleTargets(g):null;
   let b = finale?.betweenCleanup&&(focus<0||!finale.rows.some(r=>r.alive&&r.id===focus))?finale.cleanup!:finale?.preferred?.id ?? finale?.cleanup ?? focus;
@@ -2745,6 +2769,7 @@ function bossHud() {
   if(prep){
     $('finalePrepStatus').textContent=F(`Подготовка без таймера · ОЗ ${heroHealth}% · мана ${manaHealth}% · Бастион ${baseHealth}%`,`No timer · HP ${heroHealth}% · mana ${manaHealth}% · Bastion ${baseHealth}%`);
     const fountain=$('finaleFountain') as HTMLButtonElement,repair=$('finaleRepair') as HTMLButtonElement,gear=$('finaleGear') as HTMLButtonElement;
+    const scout=$('finaleScout') as HTMLButtonElement;scout.textContent=F('Разведка','Scout');scout.disabled=!canPrep;
     gear.hidden=!g.raidGear;gear.disabled=!canPrep||!g.raidSupplyWindow();gear.textContent=F('Снаряжение','Gear');
     const offer=prepSupply?finaleGearOffer(g):null,quick=$('finaleQuick') as HTMLButtonElement;
     finaleQuickQuote=offer?{game:g,id:offer.item.id,kind:offer.kind,cost:offer.cost}:null;
