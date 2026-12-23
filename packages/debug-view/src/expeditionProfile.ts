@@ -1,5 +1,5 @@
 import {content,type StatKey} from '@lb/content';
-import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, CONTRACT_IDS, contractUnlocked, contractSeals, evaluateContract, readContractMedals, type ContractMedals, type ContractProgress, type ExpeditionBonus, EXPEDITION_ROUTES,readRouteRecords,contractTier,routeUnlocked,type ExpeditionRouteId,type RouteRecords,readEquipmentStyle,type EquipmentStyle } from '@lb/core';
+import { STAT_KEYS, EXPEDITION_STAT_CAP, readBonus, emptyBonus, CONTRACT_IDS, contractUnlocked, contractSeals, evaluateContract, readContractMedals, type ContractMedals, type ContractProgress, type ExpeditionBonus, EXPEDITION_ROUTES,readRouteRecords,contractTier,routeUnlocked,type ExpeditionRouteId,type RouteRecords,readEquipmentStyle,type EquipmentStyle,evaluateHeroFeats,type HeroFeatFacts,type ContractTier } from '@lb/core';
 
 export const EXPEDITION_KEY='lb_expedition_v1';
 export const ASCENT=[20,50,90,140,200,280,370,470,580,700,830,980] as const;
@@ -8,7 +8,10 @@ const names=Object.keys(content.heroes);
 
 // Compact once-per-run flags. The cap means very old flags can only expire
 // after earning more than the playable profile needs.
-export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; routes?:RouteRecords; style?:EquipmentStyle};
+export type HeroFeatMedals=Partial<Record<'signature'|'counter',ContractTier>>;
+export const featMedals=(raw:unknown):HeroFeatMedals=>{const out:HeroFeatMedals={};if(raw&&typeof raw==='object')for(const k of ['signature','counter'] as const){const v=(raw as Record<string,unknown>)[k];if(v===1||v===2||v===3||v===4)out[k]=v;}return out;};
+export const heroFeatMastery=(h:ExpeditionHero)=>20*((h.feats?.signature??0)+(h.feats?.counter??0));
+export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; routes?:RouteRecords; style?:EquipmentStyle;feats?:HeroFeatMedals};
 export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>};
 export const emptyExpedition=():ExpeditionProfile=>({version:1,heroes:{}});
 export const heroBuild=(p:ExpeditionProfile,id:string):ExpeditionHero=>Object.prototype.hasOwnProperty.call(p.heroes,id)?p.heroes[id]!:{xp:0,bonus:emptyBonus(),claims:{}};
@@ -26,8 +29,8 @@ export function parseExpedition(text:string|null):ExpeditionProfile|null {
       if(h.claims&&typeof h.claims==='object')for(const [key,v] of Object.entries(h.claims).slice(-MAX_RUNS)) {
         if(/^[a-z0-9]{8,36}$/.test(key)&&typeof v==='number'&&Number.isInteger(v)&&v>0&&v<8)claims[key]=v;
       }
-      const medals=readContractMedals(h.medals),routes=readRouteRecords(h.routes),style=readEquipmentStyle(h.style);
-      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...(style?{style}:{})};
+      const medals=readContractMedals(h.medals),routes=readRouteRecords(h.routes),style=readEquipmentStyle(h.style),feats=featMedals(h.feats);
+      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...(style?{style}:{}),...(Object.keys(feats).length?{feats}:{})};
     }
     return p;
   }catch{return null;}
@@ -70,7 +73,8 @@ export function mergeExpedition(a:ExpeditionProfile,b:ExpeditionProfile):Expedit
     const medals:ContractMedals={};
     for(const key of CONTRACT_IDS){const best=Math.max(src.medals?.[key]??0,own.medals?.[key]??0);if(best)medals[key]=best as 1|2|3|4;}
     const routes:RouteRecords={};for(const {id:key} of EXPEDITION_ROUTES){const best=Math.max(src.routes?.[key]??0,own.routes?.[key]??0);if(best)routes[key]=best as 1|2|3|4;}
-    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{})});
+    const feats:HeroFeatMedals={};for(const key of ['signature','counter'] as const){const n=Math.max(src.feats?.[key]??0,own.feats?.[key]??0);if(n)feats[key]=n as ContractTier;}
+    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{}),...(Object.keys(feats).length?{feats}:{})});
   }
   return out;
 }
@@ -96,4 +100,12 @@ export function awardRouteVictory(p:ExpeditionProfile,hero:string,route:Expediti
  const h=heroBuild(p,hero),routes=h.routes??{};
  if((routes[route]??0)>=tier)return {profile:p,improved:false};
  return {profile:withHero(p,hero,{...h,routes:{...routes,[route]:tier}}),improved:true};
+}
+
+/** Achievement mastery is permanent and monotonic, never grants combat stats or seals. */
+export function awardHeroFeats(p:ExpeditionProfile,hero:string,difficulty:string,facts:HeroFeatFacts,won:boolean){
+ const tier=contractTier(difficulty);if(!tier||!names.includes(hero)||!won)return {profile:p,gain:0,earned:[] as ('signature'|'counter')[]};
+ const h=heroBuild(p,hero),before=h.feats??{},feats={...before},result=evaluateHeroFeats(hero,facts,won),earned:('signature'|'counter')[]=[];let gain=0;
+ for(const key of ['signature','counter'] as const){if(result[key]&&tier>(before[key]??0)){gain+=20*(tier-(before[key]??0));feats[key]=tier;earned.push(key);}}
+ return gain?{profile:withHero(p,hero,{...h,feats}),gain,earned}:{profile:p,gain:0,earned};
 }

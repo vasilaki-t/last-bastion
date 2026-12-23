@@ -2,7 +2,7 @@ import { chapters, content } from '@lb/content';
 import { ARENA_HEROES, arenaCupXp, type ArenaSave } from './arena';
 import { chronicle } from './fifthChronicle';
 import { ACADEMY_BOSSES,academyId,type AcademyRecords } from './academy';
-import { type ExpeditionProfile,heroBuild,emptyExpedition } from './expeditionProfile';
+import { type ExpeditionProfile,heroBuild,emptyExpedition,heroFeatMastery } from './expeditionProfile';
 import { EXPEDITION_ROUTES,CONTRACT_IDS } from '@lb/core';
 
 export const PROFILE_KEY = 'lb_profile_v1';
@@ -66,7 +66,7 @@ export function journeyProgress(profile:Profile,id:string,sources:JourneySources
   const h=heroBuild(sources.expedition??emptyExpedition(),id);
   const routeCount=EXPEDITION_ROUTES.filter(r=>!!h.routes?.[r.id]).length;
   const expedition=EXPEDITION_ROUTES.reduce((n,r)=>n+(h.routes?.[r.id]?25+10*(h.routes[r.id]!-1):0),0)
-    +CONTRACT_IDS.reduce((n,k)=>n+10*(h.medals?.[k]??0),0);
+    +CONTRACT_IDS.reduce((n,k)=>n+10*(h.medals?.[k]??0),0)+heroFeatMastery(h);
   const seals=CONTRACT_IDS.reduce((n,k)=>n+(h.medals?.[k]??0),0);
   const campaign=campaignXp(profile,id);
   return {campaign,story,academy,expedition,storyChapters,academyCleared,routeCount,seals,shared:campaign+story+academy+expedition};

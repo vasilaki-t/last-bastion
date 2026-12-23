@@ -31,7 +31,7 @@ import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
-import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
+import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
 import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, regionalHellCurve, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
@@ -51,7 +51,7 @@ import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,type FriendChallenge,type ChallengeScore} from './friendChallenge';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind, frontierOrder, type FrontierFormation } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind, frontierOrder, type FrontierFormation,HERO_SIGNATURES,evaluateHeroFeats,type HeroFeatFacts,type FeatMetric } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -158,7 +158,7 @@ function renderMastery() {
     `<button type="button" class="journeySource" data-journey="${key}" ${disabled?'disabled':''}><span><b>${title}</b><small>${detail}</small></span><span><strong>${score} ${F('ОМ','MP')}</strong><small>${label}</small></span></button>`;
   const storyGoal=m.storyChapters>=STORY_CHAPTER_ENDS.length?F('Все главы пройдены','All chapters complete'):F(`Следующая глава +${STORY_CHAPTER_XP} ОМ`,`Next chapter +${STORY_CHAPTER_XP} MP`);
   const academyGoal=m.academyCleared>=3?F('Знак мастера получен','Master seal earned'):F(`Победи нового босса +${ACADEMY_BOSS_XP} ОМ`,`Beat a new boss +${ACADEMY_BOSS_XP} MP`);
-  const routeGoal=m.routeCount>=EXPEDITION_ROUTES.length?F('Все маршруты пройдены','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier');
+  const routeGoal=(m.routeCount>=EXPEDITION_ROUTES.length?F('Все маршруты пройдены','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier'))+F(' · подвиги ',' · feats ')+heroFeatMastery(heroBuild(loadExpedition(),id))/20+'/8';
   const ar=arenaHero?arena.heroes[id as keyof typeof arena.heroes]:null;
   $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ${F('ОМ','MP')}</b><progress aria-label="${F('До следующего ранга','Until next rank')}" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b}</small>
     <div class="journeySources">${row('campaign',F('Оборона Бастиона','Bastion defense'),m.campaign,goal,F('К герою','Hero'))}
@@ -820,7 +820,7 @@ function handle(ev: GameEvent[]) {
       $('endChallenge').hidden=true;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
-      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);
+      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));
       if(!net&&!g.expedition&&!g.endless&&e.won){
         const cp=nextChapterCheckpoint(g);
         if(cp)rememberChapter(cp);
@@ -2841,6 +2841,32 @@ function writeExpedition(p:ReturnType<typeof loadExpedition>){
   try{store().setItem(EXPEDITION_KEY,JSON.stringify(p));if(!$('start').hidden)renderMastery();return true;}catch{return false;}
 }
 function expeditionId(){return Array.from(crypto.getRandomValues(new Uint32Array(3)),x=>x.toString(36).padStart(7,'0')).join('');}
+function featMetricLabel(k:FeatMetric,n:number){const x=Math.round(n).toLocaleString(displayLocale());return ({
+ intercepts:F(`уничтожить ${x} врагов вдали от Бастиона`,`defeat ${x} enemies away from the Bastion`),
+ skillKills:F(`убить ${x} врагов умениями`,`defeat ${x} enemies with skills`),
+ directKills:F(`лично убить ${x} врагов`,`personally defeat ${x} enemies`),
+ summonKills:F(`призванными существами убить ${x} врагов`,`defeat ${x} enemies with summoned creatures`),
+ sustain:F(`восстановить или поглотить ${x} ОЗ в бою`,`restore or absorb ${x} HP in combat`),
+ shield:F(`поглотить щитом ${x} ОЗ урона`,`absorb ${x} damage with shields`),
+ wallHeal:F(`восстановить умениями ${x} ОЗ Бастиона`,`restore ${x} Bastion HP with abilities`),
+ })[k];}
+function featTier(n:number|undefined){return n?t(content.difficulty[DIFFICULTY_IDS[n-1]].name):F('Не получен','Not earned');}
+function renderHeroFeatPreview(hero:string){
+ const el=$('realmFeats'),d=HERO_SIGNATURES[hero];if(!d){el.hidden=true;return;}el.hidden=false;const m=heroBuild(loadExpedition(),hero).feats??{},skill=content.heroes[hero].abilities.find(a=>a.key===d.skill);
+ const cast=d.skill==='R'?1:3;
+ el.innerHTML='<h3>'+F('Подвиги героя','Hero feats')+'</h3><p><b>'+F('Почерк героя','Signature feat')+' · '+escapeHtml(featTier(m.signature))+'</b></p><p>'+escapeHtml(F(`Выиграй поход, примени ${d.skill} (${t(names[skill?.id??'']??d.skill)}) ×${cast} и выполни условие: `,`Win an expedition, use ${d.skill} (${t(names[skill?.id??'']??d.skill)}) ×${cast} and meet the objective: `)+featMetricLabel(d.metric,d.required))+'</p><p><b>'+F('Контратака','Counterattack')+' · '+escapeHtml(featTier(m.counter))+'</b></p><p>'+F('Выиграй поход и атакуй двух разных боссов в окно уязвимости.','Win an expedition and hit two different bosses during their vulnerability windows.')+'</p><small>'+F('Каждый новый уровень подвига даёт 20 ОМ, без усиления боевых статов.','Each new feat tier grants 20 MP, no combat stat increase.')+'</small>';
+}
+function earnHeroFeats(g:Game,won:boolean){
+ if(!g.expedition||g.expedition.friendChallenge===1)return {gain:0,earned:[] as ('signature'|'counter')[],saved:true};
+ const r=awardHeroFeats(loadExpedition(),g.heroClassOf(net?me:0),g.difficultyId,g.heroFeatFacts(net?me:0),won);
+ const saved=!r.gain||writeExpedition(r.profile);if(r.gain&&saved)renderMastery();return {gain:r.gain,earned:r.earned,saved};
+}
+function renderHeroFeatResult(g:Game,won:boolean,receipt:ReturnType<typeof earnHeroFeats>){
+ const el=$('endFeats'),hero=g.heroClassOf(net?me:0),d=HERO_SIGNATURES[hero];el.hidden=!g.expedition||g.expedition.friendChallenge===1||!d;if(el.hidden)return;
+ const f=g.heroFeatFacts(net?me:0),m=heroBuild(loadExpedition(),hero).feats??{},cast=d!.skill==='R'?1:3,result=evaluateHeroFeats(hero,f,won);
+ const status=receipt.gain?(receipt.saved?F(`+${receipt.gain} ОМ · новый подвиг!`,`+${receipt.gain} MP · new feat!`):F('Не удалось сохранить подвиг','Could not save feat')):'';
+ el.innerHTML='<h3>'+F('Подвиги героя','Hero feats')+(status?' · '+escapeHtml(status):'')+'</h3><p><b>'+F('Почерк героя','Signature feat')+'</b> · '+escapeHtml(featTier(m.signature))+'</p><p>'+escapeHtml(F('Умение ','Skill ')+d!.skill+' '+f.casts[d!.skill]+'/'+cast+' · '+featMetricLabel(d!.metric,d!.required)+' ('+Math.round(f[d!.metric]).toLocaleString(displayLocale())+'/'+d!.required+')'+(result.signature?' ✓':''))+'</p><p><b>'+F('Контратака','Counterattack')+'</b> · '+escapeHtml(featTier(m.counter))+' · '+escapeHtml(F('Боссы в окно: ','Boss openings: ')+f.openingBosses+'/2'+(result.counter?' ✓':''))+'</p>'+(!won?'<small>'+F('Для награды нужна победа в этом походе.','Win this expedition to earn the feat.')+'</small>':'');
+}
 function earnExpedition(g:Game,wave:number,won=false){
   if(!g.expedition||g.expedition.friendChallenge===1)return 0;
   const next=awardExpedition(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.id,wave,won,g.difficultyId==='hard'||g.difficultyId==='hell');
@@ -3047,7 +3073,7 @@ function renderRealm(){
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
-  renderRealmContracts();renderRealmWorld();renderGrandJourney();
+  renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderRealmWorld();renderGrandJourney();
 }
 // A local, linked campaign of actual expedition victories. Normal runs never
 // advance a journey unless their exact saved run id was bound to its next stage.
@@ -4255,7 +4281,7 @@ function finishFriendChallenge(g:Game,won:boolean){
  const score:ChallengeScore={wave:won?10:Math.max(0,Math.min(10,g.clearedWave)),won,wall:Math.floor(Math.max(0,Math.min(100,100*g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]))),falls:g.battleReview().falls,ticks:g.tick};
  const rows=friendLocal(),updated=recordChallenge(rows,challengeCode(c),score,Date.now());let saved=true;try{store().setItem(FRIEND_CHALLENGE_KEY,JSON.stringify({version:1,records:updated}));}catch{saved=false;}
  friendLast={challenge:c,score};$('endChallengeLink').hidden=true;T('endChallengeStatus','');persist(true);
- for(const id of ['endStory','endContract','endRoute','endGrand','nextMap','retryChapter'])$(id).hidden=true;
+ for(const id of ['endStory','endContract','endRoute','endGrand','endFeats','nextMap','retryChapter'])$(id).hidden=true;
  $('endT').textContent=won?F('Испытание выиграно!','Challenge won!'):F('Испытание завершено','Challenge finished');
  $('endHero').innerHTML=(previews[c.hero]?'<img src="'+previews[c.hero]+'" alt="">':'')+'<span><b>'+escapeHtml(t(content.heroes[c.hero].name))+'</b><small>'+escapeHtml(routeName(c.route))+'</small></span>';
  T('endChallengeText',friendScore(score)+' · '+(!saved?F('Не удалось сохранить; поделитесь ссылкой','Could not save; share your result link'):!canPersistRun()?F('Только в этой вкладке','Only in this tab'):updated!==rows?F('Личный рекорд','Personal best'):F('Личный рекорд не улучшен','Personal best unchanged')));

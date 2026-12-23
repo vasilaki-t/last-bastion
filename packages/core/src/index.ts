@@ -14,3 +14,5 @@ export * from './itemRoutes';
 export * from './reforge';
 
 export * from './frontierOrders';
+
+export * from './heroFeats';

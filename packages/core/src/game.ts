@@ -17,6 +17,7 @@ import {evaluateContract,contractTier,partyContract,PARTY_WAVE_CREDIT,PARTY_BOSS
 import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
 import {frontierOrder,frontierGate,type WaveObjective} from './frontierOrders';
+import {emptyFeatFacts,type HeroFeatFacts} from './heroFeats';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean; autoGear?:AutoGearConfig }
@@ -145,6 +146,9 @@ interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: n
 
 export class Game {
   private readonly review=new BattleReview();
+  private readonly feats=Array.from({length:4},emptyFeatFacts);
+  private readonly featBosses=Array.from({length:4},()=>new Set<string>());
+  heroFeatFacts(player=this.cur):HeroFeatFacts{const f=this.feats[player]??emptyFeatFacts();return {...f,casts:{...f.casts}};}
   battleReview(){return this.review.snapshot();}
   readonly c: Content;
   readonly dt: number;
@@ -1348,13 +1352,23 @@ export class Game {
     if(source===this.heroId&&this.storyCaptainOpening(t)>0)raw*=1.25;
     if (skill && w.kind[t] === KIND.enemy) armor *= 1 - (this.c.enemies[this.enemyTypes[w.type[t]]].skillArmorPierce ?? 0);
     let dealt = raw * (1 - E.armorReduction(Math.max(armor, -10), this.c.economy));
-    if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; }
+    if (t === this.heroId && this.shieldT > 0 && this.shield > 0) { const a = Math.min(this.shield, dealt); this.shield -= a; dealt -= a; if(source>=0&&w.kind[source]===KIND.enemy&&!(w.flags[source]&FLAG.neutral)){this.feats[this.cur].shield+=Math.max(0,a);this.feats[this.cur].sustain+=Math.max(0,a);} }
     if(t===this.heroId)dealt=this.consumePartyBarrier(this.cur,dealt,source);
     const ward=this.storyWard;
     if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
     if(t===this.bastionId)this.review.damage(this.wave,source>=0&&w.kind[source]===KIND.enemy?this.enemyTypes[w.type[source]]??null:null,lost);
     w.hp[t] -= dealt;
+    if(source>=0&&lost>0&&w.kind[t]===KIND.enemy&&!(w.flags[t]&FLAG.neutral)&&(w.kind[source]===KIND.hero||w.kind[source]===KIND.summon)&&w.team[source]===TEAM.defenders){
+      const f=this.feats[this.owner[source]];if(f){
+        if(w.kind[source]===KIND.hero&&this.raidBoss(t)&&(this.ext[t]?.raidOpeningUntil??0)>this.tick){f.openingHits++;const seen=this.featBosses[this.owner[source]];if(seen.size<2)seen.add(t+':'+w.gen[t]);f.openingBosses=seen.size;}
+        if(w.hp[t]<=0){
+          if(w.kind[source]===KIND.hero){f.directKills++;if(skill===true)f.skillKills++;}
+          else if(!this.guards.has(source)&&!this.towerKind.has(source))f.summonKills++;
+          if(w.dist(t,this.bastionId)>=20)f.intercepts++;
+        }
+      }
+    }
     this.partyDamage(t,source,lost);
     if(w.hp[t]>0&&lost>0&&source>=0&&w.team[source]===TEAM.defenders&&this.ext[t]?.brood){
       const brood=this.ext[t]!.brood!;
@@ -1368,11 +1382,11 @@ export class Game {
     // Only ability hits leech health. Thorns and attack procs share skill armor rules.
     if (skill === true && lost > 0 && source === this.heroId && w.alive[source] && w.hp[source] > 0 &&
         w.kind[t] === KIND.enemy && this.stats.spellVamp > 0)
-      w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + lost * this.stats.spellVamp);
+      {const before=w.hp[source];w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + lost * this.stats.spellVamp);if(!(w.flags[t]&FLAG.neutral))this.feats[this.cur].sustain+=Math.max(0,w.hp[source]-before);}
     this.events.push({ t: 'damage', target: t, amount: dealt, crit, source });
     const ls = this.stats.lifesteal + (this.buff.t > 0 ? this.buff.lifesteal : 0);
     if (!skill && source === this.heroId && ls > 0 && w.alive[source])
-      w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);
+      {const before=w.hp[source];w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);if(w.kind[t]===KIND.enemy&&!(w.flags[t]&FLAG.neutral))this.feats[this.cur].sustain+=Math.max(0,w.hp[source]-before);}
     if (t === this.heroId && source >= 0 && w.alive[source] && w.hp[source] > 0 && w.kind[source] === KIND.enemy && dealt > 0) { const k = this.boonN('thorns'); if (k) this.damage(source, dealt * 0.2 * k, t, false, 'proc'); } // «Шипы»
     if (w.hp[t] <= 0) this.die(t);
     else if (t === this.bastionId && dealt > 0) this.tryAutoRepair();
@@ -1760,7 +1774,7 @@ export class Game {
     this.mana -= this.manaCost(key);
     this.cds[key] = a.cooldown![level - 1] * (1 - this.stats.cdr) * Math.max(0.2, 1 + talentAbilityMods(this.hero, key).cooldown);
     this.facing = { x: dx, y: dy };
-    this.events.push({ t: 'cast', key, x, y });
+    this.events.push({ t: 'cast', key, x, y });if(this.wave>this.chapter.waveOffset)this.feats[this.cur].casts[key]++;
     this.runEffects(a.effects, { a, level, x, y, dx, dy,...(quickTarget!==undefined?{quickTarget}:{}) });
     return true;
   }
@@ -1876,7 +1890,7 @@ export class Game {
           }
           break;
         }
-        case 'heal_bastion': { const b = this.bastionId,before=w.hp[b]; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); this.partyCredit(this.cur,(w.hp[b]-before)*2.5); break; }
+        case 'heal_bastion': { const b = this.bastionId,before=w.hp[b]; w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + this.lv(e.amount, ctx)); this.partyCredit(this.cur,(w.hp[b]-before)*2.5);if(this.wave>this.chapter.waveOffset)this.feats[this.cur].wallHeal+=Math.max(0,w.hp[b]-before); break; }
         case 'delayed': if(this.raidAim&&ctx.a.id==='berserk_leap'&&this.dash)this.queueLanding(e.effects!,ctx,e.delay!);
           else this.delayed.push({ t:e.delay!,effects:e.effects!,ctx:{...ctx,a:{...ctx.a,target:'cluster'}}});break;
       }
@@ -1897,7 +1911,7 @@ export class Game {
     const h=this.heroId,t=this.focusedEnemy();
     return this.raidRoles&&t>=0&&!this.waitingBosses.has(t)&&this.w.gap(h,t)<=range?t:this.nearest(h,range,TEAM.enemies);
   }
-  private healHero(v: number) { const w = this.w, h = this.heroId; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + v); }
+  private healHero(v: number) { const w = this.w, h = this.heroId,before=w.hp[h]; w.hp[h] = Math.min(w.maxHp[h], w.hp[h] + v);if(this.wave>this.chapter.waveOffset&&!this.onFarm())this.feats[this.cur].sustain+=Math.max(0,w.hp[h]-before); }
   /** Dodge is deliberate displacement, not damage or immunity. */
   private startDodge() {
     if (!this.canDodge()) return;
@@ -1975,7 +1989,7 @@ export class Game {
           for(const ally of this.heroIds()){
             if(ally===h || !w.alive[ally] || Math.hypot(w.x[ally]-z.x,w.y[ally]-z.y)>z.r)continue;
             const before=w.hp[ally];w.hp[ally]=Math.min(w.maxHp[ally],w.hp[ally]+z.heal*.6);
-            this.partyCredit(this.cur,(w.hp[ally]-before)*2.5);
+            this.partyCredit(this.cur,(w.hp[ally]-before)*2.5);this.feats[this.cur].sustain+=Math.max(0,w.hp[ally]-before);
           }
         }
       }
