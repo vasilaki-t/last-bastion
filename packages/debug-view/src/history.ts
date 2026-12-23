@@ -3,10 +3,12 @@
 import { chapters, content, legacyDifficulty } from '@lb/content';
 import {readContractId,type ContractId,type ContractTier} from '@lb/core';
 import {ARENA_ENEMIES} from './arena';
+import type {BattleReviewSnapshot} from '../../core/src/battleReview';
 export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
-export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean} };
+export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:number;topEnemy?:{id:string;damage:number};repairCount:number;autoRepairs:number;repairGold:number;repairHp:number;falls:number;};
+export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
 export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false)=>(soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
@@ -30,6 +32,26 @@ export function rankDifficultyName(key:string):string {
   return Object.hasOwn(legacyDifficulty,key) ? legacyDifficulty[key].name+' (старый баланс)' : '';
 }
 const validInt = (n:unknown, max:number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
+/** Compact read-only diagnostics; old rows and malformed optional diagnostics do not
+ * disappear from history. Never use this report to decide ranking or award XP. */
+function readRunReview(raw:unknown,wave:number):RunReview|undefined{
+ if(!raw||typeof raw!=='object')return;
+ const r=raw as Partial<RunReview>,amount=(n:unknown):n is number=>validInt(n,1e12),count=(n:unknown):n is number=>validInt(n,1e6);
+ if(!amount(r.wallDamage)||!amount(r.worstWaveDamage)||r.worstWaveDamage>r.wallDamage||!count(r.repairCount)||!count(r.autoRepairs)||r.autoRepairs>r.repairCount||!amount(r.repairGold)||!amount(r.repairHp)||!count(r.falls))return;
+ if(r.worstWave!==null&&!validInt(r.worstWave,wave))return;
+ if((r.wallDamage>0)!==(r.worstWave!==null)||r.wallDamage>0&&r.worstWaveDamage<=0)return;
+ if(r.topEnemy&&(!Object.hasOwn(content.enemies,r.topEnemy.id)||!amount(r.topEnemy.damage)||r.topEnemy.damage>r.wallDamage))return;
+ return {wallDamage:r.wallDamage,worstWave:r.worstWave as number|null,worstWaveDamage:r.worstWaveDamage,repairCount:r.repairCount,autoRepairs:r.autoRepairs,repairGold:r.repairGold,repairHp:r.repairHp,falls:r.falls,...(r.topEnemy?{topEnemy:{id:r.topEnemy.id,damage:r.topEnemy.damage}}:{})};
+}
+export function runReviewForHistory(r:BattleReviewSnapshot,wave:number):RunReview|undefined{
+ if(!r.wallDamage&&!r.repairCount&&!r.falls)return;
+ const n=(x:number)=>Math.max(0,Math.round(x));
+ return readRunReview({...r,wallDamage:n(r.wallDamage),worstWave:n(r.wallDamage)>0?r.worstWave:null,worstWaveDamage:n(r.worstWaveDamage),repairGold:n(r.repairGold),repairHp:n(r.repairHp),topEnemy:r.topEnemy?{id:r.topEnemy.id,damage:n(r.topEnemy.damage)}:undefined},wave);
+}
+function cleanRow(r:RunEntry):RunEntry{
+ const {review,...rest}=r;const value=r.mode!=='arena'?readRunReview(review,r.wave):undefined;
+ return value?{...rest,review:value}:rest;
+}
 const modes: Mode[] = ['solo','endless','coop','coop-endless','arena','expedition','expedition-coop'];
 export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;
 function valid(r:RunEntry): boolean {
@@ -50,13 +72,13 @@ export function readHistory(raw:string|null):RunEntry[] {
     const v=JSON.parse(raw??'null');
     if(v?.version!==1 || !Array.isArray(v.runs))return [];
     const validRows=new Map<string,RunEntry>();
-    for(const r of v.runs.slice(0,HISTORY_LIMIT)) if(valid(r)&&!validRows.has(r.id))validRows.set(r.id,r);
+    for(const r of v.runs.slice(0,HISTORY_LIMIT)) if(valid(r)&&!validRows.has(r.id))validRows.set(r.id,cleanRow(r));
     return [...validRows.values()].sort((a,b)=>b.at-a.at);
   } catch { return []; }
 }
 export function appendRun(rows:RunEntry[],entry:RunEntry):RunEntry[] {
   if(!valid(entry)||rows.some(r=>r.id===entry.id))return rows;
-  return [entry,...rows].sort((a,b)=>b.at-a.at).slice(0,HISTORY_LIMIT);
+  return [cleanRow(entry),...rows].sort((a,b)=>b.at-a.at).slice(0,HISTORY_LIMIT);
 }
 export function localRanking(rows:RunEntry[],query:Query):RunEntry[] {
   const best=new Map<string,RunEntry>();
