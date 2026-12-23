@@ -75,6 +75,7 @@ import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
 import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
 import {strongestSkillIssue,blockedSkillSummary,previousSkillRun} from './skillCoach';
+import {parseBuildCode,encodeBuildCode,buildCodeBudget,applyBuildCode} from './buildCode';
 
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
@@ -3666,7 +3667,7 @@ function renderRealm(){
     const x=savedSlots[slot],same=!!x&&x.style===style&&STAT_KEYS.every(k=>x.bonus[k]===h.bonus[k]);
     return '<article data-loadout-slot="'+slot+'"><b>'+F('Сборка ','Build ')+(slot+1)+(same?' · '+F('выбрана','selected'):'')+'</b><small>'+escapeHtml(x?equipmentStyleName(x.style)+' · '+STAT_KEYS.map(k=>F(labels[k],k==='str'?'STR':k==='agi'?'AGI':'INT')+' +'+x.bonus[k]).join(' · '):F('Пустой слот','Empty slot'))+'</small><div><button type="button" data-loadout-save="'+slot+'" '+(blocked?'disabled':'')+'>'+F(x?'Перезаписать':'Сохранить',x?'Overwrite':'Save')+'</button><button type="button" data-loadout-apply="'+slot+'" '+(blocked||!x||same?'disabled':'')+'>'+F('Выбрать','Apply')+'</button></div></article>';
   }).join('')+(blocked?'<small>'+F('Заверши или продолжи сохранённый поход перед изменением сборки.','Finish or resume the saved expedition before changing builds.')+'</small>':'');
-  renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();renderGuildPatrol();
+  renderBuildShare();renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();renderGuildPatrol();
 }
 // A local, linked campaign of actual expedition victories. Normal runs never
 // advance a journey unless their exact saved run id was bound to its next stage.
@@ -3786,6 +3787,25 @@ $('guildPatrol').onchange=e=>{
 function openRealm(){
   $('realmMsg').textContent='';renderRealm();$('realmOv').hidden=false;$('start').inert=true;$('realmClose').focus();
 }
+function renderBuildShare(){
+ const p=loadExpedition(),h=heroBuild(p,realmHero.value),own=$('realmBuildOwn') as HTMLInputElement,input=$('realmBuildInput') as HTMLInputElement,b=$('realmBuildApply') as HTMLButtonElement;
+ T('realmBuildShareTitle',F('Поделиться сборкой','Share build'));T('realmBuildShareHelp',F('Код содержит героя, стиль покупок и распределение очков. Опыт, вещи и рейтинг не передаются.','The code contains hero, purchase style and attributes. No XP, items or rating are transferred.'));
+ T('realmBuildOwnLabel',F('Моя сборка','My build'));T('realmBuildCopy',F('Копировать код','Copy code'));T('realmBuildImportLabel',F('Код друга','Friend’s code'));T('realmBuildApply',F('Применить сборку','Apply build'));
+ own.value=encodeBuildCode({hero:realmHero.value,style:h.style??'balanced',bonus:h.bonus});
+ const code=parseBuildCode(input.value),budget=code?buildCodeBudget(p,code):undefined,blocked=!!savedRun(true);
+ const label=code?t(content.heroes[code.hero].name)+' · '+equipmentStyleName(code.style)+' · '+STAT_KEYS.map(k=>F(k==='str'?'Сила':k==='agi'?'Ловкость':'Интеллект',k.toUpperCase())+' +'+code.bonus[k]).join(' · '):'';
+ T('realmBuildPreview',code&&budget?label+' · '+(budget.missing?F('Не хватает очков: ','Missing points: ')+budget.missing:F('Доступно очков: ','Available points: ')+budget.available)+(blocked?' · '+F('Сначала завершите текущий поход.','Finish the active expedition first.'):''):input.value.trim()?F('Неверный код сборки.','Invalid build code.'):F('Вставьте код, чтобы посмотреть сборку.','Paste a code to preview the build.'));
+ b.disabled=!code||!!budget?.missing||blocked;
+}
+$('realmBuildInput').addEventListener('input',renderBuildShare);
+$('realmBuildCopy').onclick=async()=>{const field=$('realmBuildOwn') as HTMLInputElement;field.focus();field.select();try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(field.value);T('realmBuildStatus',F('Код скопирован.','Code copied.'));return;}}catch{}T('realmBuildStatus',F('Код выделен. Скопируйте его.','Code selected. Copy it.'));};
+$('realmBuildApply').onclick=()=>{
+ if(savedRun(true))return;const input=$('realmBuildInput') as HTMLInputElement,code=parseBuildCode(input.value);if(!code)return;
+ const p=loadExpedition(),next=applyBuildCode(p,code);if(next===p)return;
+ if(!writeExpedition(next)){T('realmBuildStatus',F('Не удалось сохранить сборку.','Could not save the build.'));return;}
+ realmHero.value=code.hero;equipmentStyleGame=null;if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
+ renderRealm();T('realmBuildStatus',F('Сборка применена. Выберите слот, чтобы сохранить её.','Build applied. Save it in a slot if desired.'));
+};
 function closeRealm(focus=true){
   $('realmOv').hidden=true;$('start').inert=false;if(focus)$('realmBtn').focus();dispatchEvent(new Event('lb-adventure-refresh'));
 }
