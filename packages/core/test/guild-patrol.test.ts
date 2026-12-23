@@ -65,3 +65,27 @@ it('records only completed three-leg teams with exact stars, deduplicates portab
  expect(applyBackup(dst,planBackup(dst,bk))).toBe('ok');expect(planBackup(dst,bk).changes).toEqual([]);
  expect(readGuildPatrol(dst.getItem('lb_guild_patrol_v1'))?.history).toEqual(p.history);
 });
+
+import {GUILD_FRONTIER_LEGS,guildPatrolLegs} from '../../debug-view/src/guildPatrol';
+it('Far Frontiers uses three new maps and keeps original patrol records and portable progress separate',()=>{
+ const old={...base,records:{2:3}};
+ expect(guildPatrolAvailable({xp:980,seals:32,frontier:false},'frontier')).toBe(false);
+ expect(guildPatrolAvailable({xp:980,seals:32,frontier:true},'frontier')).toBe(true);
+ let p=startGuildPatrol(old,team,2,'frontier');
+ expect(guildPatrolLegs('frontier')).toEqual(GUILD_FRONTIER_LEGS);
+ for(const [i,step] of GUILD_FRONTIER_LEGS.entries()){
+  const l=guildPatrolLeg(p)!,id='farfrontier'+i;expect(l.route).toBe(step.route);expect(l.contract).toBe(step.contract);p=bindGuildPatrol(p,id);
+  const r={id,hero:l.hero,route:l.route,contract:l.contract,difficulty:'normal',solo:true,won:true,cleared:10,medal:i!==1};
+  expect(advanceGuildPatrol(p,{...r,route:'meadow'}).matched).toBe(false);
+  if(i===1){p=advanceGuildPatrol(p,{...r,won:false,cleared:7}).profile;expect(p.trail?.stars).toEqual([true]);expect(p.trail?.series).toBe('frontier');p=bindGuildPatrol(p,id);}
+  p=advanceGuildPatrol(p,r,100+i).profile;
+  expect(readGuildPatrol(JSON.stringify(p))).toEqual(p);
+ }
+ expect(p.records).toEqual({2:3});expect(p.frontierRecords).toEqual({2:2});expect(p.history?.[0].series).toBe('frontier');
+ expect(portableGuildPatrol(p).trail?.series).toBe('frontier');expect(mergeGuildPatrol(old,p).frontierRecords).toEqual({2:2});
+ expect(resetGuildPatrol(p).frontierRecords).toEqual({2:2});
+ const store=(data:Record<string,string>)=>({getItem:(k:string)=>data[k]??null,setItem:(k:string,v:string)=>{data[k]=v;},removeItem:(k:string)=>{delete data[k];}});
+ const src=store({lb_guild_patrol_v1:JSON.stringify(p)}),dst=store({});const bk=readBackup(JSON.stringify(exportBackup(src).backup))!;
+ expect(applyBackup(dst,planBackup(dst,bk))).toBe('ok');expect(readGuildPatrol(dst.getItem('lb_guild_patrol_v1'))?.frontierRecords).toEqual({2:2});
+ expect(readGuildPatrol(dst.getItem('lb_guild_patrol_v1'))?.history?.[0].series).toBe('frontier');
+});
