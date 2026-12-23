@@ -54,7 +54,7 @@ export class DefenseReturnIntent {
  cancel(){this.pending=null;}
  active(g:Game){return this.pending?.game===g;}
  onCommand(c:import('@lb/core').Command){
-  if(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||c.t==='move'&&!!(c.dx||c.dy))this.cancel();
+  if(c.t==='holdPosition'&&c.on||c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||c.t==='move'&&!!(c.dx||c.dy))this.cancel();
  }
  onEvents(g:Game,events:readonly import('@lb/core').GameEvent[],last?:DefenseRef|null):DefenseThreat|null{
   const p=this.pending;if(!p)return null;

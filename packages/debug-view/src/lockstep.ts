@@ -45,7 +45,7 @@ function readCommand(raw:unknown,player:number):Command|undefined {
     case 'bastion':if(!plaza()||!['hp','armor','dps','repair'].includes(c.upgrade as string))return;out={t:c.t,upgrade:c.upgrade,...(c.plaza!==undefined?{plaza:c.plaza}:{})};break;
     case 'tower':if(!plaza()||!['arrow','fire','ice','poison'].includes(c.kind as string))return;out={t:c.t,kind:c.kind,...(c.plaza!==undefined?{plaza:c.plaza}:{})};break;
     case 'buyTome':case 'towerUp':if(!plaza())return;out={t:c.t,...(c.plaza!==undefined?{plaza:c.plaza}:{})};break;
-    case 'autoBuilder':case 'autoRepair':if(typeof c.on!=='boolean')return;out={t:c.t,on:c.on};break;
+    case 'holdPosition':case 'autoBuilder':case 'autoRepair':if(typeof c.on!=='boolean')return;out={t:c.t,on:c.on};break;
     case 'autoGear':{
       if(c.config===null){out={t:c.t,config:null};break;}
       if(!c.config||typeof c.config!=='object'||Array.isArray(c.config))return;

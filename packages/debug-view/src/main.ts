@@ -811,6 +811,7 @@ addEventListener('keydown', e => {
     if(e.target instanceof HTMLElement && e.target.closest('button,input,select,textarea,[contenteditable="true"]'))return;
     e.preventDefault(); if(!e.repeat)quickDodge();return;
   }
+  if (e.code==='KeyH'&&!e.repeat){toggleHoldPosition();return;}
   if (e.code === 'KeyT' && !e.repeat) quickReturn();
   if (e.code === 'KeyN') sendCmd({ t: 'callWave' });
   if (e.code === 'KeyB') { const s = game.nearShop(); if (s) { if (shopOpen) { shopOpen = null; shopKey = ''; renderShop(); } else openShop(s); } return; }
@@ -1100,7 +1101,7 @@ function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave') || game.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t)) return;
   defenseReturn.onCommand(c);
   if(c.t==='callWave'){const hold=game.waveHold();if(hold){tip(waveHoldText(hold),2.5);return;}}
-  if(!guide&&(c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
+  if(!guide&&(c.t==='holdPosition'&&c.on||c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) {if(waitT<2&&!net.desync)net.send(c);} else game.push(c);
 }
 function issueGuideWaypoint(guide:GroundGuide){
@@ -2139,6 +2140,12 @@ function dodgeWarning(g:Game) {
   }
   return dangerAtHero;
 }
+function toggleHoldPosition(){
+ const g=game;if(!g?.canHoldPosition()||net||combatModalOpen())return;
+ groundGuide=null;shopWant=null;sendCmd({t:'holdPosition',on:!g.holdPosition});
+ tip(g.holdPosition?F('Автоматическое преследование снова включено.','Automatic chase enabled.'):F('Стоять на месте: автоатака только в своей дальности. Движение или выбор цели отменят стойку.','Hold position: auto-attacks within range only. Move or select a target to leave stance.'),3);
+}
+$('holdPosition').onclick=toggleHoldPosition;
 function quickDodge() {
   const g=game;
   if(!g || paused || shopOpen || !$('storyOv').hidden || !$('end').hidden || !$('settings').hidden || !g.canDodge()) return;
@@ -3141,6 +3148,11 @@ function hud() {
   dodge.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || paused || !$('storyOv').hidden;
   dodge.disabled=!g.canDodge();
   dodge.classList.toggle('danger',!dodge.hidden && dodgeWarning(g));
+  const hold=$('holdPosition') as HTMLButtonElement;
+  hold.hidden=!g.canHoldPosition()||!!net||combatModalOpen();hold.setAttribute('aria-pressed',String(g.holdPosition));
+  T('holdPosition',g.holdPosition?F('Стою','Holding'):F('Стоять','Hold'));
+  const holdLabel=g.holdPosition?F('Стоять на месте: нажмите, чтобы снова преследовать (H).','Holding position: click to chase again (H).'):F('Удерживать позицию: атаковать только в своей дальности (H).','Hold position: attack within range only (H).');
+  if(hold.title!==holdLabel){hold.title=holdLabel;hold.setAttribute('aria-label',holdLabel);}
   T('dodge',dodgeSeconds?F(`${dodgeSeconds} с`,`${dodgeSeconds}s`):dodge.classList.contains('danger')?F('Уворот!','Dodge!'):F('Уворот','Dodge'));
   const scroll = $('returnScroll') as HTMLButtonElement;
   const beltItem=g.scrollBelt?g.item(RETURN_SCROLL):undefined,stock=!!beltItem&&g.inPlaza(),price=beltItem?g.itemPrice(beltItem):0,max=beltItem?.stack??1;

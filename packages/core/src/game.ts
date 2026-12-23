@@ -54,7 +54,7 @@ type CommandBody =
   | { t: 'buyBook'; plaza?: boolean; id: string } // chapter 2+: great books (flat stats or whole levels)
   | { t: 'buyStat'; plaza?: boolean; stat: StatKey; amount?: number } // Training circle: a stat tome (+2 default, +5, +10, +100)
   | { t: 'bastion'; plaza?: boolean; upgrade: BastionUpgrade } // at the Bastion
-  | { t: 'guard' }
+  | { t: 'guard' } | {t:'holdPosition';on:boolean}
   | { t: 'tower'; plaza?: boolean; kind: TowerKind } | { t: 'towerUp'; plaza?: boolean } // towers, bought at the Bastion
   | { t: 'fieldWork'; gate:number; wave:number }
   | { t: 'boon'; i: number }; // pick one of the offered «Дары»
@@ -365,6 +365,7 @@ export class Game {
   mana = 0;
   tomesThisWave = 0;
   bastionLevels: Record<'hp' | 'armor' | 'dps', number> = { hp: 0, armor: 0, dps: 0 };
+  holdPosition=false;
   private manaBought=0;
   private hots: { hp: number; mana: number; t: number }[] = []; // potions: heal over time
   autoRepair = false;
@@ -405,7 +406,7 @@ export class Game {
   readonly difficultyId: string;
   readonly legacyBalance: boolean;
   // ---------- co-op: per-player state swapped in and out of these fields ----------
-  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'manaBought', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
+  private static readonly PF = ['hero', 'heroId', 'stats', 'heroMove', 'heroMoveTo', 'bridgeRoute', 'terrainSample', 'anchor', 'focus', 'focusGen', 'respawnIn', 'mana', 'tomesThisWave', 'manaBought', 'holdPosition', 'hots', 'furyT', 'itemCds', 'autoRepair', 'autoGear', 'autoGearAt', 'returnAt',
     'stealthT', 'campBuffT', 'empowerT', 'empowerMult', 'shield', 'shieldT', 'invulnT', 'invulnBastion', 'buff', 'skillBuffs', 'heroDots', 'cds', 'facing', 'dash', 'dodgeAt', 'escapeHoldUntil', 'missiles', 'zones', 'delayed', 'gold', 'boonOffer', 'thunderN'] as const;
   private slots: Record<string, unknown>[] = [];
   /** Player whose state is in the fields right now (0 in single player). */
@@ -431,7 +432,7 @@ export class Game {
     return best;
   }
   private freshPlayer(c: Content) {
-    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, manaBought:0, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
+    Object.assign(this, { heroMove: { dx: 0, dy: 0 }, heroMoveTo: null, bridgeRoute: [], terrainSample: null, anchor: null, focus: -1, focusGen: 0, respawnIn: 0, mana: 0, tomesThisWave: 0, manaBought:0,holdPosition:false, hots: [], furyT: 0, itemCds: {}, autoRepair: false, autoGear:null, autoGearAt:0, returnAt: 0,
       stealthT: 0, campBuffT: 0, empowerT: 0, empowerMult: 1, shield: 0, shieldT: 0, invulnT: 0, invulnBastion: false, buff: { t: 0, attackSpeed: 0, damage: 0, move: 0, armor: 0, lifesteal: 0, splash: 0, splashR: 0 },
       skillBuffs:{}, heroDots: [], cds: { Q: 0, W: 0, E: 0, R: 0 }, facing: { x: 0, y: -1 }, dash: null, dodgeAt:0, escapeHoldUntil:0, missiles: [], zones: [], delayed: [], gold: c.waves.startGold, boonOffer: null, thunderN: 0 });
   }
@@ -906,6 +907,7 @@ export class Game {
     if(this.expedition?.contract==='recon'){mix(23122608);for(const [gate,ticks] of [...this.reconTicks].sort((a,b)=>a[0]-b[0])){mix(gate);mix(ticks);}}
     if(this.expedition?.contract==='interceptor'){mix(23122707);for(const wave of [...this.interceptorWaves].sort((a,b)=>a-b))mix(wave);for(const [id,e] of [...this.interceptorCredit].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);mix(e.wave);put(e.share);}for(const s of this.queue)if(s.contractWave!==undefined){mix(s.type);mix(s.gate);mix(s.contractWave);put(s.at);}}
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
+    if(this.holdPosition){mix(23122625);}
     if(this.manaBelt){mix(23122623);mix(this.manaDraughts());put(this.itemCds[MANA_DRAUGHT]??0);put(this.mana);if(this.manaBeltLimited){mix(23122624);mix(this.manaBought);}}
     if(this.scrollBelt){mix(22122614);for(const o of this.slots.length>1?this.slots:[{hero:this.hero}])mix((o.hero as HeroState).stacks[RETURN_SCROLL]??0);}
     if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
@@ -931,6 +933,13 @@ export class Game {
       if(this.storyIntroWait&&(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||(c.t==='move'&&!!(c.dx||c.dy))))this.storyIntroWait=undefined;
       this.view(c.p ?? 0);
       if(c.t==='rescue'){this.startRescue(c.target);continue;}
+      if(c.t==='holdPosition'){
+        if(!c.on){this.holdPosition=false;continue;}
+        if(!this.canHoldPosition())continue;
+        this.holdPosition=true;this.heroMove={dx:0,dy:0};this.heroMoveTo=null;this.bridgeRoute=[];this.focus=-1;this.focusGen=0;
+        const h=this.heroId;this.anchor={x:this.w.x[h],y:this.w.y[h]};this.w.setTarget(h,-1);continue;
+      }
+      if(c.t==='moveTo'||c.t==='move'&&!!(c.dx||c.dy)||c.t==='attack'&&this.w.alive[c.target]&&this.w.team[c.target]===TEAM.enemies||c.t==='returnScroll')this.holdPosition=false;
       if(this.rescueChannels.has(this.cur)&&(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||c.t==='move'&&!!(c.dx||c.dy)))this.cancelRescue(this.cur);
       if (this.returnAt && (c.t === 'moveTo' || c.t === 'attack' || c.t === 'cast' || (c.t === 'move' && (c.dx || c.dy)))) this.cancelReturn();
       if (c.t === 'move') { this.heroMove = { dx: c.dx, dy: c.dy }; if (c.dx || c.dy) { this.heroMoveTo = null; this.bridgeRoute=[]; this.focus = -1; } }
@@ -1571,7 +1580,7 @@ export class Game {
       this.respawnIn -= this.dt;
       if (this.respawnIn <= 0) {
         w.alive[h] = 1; w.hp[h] = w.maxHp[h]; w.x[h] = c.map.heroSpawn.x; w.y[h] = c.map.heroSpawn.y;
-        this.heroMoveTo = null; this.anchor = null; this.focus = -1; this.burnT[h] = 0; this.poisonT[h] = 0; this.events.push({ t: 'heroRespawned' });
+        this.heroMoveTo = null; this.anchor = null; this.focus = -1; this.holdPosition=false; this.burnT[h] = 0; this.poisonT[h] = 0; this.events.push({ t: 'heroRespawned' });
       }
       return;
     }
@@ -1644,7 +1653,7 @@ export class Game {
     if (t < 0) {
       if(this.focus>=0&&(c.map.islands||this.terrainRouted)){this.heroMoveTo=null;this.bridgeRoute=[];}
       this.focus = -1;
-      const look = (moving || holdAfterDodge || holdOutsideRift || this.raidWarningForHero(h)) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
+      const look = (this.holdPosition || moving || holdAfterDodge || holdOutsideRift || this.raidWarningForHero(h)) ? w.range[h] : w.range[h] + c.combat.heroChaseExtra;
       t = w.validTarget(h);
       if (t >= 0 && (w.gap(h, t) > look || !nearAnchor(t))) t = -1;
       if (t < 0) {
@@ -1653,7 +1662,7 @@ export class Game {
       }
     }
     if (t < 0) { // nothing to fight here: go back to the spot
-      if (!moving && a && Math.hypot(w.x[h] - a.x, w.y[h] - a.y) > 0.6) this.moveToward(h, a.x, a.y, runSpeed);
+      if (!this.holdPosition && !moving && a && Math.hypot(w.x[h] - a.x, w.y[h] - a.y) > 0.6) this.moveToward(h, a.x, a.y, runSpeed);
       return;
     }
     const islandFocus=this.focus===t&&!!c.map.islands&&!this.sunkenRouted;
@@ -1661,7 +1670,7 @@ export class Game {
     if (!this.waitingBosses.has(t) && w.gap(h, t) <= w.range[h]) {
       if(islandFocus||terrainFocus){this.heroMoveTo=null;this.bridgeRoute=[];}
       if (w.atkCd[h] <= 0) this.attack(h, t);
-    } else if (!moving && !holdAfterDodge) {
+    } else if (!moving && !holdAfterDodge && !this.holdPosition) {
       if(islandFocus&&!landCrossing(c.map,w.x[h],w.y[h],w.x[t],w.y[t])){
         if(!this.heroMoveTo){
           this.bridgeRoute=islandRoute(c.map,w.x[h],w.y[h],w.x[t],w.y[t]);
@@ -2714,6 +2723,7 @@ export class Game {
   get hellBalance(){return this.expedition?.hellBalance===1&&!this.legacyBalance&&this.difficultyId==='hell';}
   get regionalBalance(){return this.expedition?.regionalBalance===1&&!this.legacyBalance&&['easy','normal','hard'].includes(this.difficultyId);}
   get regionalHell(){return this.expedition?.hellCurve===1&&!this.legacyBalance&&regionalHellCurve(this.expedition.route,this.difficultyId);}
+  canHoldPosition(){return !!this.expedition&&this.expedition.friendChallenge===undefined&&this.playerCount===1&&!this.academy&&this.state==='playing'&&!!this.w.alive[this.heroId]&&!this.returnAt;}
   get manaBelt(){return this.expedition?.manaBelt===1||this.expedition?.manaBelt===2;}
   get manaBeltLimited(){return this.expedition?.manaBelt===2;}
   manaDraughtAllowance():number|null{return this.manaBeltLimited?Math.max(0,MANA_EXPEDITION_LIMIT-this.manaBought):null;}
