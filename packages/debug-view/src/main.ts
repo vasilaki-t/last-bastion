@@ -47,7 +47,7 @@ import {OpeningTempo} from './openingTempo';
 import {SafeTempoResume} from './safeTempoResume';
 import {RepairActivation} from './repairActivation';
 import {gearSupplySnapshot,gearSupplyMatches,gearSupplyScrollAvailable} from './gearSupplyReturn';
-import {restoreCombatFocus,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
+import {restoreCombatFocus,inventoryTouchMatches,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
@@ -2109,24 +2109,44 @@ $('shop').addEventListener('click', e => {
   if (a === 'twup') sendCmd({ t: 'towerUp', plaza: true });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
 });
+type InventoryHold={id:number;slot:number;timer:number;game:Game;item:string;x:number;y:number};
+let invHold:InventoryHold|null=null;
+function cancelInventoryHold(){if(invHold){clearTimeout(invHold.timer);invHold=null;}}
+function inventoryHoldValid(h:InventoryHold,x=h.x,y=h.y){
+  const g=game,actual=h.slot<0?g?.hero.backpack[-1-h.slot]:g?.hero.items[h.slot];
+  return inventoryTouchMatches({sameGame:g===h.game,playing:g?.state==='playing',expected:h.item,actual,dx:x-h.x,dy:y-h.y});
+}
+function armInventoryHold(e:PointerEvent,g:Game,slot:number,id:string,hint:string){
+  cancelInventoryHold();
+  const hold:InventoryHold={id:e.pointerId,slot,game:g,item:id,x:e.clientX,y:e.clientY,timer:0};
+  hold.timer=window.setTimeout(()=>{
+    if(invHold!==hold)return;
+    invHold=null;if(inventoryHoldValid(hold))showItemCard(id,hint);
+  },450);
+  invHold=hold;
+}
 $('inv').addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement, g = game; if (!g) return;
+  // A second finger is a gesture, not another inventory action.
+  if(e.pointerType!=='mouse'&&!e.isPrimary){cancelInventoryHold();return;}
   if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: true, slot: +t.dataset.sell }); return; }
   if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
   const fr = t.closest('[data-from]') as HTMLElement | null;
   if (fr) { const bid = g.hero.backpack[+fr.dataset.from!]; if (!bid) return;
     if (e.pointerType === 'mouse') { sendCmd({ t: 'fromBackpack', slot: +fr.dataset.from! }); return; }
-    const timer = window.setTimeout(() => { invHold = null; showItemCard(bid, 'В рюкзаке бонусы не действуют'); }, 450);
-    invHold = { id: e.pointerId, slot: -1 - +fr.dataset.from!, timer }; return; }
+    armInventoryHold(e,g,-1-+fr.dataset.from!,bid,F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'));return; }
   const s = t.closest('.slot') as HTMLElement | null; if (!s || !g.hero.items[+s.dataset.i!]) return;
   const slot = +s.dataset.i!;
   if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
-  // Touch: tap uses the item, a long press shows what it does.
-  const id = g.hero.items[slot], timer = window.setTimeout(() => { invHold = null; showItemCard(id, g.item(id)?.active ? 'Нажмите, чтобы применить' : ''); }, 450);
-  invHold = { id: e.pointerId, slot, timer };
+  const id = g.hero.items[slot];armInventoryHold(e,g,slot,id,g.item(id)?.active?F('Нажмите, чтобы применить','Tap to use'):'');
 });
-let invHold: { id: number; slot: number; timer: number } | null = null;
-addEventListener('pointerup', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); sendCmd(invHold.slot < 0 ? { t: 'fromBackpack', slot: -1 - invHold.slot } : { t: 'use', slot: invHold.slot }); invHold = null; } });
+addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();},true);
+addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();},{passive:true});
+addEventListener('pointerup', e => {
+  const hold=invHold;if(!hold||hold.id!==e.pointerId)return;
+  cancelInventoryHold();
+  if(inventoryHoldValid(hold,e.clientX,e.clientY))sendCmd(hold.slot<0?{t:'fromBackpack',slot:-1-hold.slot}:{t:'use',slot:hold.slot});
+});
 // ---------- story line (spec/09-story.md) ----------
 type Scene = { key: string; title: string; lines: [string, string][] };
 const storySeen = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem('lb_story') ?? '[]')); } catch { return new Set(); } };
@@ -2228,7 +2248,7 @@ function showItemCard(id: string, hint = '') {
 }
 let itemCardT = 0;
 addEventListener('pointerdown', () => { if (itemCardT > 0 && itemCardT < 4.6) { itemCardT = 0; $('itemCard').hidden = true; } }, true);
-addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) { clearTimeout(invHold.timer); invHold = null; } });
+addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) cancelInventoryHold(); });
 addEventListener('keydown', e => { if (e.defaultPrevented||!game||game.state!=='playing'||combatModalOpen()||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[contenteditable="true"]')) return; const n = itemHotkeySlot(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
 
 function statButtons() {
