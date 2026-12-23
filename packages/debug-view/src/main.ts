@@ -1,4 +1,5 @@
 import {installForgottenLands} from './forgottenLandsView';
+import {FORGOTTEN_SAVE_KEY,readForgottenLands,flLevel,FL_QUESTS} from '../../core/src/forgottenLands';
 import {realmRoster,ROSTER_FILTERS,type RosterFilter} from './realmRoster';
 import {COMPANION_RECORD_KEY,companionRecordId,companionResult,readCompanionRecords,mergeCompanionRecords,compareCompanion} from './companionRecords';
 import {newCompanionTraining,companionCommands,recommendedCompanion,type CompanionOrder,type CompanionPlan} from './companionTraining';
@@ -486,7 +487,17 @@ function showResume() {
   el.innerHTML = d.compatible
     ? `<button id="resumeGo" class="go">${ui('play')}Продолжить: ${name} · ур. ${d.level} · волна ${d.wave} · ${diff}${d.endless ? ' · бесконечный' : ''}</button><button id="resumeDel">Удалить</button>`
     : `<span>Сохранённый забег (${name}, волна ${d.wave}) сделан в прошлой версии игры — продолжить его нельзя.</span><button id="resumeDel">Убрать</button>`;
-  const del = document.getElementById('resumeDel'); if (del) del.onclick = () => { clearSave(); showResume(); };
+  const del = document.getElementById('resumeDel'); if (del) del.onclick = () => {
+    // A stale menu (another tab, or a cloud refresh) must never delete a newer run.
+    const displayed=JSON.stringify(d);
+    const sameRun=()=>JSON.stringify(savedRun())===displayed;
+    if(!sameRun()){showResume();return;}
+    const prompt=F('Удалить сохранённый бой: ','Delete saved battle: ')+t(name)+F(' · волна ',' · wave ')+d.wave+'?\n'+
+      F('Только этот бой. Сюжетные контрольные точки, постоянные герои, походы и Забытые земли сохранятся.','Only this battle. Story checkpoints, permanent heroes, expeditions and Forgotten Lands stay saved.');
+    if(!confirm(prompt))return;
+    if(!sameRun()){showResume();return;}
+    clearSave();showResume();
+  };
   const go = document.getElementById('resumeGo');
   if (go) go.onclick = async () => {
     unlockAudio(); go.setAttribute('disabled', ''); go.textContent = 'Загрузка… 0%';
@@ -3618,6 +3629,26 @@ menuAction('defenseBtn','shield','Оборона Бастиона','Выбери
 $('defenseBtn').onclick=()=>{$('defensePanel').scrollIntoView({block:'start',behavior:'smooth'});$('diff').focus({preventScroll:true});};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
 menuAction('forgottenBtn','map','Забытые земли','Открытый мир · Зелёные земли');installForgottenLands($('forgottenBtn') as HTMLButtonElement,$('start'),F);
+// Primary mode cards expose the actual persisted RPG state; do not start or change a run.
+function refreshPrimaryModes(){
+  const fl=$('forgottenBtn'),b=fl.querySelector('b')!,small=fl.querySelector('small')!;
+  let raw:string|null=null,s:ReturnType<typeof readForgottenLands>=null,unavailable=false;
+  try{
+    raw=localStorage.getItem(FORGOTTEN_SAVE_KEY);
+    s=readForgottenLands(raw);
+    if(raw&&!s)s=readForgottenLands(localStorage.getItem(FORGOTTEN_SAVE_KEY+'_backup'));
+  }catch{unavailable=true;}
+  b.textContent=s?F('Продолжить Забытые земли','Resume Forgotten Lands'):F('Забытые земли','Forgotten Lands');
+  small.textContent=s?F('Ур. '+flLevel(s)+' · задания '+s.quest+'/'+FL_QUESTS.length,'Lv. '+flLevel(s)+' · quests '+s.quest+'/'+FL_QUESTS.length):raw?F('Проверь сохранение','Check save'):unavailable?F('Хранилище недоступно','Storage unavailable'):F('Открытый мир','Open world');
+  $('defenseBtn').querySelector('b')!.textContent=F('Оборона Бастиона','Bastion defense');
+  $('defenseBtn').querySelector('small')!.textContent=F('Волны и боссы','Waves and bosses');
+  $('modePrimary').setAttribute('aria-label',F('Главные режимы','Main modes'));
+}
+refreshPrimaryModes();
+$('forgottenBtn').addEventListener('focus',refreshPrimaryModes);
+addEventListener('lb-language-change',refreshPrimaryModes);
+addEventListener('storage',e=>{if(e.key===FORGOTTEN_SAVE_KEY||e.key===null)refreshPrimaryModes();});
+
 menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');refreshGrandLaunch();
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 17 боссов');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
