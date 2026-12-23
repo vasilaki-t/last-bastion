@@ -1967,20 +1967,21 @@ function renderShop() {
     const chosen=[...rows.filter(([k])=>(delta[k]??0)>0).slice(0,3),...rows.filter(([k])=>(delta[k]??0)<0).slice(0,3)];
     return '<em class="purchaseNet">'+F('Итог после покупки: ','Net after purchase: ')+chosen.map(([k,ru,en,m])=>{const v=delta[k]!,n=v*m;return '<span data-net-stat="'+k+'" data-net-value="'+v+'" style="color:'+(v<0?'#ff987d':'#a7df9e')+'">'+F(ru,en)+' '+(n>0?'+':'')+n.toLocaleString(displayLocale(),{maximumFractionDigits:2})+(m===100?F(' п.п.',' pp'):'')+'</span>';}).join(' · ')+(rows.length>chosen.length?' · +'+(rows.length-chosen.length):'')+'</em>';
   };
-  const pick=sh==='forge'||sh==='arcane'?pickQuickBuy(g,sh,true):null;
+  const quickEligible=!g.raidGear&&(sh==='forge'||sh==='arcane');
+  const pick=quickEligible?pickQuickBuy(g,sh as 'forge'|'arcane',true):null;
   const preferRole=(item:typeof content.items[number])=>fitsStoryRole(item,g.hero.def.primary);
   const needsRole=!pick||!preferRole(pick.item);
-  const rolePick=needsRole&&(sh==='forge'||sh==='arcane')?pickQuickBuy(g,sh,true,preferRole):null;
+  const rolePick=needsRole&&quickEligible?pickQuickBuy(g,sh as 'forge'|'arcane',true,preferRole):null;
   const roleRow=rolePick?btn('quickRole:'+rolePick.item.id+':'+rolePick.cost,
     `<span class="irow">${itemIcon(rolePick.item.id,rolePick.item.tier)}<span>${F('Выбор под роль','Role option')}<em>${escapeHtml(rolePick.item.name)} · ${F('развивает сильную сторону героя','improves the hero’s role')}</em>${previewGain(rolePick)}</span></span>`,rolePick.cost):'';
-  const offRole=needsRole&&!rolePick&&(sh==='forge'||sh==='arcane')?pickStoryCrossShop(g,sh):null;
+  const offRole=needsRole&&!rolePick&&quickEligible?pickStoryCrossShop(g,sh as 'forge'|'arcane'):null;
   const quickElsewhere=offRole?btn('quickOther:'+offRole.item.id+':'+offRole.cost,
     `<span class="irow">${itemIcon(offRole.item.id,offRole.item.tier)}<span>${offRole.kind==='upgrade'?F('Улучшить','Upgrade'):F('Купить','Buy')}: ${escapeHtml(offRole.item.name)}<em>${offRole.shop==='forge'?F('Из кузницы','From the forge'):F('Из таверны магов','From the mage shop')}</em>${previewGain(offRole)}</span></span>`,offRole.cost):'';
-  const worn=g.hero.items.length>=6&&(sh==='forge'||sh==='arcane')&&
-    pick?.kind!=='upgrade'&&rolePick?.kind!=='upgrade'&&offRole?.kind!=='upgrade'?pickStoryWornUpgrade(g,sh):null;
+  const worn=g.hero.items.length>=6&&quickEligible&&
+    pick?.kind!=='upgrade'&&rolePick?.kind!=='upgrade'&&offRole?.kind!=='upgrade'?pickStoryWornUpgrade(g,sh as 'forge'|'arcane'):null;
   const upgradeRow=worn?btn('quickWorn:'+worn.item.id+':'+worn.cost,
     `<span class="irow">${itemIcon(worn.item.id,worn.item.tier)}<span>${F('Улучшить надетое','Upgrade equipped')}<em>${escapeHtml(worn.item.name)} · ${F('ур.','lv.')}${(g.hero.itemLevels[worn.item.id]??1)+1}</em>${previewGain(worn)}</span></span>`,worn.cost):'';
-  const future=!pick&&!rolePick&&!offRole&&!worn&&(sh==='forge'||sh==='arcane')&&canTrade?nextQuickBuy(g,sh):null;
+  const future=!pick&&!rolePick&&!offRole&&!worn&&quickEligible&&canTrade?nextQuickBuy(g,sh as 'forge'|'arcane'):null;
   const waitGear=future? `<div class="quickWait" role="status" data-price="${future.cost}"><span class="irow">${itemIcon(future.item.id,future.item.tier)}<span><b>${F('Следующая покупка','Next purchase')}: ${escapeHtml(future.item.name)}</b><em>${F('Не хватает','Need')} ${Math.ceil(future.cost-g.gold)} ${F('з.','g')} · ${F('цена','price')} ${future.cost} ${F('з.','g')}</em>${previewGain(future)}</span></span></div>`:
     '<div class="thead">'+F('Быстрая покупка: пока нет подходящей доступной вещи','Quick buy: no suitable item available yet')+'</div>';
   const quick=(sh==='forge'||sh==='arcane') && canTrade ? (pick

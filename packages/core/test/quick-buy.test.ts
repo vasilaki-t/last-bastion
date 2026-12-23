@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { content, type ItemDef } from '@lb/content';
-import { Game, ITEM_SLOTS } from '../src';
+import { Game, ITEM_SLOTS, emptyBonus, type ExpeditionRun } from '../src';
 import { fitsStoryRole, nextQuickBuy, pickQuickBuy, pickPassPrep } from '../../debug-view/src/quickBuy';
 
 const shop = (g: Game, id = 'forge') => {
@@ -137,4 +137,16 @@ it('offers legal paid first-Titan preparation across all hero classes',()=>{
   g.w.x[g.heroId]=g.c.map.size/2-1;g.w.y[g.heroId]=g.c.map.size/2-1;
   expect(pickPassPrep(g)).toBeNull();
  }
+});
+
+it('does not tell an expedition archer to save for footwear which the real shop forbids',()=>{
+ const expedition:ExpeditionRun={id:'quickboots142',bonus:[emptyBonus()],route:'meadow',tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,regionalBalance:1,heroBalance:4,manaBelt:2};
+ const g=new Game(42,'archer',undefined,{expedition});g.gold=884;
+ g.hero.items=['pilgrim_boots','frost_orb','tunic','spell_tome','iron_ring','giant_belt','sage_amulet','warden_bracers'];
+ expect(g.raidGear).toBe(true);
+ expect(nextQuickBuy(g,'forge')?.item.id).not.toBe('wind_boots');
+ // Even an explicit role filter must not yield an impossible purchase.
+ g.gold=2000;expect(pickQuickBuy(g,'forge',true,i=>i.id==='wind_boots')).toBeNull();
+ expect(g.buy('wind_boots',true)).toBe(false);
+ expect(g.events.at(-1)).toMatchObject({t:'buyFailed',reason:'boots'});
 });

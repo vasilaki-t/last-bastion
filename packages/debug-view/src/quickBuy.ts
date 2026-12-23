@@ -1,5 +1,6 @@
 import type { ItemDef } from '@lb/content';
 import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/core';
+import {purchasePreview} from './purchasePreview';
 
 export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[]; delta: Partial<Stats>; keep?:string[] };
 type Shop = 'forge' | 'arcane';
@@ -48,6 +49,9 @@ export function pickQuickBuy(g: Game, shop: Shop, plaza = true, accept?: (item: 
   for (const item of g.c.items) {
     if (item.shop !== shop || item.consumable || (item.chapter ?? 1) > g.shopChapter || accept&&!accept(item)) continue;
     if(keep&&!goals.has(item.id)&&!components.has(item.id)&&!equipped.has(item.id))continue;
+    // The recommendation must respect the same inventory restrictions as the
+    // actual shop, especially mutually exclusive expedition footwear.
+    if(purchasePreview(g,item,keep).block)continue;
     const items = [...hero.items], itemLevels = { ...hero.itemLevels };
     let cost: number, consumed: string[] = [], kind: QuickBuyChoice['kind'] = 'buy';
     if (owned.has(item.id)) {
@@ -129,7 +133,7 @@ export function pickLoadoutBuy(g:Game,shop:Shop){
  const route=g.equipmentRoute(),keep=route.map(i=>i.id);
  const missing=route.filter(i=>!g.hero.items.includes(i.id)&&!g.hero.backpack.includes(i.id));
  const candidates=missing.flatMap(item=>{
-  if(!g.atShop(item.shop,true))return [];
+  if(!g.atShop(item.shop,true)||purchasePreview(g,item,keep).block)return [];
   const plan=g.recipePlan(item,keep),freed=plan.use.filter(id=>g.hero.items.includes(id)).length;
   if(g.hero.items.length-freed>=ITEM_SLOTS)return [];
   // Upgrading a worn family is OK only if it will not lose an active or paid item level.
