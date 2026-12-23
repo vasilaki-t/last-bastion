@@ -3,7 +3,7 @@ import {contractTier,readExpeditionRoute,type ExpeditionRouteId,type ContractTie
 export const GRAND_KEY='lb_grand_journey_v1';
 export const GRAND_LEGS=6;
 export type JourneyLeg={route:ExpeditionRouteId;medal:boolean};
-export type JourneyPending={id:string;route:ExpeditionRouteId};
+export type JourneyPending={id:string;route:ExpeditionRouteId;replayIndex?:number};
 export type GrandTrail={tier:ContractTier;legs:JourneyLeg[];pending?:JourneyPending};
 export type GrandHero={trail?:GrandTrail;records:Partial<Record<ContractTier,number>>};
 export type GrandProfile={version:1;heroes:Record<string,GrandHero>;lastHero?:string};
@@ -31,7 +31,13 @@ export function readGrand(raw:string|null):GrandProfile|null{
    if(source!==undefined){
     if(!source||typeof source!=='object'||!isTier(source.tier)||!Array.isArray(source.legs)||source.legs.length>GRAND_LEGS)return null;
     const legs:JourneyLeg[]=[];for(const leg of source.legs){const route=readExpeditionRoute(leg?.route);if(!route||!grandChoices(legs).includes(route)||typeof leg.medal!=='boolean')return null;legs.push({route,medal:leg.medal});}
-    trail={tier:source.tier,legs};if(source.pending!==undefined){const route=readExpeditionRoute(source.pending?.route);if(!runOk(source.pending?.id)||!route||!grandChoices(legs).includes(route))return null;trail.pending={id:source.pending.id,route};}
+    trail={tier:source.tier,legs};if(source.pending!==undefined){
+     const route=readExpeditionRoute(source.pending?.route),replayIndex=source.pending?.replayIndex;
+     if(!runOk(source.pending?.id)||!route)return null;
+     if(replayIndex!==undefined){if(!Number.isInteger(replayIndex)||replayIndex<0||replayIndex>=legs.length||legs[replayIndex].medal||legs[replayIndex].route!==route)return null;}
+     else if(!grandChoices(legs).includes(route))return null;
+     trail.pending={id:source.pending.id,route,...(replayIndex!==undefined?{replayIndex}:{})};
+    }
    }
    out.heroes[hero]={records,...(trail?{trail}:{})};
   }
@@ -47,18 +53,26 @@ export function bindGrand(p:GrandProfile,hero:string,route:ExpeditionRouteId,id:
  const h=grandHero(p,hero),t=h.trail;if(!t||!runOk(id)||!grandChoices(t.legs).includes(route))return p;
  return update(p,hero,{...h,trail:{...t,pending:{id,route}}});
 }
+/** A missed optional star may be earned later without replaying other lands. */
+export function bindGrandReplay(p:GrandProfile,hero:string,index:number,id:string):GrandProfile{
+ const h=grandHero(p,hero),t=h.trail,leg=t?.legs[index];
+ if(!t||!Number.isInteger(index)||index<0||!leg||leg.medal||!runOk(id))return p;
+ return update(p,hero,{...h,trail:{...t,pending:{id,route:leg.route,replayIndex:index}}});
+}
 export type GrandResult={id:string;hero:string;difficulty:string;route:ExpeditionRouteId;contract?:ContractId;won:boolean;cleared:number;medal:boolean;solo:boolean};
 export function grandResultFromGame(g:Game,solo:boolean):GrandResult|undefined{
  if(!g.expedition||g.playerCount!==1||!solo)return;
  return {id:g.expedition.id,hero:g.heroClassOf(0),difficulty:g.difficultyId,route:g.expedition.route??'meadow',contract:g.expedition.contract,won:g.state==='won',cleared:g.state==='won'?g.lastWave-g.chapter.waveOffset:g.clearedWave,medal:g.expeditionContract()?.completed??false,solo:true};
 }
-export function advanceGrand(p:GrandProfile,r:GrandResult):{profile:GrandProfile;matched:boolean;advanced:boolean;complete:boolean}{
- const h=grandHero(p,r.hero),t=h.trail,none={profile:p,matched:false,advanced:false,complete:false};
- if(!t?.pending||!r.solo||t.pending.id!==r.id||t.pending.route!==r.route||t.tier!==contractTier(r.difficulty)||r.contract!==grandContract(t.legs.length))return none;
- if(!r.won||r.cleared<10||typeof r.medal!=='boolean')return {...none,matched:true};
- const legs=[...t.legs,{route:r.route,medal:r.medal}],complete=legs.length===GRAND_LEGS;
+export function advanceGrand(p:GrandProfile,r:GrandResult):{profile:GrandProfile;matched:boolean;advanced:boolean;complete:boolean;replayed:boolean}{
+ const h=grandHero(p,r.hero),t=h.trail,none={profile:p,matched:false,advanced:false,complete:false,replayed:false};
+ if(!t?.pending||!r.solo||t.pending.id!==r.id||t.pending.route!==r.route||t.tier!==contractTier(r.difficulty))return none;
+ const index=t.pending.replayIndex,stage=index??t.legs.length,replayed=index!==undefined;
+ if(r.contract!==grandContract(stage)||replayed&&(!t.legs[stage]||t.legs[stage].medal||t.legs[stage].route!==r.route))return none;
+ if(!r.won||r.cleared<10||typeof r.medal!=='boolean'||replayed&&!r.medal)return {...none,matched:true,replayed};
+ const legs=replayed?t.legs.map((leg,i)=>i===stage?{...leg,medal:true}:leg):[...t.legs,{route:r.route,medal:r.medal}],complete=legs.length===GRAND_LEGS;
  const records={...h.records};if(complete)records[t.tier]=Math.max(records[t.tier]??0,legs.filter(x=>x.medal).length);
- return {profile:update(p,r.hero,{records,trail:{tier:t.tier,legs}}),matched:true,advanced:true,complete};
+ return {profile:update(p,r.hero,{records,trail:{tier:t.tier,legs}}),matched:true,advanced:true,complete,replayed};
 }
 export function preferredGrand(p:GrandProfile):{hero:string;trail:GrandTrail}|undefined{
  const unfinished=Object.entries(p.heroes).filter(([,h])=>h.trail&&h.trail.legs.length<GRAND_LEGS);
@@ -78,7 +92,12 @@ export function mergeGrand(a:GrandProfile,b:GrandProfile):GrandProfile{
  for(const [hero,src] of Object.entries(incoming.heroes)){
   const own=grandHero(a,hero),records={...own.records};
   for(const t of [1,2,3,4] as const)if(src.records[t]!==undefined)records[t]=Math.max(records[t]??0,src.records[t]!);
-  const trail=own.trail??src.trail;out=update(out,hero,{records,...(trail?{trail}:{})},false);
+  let trail=own.trail??src.trail;
+  if(own.trail&&!own.trail.pending&&src.trail&&own.trail.tier===src.trail.tier&&own.trail.legs.length===src.trail.legs.length&&own.trail.legs.every((l,i)=>l.route===src.trail!.legs[i].route)){
+   const legs=own.trail.legs.map((l,i)=>({...l,medal:l.medal||src.trail!.legs[i].medal}));trail={...own.trail,legs};
+   if(legs.length===GRAND_LEGS)records[trail.tier]=Math.max(records[trail.tier]??0,legs.filter(l=>l.medal).length);
+  }
+  out=update(out,hero,{records,...(trail?{trail}:{})},false);
  }
  if(!out.lastHero&&incoming.lastHero)out={...out,lastHero:incoming.lastHero};return out;
 }

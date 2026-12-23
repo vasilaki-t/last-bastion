@@ -59,3 +59,40 @@ it('remembers the last selected unfinished hero and tier without replacing a loc
  const old=readGrand(JSON.stringify({version:1,heroes:{mage:{records:{},trail:{tier:4,legs:[]}}}}))!;
  expect(preferredGrand(old)?.hero).toBe('mage');
 });
+
+import {bindGrandReplay} from '../../debug-view/src/grandJourney';
+function clearedTrail(n=6){
+ let p=startGrand(emptyGrand(),hero,2);
+ for(let i=0;i<n;i++){
+  const route=grandChoices(grandHero(p,hero).trail!.legs)[0],id='cleared00'+i;
+  p=bindGrand(p,hero,route,id);
+  p=advanceGrand(p,{hero,id,route,difficulty:'normal',contract:grandContract(i),won:true,cleared:10,medal:i!==0&&i!==2,solo:true}).profile;
+ }return p;
+}
+it('replays only a missed star on the exact original region, contract and tier; other legs and next stage are immutable',()=>{
+ for(const n of [3,6]){
+  const base=clearedTrail(n),original=grandHero(base,hero).trail!,p=bindGrandReplay(base,hero,0,'replay001'),trail=grandHero(p,hero).trail!;
+  expect(trail.legs).toEqual(original.legs);expect(trail.pending).toEqual({id:'replay001',route:'meadow',replayIndex:0});
+  expect(bindGrandReplay(base,hero,1,'replay002')).toBe(base);expect(bindGrandReplay(base,hero,n,'replay002')).toBe(base);
+  expect(readGrand(JSON.stringify(p))).toEqual(p);
+  const r:GrandResult={hero,id:'replay001',route:'meadow',difficulty:'normal',contract:'warden',won:true,cleared:10,medal:true,solo:true};
+  for(const fake of [{...r,id:'different'},{...r,difficulty:'easy'},{...r,hero:'mage'},{...r,contract:'scout' as const},{...r,solo:false},{...r,won:false},{...r,medal:false},{...r,cleared:9}])expect(advanceGrand(p,fake).advanced).toBe(false);
+  const out=advanceGrand(p,r);expect(out.replayed).toBe(true);expect(out.advanced).toBe(true);expect(out.complete).toBe(n===6);
+  const improved=grandHero(out.profile,hero).trail!;expect(improved.legs.length).toBe(n);
+  expect(improved.legs).toEqual(original.legs.map((l,i)=>i===0?{...l,medal:true}:l));expect(improved.pending).toBeUndefined();
+  expect(grandChoices(improved.legs)).toEqual(grandChoices(original.legs));expect(advanceGrand(out.profile,r).profile).toBe(out.profile);
+  if(n===6)expect(grandRecord(out.profile,hero)).toEqual(['2',5]);
+ }
+});
+it('rejects tampered replay bindings, strips active replay in portable data and merges only stars in an identical local trail',()=>{
+ const base=clearedTrail(),p=bindGrandReplay(base,hero,0,'replay001'),h=grandHero(p,hero);
+ for(const pending of [{id:'replay001',route:'meadow',replayIndex:6},{id:'replay001',route:'winter',replayIndex:0},{id:'replay001',route:'winter',replayIndex:1}]){
+  expect(readGrand(JSON.stringify({...p,heroes:{[hero]:{...h,trail:{...h.trail,pending}}}}))).toBeNull();
+ }
+ expect(grandHero(portableGrand(p),hero).trail!.pending).toBeUndefined();
+ const earned=advanceGrand(p,{hero,id:'replay001',route:'meadow',difficulty:'normal',contract:'warden',won:true,cleared:10,medal:true,solo:true}).profile;
+ expect(grandHero(mergeGrand(base,earned),hero).trail!.legs[0].medal).toBe(true);
+ expect(grandHero(mergeGrand(p,earned),hero).trail!.pending).toEqual(h.trail!.pending);
+ expect(grandHero(mergeGrand(p,earned),hero).trail!.legs[0].medal).toBe(false);
+ expect(grandRecord(mergeGrand(base,earned),hero)).toEqual(['2',5]);
+});
