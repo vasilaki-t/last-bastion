@@ -3,6 +3,7 @@ import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,gra
 import {finaleTargets} from './finaleTargets';
 import {exportBackup,readBackup,planBackup,applyBackup,BACKUP_MAX_BYTES} from './profileBackup';
 import {ACADEMY_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,academyHistory,ACADEMY_LIMIT,ACADEMY_HEROES,ACADEMY_BOSSES,academyCheckpoint,academyId,academyStage,academyWin,readAcademy,type AcademyBoss,type AcademyRecords} from './academy';
+import {TITAN_ACADEMY_KEY,titanTrialId,titanTrialRecord,titanTrialWin,titanCheckpoint,type TitanRecords} from './titanAcademy';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -35,7 +36,7 @@ import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints,
 import {codexEntries,codexRole,codexAdvice,codexRoster} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, HUNT_REPLACEMENTS, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, regionalHellCurve, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, HUNT_REPLACEMENTS,HUNT_BOSS_IDS,HUNT_BOSS_NAMES,type HuntBossId, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, regionalHellCurve, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -3810,6 +3811,11 @@ function showFifthBreak(outcome:'won'|'lost'|'replay'){
 function finishFifth(){
   if(!fifth||fifthBreak)return;
   if(fifth.academy){
+    if(fifth.titanBoss){const hero=fifth.checkpoint.hero,boss=fifth.titanBoss,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
+      if(fifth.result==='won'){const next=titanTrialWin(readTitanCurrent(),hero,boss,ms);if(next){titanMemory=next;try{store().setItem(TITAN_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=F('Победа над титаном за ','Titan defeated in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');}
+      else academyNotice=F('Испытание титана не пройдено. Попробуй другую тактику.','Titan trial not cleared. Try another tactic.');
+      clearFifthBattle();openAcademy();return;
+    }
     const stage=academyStage(fifth.checkpoint.stage)!,hero=fifth.checkpoint.hero;
     if(fifth.result==='won'){
       const before=journeyProgress(readMastery(),hero,readJourneySources()).academy,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000)),next=academyWin(readAcademyCurrent(),hero,stage,ms);
@@ -3881,7 +3887,7 @@ function renderFifthHud(b:FifthBattle){
   T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
   const stage=b.checkpoint.stage;
   const m=b.mission;
-  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
+  T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.titanBoss?F('Испытание титана: ','Titan trial: ')+t(HUNT_BOSS_NAMES[b.titanBoss].ru):b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));
   const refugeHeal=Math.round(100*(REFUGE_HEAL_SHARE+(oasisWaterAid(b.checkpoint)?RESERVE_WATER_HEAL_EXTRA:0)));
   const keepTarget=b.checkpoint.sunken?keepEncounters[b.wave-1]:undefined;
   const status=keepTarget?`${b.wave}/${keepEncounters.length} · ${fifthText(keepTarget.label)} · `+
@@ -3979,7 +3985,7 @@ function renderFifthHud(b:FifthBattle){
 
     siege?siege.rear?F('Ты за щитом. Бей: броня не защищает от удара с тыла.','You are behind the shield. Strike from the rear to bypass its armor.'):
       F(`Щит поднят · ${Math.ceil(siege.seconds)} с. Обойди в зелёный сектор или подожди.`,`Shield up · ${Math.ceil(siege.seconds)}s. Flank into the green sector or wait.`):
-    bossId==='siege_breaker'?F('Выходи из красных кругов. Когда поднимет щит, обходи с тыла.','Leave red circles. When the shield rises, flank from the rear.'):'';
+    bossId==='siege_breaker'?F('Выходи из красных кругов. Когда поднимет щит, обходи с тыла.','Leave red circles. When the shield rises, flank from the rear.'):b.titanBoss&&boss?F(codexAdvice(codexRoster[b.titanBoss])[1]?.ru??'',codexAdvice(codexRoster[b.titanBoss])[1]?.en??''):'';
   const cueMode=danger?'danger':ward?'ward':exposed>0||captainOpen>0||siege?.rear||b.stormOpenedWard||bogSnared?'opening':siege?'shield':'';
   if($('fifthObjective').dataset.bossCue!==cueMode)$('fifthObjective').dataset.bossCue=cueMode;
   $('fifthBossCue').hidden=!cue;T('fifthBossCue',cue);
@@ -4125,7 +4131,8 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   }
   c.restore();
 }
-let academyMemory:AcademyRecords={},academyNotice='',academyStorageFailed=false;
+let academyMemory:AcademyRecords={},academyNotice='',academyStorageFailed=false,titanMemory:TitanRecords={};
+function readTitanCurrent(){let saved:TitanRecords={};try{saved=titanTrialRecord(store().getItem(TITAN_ACADEMY_KEY));}catch{academyStorageFailed=true;}for(const [id,ms] of Object.entries(titanMemory))saved[id]=Math.min(saved[id]??Infinity,ms);return saved;}
 const academyPicker=$('academyHero') as HTMLSelectElement;
 function readAcademyOld(){try{return academyHistory(readAcademy(store().getItem(ACADEMY_OLD_KEY)),readAcademy(store().getItem(ACADEMY_V2_KEY)));}catch{academyStorageFailed=true;return {};}}
 function readAcademyCurrent(){
@@ -4140,7 +4147,7 @@ function renderAcademy(){
   const h=academyPicker.value,records=readAcademyCurrent(),old=readAcademyOld(),cleared={...old,...records},count=ACADEMY_BOSSES.filter(s=>cleared[academyId(h,s)]).length;
   const total=Object.keys(cleared).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length,oldCount=ACADEMY_BOSSES.filter(s=>old[academyId(h,s)]&&!records[academyId(h,s)]).length;
   T('academyTitle',F('Академия героев','Hero Academy'));
-  T('academyIntro',F('Три босса для каждого героя на отдельных площадках без построек. Одна жизнь, три минуты, одинаковое стартовое снаряжение. Прежние победы и рекорды сохранены.','Three bosses for every hero in separate open courts. One life, three minutes, fixed starting gear. Previous wins and records are preserved.'));
+  T('academyIntro',F('Три классических и пять новых испытаний титанов для каждого героя. Одна жизнь, три минуты, фиксированное снаряжение. Рекорды двух серий отдельные.','Three classic and five new Titan trials per hero. One life, three minutes, fixed starting gear. Each series has separate records.'));
   T('academyHeroLabel',F('Герой','Hero'));
   ($('academyPortrait') as HTMLImageElement).src=previews[h];
   T('academyHeroName',t(content.heroes[h].name)+' · '+F('Уровень 12','Level 12'));
@@ -4163,6 +4170,11 @@ function renderAcademy(){
       academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(academyCheckpoint(h,stage),true,null,true);
     };return button;
   }));
+  const titans=readTitanCurrent(),titanCount=HUNT_BOSS_IDS.filter(id=>titans[titanTrialId(h,id)]).length;
+  const heading=document.createElement('h3');heading.textContent=F('Испытания титанов','Titan trials')+' · '+titanCount+'/5 · '+Object.keys(titans).length+'/110'+(titanCount===5?F(' · Знак охотника',' · Hunter seal'):'');$('academyTrials').append(heading);
+  for(const boss of HUNT_BOSS_IDS){const button=document.createElement('button'),name=HUNT_BOSS_NAMES[boss],best=titans[titanTrialId(h,boss)],icon=document.createElement('span'),body=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
+    button.type='button';button.dataset.titan=boss;button.dataset.cleared=best?'1':'0';icon.className='trialIcon';icon.textContent='◆';icon.style.color='#'+name.color.toString(16).padStart(6,'0');title.textContent=F(name.ru,name.en);const advice=codexAdvice(codexRoster[boss]);tip.textContent=advice.slice(1,3).map(a=>F(a.ru,a.en)).join(' ');record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Начать испытание','Start trial');body.append(title,tip,record);button.append(icon,body);button.onclick=()=>{academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(titanCheckpoint(h,boss),true,null,true,boss);};$('academyTrials').append(button);
+  }
   T('academyResult',academyNotice+(academyStorageFailed?F(' Рекорды сохраняются только до закрытия вкладки.',' Records last only until this tab closes.'):''));
   T('academyClose',F('В меню','Main menu'));
 }
@@ -4222,11 +4234,11 @@ $('fifthSiegePractice').onclick=()=>{
   fifthReplayReturn=null;
   runFifth({...p,stage:9,bonusRequested:undefined,sunken:undefined},true);
 };
-function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false){
+function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,academy=false,titanBoss?:HuntBossId){
   if(transport)leaveRoom();
   stopTracking();fifthNotice='';fifthBreak=null;fifthLastReplay=null;
   if(!practice)fifthStorageLimited=!canPersistRun()||fifthStorageLimited;
-  try{fifth=new FifthBattle(p,practice,academy);}catch{
+  try{fifth=new FifthBattle(p,practice,academy,titanBoss);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();if(academy){academyNotice=F('Не удалось открыть испытание.','Could not open the trial.');openAcademy();}else openFifth();return;
   }

@@ -414,9 +414,11 @@ export class Game {
   readonly campaignHeroTuning: boolean;
   readonly campaignDifficultyRevision:boolean;
   readonly academy: boolean;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; academy?:boolean; storyMap?: Content['map'] } = {}) {
+  readonly titanPractice:boolean;
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
     this.academy=opts.academy===true&&!this.expedition&&!opts.coop?.length;
+    this.titanPractice=this.academy&&opts.titanPractice===true;
     this.legacyBalance = opts.legacyBalance === true;
     this.expeditionHeroTuning = !!this.expedition && !this.legacyBalance && opts.expeditionHeroTuning!==false && c.heroes===defaultContent.heroes;
     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
@@ -424,7 +426,7 @@ export class Game {
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
     if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.soloBalance===2?expeditionHeroesV5:this.expedition?.soloBalance===1?expeditionHeroesV4:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
-    if(this.expedition?.bossHunt===1)c={...c,enemies:{...c.enemies,...huntBossRoster(c.enemies)}};
+    if(this.expedition?.bossHunt===1||this.titanPractice)c={...c,enemies:{...c.enemies,...huntBossRoster(c.enemies)}};
     if (this.expedition) opts = { ...opts, chapter:1, carry:undefined, waves:EXPEDITION_WAVES, endless:false, adaptive:false };
     this.mobilityThroughTick = opts.mobilityThroughTick ?? -1;
     this.chapter = this.expedition?expeditionRouteChapter(this.expedition.route):(chapters.find(x => x.id === (opts.chapter ?? 1)) ?? chapters[0]);
@@ -1225,11 +1227,11 @@ export class Game {
     return out;
   }
   /** Revision only for newly created permanent expeditions; old saved replays keep legacy rules. */
-  get raidTactics(){return this.expedition?.tactics===1;}
-  get raidSupport(){return this.expedition?.support===1;}
-  get raidRoles(){return this.expedition?.roles===1;}
+  get raidTactics(){return this.expedition?.tactics===1||this.titanPractice;}
+  get raidSupport(){return this.expedition?.support===1||this.titanPractice;}
+  get raidRoles(){return this.expedition?.roles===1||this.titanPractice;}
   get raidGear(){return this.expedition?.gear===1;}
-  get raidAim(){return this.expedition?.aim===1;}
+  get raidAim(){return this.expedition?.aim===1||this.titanPractice;}
   get escapeHoldSeconds(){return this.raidAim?Math.max(0,this.escapeHoldUntil-this.tick)*this.dt:0;}
   private raidBoss(id:number){return this.raidTactics&&!!(this.w.flags[id]&FLAG.boss)&&!!this.w.alive[id];}
   raidBossStatus(id:number){
