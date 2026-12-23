@@ -4311,6 +4311,7 @@ function bindStoryControl(key:StoryControl){
    const pressed=storyPressed.get(key),shown=storyRendered.get(key);storyPressed.delete(key);
    const b=fifth,g=game;
    if(!b||!g||b.g!==g||paused||shopOpen||mapExpanded||el.hidden||!shown||shown.game!==g)return;
+   if(key==='intercept'&&b.checkpoint.stage===3&&dodgeWarning(g))return;
    const fresh=storyControlAction(b,key);
    // A fresh keyboard activation needs no pointer-down. Physical clicks do:
    // the label and target must still describe the same action on release.
@@ -4346,7 +4347,7 @@ function renderFifthHud(b:FifthBattle){
       (b.routeName==='short'?'Blacksmith’s shortcut':b.routeName==='sheltered'?'Healer’s sheltered path':'Ridge road')+
       (b.remaining()?' · Clear the ambush':' · Stay near the caravan'))
     :F(`Нападение ${b.wave}/${stage===1?2:3}`,`Attack ${b.wave}/${stage===1?2:3}`)+(b.remaining()?F(` · врагов ${b.remaining()}`,` · ${b.remaining()} enemies`):F(` · готовься ${Math.ceil(b.wait)} с`,` · starts in ${Math.ceil(b.wait)}s`));
-  const warning=b.defenseWarning,incoming=b.incomingAttack,defenseTarget=b.firstDefenseTarget;
+  const warning=b.defenseWarning,incoming=b.incomingAttack,defenseTarget=b.firstDefenseTarget,passWarning=b.passWarning,passTarget=b.passTarget;
   const attackPreview=incoming?[
     fifthText(incoming.label)+F(` · через ${Math.ceil(b.wait)} с`,` · in ${Math.ceil(b.wait)}s`),
     incoming.siege?F(`Катапульт: ${incoming.siege}`,`Catapults: ${incoming.siege}`):'',
@@ -4360,6 +4361,10 @@ function renderFifthHud(b:FifthBattle){
     `Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.defenseSiege?'Катапульта бьёт по Бастиону. Перехвати катапульту первой.':b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
     `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.defenseSiege?'The catapult is targeting the Bastion. Intercept the catapult first.':b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
     (b.intercepts?F(` Получено: +${b.intercepts*INTERCEPT_GOLD} золота.`,` Earned: +${b.intercepts*INTERCEPT_GOLD} gold.`):''):null;
+  const passText=stage===3&&!b.practice?(passWarning?
+    passWarning.boss?F(`Ледяной Титан появится через ${Math.ceil(b.wait)} с. Подготовься к удару.`,`Frost Titan arrives in ${Math.ceil(b.wait)}s. Prepare to dodge.`):
+    F(`Нападение ${b.wave+1}/3 · через ${Math.ceil(b.wait)} с. Перехвати врагов.`,`Attack ${b.wave+1}/3 · in ${Math.ceil(b.wait)}s. Intercept enemies.`):
+    F(`Нападение ${b.wave}/3 · врагов ${b.remaining()}`,`Attack ${b.wave}/3 · ${b.remaining()} enemies`)):null;
   const escort=b.escortStatus, ferry=b.ferryAmbush;
   const escortText=escort?F(`Путь ${escort.leg}/${escort.total} · `,`Route ${escort.leg}/${escort.total} · `)+(
     escort.state==='ambush'?F(`Караван ждёт: врагов ${escort.enemies}`,`Caravan stopped: ${escort.enemies} enemies`):
@@ -4476,12 +4481,14 @@ function renderFifthHud(b:FifthBattle){
     b.supports()?F(`Спасено: ${b.supports()}/2 · ${healerGoal??F("К кузнецу","Find the blacksmith")} · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2 · ${healerGoal??F("К кузнецу","Find the blacksmith")} · ${Math.ceil(b.clock)}s`):
       F(`Зачисти золотые метки · ${Math.ceil(b.clock)} с`,`Clear the gold markers · ${Math.ceil(b.clock)}s`)):null;
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',compactIntro??(b.academy?F(`Одна жизнь · осталось ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))} с · победи босса`,`One life · ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))}s left · defeat the boss`):b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. ${healerGoal??""}. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. ${healerGoal??""}. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
+  T('fifthTask',compactIntro??(b.academy?F(`Одна жизнь · осталось ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))} с · победи босса`,`One life · ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))}s left · defeat the boss`):b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. ${healerGoal??""}. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. ${healerGoal??""}. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??passText??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
   $('fifthCallAttack').hidden=!incoming&&!ferry?.ready;
   T('fifthCallAttack',ferry?.ready?F('Выманить засаду','Draw out ambush'):F('Начать атаку','Start the attack'));
-  $('fifthIntercept').hidden=!warning&&!defenseTarget;
-  T('fifthIntercept',warning?F('К месту атаки','Move to intercept'):
-    b.defenseSiege?F('Атаковать катапульту','Attack catapult'):F('Перехватить врага','Intercept enemy'));
+  $('fifthIntercept').hidden=(!warning&&!defenseTarget&&!passWarning&&!passTarget)||(stage===3&&danger);
+  T('fifthIntercept',warning||passWarning?F('К месту атаки','Move to intercept'):
+    b.defenseSiege?F('Атаковать катапульту','Attack catapult'):
+    passTarget&&boss?passTarget.id===boss.id?F('Атаковать Титана','Attack Titan'):F('Убрать свиту','Clear guards'):
+    F('Перехватить врага','Intercept enemy'));
   $('fifthSkipGuide').hidden=!guide;
   T('fifthSkipGuide',compactJourney?F('Без подсказок','Skip tips'):F('Пропустить подсказки','Skip tips'));
   $('fifthGoSmith').hidden=!b.openingSmith;

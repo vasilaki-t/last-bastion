@@ -4,7 +4,7 @@ export type StoryControl = 'healer'|'intercept'|'guard'|'siege'|'escort';
 type Point={x:number;y:number};
 type Ref={id:number;gen:number};
 export type StoryAction =
-  | {kind:'attack'|'catapult';target:Ref}
+  | {kind:'attack'|'catapult'|'boss'|'support';target:Ref}
   | {kind:'approach'|'rescue'|'road';point:Point}
   | {kind:'ambush';target:Ref;point:Point}
   | {kind:'wagon';leg:number;point:Point};
@@ -19,11 +19,12 @@ export function storyControlAction(b:FifthBattle,key:StoryControl):StoryAction|n
       {kind:rescue.remaining?'approach':'rescue',point:{...rescue.point}};
   }
   if(key==='intercept'){
-    const point=b.defenseWarning;
+    const point=b.defenseWarning??b.passWarning;
     if(point)return {kind:'road',point:{x:point.x,y:point.y}};
-    const target=b.firstDefenseTarget;
+    const target=b.firstDefenseTarget??b.passTarget;
     if(!target)return null;
-    return {kind:b.defenseSiege?.id===target.id?'catapult':'attack',target:{...target}};
+    const boss=b.boss&&b.alive(b.boss)?b.boss:null;
+    return {kind:b.defenseSiege?.id===target.id?'catapult':boss?.id===target.id?'boss':boss?'support':'attack',target:{...target}};
   }
   if(key==='escort'){
     const status=b.escortStatus;

@@ -50,3 +50,25 @@ it.each([2,5,15])('keeps an actionable escort control for nearby guards and reje
  expect(sameStoryAction(wagon,{...wagon,point:{x:wagon.point.x+1,y:wagon.point.y}})).toBe(true);
  expect(sameStoryAction(wagon,{...wagon,leg:wagon.leg+1})).toBe(false);
 });
+
+it('shows actual pass wave locations, then selects live guards and the first Titan',()=>{
+ const b=new FifthBattle(cp(3)),g=b.g,h=g.heroId;
+ expect(storyControlAction(b,'intercept')).toMatchObject({kind:'road',point:{x:-16,y:0}});
+ for(let i=0;i<2;i++){
+  b.wait=g.dt;b.update();
+  expect(storyControlAction(b,'intercept')?.kind).toBe('attack');
+  for(const ref of b.waveGuards)if(b.alive(ref))g.damage(ref.id,100000,h);
+  b.update();
+ }
+ expect(storyControlAction(b,'intercept')).toMatchObject({kind:'road',point:{x:12,y:9}});
+ expect(b.markers()[0]).toMatchObject({label:'attack',x:12,y:9});
+ b.wait=g.dt;b.update();
+ const guard=storyControlAction(b,'intercept');
+ expect(guard?.kind).toBe('support');
+ for(const ref of b.waveGuards)if(ref.id!==b.boss?.id&&b.alive(ref))g.damage(ref.id,100000,h);
+ const boss=storyControlAction(b,'intercept');
+ expect(boss).toMatchObject({kind:'boss',target:{id:b.boss!.id,gen:b.boss!.gen}});
+ expect(sameStoryAction(guard,boss)).toBe(false);
+ g.damage(b.boss!.id,100000,h);b.update();
+ expect(storyControlAction(b,'intercept')).toBeNull();
+});

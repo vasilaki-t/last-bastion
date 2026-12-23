@@ -193,6 +193,21 @@ export class FifthBattle {
     return this.checkpoint.stage===1 && !this.remaining() && this.wave<2
       ? {...safeDefense[this.wave],name:defenseNames[this.wave],siege:this.wave===1}:null;
   }
+  get passWarning(){
+    if(this.checkpoint.stage!==3||this.practice||this.result||this.remaining()||this.wave>=3||!this.g.w.alive[this.g.heroId])return null;
+    return this.wave===2?{x:12,y:9,boss:true}:{...safeDefense[this.wave],boss:false};
+  }
+  get passTarget(){
+    const g=this.g,w=g.w;
+    if(this.checkpoint.stage!==3||this.practice||this.result||!w.alive[g.heroId])return null;
+    let target:EnemyRef|null=null,closest=Infinity;
+    // Clear the guards first, then explicitly select the surviving Titan.
+    for(const e of this.waveGuards)if(this.alive(e)&&e.id!==this.boss?.id){
+      const distance=w.dist(e.id,g.heroId);
+      if(distance<closest){target=e;closest=distance;}
+    }
+    return target??(this.boss&&this.alive(this.boss)?this.boss:null);
+  }
    wagonLeg=0; waveGuards:EnemyRef[]=[];
   boss:EnemyRef|null=null;
   private startedEscort=false;
@@ -695,7 +710,7 @@ export class FifthBattle {
       return [];
     }
     if(this.checkpoint.stage===0)return this.spots.filter(s=>!s.rescued&&(!this.openingGuided||s.key==='smith')).map(({x,y,key})=>({x,y,label:key,color:'#ffcc69'}));
-    const warning=this.defenseWarning;
+    const warning=this.defenseWarning??this.passWarning;
     if(warning)return [{...warning,label:'attack',color:'#ff9e78'}];
     const siege=this.defenseSiege;
     if(siege)return [{x:siege.x,y:siege.y,label:'siege',color:'#ff876e'}];
