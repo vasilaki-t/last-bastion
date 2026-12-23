@@ -13,7 +13,7 @@ import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
-import {evaluateContract,contractTier,partyContract,INTERCEPTOR_REQUIRED,INTERCEPTOR_SHARE,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
+import {evaluateContract,contractTier,partyContract,GARRISON_GUARDS,INTERCEPTOR_REQUIRED,INTERCEPTOR_SHARE,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
 import {SkillReview} from './skillReview';
@@ -184,6 +184,7 @@ export class Game {
   kills = 0;
   private contractDeaths=0;
   private contractCamps=0;
+  private garrisonWaves=new Set<number>();
   private reconTicks=new Map<number,number>();
   private interceptorWaves=new Set<number>();
   private interceptorCredit=new Map<number,{gen:number;wave:number;share:number}>();
@@ -275,7 +276,7 @@ export class Game {
     const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
     if(!id||!tier)return;
     const b=this.bastionId;
-    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{}),...(id==='interceptor'?{interceptor:{waves:[...this.interceptorWaves].sort((a,b)=>a-b)}}:{}),...(id==='siegeEconomy'?{siegeEconomy:{farmClosed:this.farmLocked,eligible:!this.c.map.islands}}:{}),...(id==='repairBudget'?{repairs:this.review.snapshot().repairCount}:{})});
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{}),...(id==='interceptor'?{interceptor:{waves:[...this.interceptorWaves].sort((a,b)=>a-b)}}:{}),...(id==='siegeEconomy'?{siegeEconomy:{farmClosed:this.farmLocked,eligible:!this.c.map.islands}}:{}),...(id==='repairBudget'?{repairs:this.review.snapshot().repairCount}:{}),...(id==='garrison'?{garrison:{guards:[...this.guards.keys()].filter(i=>this.w.alive[i]).length,waves:[...this.garrisonWaves].sort((a,b)=>a-b)}}:{})});
   }
 
   private partyBarriers=new Map<number,{source:number;amount:number;end:number}>();
@@ -1046,6 +1047,7 @@ export class Game {
         this.waveClearTick = this.tick;
         this.clearedWave = Math.max(this.clearedWave, this.wave - this.chapter.waveOffset);
         this.events.push({ t: 'waveCleared', wave: this.clearedWave });
+
         // Grant the opening shopping window once on clear. An explicit call wins.
         if (pending && !called)
           this.nextWaveIn = Math.max(this.nextWaveIn, c.combat.firstWaveDelay);
@@ -1188,6 +1190,7 @@ export class Game {
     }
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
     this.events.push({ t: 'waveStarted', wave: w, objective, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id,...(order?{frontierGate:order.gateId}:{}) });
+    if(this.expedition?.contract==='garrison'&&w>=1&&w<=10&&[...this.guards.keys()].filter(id=>this.w.alive[id]).length>=GARRISON_GUARDS)this.garrisonWaves.add(w);
   }
   private spawnEnemy(s: Spawn, home?: { x: number; y: number }) {
     const c = this.c, ec = c.economy, w = this.w, wave = this.wave;

@@ -19,7 +19,7 @@ it('champion is global-unlocked but region-specific; campus-free map never offer
  p=awardContract(p,'warrior',evaluateContract('champion',2,facts),'winter').profile;
  expect(heroBuild(parseExpedition(JSON.stringify(p))!,'warrior').regionalMedals).toEqual({winter:{champion:2}});
  expect(regionalContractEligible('sunken','scout')).toBe(false);expect(regionalContractEligible('sunken','champion')).toBe(false);
- expect(regionalContractEligible('sunken','warden')).toBe(true);expect(regionalContractTotal()).toBe(67);expect(regionalContractTotal('sunken')).toBe(7);
+ expect(regionalContractEligible('sunken','warden')).toBe(true);expect(regionalContractTotal()).toBe(74);expect(regionalContractTotal('sunken')).toBe(8);
  expect(awardContract(p,'warrior',evaluateContract('scout',1,facts),'sunken').regionalGain).toBe(0);
 });
 it('merges only best legal regional rank, rejects unknown or supra-global ranks, leaves old profiles intact',()=>{
