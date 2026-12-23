@@ -120,7 +120,7 @@ let dpr = 1, W = 0, H = 0;
 function resize() { dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; } // phones: a lighter overlay (it is redrawn every frame)
 addEventListener('resize', resize); resize();
 // 3D view by default; the top-down scheme stays available for checking mechanics.
-let r3d: Renderer3D | null = null, view3d = true, rendererOffline = false;
+let r3d: Renderer3D | null = null, view3d = true, rendererOffline = false, renderedGame:Game|null=null;
 try { r3d = new Renderer3D(document.body); } catch (error) {
   view3d = false;
   console.warn('3D unavailable; using the illustrated 2D renderer.', error);
@@ -129,7 +129,7 @@ try { r3d = new Renderer3D(document.body); } catch (error) {
 addEventListener('resize', () => r3d?.resize());
 function setView(v: boolean) {
   const available=!!r3d&&!rendererOffline;
-  view3d=v&&available;
+  const next=v&&available;if(next!==view3d){r3d?.resetPresentation(game);renderedGame=null;}view3d=next;
   if(r3d)r3d.canvas.style.display=view3d?'block':'none';
   cv.classList.toggle('overlay',view3d);
   document.body.dataset.renderer=view3d?'3d':'2d';
@@ -619,9 +619,9 @@ $('wave').onclick = () => sendCmd({ t: 'callWave' });
 $('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } bastionTempo.dismiss();heroTempo.dismiss();attackTempo.dismiss();openingTempo.dismiss();speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
-$('view').onclick = () => setView(!view3d);
+$('view').onclick = () => chooseRenderer(view3d?'2d':'3d');
 // ---------- settings (remembered on this device) ----------
-const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false, smartSpeed:true,slowOpening:false };
+const settings = { view:'3d' as '3d'|'2d', q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false, smartSpeed:true,slowOpening:false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
 let autoTrainPreference=false,autoTrainGame:Game|null=null,autoTrainTick=-1;
 try{autoTrainPreference=store().getItem(AUTO_TRAIN_KEY)==='1';}catch{}
@@ -648,6 +648,8 @@ try{autoBoonPreference=store().getItem(AUTO_BOON_KEY)==='1';}catch{}
 function autoBoonAllowed(g:Game|null|undefined){return !!g?.expedition&&g.expedition.friendChallenge===undefined&&g.playerCount===1&&!net;}
 function writeAutoBoon(on:boolean){autoBoonPreference=on;try{store().setItem(AUTO_BOON_KEY,on?'1':'0');}catch{}renderBoons();}
 const saveSettings = () => { try { localStorage.setItem('lb_settings', JSON.stringify(settings)); } catch { /* ignore */ } };
+function chooseRenderer(mode:'3d'|'2d'){if(mode==='3d'&&(!r3d||rendererOffline))return;settings.view=mode;setView(mode==='3d');saveSettings();}
+
 /** Phone: the item bar and the minimap fold away behind two small buttons on the left edge. */
 function applyPanels() { document.body.classList.toggle('noInv', !settings.inv); document.body.classList.toggle('noMm', !settings.mm); $('invTog').classList.toggle('on', settings.inv); $('mmTog').classList.toggle('on', settings.mm); }
 $('invTog').onclick = () => { settings.inv = !settings.inv; saveSettings(); applyPanels(); };
@@ -655,7 +657,9 @@ $('mmTog').onclick = () => { settings.mm = !settings.mm; saveSettings(); applyPa
 applyPanels();
 r3d?.setQualityMode(settings.q);
 function renderSettings() {
-  $('setInfo').textContent = r3d ? `Сейчас: ${r3d.quality} · ${r3d.fps} кадров/с` : '';
+  T('setViewLabel',F('Режим графики','Graphics mode'));T('setViewHint',!r3d||rendererOffline?F('3D недоступно на устройстве, игра продолжится в 2D.','3D unavailable; the game continues in 2D.'):F('2D экономит заряд и подходит для слабых устройств.','2D saves battery and works well on slower devices.'));
+  ($('setView').querySelector('[data-v="3d"]') as HTMLButtonElement).disabled=!r3d||rendererOffline;
+  $('setInfo').textContent = r3d ? F('Сейчас: ','Current: ')+qualityLabel(r3d.quality)+' · '+(r3d.fps||'…')+F(' кадров/с',' fps') : '';
   const mark = (id: string, v: string) => { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
   $('setGame').hidden = !game || game.state !== 'playing'; $('sgSpd').textContent = 'Скорость ' + $('spd').textContent; ($('sgWave') as HTMLButtonElement).disabled = !game || (!game.endless && game.wave >= game.lastWave) || !!game.waveHold();
   $('sgGear').textContent=game?.autoGear?F('Автосборка: вкл','Auto gear: on'):F('Автосборка: выкл','Auto gear: off');
@@ -665,7 +669,7 @@ function renderSettings() {
   $('sgMana').hidden=!autoManaAllowed(game);$('sgMana').textContent=autoManaPreference?F('Автозелья: вкл','Auto potions: on'):F('Автозелья: выкл','Auto potions: off');$('sgMana').setAttribute('aria-pressed',String(autoManaPreference));
   $('sgBoon').hidden=!autoBoonAllowed(game);$('sgBoon').textContent=autoBoonPreference?F('Автовыбор даров: вкл','Auto boons: on'):F('Автовыбор даров: выкл','Auto boons: off');$('sgBoon').setAttribute('aria-pressed',String(autoBoonPreference));
   $('sgTrain').hidden=!autoTrainAllowed(game);$('sgTrain').textContent=autoTrainPreference?F('Автоумения: вкл','Auto skills: on'):F('Автоумения: выкл','Auto skills: off');$('sgTrain').setAttribute('aria-pressed',String(autoTrainPreference));
-  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0');mark('setTempo',settings.smartSpeed===true?'1':'0');mark('setOpeningTempo',settings.slowOpening===true?'1':'0'); renderStoryLog();
+  mark('setView',view3d?'3d':'2d');mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0');mark('setTempo',settings.smartSpeed===true?'1':'0');mark('setOpeningTempo',settings.slowOpening===true?'1':'0'); renderStoryLog();
 }
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
@@ -730,6 +734,7 @@ $('setClose').onclick = () => { $('settings').hidden = true; if (pausedBySetting
 $('settings').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (!b?.dataset.v) return;
   const grp = b.parentElement!.id, v = b.dataset.v;
+  if(grp==='setView'&&(v==='2d'||v==='3d'))chooseRenderer(v);
   if (grp === 'setQ') { settings.q = v as typeof settings.q; r3d?.setQualityMode(settings.q); }
   if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
   if (grp === 'setV') settings.vib = v === '1';
@@ -741,7 +746,7 @@ $('settings').addEventListener('click', e => {
   saveSettings(); renderSettings();
 });
 $('setTut').onclick = () => { try { localStorage.removeItem('lb_tut'); } catch { /* ignore */ } if (game) beginTutorial(game); tip('Обучение начнётся заново', 2); };
-setView(view3d);
+setView(settings.view!=='2d'&&view3d);
 
 // ---------- no page zoom (the game zooms itself) ----------
 // iOS Safari ignores user-scalable=no: block its pinch gestures, two-finger page moves and ctrl+wheel (trackpad pinch).
@@ -1439,11 +1444,12 @@ $('netLeave').onclick=abandonCoop;
 
 function frame(now: number) {
   const fdt = now - last, dt = Math.min(0.1, fdt / 1000); last = now; const tStart = performance.now(), steps0 = game?.tick ?? 0;
+  if(view3d&&game!==renderedGame){r3d?.resetPresentation(game);renderedGame=game;if(game&&r3d&&r3d.map!==game.c.map)r3d.setMap(game.c.map,game.chapter.theme);}
   if (game && net && game.state === 'playing') {
     // Co-op lockstep: step only up to the tick every player has published; catch up a little if behind.
     pushMove(); net.receive(transport!.peers());
     acc += dt * game.speed; const lim = net.limit(); let steps = 0;
-    while (!net.desync && acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); if(!rendererOffline)r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; if(!rendererOffline)r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
+    while (!net.desync && acc >= game.dt && game.tick < lim && steps < 8 * game.speed) { acc -= game.dt; net.feed(); if(view3d&&!rendererOffline)r3d?.beforeStep(game); game.step(); game.view(me); net.stepped(); steps++; if(view3d&&!rendererOffline)r3d?.onEvents(game.events, game); const mine = mineOnly(game.events); soundEvents(mine, game); handle(mine); game.events.length = 0; }
     if (game.tick >= lim) acc = Math.min(acc, game.dt);
     const wasWaiting=waitT>=2;
     if (steps > 0&&!net.desync) {waitT=0;if(wasWaiting){lastMove='';joy=null;for(const k of Object.keys(keys))delete keys[k];pushMove();}} else waitT += dt;
@@ -1472,7 +1478,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; if(companionMatch===game)for(const c of companionCommands(game,companionOrder))game.push(c); if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); const localEvents=mineOnly(game.events);soundEvents(localEvents, game); handle(localEvents); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;if(primary.stage>fifth.checkpoint.stage)recordMainCampaignClear(fifth);fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour&&detachedStoryStage===null&&!fifthReplayReturn){recordMainCampaignClear(fifth);rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
+    while (game && acc >= game.dt) { acc -= game.dt; if(companionMatch===game)for(const c of companionCommands(game,companionOrder))game.push(c); if(view3d&&!rendererOffline)r3d?.beforeStep(game); game.step(); if(view3d&&!rendererOffline)r3d?.onEvents(game.events, game); const localEvents=mineOnly(game.events);soundEvents(localEvents, game); handle(localEvents); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;if(primary.stage>fifth.checkpoint.stage)recordMainCampaignClear(fifth);fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour&&detachedStoryStage===null&&!fifthReplayReturn){recordMainCampaignClear(fifth);rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
   }
   pumpGroundGuide();
   if(fifthBreak?.remaining!=null&&!document.hidden){
@@ -1488,7 +1494,7 @@ function frame(now: number) {
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').style.opacity = '0'; if (itemCardT > 0 && (itemCardT -= dt) <= 0) $('itemCard').hidden = true;
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = '0';
   let tRender = performance.now();
-  if (view3d && game && r3d) { if (r3d.map !== game.c.map) r3d.setMap(game.c.map, game.chapter.theme); r3d.render(game, dt); tRender = performance.now(); drawOverlay(); } else draw();
+  if (view3d && game && r3d) { if (r3d.map !== game.c.map) r3d.setMap(game.c.map, game.chapter.theme); r3d.render(game, dt, document.hidden?0:fdt/1000); tRender = performance.now(); drawOverlay(); } else draw();
   hud();
   if (settings.perf) perfFrame(fdt, tSim - tStart, tRender - tSim, performance.now() - tRender, (game?.tick ?? 0) - steps0);
   requestAnimationFrame(frame);
@@ -3134,6 +3140,7 @@ $('gearReady').onclick=()=>{
  shopWant=null;moveToGround(g,g.c.map.heroSpawn);
 };
 
+function qualityLabel(value:string){return F(value,value.replace('высокое','high').replace('среднее','medium').replace('низкое','low').replace('зафиксировано','locked').replace('выбрано','selected'));}
 function hud() {
   renderCompanionHud();
   if (game) warnCatapult(game);
@@ -3190,7 +3197,7 @@ function hud() {
   }
   const dead = !g.w.alive[g.heroId] && g.state === 'playing';
   if ($('dead').hidden === dead) $('dead').hidden = !dead; if (dead) T('deadT', String(Math.ceil(g.respawnIn)));
-  if (r3d && view3d) T('q', 'Качество: ' + r3d.quality + ' · ' + r3d.fps + ' к/с');
+  if (r3d && view3d) T('q', F('Качество: ','Quality: ') + qualityLabel(r3d.quality) + ' · ' + (r3d.fps||'…') + F(' к/с',' fps'));else T('q','');
   const w = g.w, h = g.heroId;
   if(storyBattle?.practice)T('cWave',F('Дуэль с боссом','Boss duel'));
   else if(storyBattle) T('cWave',F('Этап','Stage')+' '+(storyBattle.checkpoint.stage+1)+'/'+FIFTH_TOTAL);

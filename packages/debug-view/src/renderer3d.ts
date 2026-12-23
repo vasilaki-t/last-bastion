@@ -1,3 +1,4 @@
+import {RenderTiming} from './renderTiming';
 // Low-poly 3D renderer (spec 01 §11, spec 04 §5): reads the core's world arrays and events each frame and
 // draws the map, the Bastion, units (one InstancedMesh per model), projectiles, ability effects and HP bars.
 // The game logic never sees it.
@@ -134,7 +135,7 @@ export class Renderer3D {
   private targetRing: THREE.Mesh; private marker: THREE.Mesh; private markerT = 0;
   private bastionHurt = 0; private stoneMat: THREE.MeshToonMaterial | null = null;
   // auto quality: lower the render resolution while frames are slow
-  private frameAcc = 0; private frameN = 0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private me = 0; private others = new Map<number, { rig: HeroRig; walk: number; ang: number; px: number; py: number; gx?: number; gy?: number }>(); private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; private fpsAcc = 0; private fpsN = 0; fps = 0;
+  private timing=new RenderTiming(); private fxEpoch=0; private pixelRatio = Math.min(PHONE ? 1.5 : 2, devicePixelRatio || 1); private goodWindows = 0; private me = 0; private others = new Map<number, { rig: HeroRig; walk: number; ang: number; px: number; py: number; gx?: number; gy?: number }>(); private aura: THREE.Mesh | null = null; private auraT = 0; private eliteRings!: THREE.InstancedMesh; private lead = { x: 0, y: 0 }; private camPrev = { x: 0, y: 9 }; private qmode: 'auto' | 'low' | 'mid' | 'high' = 'auto'; private qApplied = ''; private corpses: { type: string; x: number; y: number; a: number; r: number; boss: boolean; t: number }[] = []; private deco: THREE.Object3D[] = []; get fps(){return this.timing.fps;}
   quality = 'высокое';
   private hemi!: THREE.HemisphereLight; private sun!: THREE.DirectionalLight;
   private skyDay = new THREE.Color(0x9fc7e6); private skyDusk = new THREE.Color(0xe8a070); private skyBoss = new THREE.Color(0x7a3a4a); private sky = new THREE.Color(0x9fc7e6);
@@ -206,6 +207,16 @@ export class Renderer3D {
     this.resize();
   }
 
+  /** Switching renderer or battle must not replay obsolete animation particles. */
+  resetPresentation(g?:Game|null){
+    this.fxEpoch++;this.timing.reset();this.goodWindows=0;this.ipTick=-1;
+    this.gen.fill(0);this.lunge.fill(0);this.flash.fill(0);this.atk.fill(0);this.kbT.fill(0);this.abil.fill(0);
+    this.pv.length=this.puffs.length=this.coins.length=this.corpses.length=this.smokes.length=0;
+    this.hookFx=null;this.shakeT=this.markerT=this.atkT=this.castT=this.pillarT=this.hurtT=this.deathT=this.slashT=this.bastionHurt=0;
+    for(const fx of [...this.rings,...this.flashes,...this.spikes]){fx.t=0;fx.mesh.visible=false;}
+    this.hideAim();this.lead.x=this.lead.y=0;
+    if(g){const h=g.heroId,w=g.w;const x=w.x[h],y=w.y[h];this.target.set(x,0,y);this.camPrev={x,y};}
+  }
   /** Current map and theme; setMap() rebuilds the scenery for another chapter. */
   map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert' = 'meadow';
   private mapGroup = new THREE.Group();
@@ -215,7 +226,11 @@ export class Renderer3D {
     if (m === this.map && theme === this.theme) return;
     this.map = m; this.theme = theme; uSnow.value = theme === 'winter'&&!m.crystals ? 1 : 0;
     this.scene.remove(this.mapGroup);
-    this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
+    const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();
+    this.mapGroup.traverse(o=>{const me=o as THREE.Mesh;if(me.geometry)geometries.add(me.geometry);
+      const mat=me.material;if(mat)for(const item of Array.isArray(mat)?mat:[mat])if(item!==this.portalMat)materials.add(item);});
+    for(const geo of geometries)geo.dispose();for(const mat of materials)mat.dispose();
+
     this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];this.sightStructures=[];this.bastionSight.value=0;
     this.buildMap();
     const winter = theme === 'winter';
@@ -703,7 +718,7 @@ export class Renderer3D {
   }
   /** Per-ability visual effect (spec 01 §11): picked by ability id, falls back to a ring. */
   private abilityFx(id: string, hx: number, hy: number, x: number, y: number, col: number) {
-    const atT = (d: number, f: () => void) => setTimeout(f, d * 1000);
+    const epoch=this.fxEpoch;const atT = (d: number, f: () => void) => setTimeout(()=>{if(epoch===this.fxEpoch)f();}, d * 1000);
     switch (id) {
       case 'saira_arc':this.ring(x,y,5,0x9de6ff,.45);this.sparkle(x,y,3.7,0xe0f2ff,16,2);break;
       case 'saira_parry':this.ring(hx,hy,3.5,0xa1baf8,.5);this.glowFx(hx,hy,1.4,0xe1f6ff,.8,true);break;
@@ -804,7 +819,7 @@ export class Renderer3D {
     }
   }
 
-  render(g: Game, dt: number) {
+  render(g: Game, dt: number, elapsed=dt) {
     this.time += dt; this.uTime.value = this.time;
     const w = g.w, h = g.heroId;this.bastion.visible=!g.c.map.trainingArena;
     const tx = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sx[h] : w.x[h]) : 0, ty = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sy[h] : w.y[h]) : 0;
@@ -1091,7 +1106,7 @@ export class Renderer3D {
     this.marker.visible = this.markerT > 0;
     if (this.markerT > 0) { this.markerT -= dt; this.marker.scale.setScalar(1 + (0.8 - this.markerT)); (this.marker.material as THREE.MeshBasicMaterial).opacity = this.markerT; }
     if (this.stoneMat) { this.bastionHurt = Math.max(0, this.bastionHurt - dt); this.stoneMat.emissive.setRGB(this.bastionHurt * 1.2, 0, 0); }
-    this.autoQuality(dt); this.drawPuffs(dt); this.drawCoins(dt, g); this.drawHook(dt, g);
+    this.autoQuality(elapsed); this.drawPuffs(dt); this.drawCoins(dt, g); this.drawHook(dt, g);
     if (this.campFire) { const f = this.campFire, t = this.time, k = 1 + Math.sin(t * 13) * 0.12 + Math.sin(t * 7.3 + 1) * 0.1;
       f.children[0].scale.set(1 + Math.sin(t * 9) * 0.08, k, 1 + Math.cos(t * 8) * 0.08); f.children[1].scale.set(1, 1 + Math.sin(t * 17 + 2) * 0.2, 1); f.rotation.y = t * 0.8;
       if ((this.smokeFxT -= dt) <= 0 && this.pv.length < 470) { this.smokeFxT = 0.35; this.sparkle(f.position.x, f.position.z, 0.25, 0x8a8a8a, 1, 2.2, 1.4); } }
@@ -1178,9 +1193,9 @@ export class Renderer3D {
     return { calls: i.render.calls, tris: i.render.triangles, pr: this.pixelRatio, w: this.canvas.width, h: this.canvas.height, parts: this.pv.length + this.puffs.length + this.coins.length, corpses: this.corpses.length, shadows: this.sun.castShadow, quality: this.quality, gpu: this.gpuName, geos: i.memory.geometries, tex: i.memory.textures };
   }
   private gpuName: string | undefined;
-  setQualityMode(m: 'auto' | 'low' | 'mid' | 'high') { this.qmode = m; this.qApplied = ''; this.frameAcc = 0; this.frameN = 0; this.goodWindows = 0; }
+  setQualityMode(m: 'auto' | 'low' | 'mid' | 'high') { this.qmode = m; this.qApplied = ''; this.timing.reset(); this.goodWindows = 0; }
   private autoQuality(dt: number) {
-    this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc >= 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }
+    const avg=this.timing.sample(dt);
     if (location.hash === '#hq') { this.sun.castShadow = true; this.quality = 'высокое (зафиксировано)'; return; }
     if (this.qmode !== 'auto') { // fixed by the player in settings
       if (this.qApplied === this.qmode) return; this.qApplied = this.qmode;
@@ -1189,9 +1204,7 @@ export class Renderer3D {
       this.sun.castShadow = this.qmode !== 'low'; for (const d of this.deco) d.visible = this.qmode !== 'low';
       this.quality = { low: 'низкое', mid: 'среднее', high: 'высокое' }[this.qmode] + ' (выбрано)'; return;
     }
-    this.frameAcc += dt; this.frameN++;
-    if (this.frameAcc < 1.5) return;
-    const avg = this.frameAcc / this.frameN; this.frameAcc = 0; this.frameN = 0;
+    if(avg===undefined)return;
     const steps = [2, 1.5, 1, 0.75, 0.6], cur = steps.findIndex(p => p <= this.pixelRatio + 1e-6);
     let next = this.pixelRatio;
     if (avg > 1 / 40 && cur < steps.length - 1) { next = steps[Math.min(steps.length - 1, cur + (avg > 1 / 22 ? 2 : 1))]; this.goodWindows = 0; } // slow: step down (two steps if very slow)
