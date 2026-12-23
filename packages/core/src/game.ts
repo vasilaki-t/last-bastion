@@ -13,7 +13,7 @@ import { applyBoons, boonCount, rollBoons } from './boons';
 import { CAPACITY, FLAG, Grid, KIND, TEAM, World, makeRng, type Rng } from './world';
 import type { EnemyAbility } from '@lb/content';
 import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
-import {evaluateContract,contractTier,partyContract,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
+import {evaluateContract,contractTier,partyContract,INTERCEPTOR_REQUIRED,INTERCEPTOR_SHARE,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
 import {frontierOrder,frontierGate,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,type WaveObjective} from './frontierOrders';
@@ -146,7 +146,7 @@ export const RAID_OPENING_SECONDS=2.75, RAID_OPENING_DAMAGE=1.25;
 export const RAID_HEAL_RESERVE=.18,RAID_HEAL_AURA_RATE=.0035,RAID_HEAL_PULSE=.04;
 export const BROOD_WINDUP=1.8,BROOD_ENGAGE=18,BROOD_BREAK_SHARE=.03,BROOD_REWARDED_GROUPS=2;
 type BroodState={children:{id:number;gen:number}[];rewarded:number;until:number;damage:number};
-interface Spawn { at: number; type: number; gate: number; elite: boolean; screened?:1; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
+interface Spawn { contractWave?:number; at: number; type: number; gate: number; elite: boolean; screened?:1; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
 
 export class Game {
   private readonly review=new BattleReview();
@@ -180,6 +180,31 @@ export class Game {
   private contractDeaths=0;
   private contractCamps=0;
   private reconTicks=new Map<number,number>();
+  private interceptorWaves=new Set<number>();
+  private interceptorCredit=new Map<number,{gen:number;wave:number;share:number}>();
+  interceptorTargets(){
+    if(this.expedition?.contract!=='interceptor'||this.interceptorWaves.size>=INTERCEPTOR_REQUIRED)return [];
+    const w=this.w,focused=this.focusedEnemy();
+    return [...this.interceptorCredit.entries()].filter(([id,v])=>w.alive[id]&&w.gen[id]===v.gen&&!this.interceptorWaves.has(v.wave))
+      .map(([id,v])=>({id,gen:v.gen,wave:v.wave,share:v.share,distance:w.dist(id,this.heroId)}))
+      .sort((a,b)=>Number(b.id===focused)-Number(a.id===focused)||a.distance-b.distance||a.id-b.id);
+  }
+  private interceptorDamage(target:number,source:number,amount:number){
+    if(this.expedition?.contract!=='interceptor'||source<0||!(amount>0))return;
+    const w=this.w,entry=this.interceptorCredit.get(target);
+    if(!entry||entry.gen!==w.gen[target]||this.interceptorWaves.has(entry.wave)||w.team[source]!==TEAM.defenders)return;
+    if(w.kind[source]!==KIND.hero&&(w.kind[source]!==KIND.summon||this.guards.has(source)||this.towerKind.has(source)))return;
+    const p=this.ownerOf(source),slot=p===this.cur?null:this.slots[p];
+    const focus=p===this.cur?this.focus:Number(slot?.focus),gen=p===this.cur?this.focusGen:Number(slot?.focusGen);
+    const hero=p===this.cur?this.heroId:Number(slot?.heroId);
+    if(!w.alive[hero]||focus!==target||gen!==entry.gen)return;
+    entry.share=Math.min(INTERCEPTOR_SHARE,entry.share+amount/Math.max(1,w.maxHp[target]));
+  }
+  private interceptorDefeated(id:number){
+    const entry=this.interceptorCredit.get(id);if(!entry)return;
+    this.interceptorCredit.delete(id);
+    if(entry.gen===this.w.gen[id]&&entry.share+1e-9>=INTERCEPTOR_SHARE)this.interceptorWaves.add(entry.wave);
+  }
   // Party-only objectives are derived from actual effective damage and support, not commands or proximity.
   private partyWaves:number[][]=Array.from({length:4},()=>Array(10).fill(0));
   private partyBossDamage=new Map<number,{gen:number;shares:number[]}>();
@@ -245,7 +270,7 @@ export class Game {
     const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
     if(!id||!tier)return;
     const b=this.bastionId;
-    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{})});
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{}),...(id==='interceptor'?{interceptor:{waves:[...this.interceptorWaves].sort((a,b)=>a-b)}}:{})});
   }
 
   private partyBarriers=new Map<number,{source:number;amount:number;end:number}>();
@@ -877,6 +902,7 @@ export class Game {
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
     if(this.expedition?.contract==='recon'){mix(23122608);for(const [gate,ticks] of [...this.reconTicks].sort((a,b)=>a[0]-b[0])){mix(gate);mix(ticks);}}
+    if(this.expedition?.contract==='interceptor'){mix(23122707);for(const wave of [...this.interceptorWaves].sort((a,b)=>a-b))mix(wave);for(const [id,e] of [...this.interceptorCredit].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);mix(e.wave);put(e.share);}for(const s of this.queue)if(s.contractWave!==undefined){mix(s.type);mix(s.gate);mix(s.contractWave);put(s.at);}}
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
     if(this.scrollBelt){mix(22122614);for(const o of this.slots.length>1?this.slots:[{hero:this.hero}])mix((o.hero as HeroState).stacks[RETURN_SCROLL]??0);}
     if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
@@ -1087,7 +1113,7 @@ export class Game {
     const pushSpawn = (type: number,preferred?:number) => {
       const drawn = open[Math.floor(this.rng() * open.length)],gate=preferred??drawn;
       const k = perGate.get(gate) ?? 0; perGate.set(gate, k + 1);
-      this.queue.push({ at: k * c.combat.spawnStagger, type, gate, elite, af });
+      this.queue.push({ at: k * c.combat.spawnStagger, type, gate, elite, af,...(this.expedition?.contract==='interceptor'?{contractWave:w-this.chapter.waveOffset}:{}) });
     };
     const capped = new Map<number, number>(); // types with a per-wave limit (catapults): how many so far
     for (let k = 0, n = Math.round(E.enemyCount(w, ec) * (A?.count ?? 1)); k < n; k++) {
@@ -1105,6 +1131,17 @@ export class Game {
         if (had >= cap) pick = pool[0]; else capped.set(pick.i, had + 1);
       }
       pushSpawn(pick.i,forced?order?.gate:undefined);
+    }
+    // The optional Interceptor always has at least two opportunities, even
+    // on exceptionally unlucky seeds. Replace one ordinary unit; never add
+    // enemies, change other contracts, or displace the forced formation.
+    if(this.expedition?.contract==='interceptor'&&[6,9].includes(w-this.chapter.waveOffset)){
+      const batch=this.queue.slice(queueStart),priority=(s:Spawn)=>{const d=c.enemies[this.enemyTypes[s.type]];return d.siege||d.abilities?.some(a=>a.type==='heal_allies');};
+      const healer=available('healer');
+      if(healer&&!batch.some(priority)){
+        const replace=batch.slice(order?.count??0).reverse().find(s=>!c.enemies[this.enemyTypes[s.type]].boss);
+        if(replace)replace.type=healer.i;
+      }
     }
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
     const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
@@ -1162,6 +1199,7 @@ export class Game {
     const ab = d.abilities ?? [];
     this.ext[id] = { t: ab.map(a => ('every' in a ? a.every * (0.5 + 0.5 * this.rng()) : 0)), fired: ab.map(() => false),
       aura: s.elite ? Math.floor(this.rng() * c.combat.eliteAuras.length) : -1, hard: 0, hardArmor: 0 };
+    if(s.contractWave!==undefined&&!boss&&!home&&s.contractWave>=1&&s.contractWave<=10&&(d.siege||d.abilities?.some(a=>a.type==='heal_allies')||this.enemyRegenAura(id)))this.interceptorCredit.set(id,{gen:w.gen[id],wave:s.contractWave,share:0});
     if(s.screened===1&&this.expedition?.fieldWorks===1&&!boss&&!home)this.applySlow(id,FIELD_WORK_SLOW,FIELD_WORK_SECONDS);
   }
   /** Spawns a unit next to (x, y) that continues along the same road (boss summons). */
@@ -1417,7 +1455,7 @@ export class Game {
         }
       }
     }
-    this.partyDamage(t,source,lost);
+    this.partyDamage(t,source,lost);this.interceptorDamage(t,source,lost);
     if(w.hp[t]>0&&lost>0&&source>=0&&w.team[source]===TEAM.defenders&&this.ext[t]?.brood){
       const brood=this.ext[t]!.brood!;
       for(const [key,state] of Object.entries(brood))if(state.until){
@@ -1455,7 +1493,7 @@ export class Game {
     w.hp[id] = 0;
     this.events.push({ t: 'death', id, kind: w.kind[id], type: w.kind[id] === KIND.enemy ? this.enemyTypes[w.type[id]] : '', x: w.x[id], y: w.y[id] });
     if (w.kind[id] === KIND.enemy) {
-      this.partyDefeated(id);
+      this.partyDefeated(id);this.interceptorDefeated(id);
       // Eliminating a source in live healing range opens the supported boss
       // briefly; removing unrelated elites elsewhere grants no opening.
       if(this.raidSupport){
