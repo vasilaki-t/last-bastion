@@ -550,9 +550,10 @@ function buildSkills() {
   else $('pInit').textContent = g.hero.def.name[0];
   for (const k of KEYS) {
     const btn = $('sk' + k);
-    let hold: { id: number; timer: number; shown: boolean; sx: number; sy: number; aiming: boolean; ax: number; ay: number; cancel: boolean } | null = null;
+    let hold: { game: Game; id: number; timer: number; shown: boolean; sx: number; sy: number; aiming: boolean; ax: number; ay: number; cancel: boolean } | null = null;
     btn.addEventListener('pointerdown', e => {
       e.preventDefault();
+      if(!game||game.state!=='playing'||combatModalOpen()||e.button!==0||hold)return;
       if ((e.target as HTMLElement).classList.contains('up')) { sendCmd({ t: 'learn', key: k }); return; }
       const placeDragon = game?.ability(k)?.id === 'lera_drake';
       const target=game?.ability(k)?.target;
@@ -561,11 +562,11 @@ function buildSkills() {
       if (aimable) btn.setPointerCapture(e.pointerId);
       // Touch: quick tap casts on release, a long press (0.45 s) shows the description instead.
       // Drag away from the button (aimable skills): aim where the finger is; release casts there, back on the button cancels.
-      const h = { id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
-      h.timer = window.setTimeout(() => { if (!h.aiming) { h.shown = true; showAbilityInfo(k); } }, 450); hold = h;
+      const h = { game, id: e.pointerId, timer: 0, shown: false, sx: e.clientX, sy: e.clientY, aiming: false, ax: 0, ay: 0, cancel: false };
+      h.timer = window.setTimeout(() => { if (!h.aiming&&game===h.game&&!combatModalOpen()) { h.shown = true; showAbilityInfo(k); } }, 450); hold = h;
     });
     btn.addEventListener('pointermove', e => {
-      const h = hold, g = game; if (!h || h.id !== e.pointerId || !g || h.shown) return;
+      const h = hold, g = game; if (!h || h.id !== e.pointerId || !g || g!==h.game || combatModalOpen() || h.shown) return;
       const a = g.ability(k)!, aimable = a.target === 'direction' || a.target === 'cluster' || a.id === 'lera_drake';
       if (!aimable || !(g.hero.skills[k] ?? 0)) return;
       if (!h.aiming && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) < 28) return;
@@ -588,13 +589,15 @@ function buildSkills() {
     const end = (e: PointerEvent, ok: boolean) => {
       if (!hold || hold.id !== e.pointerId) return; clearTimeout(hold.timer);
       const h = hold; hold = null; if(storyAimRing?.btn===btn)storyAimRing=null; r3d?.hideAim();
-      if (!ok || h.shown) return;
+      if (!ok || h.shown || game!==h.game || game.state!=='playing' || combatModalOpen()) return;
       if (h.aiming) { if (!h.cancel && game) { const a = game.ability(k)!; if (a.effects) sendCmd({ t: 'cast', key: k, x: h.ax, y: h.ay }); } else if (h.cancel) tip(F('Отменено','Cancelled'),1); return; }
+      const rc=btn.getBoundingClientRect();
+      if(e.clientX<rc.left||e.clientX>rc.right||e.clientY<rc.top||e.clientY>rc.bottom)return;
       cast(k);
     };
     btn.addEventListener('pointerup', e => end(e, true)); btn.addEventListener('pointercancel', e => end(e, false));
     btn.addEventListener('lostpointercapture',e=>end(e,false));
-    btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !hold.shown && !btn.hasPointerCapture(e.pointerId)) { clearTimeout(hold.timer); cast(k); hold = null; } });
+    btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !btn.hasPointerCapture(e.pointerId)) { end(e,false); } });
     btn.addEventListener('contextmenu', e => e.preventDefault());
     btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1)+partyShieldHint(g,k); });
   }
