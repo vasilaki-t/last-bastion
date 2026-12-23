@@ -1,3 +1,4 @@
+import {STORY_ROSTER_KEY,readStoryRoster,mergeStoryRoster,rosterWithActive,emptyStoryRoster} from './storyRoster';
 import {STORY_CAMPAIGN_RECORD_KEY,readCampaignRecords,mergeCampaignRecords} from './campaignRecords';
 import {content,campaignHeroesV4} from '@lb/content';
 import {PROFILE_KEY,readProfile,type Profile} from './mastery';
@@ -21,7 +22,7 @@ import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './s
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
 export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,TITAN_GAUNTLET_KEY,REGIONAL_ACADEMY_KEY,
-  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
+  HISTORY_KEY,RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,STORY_ROSTER_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
 export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
@@ -96,6 +97,7 @@ function canonical(key:BackupKey,raw:string):unknown|null{
     case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':
       return v.version===1&&object(v.byHero)?{version:1,byHero:readFrostRecords(raw)}:null;
     case FIFTH_KEY:return trustedCheckpoint(raw);
+    case STORY_ROSTER_KEY:return readStoryRoster(raw,trustedCheckpoint);
   }
 }
 export function exportBackup(s:BackupStore,createdAt=Date.now()):{backup:Backup;skipped:BackupKey[]}{
@@ -173,10 +175,26 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case GUILD_PATROL_KEY:{const a=readGuildPatrol(before)!,p=readGuildPatrol(incoming)!;result=mergeGuildPatrol(a,p);p.trail?.heroes.forEach(id=>importedHeroes.add(id));break;}
       case GRAND_KEY:{const a=readGrand(before)!,b=readGrand(incoming)!;result=mergeGrand(a,b);Object.keys(b.heroes).forEach(id=>importedHeroes.add(id));break;}
       case FRIENDLY_HISTORY_KEY:case PRACTICE_HISTORY_KEY:{const practice=key===PRACTICE_HISTORY_KEY,a=parseDuelHistory(before,practice)!,b=parseDuelHistory(incoming,practice)!,merged=mergeDuelHistory(a,b);historyCount+=merged.filter(r=>!a.some(x=>x.gid===r.gid)).length;result=merged;break;}
+      case STORY_ROSTER_KEY:continue;
       case FIFTH_KEY:if(before!==null){story='kept';continue;}else story='restored';break;
     }
     const after=json(result);if(local!==null&&json(local)===after)continue;
     if(before!==after)changes.push({key,before,after});
+  }
+  // Import inactive hero campaigns independently; the current local story and
+  // any locally chosen branches remain authoritative.
+  const sourceActive=Object.hasOwn(b.sections,FIFTH_KEY)?trustedCheckpoint(json(b.sections[FIFTH_KEY])):null;
+  const localActive=trustedCheckpoint(s.getItem(FIFTH_KEY));
+  const incomingRoster=Object.hasOwn(b.sections,STORY_ROSTER_KEY)?readStoryRoster(json(b.sections[STORY_ROSTER_KEY]),trustedCheckpoint):null;
+  if(incomingRoster||sourceActive&&localActive&&sourceActive.hero!==localActive.hero){
+    const before=s.getItem(STORY_ROSTER_KEY),local=readStoryRoster(before,trustedCheckpoint);
+    if(local){
+      const incoming=rosterWithActive(incomingRoster??emptyStoryRoster(),sourceActive);
+      const merged=mergeStoryRoster(rosterWithActive(local,localActive),incoming);
+      Object.keys(incoming.heroes).forEach(id=>importedHeroes.add(id));
+      const after=json(merged);
+      if(before!==after&&json(local)!==after)changes.push({key:STORY_ROSTER_KEY,before,after});
+    }else skipped++;
   }
   return {changes,story,arenaActiveKept,heroCount:importedHeroes.size,historyCount,skipped};
 }
