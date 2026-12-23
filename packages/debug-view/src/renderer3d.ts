@@ -213,7 +213,7 @@ export class Renderer3D {
   private bastionSight={value:0};
   setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert') {
     if (m === this.map && theme === this.theme) return;
-    this.map = m; this.theme = theme; uSnow.value = theme === 'winter' ? 1 : 0;
+    this.map = m; this.theme = theme; uSnow.value = theme === 'winter'&&!m.crystals ? 1 : 0;
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse(o => { const me = o as THREE.Mesh; me.geometry?.dispose(); });
     this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];this.sightStructures=[];this.bastionSight.value=0;
@@ -221,10 +221,10 @@ export class Renderer3D {
     const winter = theme === 'winter';
     const ash = theme === 'ash';
     const swamp = theme === 'swamp', desert = theme === 'desert';
-    this.skyDay.set(desert ? 0xe8d2a8 : swamp ? 0xa4b49a : winter ? 0xbcd2e8 : ash ? 0xc89a80 : 0x9fc7e6); this.skyDusk.set(desert ? 0xd88a5a : swamp ? 0x6a7a5a : winter ? 0x9a8ac8 : ash ? 0x8a4a3a : 0xe8a070);
+    this.skyDay.set(m.crystals?0x829cce:desert ? 0xe8d2a8 : swamp ? 0xa4b49a : winter ? 0xbcd2e8 : ash ? 0xc89a80 : 0x9fc7e6); this.skyDusk.set(m.crystals?0x4b4f96:desert ? 0xd88a5a : swamp ? 0x6a7a5a : winter ? 0x9a8ac8 : ash ? 0x8a4a3a : 0xe8a070);
   }
   private buildMap() {
-    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter', ash = this.theme === 'ash', swamp = this.theme === 'swamp', desert = this.theme === 'desert'; this.scene.add(G);
+    const m = this.map, r = rng(7), halfMap = m.size / 2, G = this.mapGroup, winter = this.theme === 'winter'&&!m.crystals, ash = this.theme === 'ash', swamp = this.theme === 'swamp', desert = this.theme === 'desert'; this.scene.add(G);
     if(m.trainingArena){
       // Flat, open octagonal-inlay court: no foreground building can hide an actor.
       const p=academyCourtPalette[m.trainingArena],n=m.size,h=n/2, palette=new THREE.MeshStandardMaterial({color:p.tiles,roughness:.95});
@@ -257,7 +257,7 @@ export class Renderer3D {
       return;
     }
     const roadDist = (x: number, y: number) => roadDistOf(m, x, y);
-    const field = farm.positions[Object.keys(maps).find(key => maps[key] === m) as keyof typeof farm.positions] ?? farm.positions.map;
+    const field = m.farmPosition ?? farm.positions[Object.keys(maps).find(key => maps[key] === m) as keyof typeof farm.positions] ?? farm.positions.map;
     const onFarm = (x: number, y: number) => Math.hypot(x - field.x, y - field.y) < farm.radius + 1;
     if(m.islands&&m.water){
       const level=m.water.level;
@@ -284,8 +284,8 @@ export class Renderer3D {
     if(m.islands)addSunkenScenery(G,mat=>decorate(mat,true,{value:0},true));
     // Ground: rolling hills outside the battlefield, dirt roads painted into the vertex colours.
     const gGeo = new THREE.PlaneGeometry(m.size + 240, m.size + 240, 180, 180).rotateX(-Math.PI / 2);
-    const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
-    const dirt = new THREE.Color(desert ? 0xa8845a : swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(desert ? 0xb8925e : swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(desert ? 0xb08048 : swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
+    const pos = gGeo.attributes.position, verge = new Float32Array(pos.count), gcol = new Float32Array(pos.count * 3), c1 = new THREE.Color(m.crystals?0x39547c:desert ? 0xd8b878 : swamp ? 0x5a6a40 : winter ? 0xe6edf4 : ash ? 0x6a605a : 0x6aa84f), c2 = new THREE.Color(m.crystals?0x283c65:desert ? 0xc8a062 : swamp ? 0x46553a : winter ? 0xc9d6e4 : ash ? 0x544a46 : 0x4f8a3c), c3 = new THREE.Color(m.crystals?0x627fab:desert ? 0xe8cc92 : swamp ? 0x6e7a46 : winter ? 0xf7fafd : ash ? 0x7a6e64 : 0x8ab85a), tmp = new THREE.Color();
+    const dirt = new THREE.Color(m.crystals?0x8cacc8:desert ? 0xa8845a : swamp ? 0x7a6040 : winter ? 0x9a8e86 : ash ? 0x8a3a22 : 0xc0a070), dirtD = new THREE.Color(m.crystals?0x4e739c:desert ? 0xb8925e : swamp ? 0x4e4a32 : winter ? 0xb8bcc4 : ash ? 0x5a4038 : 0x9a7a50), rock = new THREE.Color(m.crystals?0x263956:desert ? 0xb08048 : swamp ? 0x3a4632 : winter ? 0xaab4c4 : ash ? 0x3e3634 : 0x4f7a3e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - halfMap + 6);
@@ -381,7 +381,7 @@ export class Renderer3D {
       }
     }
     edgeStones.count = Math.floor(ne / 4); edgeStones.receiveShadow = true; if(!m.islands)G.add(edgeStones);else edgeStones.dispose(); // only a few stones: keep the roads clean
-    const pm = mat(desert ? 0xe1c99c : swamp ? 0x9c9f82 : winter ? 0xaab6cb : ash ? 0x997968 : 0xceba95);
+    const pm = mat(m.crystals?0x8198b5:desert ? 0xe1c99c : swamp ? 0x9c9f82 : winter ? 0xaab6cb : ash ? 0x997968 : 0xceba95);
     // Paving: rings of flagstones around the Bastion, each stone a slightly different shade, dark mortar between.
     pm.onBeforeCompile = sh => {
       sh.uniforms.uSnow = { value: winter ? 1 : 0 };
@@ -434,6 +434,34 @@ export class Renderer3D {
     })); water.position.set(f.x, 0.42, f.y);
     G.add(water); this.water = water;
     for (const s of m.shops) { const { x, y: z } = housePos(s), ry = Math.atan2(-x, -z); for (const wx of [-1.3, 1.3]) this.addGlow(x + Math.cos(ry) * wx + Math.sin(ry) * 2.1, 2.2, z - Math.sin(ry) * wx + Math.cos(ry) * 2.1, 1.7); add(shopGeo(s.id), x, z, ry,true); }
+    if(m.crystals){
+      // Use the authored lane vertices for paved paths instead of relying on
+      // interpolated terrain colors. Join the segments around the same curve.
+      const border=new THREE.MeshStandardMaterial({color:0x4e729b,roughness:.85}),surface=new THREE.MeshStandardMaterial({color:0x91aecd,roughness:.92});
+      const lanes=m.gates.flatMap(g=>g.road.slice(1).map((b,i)=>({a:g.road[i],b})));
+      for(const [width,yy,mat] of [[4.6,.035,border],[3.7,.045,surface]] as const){
+        const strips=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),mat,lanes.length);
+        const joints=new THREE.InstancedMesh(new THREE.CircleGeometry(1,16).rotateX(-Math.PI/2),mat,lanes.length);
+        for(const [i,{a:[x,z],b:[nx,nz]}] of lanes.entries()){
+          const len=Math.hypot(nx-x,nz-z),yaw=Math.atan2(nx-x,nz-z);
+          this.m.compose(this.v.set((x+nx)/2,yy,(z+nz)/2),this.q.setFromAxisAngle(UP,yaw),this.s.set(width,1,len+.03));strips.setMatrixAt(i,this.m);
+          this.m.compose(this.v.set(nx,yy+.002,nz),this.q.identity(),this.s.set(width/2,1,width/2));joints.setMatrixAt(i,this.m);
+        }
+        strips.receiveShadow=joints.receiveShadow=true;G.add(strips,joints);
+      }
+      const foot=new THREE.MeshStandardMaterial({color:0x354865,roughness:.9});
+      const gem=new THREE.MeshStandardMaterial({color:0x73c5e6,emissive:0x235c8e,emissiveIntensity:.45,roughness:.32,metalness:.12,flatShading:true});
+      const tip=new THREE.MeshStandardMaterial({color:0xb4eaff,emissive:0x4c91c7,emissiveIntensity:.38,roughness:.25,flatShading:true});
+      const bases=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,.18,18),foot,m.crystals.length);
+      const bodies=new THREE.InstancedMesh(new THREE.CylinderGeometry(.66,.82,1.85,5),gem,m.crystals.length);
+      const tops=new THREE.InstancedMesh(new THREE.ConeGeometry(.66,1.05,5),tip,m.crystals.length);
+      for(const [i,c] of m.crystals.entries()){
+        this.m.compose(this.v.set(c.x,.1,c.y),this.q.identity(),this.s.set(c.r,1,c.r));bases.setMatrixAt(i,this.m);
+        this.m.compose(this.v.set(c.x,c.r*.93,c.y),this.q.identity(),this.s.setScalar(c.r));bodies.setMatrixAt(i,this.m);
+        this.m.compose(this.v.set(c.x,c.r*2.37,c.y),this.q.identity(),this.s.setScalar(c.r));tops.setMatrixAt(i,this.m);
+      }
+      bodies.castShadow=tops.castShadow=true;G.add(bases,bodies,tops);
+    }
     // Forest: conifers and round trees, bushes and rocks, kept clear of the plaza and roads.
     const conifers = new Chunked(coniferGeo(winter, ash, swamp, desert), vmat(true)), rounds = new Chunked(roundTreeGeo(winter, ash, swamp, desert), vmat(true));
     const bushes = new Chunked(bushGeo(), vmat()), rocks = new Chunked(new THREE.DodecahedronGeometry(0.9, 0), mat(0x8a8a8a));

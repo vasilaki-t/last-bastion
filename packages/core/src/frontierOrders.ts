@@ -8,7 +8,7 @@ const formation={
 } satisfies Record<FrontierFormation,{enemy:string;count:number}>;
 const schedule:Record<ExpeditionRouteId,readonly [FrontierFormation,FrontierFormation,FrontierFormation]>={
  meadow:['armor','healers','archers'],winter:['armor','rush','warlocks'],ash:['archers','armor','warlocks'],
- swamp:['archers','healers','armor'],desert:['rush','archers','warlocks'],sunken:['armor','healers','armor'],
+ swamp:['archers','healers','armor'],desert:['rush','archers','warlocks'],sunken:['armor','healers','armor'],crystal:['archers','rush','healers'],
 };
 export function frontierOrder(route:ExpeditionRouteId|undefined,wave:number):FrontierOrder|undefined{
  const slot=[4,7,9].indexOf(wave);if(slot<0)return;const f=schedule[route??'meadow']?.[slot];if(!f)return;

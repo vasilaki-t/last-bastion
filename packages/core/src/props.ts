@@ -59,7 +59,7 @@ export const lanterns = (m: MapDef) => (m.trainingArena?[]:[0, 1, 2, 3]).map(i =
 const cache = new WeakMap<MapDef, Tree[]>();
 /** Conifers and round trees around the battlefield, clear of the plaza, roads and shops. */
 export function trees(m: MapDef): Tree[] {
-  if(m.islands||m.trainingArena)return []; // Hand-authored coastal ruins; never place random collision props on bridge approaches.
+  if(m.islands||m.trainingArena||m.crystals)return []; // Hand-authored coastal ruins; never place random collision props on bridge approaches.
   let t = cache.get(m); if (t) return t;
   t = []; const r = makeRng(7), half = m.size / 2; let nc = 0, nr = 0;
   for (let i = 0; i < 6000 && (nc < 420 || nr < 140); i++) {
@@ -78,6 +78,7 @@ export function obstacles(m: MapDef): Obstacle[] {
   const o: Obstacle[] = [{ x: m.bastion.x, y: m.bastion.y, r: m.bastion.radius + 1.2, heroOnly: true }, { x: m.fountain.x, y: m.fountain.y, r: m.fountain.radius }];
   for (const s of m.shops) { const p = housePos(s); o.push({ x: p.x, y: p.y, r: 2.5 }); }
   for (const l of lanterns(m)) o.push({ x: l.x, y: l.y, r: 0.35 });
+  for(const c of m.crystals??[])o.push({x:c.x,y:c.y,r:c.r});
   for (const t of trees(m)) o.push({ x: t.x, y: t.y, r: (t.round ? 1.0 : 0.85) * t.s });
   return o;
 }

@@ -2,16 +2,18 @@ import type { ChapterDef, MapDef } from '@lb/content';
 import { lanterns, trees } from '@lb/core';
 
 type Theme=ChapterDef['theme'];
-const palette:Record<Theme, readonly [string,string,string,string,string,string,string,string]>={
+type VisualTheme=Theme|'crystal';
+const palette:Record<VisualTheme, readonly [string,string,string,string,string,string,string,string]>={
   meadow:['#29422e','#354c34','#4d442e','#87704c','#6f5c44','#ab9069','#315a40','#6e9361'],
   winter:['#4d656d','#63818b','#374c55','#9aabac','#627b80','#b4c8cc','#35555e','#acced0'],
+  crystal:['#263a56','#3b5574','#1c2c48','#84a8c3','#384c6c','#94c2da','#356e9f','#b0ebff'],
   ash:['#433438','#60433b','#422d2e','#82624b','#6d5148','#ad8774','#5e4a4b','#92716a'],
   swamp:['#30413a','#41554a','#34423c','#6f7461','#536254','#a3a587','#43604d','#758967'],
   desert:['#66503a','#806648','#54402d','#af885b','#8d7052','#ccb38a','#6c583e','#ab9774'],
 };
 type TileKind='ground'|'road'|'paving'|'water';
 const patterns=new WeakMap<CanvasRenderingContext2D,Map<string,CanvasPattern|null>>();
-function terrainPattern(c:CanvasRenderingContext2D,theme:Theme,kind:TileKind){
+function terrainPattern(c:CanvasRenderingContext2D,theme:VisualTheme,kind:TileKind){
   let cache=patterns.get(c);if(!cache){cache=new Map();patterns.set(c,cache);}
   const key=theme+':'+kind;if(cache.has(key))return cache.get(key)??null;
   if(typeof document==='undefined'||typeof DOMMatrix==='undefined'){cache.set(key,null);return null;}
@@ -44,16 +46,16 @@ function terrainPattern(c:CanvasRenderingContext2D,theme:Theme,kind:TileKind){
   }cache.set(key,null);return null;
 }
 export function drawStoryGround(c:CanvasRenderingContext2D,m:MapDef,theme:Theme){
-  const [base,,edge,trail,stone,paving]=palette[theme],half=m.size/2;
+  const visual=m.crystals?'crystal':theme;const [base,,edge,trail,stone,paving]=palette[visual],half=m.size/2;
   if(!m.islands){
-    c.fillStyle=terrainPattern(c,theme,'ground')??base;c.fillRect(-half,-half,m.size,m.size);
+    c.fillStyle=terrainPattern(c,visual,'ground')??base;c.fillRect(-half,-half,m.size,m.size);
     c.lineCap=c.lineJoin='round';
     for(const gt of m.gates){
       c.beginPath();gt.road.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
-      c.lineWidth=4.5;c.strokeStyle=edge;c.stroke();c.lineWidth=3.8;c.strokeStyle=terrainPattern(c,theme,'road')??trail;c.stroke();
+      c.lineWidth=4.5;c.strokeStyle=edge;c.stroke();c.lineWidth=3.8;c.strokeStyle=terrainPattern(c,visual,'road')??trail;c.stroke();
     }
   }
-  c.fillStyle=terrainPattern(c,theme,'paving')??stone;c.strokeStyle=paving;c.lineWidth=.18;
+  c.fillStyle=terrainPattern(c,visual,'paving')??stone;c.strokeStyle=paving;c.lineWidth=.18;
   c.beginPath();c.arc(0,0,m.plazaRadius,0,Math.PI*2);c.fill();c.stroke();
   c.beginPath();c.arc(0,0,Math.max(.1,m.plazaRadius-.55),0,Math.PI*2);c.stroke();
 }
@@ -69,7 +71,18 @@ export function drawFountain2d(c:CanvasRenderingContext2D,m:MapDef){
  c.fillStyle='#d9f4f6';c.beginPath();c.ellipse(-.08,-.13,basin*.13,basin*.08,0,0,Math.PI*2);c.fill();c.restore();
 }
 export function drawStoryObstacles(c:CanvasRenderingContext2D,m:MapDef,theme:Theme,hx:number,hy:number,wx:number,wy:number){
-  const [,,,,,,deep,light]=palette[theme];
+  const [,,,,,,deep,light]=palette[m.crystals?'crystal':theme];
+  for(const {x,y,r} of m.crystals??[]){
+    if(Math.abs(x-hx)>wx+r||Math.abs(y-hy)>wy+r)continue;
+    c.save();c.translate(x,y);
+    c.fillStyle='#172a4895';c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();
+    c.strokeStyle='#94dbea77';c.lineWidth=.10;c.stroke();
+    const pts=[[-.8,-.12],[-.48,-.77],[.28,-.9],[.88,-.05],[.58,.72],[-.46,.68]];
+    c.fillStyle='#4c86be';c.strokeStyle='#9ed9f2';c.lineWidth=.14;c.beginPath();pts.forEach(([a,b],i)=>i?c.lineTo(a*r,b*r):c.moveTo(a*r,b*r));c.closePath();c.fill();c.stroke();
+    c.fillStyle='#b3efff';c.beginPath();c.moveTo(-.48*r,-.77*r);c.lineTo(.28*r,-.9*r);c.lineTo(.12*r,.10*r);c.lineTo(-.8*r,-.12*r);c.closePath();c.fill();
+    c.fillStyle='#39639d';c.beginPath();c.moveTo(.12*r,.1*r);c.lineTo(.88*r,-.05*r);c.lineTo(.58*r,.72*r);c.closePath();c.fill();c.restore();
+  }
+
   for(const tree of trees(m)){
     const {x,y,s,round}=tree;
     if(Math.abs(x-hx)>wx+2||Math.abs(y-hy)>wy+2)continue;

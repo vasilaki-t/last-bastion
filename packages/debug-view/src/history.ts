@@ -83,7 +83,7 @@ export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.w
 function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
-      : (chapters.some(c=>c.id===r.chapter)||(r.chapter===6&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
+      : (chapters.some(c=>c.id===r.chapter)||((r.chapter===6||r.chapter===7)&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
     && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
     && (!/^exp(?:8|9|10|13)-/.test(r.difficulty)||r.mode==='expedition-coop')
     && (!/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27)-/.test(r.difficulty)||r.mode==='expedition')

@@ -158,6 +158,7 @@ body #mm,body.noInv:not(.invForce) #mm{inset:114px auto auto 8px!important}
   <span><i class="dot fountain"></i><em data-label="fountain"></em></span>
   <span id="legendFarm"><i class="dot farm"></i><em data-label="farm"></em></span>
   <span id="legendCamp"><i class="campMark"></i><em data-label="camp"></em></span>
+  <span id="legendCrystal" hidden><i class="dot crystal"></i><em data-label="crystal"></em></span>
  </div>
  <div class="mapLegendGroup" id="mapActors">
   <span><i class="dot hero"></i><em data-label="hero"></em></span>
@@ -982,3 +983,7 @@ body:not(.fifthActive):has(#bossBar:not([hidden])) #tip{top:calc(var(--boss-hud-
  body:not(.fifthActive) :is(#tut,#grow){right:calc(var(--compact-edge) + 84px)!important;width:min(310px,40vw)!important;max-height:38dvh;overflow:auto}
 }
 </style>
+
+<style>#realmRouteChoices button[data-theme=crystal]{background:linear-gradient(135deg,#263c5b,#3b6584);border-color:#8ec7e5}</style>
+
+<style>.mapLegendGroup .crystal{background:#3d70a5;border:1px solid #79cce5}</style>

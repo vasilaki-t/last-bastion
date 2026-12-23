@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionHeroesV6, expeditionHeroesV7, expeditionHeroesV8, sairaSoloPressure, alchemistSoloPressure, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, heroBalanceSoloFactor, regionalV25Factor, regionalV27Factor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionHeroesV6, expeditionHeroesV7, expeditionHeroesV8, crystalHeroPressure, sairaSoloPressure, alchemistSoloPressure, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, heroBalanceSoloFactor, regionalV25Factor, regionalV27Factor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -479,7 +479,7 @@ export class Game {
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
       const groupSize=opts.coop?.length??1;
       const originalPressure=()=>this.groupCurve?expeditionGroupPressure(base,this.difficultyId,this.wave,this.expedition?.route,groupSize,this.raidSupport,this.raidRoles,this.raidGear):expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles,this.raidGear,this.expedition?.heroBalance===5?regionalV27Factor(this.expedition?.route,this.difficultyId):(this.expedition?.heroBalance===3||this.expedition?.heroBalance===4)?regionalV25Factor(this.expedition?.route,this.difficultyId):this.expedition?.heroBalance!==undefined?heroBalanceSoloFactor(this.expedition?.route,this.difficultyId):this.hellBalance?hellSoloFactor(this.expedition?.route):this.regionalBalance?regionalSoloFactor(this.expedition?.route,this.difficultyId):undefined,this.regionalHell||this.hellBalance&&this.expedition?.route==='swamp');
-      const pressure=()=>{const p=originalPressure();if(heroClass==='saira'&&this.expeditionHeroTuning&&!this.groupCurve&&(this.expedition?.heroBalance===4||this.expedition?.heroBalance===5))return sairaSoloPressure(p,this.difficultyId,this.wave);return this.expedition?.alchemistCurve===1&&this.expeditionHeroTuning&&!this.groupCurve?alchemistSoloPressure(p,this.difficultyId,this.wave):p;};
+      const pressure=()=>{const raw=originalPressure(),p=this.expedition?.route==='crystal'&&this.expeditionHeroTuning&&!this.groupCurve&&(this.expedition.heroBalance===4||this.expedition.heroBalance===5)?crystalHeroPressure(raw,heroClass,this.wave):raw;if(heroClass==='saira'&&this.expeditionHeroTuning&&!this.groupCurve&&(this.expedition?.heroBalance===4||this.expedition?.heroBalance===5))return sairaSoloPressure(p,this.difficultyId,this.wave);return this.expedition?.alchemistCurve===1&&this.expeditionHeroTuning&&!this.groupCurve?alchemistSoloPressure(p,this.difficultyId,this.wave):p;};
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -618,7 +618,7 @@ export class Game {
   private farmActive() {
     return this.playerCount > 1 ? this.heroIds().some(h => this.onFarm(h)) : this.onFarm();
   }
-  get farm() { return farm.positions[this.chapter.map as keyof typeof farm.positions]??farm.positions.map; }
+  get farm() { return this.c.map.farmPosition??farm.positions[this.chapter.map as keyof typeof farm.positions]??farm.positions.map; }
   get farmGold() {
     const classic = this.farmClears && this.tick > this.previousThroughTick ? 2 : 35;
     const reward = farm.gold + Math.floor(farm.goldPerDoubling * Math.log2(1 + this.farmClears));

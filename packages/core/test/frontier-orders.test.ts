@@ -5,7 +5,7 @@ import {persist,track,resume,clearSave} from '../../debug-view/src/save';
 const base={id:'frontier001',bonus:[emptyBonus()],tactics:1 as const,balance:2 as const,curve:1 as const,support:1 as const,roles:1 as const,gear:1 as const,aim:1 as const,soloBalance:2 as const,scrollBelt:1 as const};
 const newRun={...base,frontierOrders:1 as const};
 afterEach(()=>clearSave(true));
-it('all six routes and three formation waves forecast the actual eligible gate and queued replacement enemies, no extra enemies',()=>{
+it('all seven routes and three formation waves forecast the actual eligible gate and queued replacement enemies, no extra enemies',()=>{
  for(const {id:route} of EXPEDITION_ROUTES)for(const wave of [4,7,9])for(const seed of [1,42,12345]){
   const g=new Game(seed,'warrior',undefined,{expedition:{...newRun,route}});g.wave=wave-1;
   const order=g.frontierWaveOrder()!;

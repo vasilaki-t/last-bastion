@@ -11,7 +11,7 @@ export const EXPEDITION_GEAR_PEAK:Record<string,readonly[number,number]>={easy:[
  * Keep waves 1–3, the general peak table, other maps, group and legacy runs intact. */
 export const EXPEDITION_HELL_REGIONAL_PEAK:Record<string,readonly[number,number]>={meadow:[4.29,3.43],swamp:[4.60,3.78]};
 export function regionalHellCurve(route:string|undefined,difficulty:string){return difficulty==='hell'&&Object.hasOwn(EXPEDITION_HELL_REGIONAL_PEAK,route??'meadow');}
-export const EXPEDITION_ROUTE_PRESSURE:Record<string,number>={meadow:1,winter:1.08,ash:1,swamp:.96,desert:.86,sunken:.96};
+export const EXPEDITION_ROUTE_PRESSURE:Record<string,number>={meadow:1,winter:1.08,ash:1,swamp:.96,desert:.86,sunken:.96,crystal:1.04};
 /** The frontier's restricted bridges change solo and party survival differently.
  * Only the sixth route with the current equipment revision uses these calibrated coefficients. Older peak tables retain the generic route factor. */
 export const EXPEDITION_SUNKEN_SOLO_PRESSURE:Record<string,number>={easy:1.12,normal:1.04,hard:1.08,hell:1.00};
@@ -46,16 +46,16 @@ export function heroBalanceSoloFactor(route:string|undefined,difficulty:string):
 /** Versioned regional correction from three six-region full-roster audits.
  * Fixed before the battle, not adjusted using player behavior or win history. */
 export const EXPEDITION_REGION_V25:Readonly<Record<string,Readonly<Record<string,number>>>>={
- easy:{meadow:1.025,winter:1.04,ash:1.045,swamp:.97,desert:1,sunken:.98},
- normal:{meadow:1.035,winter:1,ash:1.015,swamp:1.06,desert:1.025,sunken:1},
- hard:{meadow:.96,winter:.97,ash:.975,swamp:1.035,desert:1.04,sunken:1},
- hell:{meadow:.98,winter:.95,ash:.95,swamp:1.015,desert:.985,sunken:1.015},
+ easy:{meadow:1.025,winter:1.04,ash:1.045,swamp:.97,desert:1,sunken:.98,crystal:1.09},
+ normal:{meadow:1.035,winter:1,ash:1.015,swamp:1.06,desert:1.025,sunken:1,crystal:1.19},
+ hard:{meadow:.96,winter:.97,ash:.975,swamp:1.035,desert:1.04,sunken:1,crystal:1.115},
+ hell:{meadow:.98,winter:.95,ash:.95,swamp:1.015,desert:.985,sunken:1.015,crystal:1.02},
 };
 export function regionalV25Factor(route:string|undefined,difficulty:string):number|undefined{
  const old=heroBalanceSoloFactor(route,difficulty);return old===undefined?undefined:old*(EXPEDITION_REGION_V25[difficulty]?.[route??'meadow']??1);
 }
 /** Keep all other tiers unchanged; calibrate the hard plateau by region. */
-export const EXPEDITION_HARD_V27:Readonly<Record<string,number>>={meadow:1.015,winter:.98,ash:1.025,swamp:1.02,desert:1.04,sunken:1.015};
+export const EXPEDITION_HARD_V27:Readonly<Record<string,number>>={meadow:1.015,winter:.98,ash:1.025,swamp:1.02,desert:1.04,sunken:1.015,crystal:1};
 export function regionalV27Factor(route:string|undefined,difficulty:string):number|undefined{
  const old=regionalV25Factor(route,difficulty);return old===undefined?undefined:old*(difficulty==='hard'?(EXPEDITION_HARD_V27[route??'meadow']??1):1);
 }
@@ -101,5 +101,16 @@ export function alchemistSoloPressure(p:{enemyHp:number;enemyDmg:number},difficu
 export function sairaSoloPressure(p:{enemyHp:number;enemyDmg:number},difficulty:string,wave:number){
  const peak=difficulty==='easy' ? -.02 : difficulty==='normal' ? .025 : difficulty==='hard' ? -.005 : difficulty==='hell' ? .025 : 0;
  const k=1+peak*Math.min(1,Math.max(0,(wave-3)/7));
+ return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
+}
+// The longer curved approaches make some kits naturally stronger or weaker
+// in this specific region. Fixed late-wave adjustments only for new Crystal
+// Pass solo rules, never based on the player's current performance.
+export const CRYSTAL_HERO_FACTORS:Readonly<Record<string,number>>={
+ chronist:.90,niva:.90,sokol:.90,archer:.94,huntress:.94,assassin:.97,berserk:.97,vera:.97,
+ shaman:1.04,stoneguard:1.04,druid:1.04,necromancer:1.04,
+};
+export function crystalHeroPressure(p:{enemyHp:number;enemyDmg:number},hero:string,wave:number){
+ const k=1+((CRYSTAL_HERO_FACTORS[hero]??1)-1)*Math.min(1,Math.max(0,(wave-3)/7));
  return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
 }

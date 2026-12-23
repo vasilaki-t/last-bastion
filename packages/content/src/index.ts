@@ -13,6 +13,7 @@ import map3Json from '../data/map3.json';
 import map4Json from '../data/map4.json';
 import map5Json from '../data/map5.json';
 import map6Json from '../data/map6.json';
+import map7Json from '../data/map7.json';
 import chaptersJson from '../data/chapters.json';
 import storyJson from '../data/story.json';
 import enemiesJson from '../data/enemies.json';
@@ -117,7 +118,7 @@ export type EnemyAbility =
   | { type: 'marked_strike'; every: number; range: number; radius: number; windup: number; damageMult: number; slow?: number };
 export type Island = {x:number;y:number;rx:number;ry:number};
 export type Bridge = {from:number[];to:number[];width:number};
-export type MapDef = typeof mapJson & {islands?:Island[];bridges?:Bridge[];water?:{level:number;color:number};trainingArena?:'ice'|'rift'|'iron'};
+export type MapDef = typeof mapJson & {islands?:Island[];bridges?:Bridge[];water?:{level:number;color:number};crystals?:{x:number;y:number;r:number}[];farmPosition?:{x:number;y:number};trainingArena?:'ice'|'rift'|'iron'};
 export const map: MapDef = mapJson;
 /** The academy is its own bounded, obstacle-free court. Off-court bookkeeping
  * landmarks are never rendered or targeted. One dummy road supports enemy spawning. */
@@ -133,6 +134,7 @@ export const academyCourtPalette = {
  iron:{ground:0x61564a,tiles:0x7b6c59,inlay:0xd5b77e,wall:0xa29b87,outer:0x35302a,badge:0xffd68b}
 } as const;
 export const sunkenKeep: MapDef = map6Json as MapDef;
+export const crystalPass: MapDef = map7Json as MapDef;
 /** Campaign chapters (maps): the hero carries over from one to the next; waves continue from waveOffset + 1. */
 export interface ChapterDef { id: number; name: string; map: string; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert'; waveOffset: number; onHit?: { slow: number; t: number; name: string }; storm?: { every: number; duration: number; enemySpeed: number; bastionSlow: number; name: string }; hpGrowth?: number; dmgGrowth?: number;
   /** Enemy strength and rewards of the whole chapter relative to the first. */
@@ -144,7 +146,7 @@ export const chapters = chaptersJson as ChapterDef[];
 export type StoryLine = [string, string];
 export interface StoryDef { speakers: Record<string, { name: string; role: string }>; prologue: StoryLine[]; chapters: Record<string, { intro: StoryLine[]; boss: string; win: StoryLine[] }>; final: string; epilogue: StoryLine[]; endless: string; heroes: Record<string, string> }
 export const story = storyJson as unknown as StoryDef;
-export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef, map5: map5Json as MapDef, map6: sunkenKeep };
+export const maps: Record<string, MapDef> = { map: mapJson, map2: map2Json as MapDef, map3: map3Json as MapDef, map4: map4Json as MapDef, map5: map5Json as MapDef, map6: sunkenKeep, map7: crystalPass };
 export const enemies = enemiesJson as Record<string, EnemyDef>;
 export const combat = combatJson;
 export interface DifficultyDef { name: string; enemyHp: number; enemyDmg: number; gold: number; waveInterval: number; extraEliteEvery?: number; bastionHp?: number }
@@ -200,6 +202,6 @@ export function validateContent(c: Content = content): string[] {
 
 export { BOSS_VARIANT_IDS, pickBossVariant } from './bossRoster';
 
-export {sairaSoloPressure,alchemistSoloPressure,expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,regionalV25Factor,regionalV27Factor,EXPEDITION_HARD_V27,EXPEDITION_REGION_V25,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
+export {crystalHeroPressure,CRYSTAL_HERO_FACTORS,sairaSoloPressure,alchemistSoloPressure,expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,regionalV25Factor,regionalV27Factor,EXPEDITION_HARD_V27,EXPEDITION_REGION_V25,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
 
 export {HUNT_BOSS_IDS,HUNT_BOSS_NAMES,HUNT_REPLACEMENTS,huntBossRoster,huntReplacement,type HuntBossId} from './huntBosses';

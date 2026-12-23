@@ -34,7 +34,7 @@ export function leagueSpotlight(now:number){const week=Math.floor((now-Date.UTC(
 const integer=(x:unknown,max:number):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=max;
 export function parseChallenge(raw:unknown):FriendChallenge|undefined{
  if(typeof raw!=='string'||raw.length>80)return;
- const m=/^v([12])\.([a-z]+)\.(easy|normal|hard|hell)\.(meadow|winter|ash|swamp|desert|sunken)\.(0|[1-9][0-9]{0,8})$/.exec(raw);
+ const m=/^v([12])\.([a-z]+)\.(easy|normal|hard|hell)\.(meadow|winter|ash|swamp|desert|sunken|crystal)\.(0|[1-9][0-9]{0,8})$/.exec(raw);
  if(!m||!Object.hasOwn(content.heroes,m[2])||!DIFFICULTY_IDS.some(x=>x===m[3])||!EXPEDITION_ROUTES.some(x=>x.id===m[4]))return;
  const seed=Number(m[5]);if(!integer(seed,999999999))return;
  return {version:Number(m[1]) as 1|2,hero:m[2],difficulty:m[3] as DifficultyId,route:m[4] as ExpeditionRouteId,seed};
@@ -54,7 +54,7 @@ export function challengeSpecFromRun(seed:number,hero:string,difficulty:string,e
 export function challengeResultCode(c:FriendChallenge,s:ChallengeScore){return `${challengeCode(c)}.r.${s.wave}.${Number(s.won)}.${s.wall}.${s.falls}.${s.ticks}`;}
 export function parseChallengeResult(raw:unknown){
  if(typeof raw!=='string'||raw.length>150)return;
- const m=/^(v[12]\.[a-z]+\.(?:easy|normal|hard|hell)\.(?:meadow|winter|ash|swamp|desert|sunken)\.(?:0|[1-9][0-9]{0,8}))\.r\.(0|[1-9][0-9]?)\.([01])\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,8})$/.exec(raw);
+ const m=/^(v[12]\.[a-z]+\.(?:easy|normal|hard|hell)\.(?:meadow|winter|ash|swamp|desert|sunken|crystal)\.(?:0|[1-9][0-9]{0,8}))\.r\.(0|[1-9][0-9]?)\.([01])\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,8})$/.exec(raw);
  if(!m)return;const challenge=parseChallenge(m[1]),score=parseChallengeScore({wave:Number(m[2]),won:m[3]==='1',wall:Number(m[4]),falls:Number(m[5]),ticks:Number(m[6])});
  return challenge&&score?{challenge,score}:undefined;
 }
