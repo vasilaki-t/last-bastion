@@ -1,0 +1,33 @@
+import {expect,it} from 'vitest';
+import {CRYSTAL_WARDEN_IDS} from '@lb/content';
+import {freshProfile,journeyProgress,mastery,CRYSTAL_TRIAL_XP,CRYSTAL_STAR_XP,CRYSTAL_SEAL_XP} from '../../debug-view/src/mastery';
+import {regionalId,regionalWin} from '../../debug-view/src/regionalAcademy';
+import {freshArena,readArena,combatStats} from '../../debug-view/src/arena';
+import {adventureGuide} from '../../debug-view/src/adventureGuide';
+import {emptyExpedition,awardRouteVictory} from '../../debug-view/src/expeditionProfile';
+import {academyId} from '../../debug-view/src/academy';
+it('crystal achievements grow mastery once, never increase combat attributes or duplicate rewards',()=>{
+ const p=freshProfile(),id='warrior',boss=CRYSTAL_WARDEN_IDS[0],a=freshArena();
+ let regional=regionalWin({},id,boss,1000)!;
+ expect(journeyProgress(p,id,{regional})).toMatchObject({crystal:CRYSTAL_TRIAL_XP,crystalStars:0,crystalCleared:1});
+ regional=regionalWin(regional,id,boss,900)!;expect(journeyProgress(p,id,{regional}).crystal).toBe(CRYSTAL_TRIAL_XP);
+ regional=regionalWin(regional,id,boss,2000,'hell')!;expect(journeyProgress(p,id,{regional}).crystal).toBe(CRYSTAL_TRIAL_XP+4*CRYSTAL_STAR_XP);
+ for(const b of CRYSTAL_WARDEN_IDS)regional=regionalWin(regional,id,b,3000,'hell')??regional;
+ const total=4*CRYSTAL_TRIAL_XP+16*CRYSTAL_STAR_XP+CRYSTAL_SEAL_XP;
+ expect(journeyProgress(p,id,{regional})).toMatchObject({shared:total,crystal:total,crystalStars:16,crystalCleared:4});
+ expect(journeyProgress(p,'mage',{regional}).shared).toBe(0);
+ expect(journeyProgress(p,id,{regional:{[regionalId(id,boss)]:-1}}).crystal).toBe(0);
+ const q=readArena(JSON.stringify(a),hero=>journeyProgress(p,hero,{regional}).shared);expect(combatStats(id,q.heroes.warrior)).toEqual(combatStats(id,a.heroes.warrior));expect(q.heroes.warrior.coins).toBe(a.heroes.warrior.coins);
+ expect(mastery(p,q,id,{regional}).xp).toBe(total);expect(journeyProgress(p,id,{regional}).expedition).toBe(0);
+});
+it('the world guide recommends genuine uncompleted crystal trials, without replacing active play',()=>{
+ const id='warrior';let profile=emptyExpedition();for(const route of ['meadow','winter','ash','swamp','desert'] as const)profile=awardRouteVictory(profile,id,route,'easy',true,true).profile;
+ const academy=Object.fromEntries([3,6,9].map(s=>[academyId(id,s as 3|6|9),1000]));
+ const input={storyTotal:21,preferred:id,fresh:false,profile,academy,titans:{},gauntletBest:{},regional:{}};
+ expect(adventureGuide(input).goal).toEqual({action:'crystal',hero:id,progress:0});
+ const regional=regionalWin({},id,CRYSTAL_WARDEN_IDS[0],1000,'normal')!;
+ expect(adventureGuide({...input,regional}).goal).toEqual({action:'crystal',hero:id,progress:1});
+ expect(adventureGuide({...input,regional,expedition:{hero:id,compatible:true,wave:4}})).toEqual({active:[{action:'resume-expedition',hero:id,progress:4}]});
+ let all=regional;for(const boss of CRYSTAL_WARDEN_IDS)all=regionalWin(all,id,boss,2000)??all;
+ expect(adventureGuide({...input,regional:all}).goal?.action).not.toBe('crystal');
+});

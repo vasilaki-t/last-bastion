@@ -1,15 +1,16 @@
 import {content,HUNT_BOSS_IDS} from '@lb/content';
 import {EXPEDITION_ROUTES,routeUnlocked,type ExpeditionRouteId} from '@lb/core';
-import {ACADEMY_BOSSES,academyId,type AcademyRecords} from './academy';
+import {ACADEMY_BOSSES,ACADEMY_LIMIT,academyId,type AcademyRecords} from './academy';
 import {titanTrialId,type TitanRecords} from './titanAcademy';
+import {CRYSTAL_TRIAL_BOSSES,crystalRegionalCollection,regionalId,type RegionalRecords} from './regionalAcademy';
 import {type GauntletRun,type GauntletRecords,gauntletUnlocked} from './titanGauntlet';
 import {type GrandTrail,GRAND_LEGS} from './grandJourney';
 import {heroBuild,realmWorldProgress,type ExpeditionProfile} from './expeditionProfile';
 
-export type AdventureAction='resume-defense'|'resume-expedition'|'chapter-checkpoint'|'story'|'grand'|'gauntlet'|'expedition'|'academy'|'titans'|'new-story';
+export type AdventureAction='resume-defense'|'resume-expedition'|'chapter-checkpoint'|'story'|'grand'|'gauntlet'|'expedition'|'academy'|'titans'|'crystal'|'new-story';
 export type AdventureGoal={action:AdventureAction;hero:string;progress?:number;route?:ExpeditionRouteId};
 type Battle={hero:string;compatible:boolean;savedAt?:number;wave:number};
-type GuideInput={defense?:Battle|null;expedition?:Battle|null;chapter?:{hero:string;chapter:number}|null;story?:{hero:string;stage:number}|null;storyTotal:number;grand?:{hero:string;trail:GrandTrail}|null;gauntlet?:GauntletRun|null;preferred:string;fresh:boolean;profile:ExpeditionProfile;academy:AcademyRecords;titans:TitanRecords;gauntletBest:GauntletRecords};
+type GuideInput={defense?:Battle|null;expedition?:Battle|null;chapter?:{hero:string;chapter:number}|null;story?:{hero:string;stage:number}|null;storyTotal:number;grand?:{hero:string;trail:GrandTrail}|null;gauntlet?:GauntletRun|null;preferred:string;fresh:boolean;profile:ExpeditionProfile;academy:AcademyRecords;titans:TitanRecords;regional?:RegionalRecords;gauntletBest:GauntletRecords};
 const heroOk=(id:unknown):id is string=>typeof id==='string'&&Object.hasOwn(content.heroes,id);
 export function adventureGuide(i:GuideInput):{active:AdventureGoal[];goal?:AdventureGoal}{
  const active:AdventureGoal[]=[];
@@ -24,10 +25,12 @@ export function adventureGuide(i:GuideInput):{active:AdventureGoal[];goal?:Adven
  // A real next route, never a locked one or a claim about a timed reward.
  const route=EXPEDITION_ROUTES.find(r=>routeUnlocked(r.id,world)&&!h.routes?.[r.id]);
  const classic=ACADEMY_BOSSES.filter(s=>i.academy[academyId(hero,s)]).length,titans=HUNT_BOSS_IDS.filter(b=>i.titans[titanTrialId(hero,b)]).length;
+ const crystal=crystalRegionalCollection(i.regional??{},hero),crystalDone=CRYSTAL_TRIAL_BOSSES.filter(b=>{const ms=i.regional?.[regionalId(hero,b)];return crystal.medals[b]>0||typeof ms==='number'&&Number.isSafeInteger(ms)&&ms>0&&ms<=ACADEMY_LIMIT*1000;}).length;
  let goal:AdventureGoal;
  if(!i.story&&!h.xp&&!classic&&!titans)goal={action:'new-story',hero};
  else if(!i.expedition&&!h.routes?.meadow)goal={action:'expedition',hero,route:'meadow'};
  else if(classic<3)goal={action:'academy',hero,progress:classic};
+ else if(i.regional&&world.frontier&&crystalDone<4)goal={action:'crystal',hero,progress:crystalDone};
  else if(titans<3)goal={action:'titans',hero,progress:titans};
  else if(gauntletUnlocked(hero,i.titans)&&(i.gauntletBest[hero]?.cleared??0)<5)goal={action:'gauntlet',hero,progress:i.gauntletBest[hero]?.cleared??0};
  else if(titans<5)goal={action:'titans',hero,progress:titans};
