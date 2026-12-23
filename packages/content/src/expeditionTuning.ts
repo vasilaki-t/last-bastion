@@ -207,3 +207,21 @@ export function tunedExpeditionHeroesV6(base:Record<string,HeroDef>){
  edit('mage',h=>{cd(h,'Q',1.12);dmg(h,'W',.91);});
  return result;
 }
+
+/** Fixed v7 kit candidate from paired six-region simulations. Improvements
+ * preserve class roles; dominant area-control kits scale back modestly. */
+export function tunedExpeditionHeroesV7(base:Record<string,HeroDef>){
+ const result={...base},edit=(id:string,f:Edit)=>{const h=JSON.parse(JSON.stringify(base[id])) as HeroDef;f(h);result[id]=h;};
+ const dmg=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.damage=arrayScale(a.damage,m);};
+ const cd=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.cooldown=arrayScale(a.cooldown,m);};
+ const mana=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.mana=arrayScale(a.mana,m);};
+ edit('warrior',h=>{h.baseHp+=65;h.baseArmor+=1;h.baseDamage+=5;h.moveSpeed+=.25;dmg(h,'Q',1.18);cd(h,'Q',.9);effect(h,'Q','shield').amount=scale(effect(h,'Q','shield').amount,1.2);effect(h,'Q','damage_area').radius!+=.35;dmg(h,'R',1.12);mana(h,'R',.8);});
+ edit('vera',h=>{h.baseHp+=75;h.baseArmor+=1;h.baseDamage+=6;h.moveSpeed+=.3;dmg(h,'Q',1.2);effect(h,'Q','dash').width!+=.4;effect(h,'W','heal_self').amount=scale(effect(h,'W','heal_self').amount,1.25);cd(h,'W',.9);dmg(h,'R',1.15);cd(h,'R',.9);});
+ edit('niva',h=>{h.baseHp+=65;dmg(h,'Q',1.22);const w=effect(h,'W','zone');w.amount=scale(w.amount,1.24);w.radius!+=.4;dmg(h,'R',1.18);mana(h,'R',.9);});
+ edit('stoneguard',h=>{dmg(h,'Q',1.17);effect(h,'Q','damage_area').radius!+=.5;cd(h,'Q',.92);skill(h,'W').effects!.push({type:'heal_self',amount:Array.from({length:10},(_,i)=>90+i*24)});const e=effect(h,'E','summon');e.dmg=scale(e.dmg,1.2);e.hp=scale(e.hp,1.15);mana(h,'R',.78);dmg(h,'R',1.15);});
+ edit('ravna',h=>{dmg(h,'Q',1.15);effect(h,'W','shield').amount=scale(effect(h,'W','shield').amount,1.15);dmg(h,'R',1.25);mana(h,'R',.82);});
+ edit('mage',h=>{mana(h,'W',.9);effect(h,'W','damage_area').radius!+=.2;effect(h,'W','slow_area').radius!+=.2;skill(h,'E').effects!.push({type:'shield',duration:3,amount:Array.from({length:10},(_,i)=>60+i*18)});});
+ edit('druid',h=>{dmg(h,'Q',.88);cd(h,'Q',1.1);dmg(h,'W',.9);const w=effect(h,'W','zone');w.heal=scale(w.heal,.9);effect(h,'R','summon').dmg=scale(effect(h,'R','summon').dmg,.88);});
+ edit('chronist',h=>{dmg(h,'Q',.92);dmg(h,'R',.9);});
+ return result;
+}
