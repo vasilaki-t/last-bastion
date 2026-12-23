@@ -30,7 +30,7 @@ import {AUTO_SCROLL_KEY,autoScrollEligible,scrollSupplyCommand} from './scrollSu
 import {AUTO_MANA_KEY,autoManaEligible,manaSupplyCommand} from './manaSupply';
 import {BossProgressTracker} from './bossProgress';
 import {planPermanentStats} from './permanentAllocation';
-import {purchaseStatDelta,purchasePreview,itemLevelMods} from './purchasePreview';
+import {purchaseStatDelta,purchasePreview,itemLevelMods,equippedItemContribution} from './purchasePreview';
 import {HERO_LEAGUE_TRIALS,heroLeagueTrial,heroLeagueMedal,heroLeagueProgress} from './heroLeague';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
@@ -100,7 +100,7 @@ import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,LEAGUE_TRIALS,leagueTrial,leagueMedal,leagueProgress,leagueSpotlight,type FriendChallenge,type ChallengeScore} from './friendChallenge';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,INTERCEPTOR_REQUIRED,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, MANA_DRAUGHT,MANA_BELT_MAX,MANA_BELT_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind, frontierOrder,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,RECON_REQUIRED,RECON_SECONDS, type FrontierFormation,HERO_SIGNATURES,evaluateHeroFeats,type HeroFeatFacts,type FeatMetric } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle,type Stats, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,INTERCEPTOR_REQUIRED,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, MANA_DRAUGHT,MANA_BELT_MAX,MANA_BELT_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind, frontierOrder,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,RECON_REQUIRED,RECON_SECONDS, type FrontierFormation,HERO_SIGNATURES,evaluateHeroFeats,type HeroFeatFacts,type FeatMetric } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -2130,7 +2130,7 @@ function armInventoryHold(e:PointerEvent,g:Game,slot:number,id:string,hint:strin
   const hold:InventoryHold={id:e.pointerId,slot,game:g,item:id,x:e.clientX,y:e.clientY,timer:0};
   hold.timer=window.setTimeout(()=>{
     if(invHold!==hold)return;
-    invHold=null;if(inventoryHoldValid(hold))showItemCard(id,hint);
+    invHold=null;if(inventoryHoldValid(hold))showItemCard(id,hint,hold.slot>=0?hold.slot:undefined);
   },450);
   invHold=hold;
 }
@@ -2154,7 +2154,7 @@ $('inv').addEventListener('contextmenu',e=>{
  const pack=el.closest('[data-from]') as HTMLElement|null,slot=el.closest('.slot') as HTMLElement|null;
  const id=pack?g.hero.backpack[+pack.dataset.from!]:slot?g.hero.items[+slot.dataset.i!]:undefined;
  if(!id)return;e.preventDefault();cancelInventoryHold();
- showItemCard(id,pack?F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'):'');
+ showItemCard(id,pack?F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'):'',pack?undefined:+slot!.dataset.i!);
 });
 addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();},true);
 addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();},{passive:true});
@@ -2249,7 +2249,25 @@ document.addEventListener('click',e=>{
 });
 // ---------- item card (long press on an inventory or backpack slot) ----------
 const TIER_LABEL = ['', 'Базовый', 'Составной', 'Легендарный', 'Мифический', 'Божественный', 'Первородный', 'Солнечный'];
-function showItemCard(id: string, hint = '') {
+function equippedContributionText(g:Game,slot:number|undefined){
+ if(slot===undefined)return '';
+ const delta=equippedItemContribution(g,slot);if(!delta)return '';
+ const fields:readonly [keyof Stats,string,string,number][]=[
+  ['damage','Урон','Damage',1],['hp','ОЗ','HP',1],['armor','Броня','Armor',1],['str','СИЛ','STR',1],
+  ['agi','ЛОВ','AGI',1],['int','ИНТ','INT',1],['maxMana','Мана','Mana',1],['moveSpeed','Бег','Speed',1],
+  ['attackSpeed','Скор. атаки','Attack speed',100],['crit','Крит','Crit',100],['spellPower','Сила умений','Spell power',100],
+  ['lifesteal','Вампиризм','Life steal',100],['spellVamp','Маг. вампиризм','Spell vamp',100],['cdr','Откат','CDR',100],
+  ['hpRegen','ОЗ/с','HP/s',1],['manaRegen','Мана/с','Mana/s',1],['bastionArmorAura','Броня базы','Bastion armor',1],
+  ['bash','Оглушение','Bash',100],['splash','Урон по области','Splash',100],['splashRadius','Радиус','Radius',1],['critMult','Множитель крита','Crit multiplier',1]
+ ];
+ const primary=g.hero.def.primary,priority=primary==='str'?['str','hp','damage','armor']:primary==='agi'?['agi','damage','attackSpeed','armor']:['int','damage','spellPower','maxMana'];
+ const rank=(key:string)=>priority.includes(key)?priority.indexOf(key):99;
+ const changes=fields.filter(([key])=>Math.abs(delta[key]??0)>1e-7).sort((a,b)=>rank(a[0])-rank(b[0]));
+ if(!changes.length)return `<p class="itemContribution"><small>${F('При снятии не изменятся характеристики','Removing it changes no stats')}</small></p>`;
+ const shown=changes.slice(0,5);
+ return `<p class="itemContribution"><small>${F('Потери при снятии','Loss if unequipped')}</small>${shown.map(([key,ru,en,mul])=>{const value=-delta[key]!;return `<span data-equipped-stat="${key}" data-equipped-value="${value}">${F(ru,en)} ${value>0?'+':''}${(value*mul).toLocaleString(displayLocale(),{maximumFractionDigits:2})}${mul===100?'%':''}</span>`;}).join(' · ')}${changes.length>shown.length?' · +'+(changes.length-shown.length):''}</p>`;
+}
+function showItemCard(id: string, hint = '',slot?:number) {
   const g = game; const it = g?.item(id); if (!g || !it) return;
   const lv = g.hero.itemLevels[id] ?? 1, tier = it.tier ?? 1;
   const comps = it.recipe?.components ?? [],reforge=g.reforgeInfo(id);
@@ -2257,6 +2275,7 @@ function showItemCard(id: string, hint = '') {
   $('itemCard').innerHTML = `<div class="icArt">${itemIcon(id, tier)}</div><div class="icTxt"><b>${escapeHtml(t(it.name))}${lv > 1 ? ` <s>${F('ур.','lv.')} ${lv}</s>` : ''}</b>
     <small>${TIER_LABEL[tier] ?? ''}${it.element ? ' · ' + ELEM_NAME[it.element] : ''}${it.consumable ? ' · расходник' : ''}${it.active ? ' · активный' : ''}</small>
     ${it.consumable ? '' : `<p class="itemLevelMods"><small>${F('Бонусы на текущем уровне','Bonuses at current level')}</small><br>${modsText(itemLevelMods(it,lv))}</p>`}
+    ${equippedContributionText(g,slot)}
     ${reforge?.rank?`<p class="reforgeDetail">◆ ${F('Закалка','Reforge')} ${reforge.rank}/5 · ${modsText(reforge.bonus)}</p>`:''}
     ${comps.length ? `<div class="icRec">из ${comps.map(c => `<span title="${escapeHtml(g.item(c)?.name ?? c)}">${itemIcon(c, g.item(c)?.tier)}</span>`).join('<i>+</i>')}</div>` : ''}
     ${hint ? `<em>${hint}</em>` : ''}</div>`;

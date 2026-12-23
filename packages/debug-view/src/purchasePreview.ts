@@ -49,3 +49,15 @@ export function itemLevelMods(item:ItemDef,level:number):Record<string,number>{
  }
  return mods;
 }
+
+/** Actual stat loss if the equipped slot were removed right now. Uses the
+ * same engine formula as a real move to the backpack, including caps,
+ * primary attributes, passive bonuses and overlapping reforge families. */
+export function equippedItemContribution(g:Game,slot:number):Partial<Stats>|null{
+ const h=g.hero,id=h.items[slot],it=id?g.item(id):undefined;
+ if(!Number.isInteger(slot)||slot<0||!it||it.consumable)return null;
+ const stats=(items:string[])=>applyBoons(heroStats({...h,items},g.c,g.tick<=g.mobilityThroughTick),h.boons,g.c.stats.critCap);
+ const withGear=stats(h.items),without=stats(h.items.filter((_,i)=>i!==slot)),delta:Partial<Stats>={};
+ for(const key of Object.keys(withGear) as (keyof Stats)[]){const n=withGear[key]-without[key];if(Math.abs(n)>1e-7)delta[key]=n;}
+ return delta;
+}
