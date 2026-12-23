@@ -48,3 +48,20 @@ it('plans by real allocations and records, allows reordering schools and replaci
  const l=guildPatrolLeg(bound)!;const next=advanceGuildPatrol(bound,{id:'guildrun99',hero:l.hero,route:l.route,contract:l.contract,difficulty:'normal',won:true,cleared:10,medal:true,solo:true}).profile;
  expect(replaceGuildPatrolHero(next,'mage')).toBe(next);expect(next.trail?.heroes[0]).toBe(alternate);
 });
+
+import {mergeGuildHistory,GUILD_HISTORY_LIMIT} from '../../debug-view/src/guildPatrol';
+it('records only completed three-leg teams with exact stars, deduplicates portable history and bounds retention',()=>{
+ let p=startGuildPatrol(base,team,2);
+ for(let i=0;i<3;i++){const l=guildPatrolLeg(p)!,id='historyrun'+i;p=bindGuildPatrol(p,id);const r={id,hero:l.hero,route:l.route,contract:l.contract,difficulty:'normal',solo:true,won:true,cleared:10,medal:i!==1};p=advanceGuildPatrol(p,r,1000+i).profile;expect(p.history?.length??0).toBe(i===2?1:0);}
+ expect(p.history?.[0]).toEqual({id:'historyrun2',tier:2,heroes:team,stars:[true,false,true],at:1002});
+ expect(mergeGuildPatrol(p,p).history).toEqual(p.history);
+ expect(resetGuildPatrol(p).history).toEqual(p.history);
+ expect(readGuildPatrol(JSON.stringify(p))).toEqual(p);
+ expect(readGuildPatrol(JSON.stringify({...p,history:[{...p.history![0],stars:[true]}]}))).toBeNull();
+ const rows=Array.from({length:30},(_,i)=>({...p.history![0],id:'historyid'+i,at:i}));
+ const bounded=mergeGuildHistory(rows,rows);expect(bounded.length).toBe(GUILD_HISTORY_LIMIT);expect(bounded[0].at).toBe(29);
+ const store=(data:Record<string,string>)=>({getItem:(k:string)=>data[k]??null,setItem:(k:string,v:string)=>{data[k]=v;},removeItem:(k:string)=>{delete data[k];}});
+ const src=store({lb_guild_patrol_v1:JSON.stringify(p)}),dst=store({});const bk=readBackup(JSON.stringify(exportBackup(src).backup))!;
+ expect(applyBackup(dst,planBackup(dst,bk))).toBe('ok');expect(planBackup(dst,bk).changes).toEqual([]);
+ expect(readGuildPatrol(dst.getItem('lb_guild_patrol_v1'))?.history).toEqual(p.history);
+});
