@@ -93,3 +93,20 @@ it.each(['warrior','archer','mage'])('the first %s guard and player wait for act
  expect(b.clock).toBe(125);expect(g.storyIntroWait?.id).toBe(id);
  g.push({t:'attack',target:id});g.step();b.update();expect(g.storyIntroWait).toBeUndefined();
 });
+
+it('guides the optional healer rescue using actual live guards and proximity',()=>{
+ const b=new FifthBattle(fresh()),g=b.g,h=g.heroId;
+ expect(b.healerRescue).toBeNull();
+ rescueSmith(b);const s=b.spots[1];
+ expect(b.healerRescue).toMatchObject({remaining:2,target:null});
+ g.w.x[h]=s.x+6;g.w.y[h]=s.y;
+ const target=b.healerRescue!.target!;
+ expect(s.guards.some(e=>e.id===target.id)).toBe(true);
+ g.damage(target.id,100000,h);
+ expect(b.healerRescue!.remaining).toBe(1);
+ expect(b.healerRescue!.target!.id).not.toBe(target.id);
+ g.damage(b.healerRescue!.target!.id,100000,h);
+ expect(b.healerRescue).toMatchObject({remaining:0,target:null});
+ g.w.x[h]=s.x;g.w.y[h]=s.y;b.update();
+ expect(b.healerRescue).toBeNull();expect(b.supports()).toBe(2);
+});

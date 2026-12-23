@@ -4433,16 +4433,20 @@ function renderFifthHud(b:FifthBattle){
   const guideText=!b.openingMoved?(mobile?F('Первый бой: коснись земли или нажми «К стражу». Таймера пока нет.','First fight: tap the ground or choose Approach guard. No timer yet.'):F('Первый бой: кликни по земле или нажми «К стражу». Таймера пока нет.','First fight: click the ground or choose Approach guard. No timer yet.')):
     b.openingGuardAlive?(mobile?F('Победи стража: коснись врага или используй первое умение.','Defeat the guard: tap the enemy or use your first ability.'):F('Победи стража: кликни по врагу. Умение — клавиша 1.','Defeat the guard: click the enemy. Use ability 1.')):
       F('Враг побеждён. Подойди к кузнецу у золотой метки.','Enemy defeated. Approach the blacksmith at the gold marker.');
+  const healer=b.healerRescue;
+  const healerGoal=healer?healer.remaining?
+    F(`Лекарь: стражей ${healer.remaining}`,`Healer: ${healer.remaining} guards`):
+    F('Лекарь свободен — подойди к нему','Healer free — approach to rescue'):null;
   const compactJourney=shortStoryScreen.matches&&!b.practice&&(stage===0||!!escort);
   $('fifthObjective').dataset.journey=compactJourney?'1':'0';
   const compactIntro=compactJourney&&stage===0?(guide?(!b.openingMoved?
     F('Коснись земли или потяни слева.','Tap the ground or drag on the left.'):
     b.openingGuardAlive?F('Коснись врага, чтобы атаковать.','Tap the enemy to attack.'):
       F('Подойди к кузнецу у золотой метки.','Approach the blacksmith at the gold marker.')):
-    b.supports()?F(`Спасено: ${b.supports()}/2 · ${b.smith?"К лекарю":"К кузнецу"} · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2 · ${b.smith?"Find the healer":"Find the blacksmith"} · ${Math.ceil(b.clock)}s`):
+    b.supports()?F(`Спасено: ${b.supports()}/2 · ${healerGoal??F("К кузнецу","Find the blacksmith")} · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2 · ${healerGoal??F("К кузнецу","Find the blacksmith")} · ${Math.ceil(b.clock)}s`):
       F(`Зачисти золотые метки · ${Math.ceil(b.clock)} с`,`Clear the gold markers · ${Math.ceil(b.clock)}s`)):null;
   $('fifthObjective').dataset.guide=guide?'1':'0';
-  T('fifthTask',compactIntro??(b.academy?F(`Одна жизнь · осталось ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))} с · победи босса`,`One life · ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))}s left · defeat the boss`):b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
+  T('fifthTask',compactIntro??(b.academy?F(`Одна жизнь · осталось ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))} с · победи босса`,`One life · ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))}s left · defeat the boss`):b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. ${healerGoal??""}. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. ${healerGoal??""}. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
   $('fifthCallAttack').hidden=!incoming&&!ferry?.ready;
   T('fifthCallAttack',ferry?.ready?F('Выманить засаду','Draw out ambush'):F('Начать атаку','Start the attack'));
   $('fifthIntercept').hidden=!warning;
@@ -4451,8 +4455,8 @@ function renderFifthHud(b:FifthBattle){
   T('fifthSkipGuide',compactJourney?F('Без подсказок','Skip tips'):F('Пропустить подсказки','Skip tips'));
   $('fifthGoSmith').hidden=!b.openingSmith;
   T('fifthGoSmith',F('К кузнецу','Move to blacksmith'));
-  $('fifthGoHealer').hidden=!b.optionalHealer;
-  T('fifthGoHealer',F('К лекарю','Move to healer'));
+  $('fifthGoHealer').hidden=!healer;
+  T('fifthGoHealer',healer?.target?F('Атаковать стража лекаря','Attack healer guard'):healer?.remaining?F('К лекарю','Move to healer'):F('Спасти лекаря','Rescue healer'));
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
   T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(b.checkpoint.guided?(compactJourney?F('К награде','Reward'):F('Забрать награду','Claim reward')):(compactJourney?F('Эвакуация','Evacuate'):F('Увести спасённых','Evacuate survivors'))):F('Отступить без спасённых','Retreat without rescues'));
 }
@@ -4778,9 +4782,10 @@ $('fifthGoGuard').onclick=()=>{
 $('fifthFirstCast').onclick=()=>{if(fifth?.openingGuard&&!paused&&!shopOpen&&!$('fifthFirstCast').hidden)cast('Q');};
 $('fifthGoSmith').onclick=()=>{const smith=fifth?.openingSmith;if(smith)goStoryObjective(smith);};
 $('fifthGoHealer').onclick=()=>{
-  const path=fifth?.optionalHealer;
-  if(!fifth||!path||paused||shopOpen)return;
-  const target=path.at(-1);if(target)goStoryObjective(target,path);
+  const rescue=fifth?.healerRescue;
+  if(!fifth||!rescue||paused||shopOpen)return;
+  if(rescue.target){groundGuide=null;shopWant=null;sendCmd({t:'attack',target:rescue.target.id});}
+  else goStoryObjective(rescue.point,fifth.optionalHealer??undefined);
 };
 $('fifthGoWard').onclick=()=>{
   const ward=fifth?.wardStatus;

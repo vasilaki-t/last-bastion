@@ -232,6 +232,13 @@ export class FifthBattle {
     return this.checkpoint.stage===0&&this.openingGuided&&s&&!s.rescued&&!this.openingGuardAlive&&this.g.w.alive[this.g.heroId]?
       {x:s.x,y:s.y}:null;
   }
+  get healerRescue(){
+    const w=this.g.w,h=this.g.heroId,s=this.spots[1];
+    if(this.checkpoint.stage!==0||this.openingGuided||!this.smith||this.healer||!w.alive[h]||!s||this.result)return null;
+    const distance=Math.hypot(w.x[h]-s.x,w.y[h]-s.y);
+    const guards=s.guards.filter(e=>this.alive(e)).sort((a,b)=>w.gap(h,a.id)-w.gap(h,b.id));
+    return {point:{x:s.x,y:s.y},distance,remaining:guards.length,target:distance<=12?guards[0]??null:null};
+  }
   get optionalHealer(){
     const w=this.g.w,h=this.g.heroId,s=this.spots[1];
     if(this.checkpoint.stage!==0||this.openingGuided||!this.smith||this.healer||!w.alive[h]||!s)return null;
