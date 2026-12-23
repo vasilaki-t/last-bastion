@@ -16,6 +16,7 @@ import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
 import {evaluateContract,contractTier,partyContract,INTERCEPTOR_REQUIRED,INTERCEPTOR_SHARE,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
+import {SkillReview} from './skillReview';
 import {frontierOrder,frontierGate,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,type WaveObjective} from './frontierOrders';
 import {emptyFeatFacts,type HeroFeatFacts} from './heroFeats';
 import {reconPoints,RECON_RADIUS,RECON_SECONDS,type ReconStatus} from './recon';
@@ -152,6 +153,8 @@ interface Spawn { contractWave?:number; at: number; type: number; gate: number; 
 
 export class Game {
   private readonly review=new BattleReview();
+  private readonly skillReport=new SkillReview();
+  skillUsage(player=this.cur){return this.skillReport.snapshot(player);}
   private readonly feats=Array.from({length:4},emptyFeatFacts);
   private readonly featBosses=Array.from({length:4},()=>new Set<string>());
   heroFeatFacts(player=this.cur):HeroFeatFacts{const f=this.feats[player]??emptyFeatFacts();return {...f,casts:{...f.casts}};}
@@ -1837,7 +1840,7 @@ export class Game {
   }
   cast(key: SkillKey, ax?: number, ay?: number): boolean {
     const a = this.ability(key), level = this.hero.skills[key] ?? 0, w = this.w, h = this.heroId;
-    const fail = (reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled') => { this.events.push({ t: 'castFailed', key, reason }); return false; };
+    const fail = (reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled') => { this.skillReport.failed(this.cur,key,reason);this.events.push({ t: 'castFailed', key, reason }); return false; };
     if (a && !a.effects) return fail('passive');
     if (!a?.effects || !level) return fail('notLearned');
     if (!w.alive[h] || w.stun[h] > 0 || this.dash) return fail('disabled');
@@ -1872,6 +1875,7 @@ export class Game {
       x = hx + (p.x - hx) * k; y = hy + (p.y - hy) * k;
     }
     if(escape){this.focus=-1;this.focusGen=0;this.heroMoveTo=null;this.bridgeRoute=[];this.anchor=null;w.setTarget(h,-1);this.escapeHoldUntil=this.tick+Math.ceil(1.1/this.dt);}
+    this.skillReport.cast(this.cur,key,this.manaCost(key));
     this.mana -= this.manaCost(key);
     this.cds[key] = a.cooldown![level - 1] * (1 - this.stats.cdr) * Math.max(0.2, 1 + talentAbilityMods(this.hero, key).cooldown);
     this.facing = { x: dx, y: dy };

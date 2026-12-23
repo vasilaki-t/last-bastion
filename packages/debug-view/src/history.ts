@@ -4,12 +4,13 @@ import {codexRoster} from './enemyCodex';
 import { chapters, content, legacyDifficulty } from '@lb/content';
 import {readContractId,type ContractId,type ContractTier} from '@lb/core';
 import {ARENA_ENEMIES} from './arena';
+import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
 import type {BattleReviewSnapshot,HeroFallReview} from '../../core/src/battleReview';
 export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
 export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:number;topEnemy?:{id:string;damage:number};repairCount:number;autoRepairs:number;repairGold:number;repairHp:number;falls:number;lastFall?:HeroFallReview;};
-export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview };
+export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview;skillUsage?:SkillUsageReview };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
 export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false,field=false,regional=false,hellV19=false,hunt=false,heroBalance=false,manaBelt=false,manaBeltLimited=false,heroV7=false)=>(heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp24-':manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp23-':manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp22-':heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp21-':hunt&&(regional||hellV19)&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp20-':hellV19&&id==='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp19-':regional&&id!=='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp18-':field&&frontier&&soloV2&&scrollBelt&&soloBalance?'exp17-':frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
@@ -60,9 +61,18 @@ export function runReviewForHistory(r:BattleReviewSnapshot,wave:number):RunRevie
  const n=(x:number)=>Math.max(0,Math.round(x));
  return readRunReview({...r,wallDamage:n(r.wallDamage),worstWave:n(r.wallDamage)>0?r.worstWave:null,worstWaveDamage:n(r.worstWaveDamage),repairGold:n(r.repairGold),repairHp:n(r.repairHp),topEnemy:r.topEnemy?{id:r.topEnemy.id,damage:n(r.topEnemy.damage)}:undefined},wave);
 }
+export function skillUsageForHistory(raw:unknown):SkillUsageReview|undefined{
+ if(!raw||typeof raw!=='object')return;
+ const rows=raw as SkillUsageReview,result={} as SkillUsageReview;
+ for(const k of REVIEW_SKILLS){
+  const r=rows[k];if(!r||!validInt(r.casts,1e6)||!validInt(r.blockedMana,1e6)||!validInt(r.blockedCooldown,1e6)||typeof r.mana!=='number'||!Number.isFinite(r.mana)||r.mana<0||r.mana>1e12||!r.casts&&r.mana!==0)return;
+  result[k]={casts:r.casts,mana:Math.round(r.mana),blockedMana:r.blockedMana,blockedCooldown:r.blockedCooldown};
+ }
+ return REVIEW_SKILLS.some(k=>result[k].casts||result[k].blockedMana||result[k].blockedCooldown)?result:undefined;
+}
 function cleanRow(r:RunEntry):RunEntry{
- const {review,...rest}=r;const value=r.mode!=='arena'?readRunReview(review,r.wave):undefined;
- return value?{...rest,review:value}:rest;
+ const {review,skillUsage,...rest}=r;const value=r.mode!=='arena'?readRunReview(review,r.wave):undefined,skills=r.mode!=='arena'?skillUsageForHistory(skillUsage):undefined;
+ return {...rest,...(value?{review:value}:{}),...(skills?{skillUsage:skills}:{})};
 }
 const modes: Mode[] = ['solo','endless','coop','coop-endless','arena','expedition','expedition-coop'];
 export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;

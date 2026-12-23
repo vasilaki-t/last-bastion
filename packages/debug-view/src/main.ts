@@ -73,10 +73,11 @@ const HERO_ART: Record<string,string>={...LEGACY_HERO_ART,...LATEST_HERO_ART};
 import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
 import { describeAbility } from './abilityText';
+import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
 
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
-import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, runReviewForHistory, type RunEntry, type Mode } from './history';
+import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, runReviewForHistory, skillUsageForHistory, type RunEntry, type Mode } from './history';
 import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,LEAGUE_TRIALS,leagueTrial,leagueMedal,leagueProgress,leagueSpotlight,type FriendChallenge,type ChallengeScore} from './friendChallenge';
@@ -376,7 +377,7 @@ function renderJournal(){
     const lastFall=review?.lastFall?fallReviewText(review.lastFall,!!r.partySize||r.mode==='coop'||r.mode==='coop-endless'||r.mode==='expedition-coop'):'';
     const waveText=review?.worstWave===0?F('до первой','before the first'):String(review?.worstWave??'—');
     const reviewHtml=review?'<details class="journalReview"><summary>'+escapeHtml(F('Разбор боя','Battle review')+(review.wallDamage>0?F(' · урон по стенам '+fmt(review.wallDamage),' · wall damage '+fmt(review.wallDamage)):''))+'</summary>'+(review.wallDamage>0?'<small>'+escapeHtml(F('Самая тяжёлая волна: ','Toughest wave: ')+waveText+' · '+fmt(review.worstWaveDamage))+'</small>':'')+(threat&&review.topEnemy?'<small>'+escapeHtml(F('Главная угроза: ','Main threat: ')+t(threat.name)+' · '+fmt(review.topEnemy.damage))+'</small>':'')+'<small>'+escapeHtml(F(`Ремонтов: ${review.repairCount} (авто: ${review.autoRepairs}) · ${fmt(review.repairGold)} золота`,`Repairs: ${review.repairCount} (auto: ${review.autoRepairs}) · ${fmt(review.repairGold)} gold`))+'</small><small>'+escapeHtml(F(`Восстановлено: ${fmt(review.repairHp)} HP · падений: ${review.falls}`,`Restored: ${fmt(review.repairHp)} HP · falls: ${review.falls}`))+'</small>'+(lastFall?'<small>'+escapeHtml(lastFall)+'</small>':'')+practicePrompt(nextPractice)+'</details>':'';
-    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+(r.partySize?F(' · Отряд ',' · Party ')+r.partySize:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+reviewHtml+'</div>';
+    return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+(r.partySize?F(' · Отряд ',' · Party ')+r.partySize:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+reviewHtml+(r.skillUsage?skillReviewHtml(r.hero,r.skillUsage):'')+'</div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
 $('journalBtn').onclick=()=>{rankMode=false;renderJournal();$('journal').hidden=false;$('start').inert=true;$('journalClose').focus();};
@@ -999,13 +1000,13 @@ function handle(ev: GameEvent[]) {
       const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,g.expedition.heroBalance===2):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
-      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),review:runReviewForHistory(g.battleReview(),e.wave),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(g.groupCurve?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
+      saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),review:runReviewForHistory(g.battleReview(),e.wave),skillUsage:skillUsageForHistory(g.skillUsage(me)),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(g.groupCurve?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
       const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
       $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString(displayLocale())], ['Золото', Math.round(run.gold).toLocaleString(displayLocale())], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(g.partyBond?[[F('Защита союзников','Ally protection'),g.partyProtected(me).toLocaleString(displayLocale())]]:[]), ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : []), ...(realmGain ? [['Опыт походов', '+' + realmGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
-      renderBattleReview(g,e.won);
+      renderBattleReview(g,e.won);renderSkillReview(g);
       const next = e.won && !g.expedition && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
       const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
       $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
@@ -1072,6 +1073,18 @@ for(const id of ['endReview','journalRows'])$(id).addEventListener('click',e=>{
  else if(!game||game.state==='playing'||$('end').hidden||net)return;
  launchReviewPractice(target);
 });
+function skillReviewHtml(hero:string,usage:SkillUsageReview,open=false){
+ const def=content.heroes[hero];if(!def)return '';
+ const active=REVIEW_SKILLS.filter(k=>def.abilities.find(a=>a.key===k)?.effects);
+ const sum=(key:keyof SkillUsageReview['Q'])=>active.reduce((n,k)=>n+usage[k][key],0);
+ const total=sum('casts'),mana=sum('blockedMana'),cool=sum('blockedCooldown');
+ const advice=mana>=3&&mana>=cool?F('Часто не хватало маны: попробуй восстановление маны, фонтан или снадобья.','You often ran out of mana: try mana recovery, the fountain or potions.'):cool>=3?F('Следи за таймером перезарядки; чередуй готовые умения.','Watch cooldown timers and alternate ready abilities.'):F('Сравни применение умений в следующих боях.','Compare ability usage in your next battles.');
+ return '<details class="skillReview"'+(open?' open':'')+'><summary>'+escapeHtml(F(`Применения умений: ${total}`,`Ability casts: ${total}`))+'</summary>'+active.map(k=>{const a=def.abilities.find(x=>x.key===k)!,r=usage[k];return '<div data-skill-review="'+k+'"><b>'+escapeHtml(k+' · '+t(names[a.id]??a.id))+'</b><span>'+r.casts+' '+F('раз','casts')+' · '+r.mana.toLocaleString(displayLocale())+' '+F('маны','mana')+'</span></div>';}).join('')+'<small>'+escapeHtml(F(`Неудачные нажатия: мана ${mana} · перезарядка ${cool}`,`Blocked attempts: mana ${mana} · cooldown ${cool}`))+'</small><small>'+escapeHtml(advice)+'</small></details>';
+}
+function renderSkillReview(g:Game){
+ const el=$('endSkillReview'),usage=skillUsageForHistory(g.skillUsage(me));el.hidden=!usage;
+ el.innerHTML=usage?skillReviewHtml(g.heroClassOf(me)??'warrior',usage,true):'';
+}
 function renderBattleReview(g:Game,won:boolean){
  const el=$('endReview'),r=g.battleReview();el.hidden=r.wallDamage<=0&&r.repairCount===0&&r.falls===0;if(el.hidden)return;
  const num=(x:number)=>Math.round(x).toLocaleString(displayLocale());
@@ -5177,7 +5190,7 @@ function finishFriendChallenge(g:Game,won:boolean){
  const league=leagueTrial(challengeCode(c)),heroTrial=heroLeagueTrial(challengeCode(c)),leagueEarned=league?F(league.ru,league.en)+' · '+leagueMedalName(leagueMedal(league.code,score))+' · ':heroTrial?F('Лига 22 героев','League of 22 heroes')+' · '+leagueMedalName(heroLeagueMedal(heroTrial.code,score))+' · ':'';
  T('endChallengeText',leagueEarned+friendScore(score)+' · '+(!saved?F('Не удалось сохранить; поделитесь ссылкой','Could not save; share your result link'):!canPersistRun()?F('Только в этой вкладке','Only in this tab'):updated!==rows?F('Личный рекорд','Personal best'):F('Личный рекорд не улучшен','Personal best unchanged')));
  $('endChallenge').hidden=false;$('challengeResultCopy').textContent=F('Поделиться результатом','Share result');$('endS').innerHTML='';
- renderBattleReview(g,won);$('again').textContent=F('К испытаниям','Back to challenges');$('again').classList.add('go');$('end').hidden=false;bannerT=0;$('banner').style.opacity='0';
+ renderBattleReview(g,won);renderSkillReview(g);$('again').textContent=F('К испытаниям','Back to challenges');$('again').classList.add('go');$('end').hidden=false;bannerT=0;$('banner').style.opacity='0';
 }
 $('friendChallengeBtn').onclick=()=>openFriendChallenge();
 $('friendChallengeClose').onclick=closeFriendChallenge;
