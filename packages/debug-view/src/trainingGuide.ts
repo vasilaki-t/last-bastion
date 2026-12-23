@@ -1,7 +1,7 @@
 import {canLearn,canPickTalent,skillsMaxed,type Command,type Game,type SkillKey} from '@lb/core';
 export const AUTO_TRAIN_KEY='lb_auto_training_v1';
 export function nextTrainingCommand(g:Game):Command|undefined{
- if(!g.expedition||g.expedition.friendChallenge===1||g.playerCount!==1||g.state!=='playing'||g.academy)return;
+ if(!g.expedition||!!g.expedition.friendChallenge||g.playerCount!==1||g.state!=='playing'||g.academy)return;
  const h=g.hero;if(!g.w.alive[g.heroId])return;
  if(h.points>0){
   const key=h.def.skillOrder.find(k=>canLearn(h,k,g.c)) as SkillKey|undefined;

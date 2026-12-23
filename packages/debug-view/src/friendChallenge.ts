@@ -3,7 +3,7 @@ import {EXPEDITION_ROUTES,emptyBonus,type ExpeditionRouteId,type ExpeditionRun} 
 type DifficultyId=typeof DIFFICULTY_IDS[number];
 export const FRIEND_CHALLENGE_KEY='lb_friend_challenges_v1';
 export const FRIEND_CHALLENGE_LIMIT=50;
-export type FriendChallenge={version:1;hero:string;difficulty:DifficultyId;route:ExpeditionRouteId;seed:number};
+export type FriendChallenge={version:1|2;hero:string;difficulty:DifficultyId;route:ExpeditionRouteId;seed:number};
 export type ChallengeScore={wave:number;won:boolean;wall:number;falls:number;ticks:number};
 export type ChallengeRecord={code:string;score:ChallengeScore;at:number};
 // Curated challenges use the existing fixed v1 combat rules. All remain available;
@@ -33,27 +33,27 @@ export function leagueSpotlight(now:number){const week=Math.floor((now-Date.UTC(
 const integer=(x:unknown,max:number):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=max;
 export function parseChallenge(raw:unknown):FriendChallenge|undefined{
  if(typeof raw!=='string'||raw.length>80)return;
- const m=/^v1\.([a-z]+)\.(easy|normal|hard|hell)\.(meadow|winter|ash|swamp|desert|sunken)\.(0|[1-9][0-9]{0,8})$/.exec(raw);
- if(!m||!Object.hasOwn(content.heroes,m[1])||!DIFFICULTY_IDS.some(x=>x===m[2])||!EXPEDITION_ROUTES.some(x=>x.id===m[3]))return;
- const seed=Number(m[4]);if(!integer(seed,999999999))return;
- return {version:1,hero:m[1],difficulty:m[2] as DifficultyId,route:m[3] as ExpeditionRouteId,seed};
+ const m=/^v([12])\.([a-z]+)\.(easy|normal|hard|hell)\.(meadow|winter|ash|swamp|desert|sunken)\.(0|[1-9][0-9]{0,8})$/.exec(raw);
+ if(!m||!Object.hasOwn(content.heroes,m[2])||!DIFFICULTY_IDS.some(x=>x===m[3])||!EXPEDITION_ROUTES.some(x=>x.id===m[4]))return;
+ const seed=Number(m[5]);if(!integer(seed,999999999))return;
+ return {version:Number(m[1]) as 1|2,hero:m[2],difficulty:m[3] as DifficultyId,route:m[4] as ExpeditionRouteId,seed};
 }
-export function challengeCode(c:FriendChallenge){return `v1.${c.hero}.${c.difficulty}.${c.route}.${c.seed}`;}
-export function challengeId(c:FriendChallenge){return 'ch1'+c.hero+c.difficulty+c.route+c.seed.toString(36);}
+export function challengeCode(c:FriendChallenge){return `v${c.version}.${c.hero}.${c.difficulty}.${c.route}.${c.seed}`;}
+export function challengeId(c:FriendChallenge){return 'ch'+c.version+c.hero+c.difficulty+c.route+c.seed.toString(36);}
 export function challengeRun(c:FriendChallenge):ExpeditionRun{
  // Challenge v1 freezes the solo v14 roster, zero permanent stats and paid TP belt.
- return {id:challengeId(c),bonus:[emptyBonus()],route:c.route,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,friendChallenge:1};
+ return {id:challengeId(c),bonus:[emptyBonus()],route:c.route,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,friendChallenge:c.version,...(c.version===2?{heroBalance:1 as const,...(c.difficulty==='hell'?{hellBalance:1 as const}:{regionalBalance:1 as const})}:{})};
 }
 export function challengeSpecFromRun(seed:number,hero:string,difficulty:string,expedition:ExpeditionRun|undefined):FriendChallenge|undefined{
- if(expedition?.friendChallenge!==1)return;
- const c=parseChallenge(`v1.${hero}.${difficulty}.${expedition.route}.${seed}`);
- if(!c||challengeId(c)!==expedition.id||expedition.contract||expedition.hellCurve||expedition.bonus.length!==1||Object.values(expedition.bonus[0]).some(x=>x!==0))return;
+ if(!expedition?.friendChallenge)return;
+ const c=parseChallenge(`v${expedition.friendChallenge}.${hero}.${difficulty}.${expedition.route}.${seed}`);
+ if(!c||challengeId(c)!==expedition.id||expedition.contract||expedition.hellCurve||expedition.bossHunt||expedition.frontierOrders||(c.version===2?(expedition.heroBalance!==1||(c.difficulty==='hell'?expedition.hellBalance!==1||!!expedition.regionalBalance:expedition.regionalBalance!==1||!!expedition.hellBalance)):!!expedition.heroBalance||!!expedition.regionalBalance||!!expedition.hellBalance)||expedition.bonus.length!==1||Object.values(expedition.bonus[0]).some(x=>x!==0))return;
  return c;
 }
 export function challengeResultCode(c:FriendChallenge,s:ChallengeScore){return `${challengeCode(c)}.r.${s.wave}.${Number(s.won)}.${s.wall}.${s.falls}.${s.ticks}`;}
 export function parseChallengeResult(raw:unknown){
  if(typeof raw!=='string'||raw.length>150)return;
- const m=/^(v1\.[a-z]+\.(?:easy|normal|hard|hell)\.(?:meadow|winter|ash|swamp|desert|sunken)\.(?:0|[1-9][0-9]{0,8}))\.r\.(0|[1-9][0-9]?)\.([01])\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,8})$/.exec(raw);
+ const m=/^(v[12]\.[a-z]+\.(?:easy|normal|hard|hell)\.(?:meadow|winter|ash|swamp|desert|sunken)\.(?:0|[1-9][0-9]{0,8}))\.r\.(0|[1-9][0-9]?)\.([01])\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,8})$/.exec(raw);
  if(!m)return;const challenge=parseChallenge(m[1]),score=parseChallengeScore({wave:Number(m[2]),won:m[3]==='1',wall:Number(m[4]),falls:Number(m[5]),ticks:Number(m[6])});
  return challenge&&score?{challenge,score}:undefined;
 }
