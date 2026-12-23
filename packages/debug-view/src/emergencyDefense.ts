@@ -19,3 +19,28 @@ export function defenseThreat(g:Game,last?:DefenseRef|null):DefenseThreat|null{
  }
  return best;
 }
+
+/** Local player intent only; combat rules, scroll accounting and saves stay in the engine. */
+export class DefenseReturnIntent {
+ private pending:{game:Game;started:boolean}|null=null;
+ begin(g:Game,last?:DefenseRef|null):boolean{
+  if(g.playerCount!==1||!g.canReturnScroll()||!g.onFarm()||!defenseThreat(g,last))return false;
+  this.pending={game:g,started:false};return true;
+ }
+ cancel(){this.pending=null;}
+ active(g:Game){return this.pending?.game===g;}
+ onCommand(c:import('@lb/core').Command){
+  if(c.t==='moveTo'||c.t==='attack'||c.t==='cast'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||c.t==='move'&&!!(c.dx||c.dy))this.cancel();
+ }
+ onEvents(g:Game,events:readonly import('@lb/core').GameEvent[],last?:DefenseRef|null):DefenseThreat|null{
+  const p=this.pending;if(!p)return null;
+  if(p.game!==g||g.state!=='playing'||!g.w.alive[g.heroId]){this.cancel();return null;}
+  for(const e of events){
+   if(e.t==='returnStarted')p.started=true;
+   if(e.t==='returnCancelled'||e.t==='heroDied'){this.cancel();return null;}
+   if(e.t==='returnArrived'){this.cancel();return p.started?defenseThreat(g,last):null;}
+  }
+  if(!g.returnAt)this.cancel();
+  return null;
+ }
+}

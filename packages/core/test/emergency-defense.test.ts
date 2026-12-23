@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
-import {Game,FLAG} from '../src';
-import {defenseThreat} from '../../debug-view/src/emergencyDefense';
+import {Game,FLAG,RETURN_SCROLL,RETURN_CHANNEL} from '../src';
+import {defenseThreat,DefenseReturnIntent} from '../../debug-view/src/emergencyDefense';
 it('prioritizes actual attacker and siege at live wall, never neutral, waiting or distant enemies',()=>{
  const g=new Game(42,'warrior'),w=g.w,b=g.bastionId;g.nextWaveIn=1e6;
  const far=g.spawnEnemyAt('raider',60,60);w.setTarget(far,b);expect(defenseThreat(g)).toBeNull();
@@ -17,4 +17,36 @@ it('prioritizes actual attacker and siege at live wall, never neutral, waiting o
 it('finds approaching threat before wall damage, but does not target anything after the hero falls',()=>{
  const g=new Game(1,'warrior'),w=g.w,b=g.bastionId;const id=g.spawnEnemyAt('catapult',13,0);w.setTarget(id,b);expect(defenseThreat(g)?.id).toBe(id);
  g.damage(g.heroId,1e9,id);expect(defenseThreat(g)).toBeNull();
+});
+
+function returnSetup(){
+ const g=new Game(42,'warrior'),w=g.w,h=g.heroId,b=g.bastionId;
+ g.nextWaveIn=1e6;g.gold=5000;expect(g.buy(RETURN_SCROLL,true)).toBe(true);
+ w.x[h]=g.farm.x+7;w.y[h]=g.farm.y;w.setTarget(h,-1);w.dmg[h]=0;
+ const a=g.spawnEnemyAt('catapult',13,0),z=g.spawnEnemyAt('hound',8,1);
+ for(const i of [a,z]){w.speed[i]=0;w.dmg[i]=0;w.hp[i]=w.maxHp[i]=5000;w.setTarget(i,b);}
+ g.refreshGrid();g.events.length=0;return {g,a,z};
+}
+it('returns on a real paid scroll and retargets a live threat after the first one is killed',()=>{
+ const {g,a,z}=returnSetup(),intent=new DefenseReturnIntent();
+ expect(intent.begin(g,{id:a,gen:g.w.gen[a]})).toBe(true);
+ g.push({t:'returnScroll'});g.step();expect(intent.onEvents(g,g.events)).toBeNull();g.events.length=0;
+ expect(g.returnScrolls()).toBe(1);expect(intent.active(g)).toBe(true);
+ g.damage(a,1e9,g.heroId);const ev=g.run(Math.ceil(RETURN_CHANNEL/g.dt)+1);
+ const target=intent.onEvents(g,ev);expect(target?.id).toBe(z);
+ expect(g.returnScrolls()).toBe(0);expect(g.inPlaza()).toBe(true);expect(intent.active(g)).toBe(false);expect(intent.onEvents(g,ev)).toBeNull();
+ g.push({t:'attack',target:target!.id});g.step();expect(g.focusedEnemy()).toBe(z);
+});
+it('never attacks after a cancelled channel, manual override, or clear wall',()=>{
+ for(const reason of ['damage','move','clear'] as const){
+  const {g,a,z}=returnSetup(),intent=new DefenseReturnIntent();expect(intent.begin(g)).toBe(true);
+  g.push({t:'returnScroll'});g.step();intent.onEvents(g,g.events);g.events.length=0;
+  if(reason==='damage')g.damage(g.heroId,1,a);
+  if(reason==='move'){const cmd={t:'moveTo',x:g.farm.x+1,y:g.farm.y} as const;intent.onCommand(cmd);g.push(cmd);}
+  if(reason==='clear'){g.damage(a,1e9,g.heroId);g.damage(z,1e9,g.heroId);}
+  const ev=g.run(Math.ceil(RETURN_CHANNEL/g.dt)+1);
+  expect(intent.onEvents(g,ev)).toBeNull();expect(intent.active(g)).toBe(false);
+  expect(g.returnScrolls()).toBe(reason==='clear'?0:1);
+ }
+ const {g,a,z}=returnSetup(),intent=new DefenseReturnIntent();g.damage(a,1e9,g.heroId);g.damage(z,1e9,g.heroId);expect(intent.begin(g)).toBe(false);
 });
