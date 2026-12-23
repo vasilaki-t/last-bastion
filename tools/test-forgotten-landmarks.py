@@ -13,8 +13,8 @@ with sync_playwright() as p:
  pg.locator('[data-panel="regions"]').click();assert pg.locator('[data-landmark]').count()==1 and pg.locator('[data-landmark="green.haven"]').is_visible()
  assert pg.locator('[data-landmark="green.secret"]').count()==0 and pg.locator('#flPanelBody').inner_text().count('1/10')==1
  pg.locator('#flPanelClose').click()
- pg.locator('[data-panel="map"]').click();m=pg.locator('#flPanelBody canvas');r=m.bounding_box();z=min(r['width']/48,r['height']/34)
- m.click(position={'x':(r['width']-48*z)/2+(11.5)*z,'y':(r['height']-34*z)/2+(19.5)*z})
+ pg.locator('[data-panel="map"]').click();m=pg.locator('#flPanelBody canvas');r=m.bounding_box();z=min(r['width']/58,r['height']/34)
+ m.click(position={'x':(r['width']-58*z)/2+(11.5)*z,'y':(r['height']-34*z)/2+(19.5)*z})
  for _ in range(30):
   pg.clock.run_for(1000)
   if st()['hero']=={'x':11,'y':19}:break

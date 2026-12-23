@@ -83,8 +83,8 @@ with sync_playwright() as p:
   assert state()['unlockedSlots']==2
   pg.locator('[data-panel="gear"]').click();pg.locator('[data-slot="1"]').select_option('sword');assert state()['slots'][:2]==['staff','sword'];pg.locator('#flPanelClose').click()
   def travel(x,y):
-   pg.locator('[data-panel="map"]').click();m=pg.locator('#flPanelBody canvas');r=m.bounding_box();z=min(r['width']/48,r['height']/34)
-   m.click(position={'x':(r['width']-48*z)/2+(x+.5)*z,'y':(r['height']-34*z)/2+(y+.5)*z})
+   pg.locator('[data-panel="map"]').click();m=pg.locator('#flPanelBody canvas');r=m.bounding_box();z=min(r['width']/58,r['height']/34)
+   m.click(position={'x':(r['width']-58*z)/2+(x+.5)*z,'y':(r['height']-34*z)/2+(y+.5)*z})
    for _ in range(48):
     step(1800)
     if abs(state()['hero']['x']-x)+abs(state()['hero']['y']-y)<=1:return
@@ -119,6 +119,24 @@ with sync_playwright() as p:
   arrive_bastion();pg.locator('[data-act="raid"]').click();assert state()['raidActive'];drive(lambda:state()['patrolRaids']>=1,n=120);assert state()['completed'] and state()['defense']==3
   if 'watch' in sys.argv[4:]:watch_drive(3)
   print(w,'FULL GREEN LANDS actual controls + completed save',state()['deaths'],state()['gold'],flush=True)
+  if 'eastwood' in sys.argv[4:]:
+   pg.locator('[data-panel="map"]').click();assert pg.locator('[data-act="eastwood"]').is_enabled();pg.locator('[data-act="eastwood"]').click()
+   for _ in range(70):
+    step(1800)
+    if state()['hero']=={'x':50,'y':7}:break
+   assert state()['hero']=={'x':50,'y':7},state()
+   travel(55,21)
+   for _ in range(12):
+    if 'eastCache' in state()['claimed']:break
+    if pg.locator('#flInteract').get_attribute('data-object')=='eastCache':pg.locator('#flInteract').click();break
+    step(800)
+   assert 'eastCache' in state()['claimed'] and state()['hero']['x']>=47,state()
+   pg.screenshot(path=f'/tmp/fl173-{w}-eastwood.png')
+   at=state()['hero'];pg.locator('#flBack').click();pg.locator('#forgottenBtn').click();assert state()['hero']==at and 'eastCache' in state()['claimed']
+   Path('dist/qa173/real-completed-save.json').write_text(pg.evaluate("()=>localStorage.getItem('lb_forgotten_lands_v1')"))
+   arrive_bastion();assert state()['hero']['x']<47
+   print(w,'Eastwood real walk, chest, save reload, return',flush=True);pg.locator('#flPanelClose').click()
+
  pg.locator('#flBack').click();assert pg.locator('#realmBtn').is_visible()
  assert not errs,errs
  print(w,locale,'actual mobile controls, guide combat, first quest, map, 10 stats, 7 regions, save/resume, original menu',flush=True);b.close()

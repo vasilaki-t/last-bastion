@@ -57,7 +57,7 @@ it('all weapons have real different combat effects, independent cooldowns and pa
 it('river collisions and actual bridges agree with ground tiles and all green content is reachable',()=>{
  const s=newForgottenLands();s.quest=5;s.claimed.push('secretGate');
  for(const m of s.mobs)expect(flWalkable(m.home,s),m.id).toBe(true);
- for(const o of FL_OBJECTS)expect(flPath(s,FL_HOME,o.p,1).length>0||flDistance(FL_HOME,o.p)<=1,o.id).toBe(true);
+ for(const o of FL_OBJECTS.filter(o=>o.p.x<47))expect(flPath(s,FL_HOME,o.p,1).length>0||flDistance(FL_HOME,o.p)<=1,o.id).toBe(true);
  const route=flPath(s,FL_HOME,{x:8,y:12});expect(route.length>0).toBe(true);
  expect(route.some(p=>flTerrain(p)==='bridge')).toBe(true);expect(route.every(p=>flTerrain(p)!=='water'&&flTerrain(p)!=='cliff')).toBe(true);
  expect(flWalkable({x:19,y:15},s)).toBe(false);expect(flWalkable({x:19,y:17},s)).toBe(true);

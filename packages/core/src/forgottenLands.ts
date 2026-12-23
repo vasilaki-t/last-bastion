@@ -12,7 +12,7 @@ export const FL_REGIONS=[
  {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:false},
  {id:'chaos',name:'Земли хаоса',en:'Chaos Lands',boss:'Бог хаоса',bossEn:'Chaos God',unlock:'Перерождение',unlockEn:'Rebirth',ready:false},
 ] as const;
-export const FL_WIDTH=48,FL_HEIGHT=34;
+export const FL_WIDTH=58,FL_HEIGHT=34;
 export type FlPoint={x:number;y:number};
 export type FlStat='health'|'physical'|'magic'|'crush'|'armor'|'regen'|'attackSpeed'|'moveSpeed'|'critDamage'|'lifesteal';
 export const FL_STATS:Record<FlStat,[string,string]>={health:['Здоровье','Health'],physical:['Физ. урон','Physical damage'],magic:['Маг. урон','Magic damage'],crush:['Дробящий урон','Blunt damage'],armor:['Броня','Armor'],regen:['Регенерация','Regeneration'],attackSpeed:['Скорость атаки','Attack speed'],moveSpeed:['Скорость движения','Move speed'],critDamage:['Крит. урон','Critical damage'],lifesteal:['Вампиризм (закрыт)','Lifesteal (locked)']};
@@ -40,7 +40,7 @@ export const FL_MOBS:Record<FlMobKind,{name:string;en:string;hp:number;atk:numbe
  hidden:{name:'Корневой ужас',en:'Root terror',hp:210,atk:11,stat:'regen',xp:100,gold:100,respawn:0,range:2},
  brute:{name:'Тяжёлый налётчик',en:'Raid brute',hp:110,atk:12,stat:'attackSpeed',xp:30,gold:22,respawn:0,range:1},
 };
-export type FlObjectId='elder'|'smith'|'scout'|'merchant'|'wall'|'chest'|'hiddenChest'|'ore1'|'ore2'|'ore3'|'wood1'|'wood2'|'crate1'|'crate2'|'dungeon'|'bastion'|'prisoner'|'relic'|'fountain'|'portal'|'secretGate'|'ruinCamp';
+export type FlObjectId='elder'|'smith'|'scout'|'merchant'|'wall'|'chest'|'hiddenChest'|'ore1'|'ore2'|'ore3'|'wood1'|'wood2'|'crate1'|'crate2'|'dungeon'|'bastion'|'prisoner'|'relic'|'fountain'|'portal'|'secretGate'|'ruinCamp'|'eastOre'|'eastWood'|'eastCache'|'eastSpring';
 export type FlObject={id:FlObjectId;kind:'npc'|'merchant'|'crate'|'ore'|'wood'|'chest'|'gate'|'bastion'|'teleport'|'rescue'|'relic'|'fountain';p:FlPoint;name:string;en:string};
 export const FL_OBJECTS:FlObject[]=[
  {id:'bastion',kind:'bastion',p:{x:24,y:17},name:'Бастион',en:'Bastion'},
@@ -65,6 +65,10 @@ export const FL_OBJECTS:FlObject[]=[
  {id:'portal',kind:'teleport',p:{x:38,y:20},name:'Камень возврата',en:'Return stone'},
  {id:'secretGate',kind:'gate',p:{x:13,y:29},name:'Тайный ход',en:'Secret passage'},
  {id:'ruinCamp',kind:'chest',p:{x:12,y:30},name:'Покинутое поселение',en:'Abandoned camp'},
+ {id:'eastOre',kind:'ore',p:{x:55,y:7},name:'Руда Восточной рощи',en:'Eastwood ore'},
+ {id:'eastWood',kind:'wood',p:{x:49,y:21},name:'Древесина Восточной рощи',en:'Eastwood timber'},
+ {id:'eastCache',kind:'chest',p:{x:55,y:21},name:'Сундук дозорной тропы',en:'Watch trail cache'},
+ {id:'eastSpring',kind:'fountain',p:{x:50,y:7},name:'Родник Восточной рощи',en:'Eastwood spring'},
 
 ];
 export const FL_HOME={x:23,y:18};
@@ -88,6 +92,8 @@ export const FL_QUESTS=[
 ] as const;
 const mobKinds=Object.keys(FL_MOBS) as FlMobKind[];
 const newMob=(id:string,kind:FlMobKind,p:FlPoint,raid?:true):FlMob=>({id,kind,p:{...p},home:{...p},hp:FL_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid}:{})});
+const EAST_SPAWNS:typeof MOB_SPAWNS=[{id:'eastRare',kind:'rare',p:{x:55,y:14}},{id:'eastGoblin',kind:'goblin',p:{x:54,y:20}},{id:'eastSprite',kind:'sprite',p:{x:50,y:13}},{id:'eastBoar',kind:'boar',p:{x:49,y:17}}];
+function openEastwood(s:FlState){for(const m of EAST_SPAWNS)if(!s.mobs.some(q=>q.id===m.id))s.mobs.push(newMob(m.id,m.kind,m.p));}
 export function newForgottenLands():FlState{return {v:1,rewardAttribution:1,contracts:newFlContractBook(),tick:0,hero:{...FL_HOME},hp:100,stats:{health:0,physical:0,magic:0,crush:0,armor:0,regen:0,attackSpeed:0,moveSpeed:0,critDamage:0,lifesteal:0},xp:0,gold:25,ore:0,wood:0,crystals:0,souls:0,shards:0,pots:2,weaponLevels:{sword:1,axe:1,hammer:1,staff:1,hook:1},gear:[],abilityUnlocked:false,abilityCd:0,returnCd:0,dodgeCd:0,owned:['sword'],slots:['sword',null,null,null,null],unlockedSlots:1,weaponCd:[0,0,0,0,0],mobs:MOB_SPAWNS.map(m=>newMob(m.id,m.kind,m.p)),kills:Object.fromEntries(mobKinds.map(k=>[k,0])) as FlState['kills'],quest:0,watchQuest:0,landmarks:['green.haven'],claimed:[],breaks:[],nodes:{},bastionHp:260,bastionMax:260,defense:0,patrolRaids:0,raidActive:false,nextRaidAt:0,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,deaths:0,log:[]};}
 const box=(x:number,y:number,a:number,b:number,c:number,d:number)=>x>=a&&x<=c&&y>=b&&y<=d;
 export type FlTerrain='grass'|'road'|'water'|'rock'|'ruin'|'forest'|'bridge'|'cliff';
@@ -105,6 +111,8 @@ const bridgeRow=(y:number)=>y===8||y===9||y===16||y===17||y===24||y===25;
 const segmentDistance=(p:FlPoint,a:FlPoint,b:FlPoint)=>{const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);};
 function terrainAt(p:FlPoint):FlTerrain{
  const {x,y}=p;if(x<1||y<1||x>=FL_WIDTH-1||y>=FL_HEIGHT-1)return 'rock';
+ if(x===47)return y===9||y===19?'road':'rock';
+ if(x>=48){if(x>=57||y<=3||y>=23)return 'cliff';if(x===52||x===53)return y===9||y===10||y===19||y===20?'bridge':'water';if(y===9||y===19||x===50&&y>=7&&y<=21||x===55&&y>=7&&y<=21)return 'road';if(x===48&&y<7||x===56&&y<6||x===56&&y>21)return 'cliff';return (x<52&&y>=12||x>53&&y<14)?'forest':'grass';}
  if(box(x,y,3,3,6,7)||box(x,y,3,8,4,11)||box(x,y,5,3,9,4))return 'water';
  const r=riverX(y);if(Math.abs(x-r)<=1)return bridgeRow(y)?'bridge':'water';
  const road=FL_ROADS.some(line=>line.slice(1).some((b,i)=>segmentDistance(p,line[i],b)<1.05));
@@ -116,7 +124,7 @@ function terrainAt(p:FlPoint):FlTerrain{
 }
 const FL_TERRAIN_GRID=Array.from({length:FL_HEIGHT},(_,y)=>Array.from({length:FL_WIDTH},(_,x)=>terrainAt({x,y})));
 export function flTerrain(p:FlPoint):FlTerrain{return FL_TERRAIN_GRID[p.y]?.[p.x]??'rock';}
-export function flWalkable(p:FlPoint,s:FlState){if(!Number.isInteger(p.x)||!Number.isInteger(p.y))return false;const t=flTerrain(p);if(t==='water'||t==='rock'||t==='cliff')return false;if(p.x>=43&&p.y>=24&&p.y<=32&&s.quest<3)return false;if(p.x>=44&&p.y>=28&&p.y<=32&&s.quest<4)return false;if(p.x>=12&&p.x<=14&&p.y>=30&&p.y<=32&&!s.claimed.includes('secretGate'))return false;if(p.y>=16&&p.y<=17&&p.x>=23&&p.x<=25)return false;return true;}
+export function flWalkable(p:FlPoint,s:FlState){if(!Number.isInteger(p.x)||!Number.isInteger(p.y))return false;const t=flTerrain(p);if(t==='water'||t==='rock'||t==='cliff')return false;if(p.x>=47&&!s.completed)return false;if(p.x>=43&&p.y>=24&&p.y<=32&&s.quest<3)return false;if(p.x>=44&&p.y>=28&&p.y<=32&&s.quest<4)return false;if(p.x>=12&&p.x<=14&&p.y>=30&&p.y<=32&&!s.claimed.includes('secretGate'))return false;if(p.y>=16&&p.y<=17&&p.x>=23&&p.x<=25)return false;return true;}
 export const flDistance=(a:FlPoint,b:FlPoint)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 const DIRS=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
 export function flPath(s:FlState,from:FlPoint,to:FlPoint,range=0):FlPoint[]{
@@ -153,8 +161,8 @@ const near=(s:FlState,id:FlObjectId)=>flDistance(s.hero,FL_OBJECTS.find(o=>o.id=
 export function flClaimWatchQuest(s:FlState,id:FlObjectId){const q=flWatchActive(s);if(!q||q.npc!==id||!near(s,id)||!flWatchSatisfied(s,s.watchQuest))return false;s.watchQuest++;s.gold+=q.reward.gold;s.crystals+=q.reward.crystals;s.souls+=q.reward.souls;s.xp+=q.reward.xp;msg(s,'watch:'+s.watchQuest);return true;}
 export function flQuestReady(s:FlState){switch(s.quest){case 0:return s.kills.wolf>=3;case 1:return s.ore>=3&&s.wood>=2;case 2:return s.kills.goblin>=3&&s.claimed.includes('hiddenChest')&&s.claimed.includes('prisoner')&&s.claimed.includes('relic');case 3:return s.kills.guard>0&&s.claimed.includes('secretGate');case 4:return s.kills.king>0;case 5:return s.defense>=3;default:return false;}}
 export function flInteract(s:FlState,id:FlObjectId){
- const o=FL_OBJECTS.find(o=>o.id===id);if(!o||!near(s,id))return false;
- if(o.kind==='npc'){if(FL_QUESTS[s.quest]?.npc!==id||!flQuestReady(s))return false;const q=s.quest;s.quest++;s.gold+=q===5?120:45+q*12;s.xp+=30+q*10;if(q===1){s.ore-=3;s.wood-=2;}if(q===4)s.nextRaidAt=s.tick+100;if(q===5)s.completed=true;msg(s,'quest:'+s.quest);return true;}
+ const o=FL_OBJECTS.find(o=>o.id===id);if(!o||!near(s,id)||o.p.x>=47&&!s.completed)return false;
+ if(o.kind==='npc'){if(FL_QUESTS[s.quest]?.npc!==id||!flQuestReady(s))return false;const q=s.quest;s.quest++;s.gold+=q===5?120:45+q*12;s.xp+=30+q*10;if(q===1){s.ore-=3;s.wood-=2;}if(q===4)s.nextRaidAt=s.tick+100;if(q===5){s.completed=true;openEastwood(s);}msg(s,'quest:'+s.quest);return true;}
  if(o.kind==='crate'){if(s.breaks.includes(id))return false;s.breaks.push(id);s.gold+=12;s.stats[id==='crate1'?'attackSpeed':'critDamage']++;return true;}
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[id]??0)>s.tick)return false;s.nodes[id]=s.tick+90;if(o.kind==='ore')s.ore++;else s.wood++;return true;}
  if(o.kind==='chest'){if(s.claimed.includes(id)||id==='hiddenChest'&&!s.breaks.includes('crate2')||id==='ruinCamp'&&!s.claimed.includes('secretGate'))return false;s.claimed.push(id);s.gold+=id==='hiddenChest'?80:50;s.pots=Math.min(9,s.pots+1);return true;}
@@ -219,8 +227,11 @@ export function readForgottenLands(raw:string|null):FlState|null{
   if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5)))return null;
   if(!Array.isArray(s.gear)||s.gear.length>3||new Set(s.gear).size!==s.gear.length||!s.gear.every(k=>Object.hasOwn(FL_GEAR,k))||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5))||!s.fort||!['hp','armor','towers','guards'].every(k=>integer(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean')return null;
   if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||s.unlockedSlots!==(s.kills.king?2:1)||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)&&(m.heroCredit===undefined||m.heroCredit===true)))return null;
+  if(s.completed&&EAST_SPAWNS.every(m=>!s.mobs.some(x=>x.id===m.id))){if(s.hero.x>=47||s.claimed?.includes('eastCache')||s.nodes?.eastOre!==undefined||s.nodes?.eastWood!==undefined)return null;openEastwood(s);}
+  if(EAST_SPAWNS.some(m=>s.completed?!s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0):s.mobs.some(x=>x.id===m.id))||s.mobs.length>42||!s.completed&&s.mobs.some(m=>m.p.x>=47||m.home.x>=47))return null;
   if(!MOB_SPAWNS.every(m=>s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0))||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0))return null;
-  if(!Array.isArray(s.claimed)||!s.claimed.every(id=>['chest','hiddenChest','prisoner','relic','secretGate','portal','ruinCamp'].includes(id))||!Array.isArray(s.breaks)||!s.breaks.every(id=>id==='crate1'||id==='crate2')||!s.nodes||typeof s.nodes!=='object'||!Object.values(s.nodes).every(v=>integer(v))||!Array.isArray(s.log)||s.log.length>8||!s.log.every(v=>typeof v==='string'&&v.length<80))return null;
+  if(!Array.isArray(s.claimed)||!s.claimed.every(id=>['chest','hiddenChest','prisoner','relic','secretGate','portal','ruinCamp','eastCache'].includes(id))||!Array.isArray(s.breaks)||!s.breaks.every(id=>id==='crate1'||id==='crate2')||!s.nodes||typeof s.nodes!=='object'||!Object.values(s.nodes).every(v=>integer(v))||!Array.isArray(s.log)||s.log.length>8||!s.log.every(v=>typeof v==='string'&&v.length<80))return null;
+  if(!s.completed&&(s.claimed.includes('eastCache')||s.nodes.eastOre!==undefined||s.nodes.eastWood!==undefined))return null;
   if(!Array.isArray(s.landmarks)||s.landmarks.length>FL_LANDMARKS.length||new Set(s.landmarks).size!==s.landmarks.length||!s.landmarks.every(id=>FL_LANDMARKS.some(l=>l.id===id)&&flLandmarkAvailable(s,id)))return null;
   for(let i=0;i<s.watchQuest;i++)if(!flWatchSatisfied(s,i))return null;
   if(s.rewardAttribution!==undefined&&s.rewardAttribution!==1)return null;
