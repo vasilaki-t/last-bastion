@@ -1,6 +1,6 @@
 import {content} from '@lb/content';
 import {expect,it} from 'vitest';
-import {aimOutline,aimTarget,storyClusterRadius,storyDirection} from '../../debug-view/src/storyAim';
+import {aimOutline,aimTarget,storyClusterRadius,storyDirection,directionalImpact} from '../../debug-view/src/storyAim';
 it('shows the actual zone and delayed impact radii rather than the animation fallback',()=>{
  const a=content.heroes.mirra.abilities;
  expect(storyClusterRadius(a.find(i=>i.key==='W')!)).toBe(4.7);
@@ -60,4 +60,17 @@ it('matches a moving caster and dragon placement at the map edge',()=>{
  expect(l.cast('W',p.x,p.y)).toBe(true);
  expect(l.events).toContainEqual({t:'cast',key:'W',x:q.x,y:q.y});
  expect(q).toEqual({x:half,y:half});
+});
+
+it('shows leap and Vera charge secondary zones at actual modern landing, with map edge clamp',()=>{
+ for(const [hero,key] of [['berserk','E'],['vera','R']] as const){
+   const g=new Game(9,hero,undefined,{expedition:{id:'aimlanding',bonus:[{str:0,agi:0,int:0}],tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1}});
+   const h=g.heroId,half=g.c.map.size/2-1;g.hero.skills[key]=1;g.mana=1e5;
+   g.w.x[h]=half-2;g.w.y[h]=4;const from={x:g.w.x[h],y:g.w.y[h]},target={x:half+8,y:4};
+   const a=g.ability(key)!,preview=directionalImpact(a,1,g.raidAim,from,target,half)!;
+   expect(preview.x).toBe(half);expect(preview.y).toBe(4);
+   expect(g.cast(key,target.x,target.y)).toBe(true);
+   const actual=g.debugShapes().delayed[0];expect(actual.x).toBeCloseTo(preview.x);expect(actual.y).toBeCloseTo(preview.y);expect(actual.radius).toBeCloseTo(preview.r);
+   expect(directionalImpact(a,1,false,from,target,half)).toEqual({...from,r:preview.r});
+ }
 });

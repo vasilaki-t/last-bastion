@@ -62,7 +62,7 @@ import { localWave, waveCash } from './waveFeedback';
 import { storyObjectivePath } from './storyPath';
 import { storyMapPoint,storyMarkerRadius,minimapShopHalf,minimapShopPick } from './storyMinimap';
 import { groundTapGoal,fieldTapAt,fieldTapTargetLive,type FieldTap } from './groundTap';
-import { aimOutline, aimTarget, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
+import { directionalImpact, aimOutline, aimTarget, storyClusterRadius, storyDirection, type AimDirection } from './storyAim';
 import { STORY_REPLAY_RECORD_KEY, improveReplayRecord, readReplayRecords, replayRecordId, type ReplayScore } from './storyReplayRecords';
 import { FROST_RECORD_KEY, readFrostRecords, improveFrostRecord } from './frostRecord';
 import { sunkenKeepBriefing } from './sunkenKeepBriefing';
@@ -105,7 +105,7 @@ import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPath
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
 const KEYS: SkillKey[] = ['Q', 'W', 'E', 'R'];
-let storyAimRing:{game:Game;btn:HTMLElement;x:number;y:number;r:number;range:number;half?:number;cancel:boolean;direction?:AimDirection}|null=null;
+let storyAimRing:{game:Game;key:SkillKey;btn:HTMLElement;x:number;y:number;r:number;range:number;half?:number;cancel:boolean;direction?:AimDirection}|null=null;
 let companionMatch:Game|null=null,companionOrder:CompanionOrder='defend';
 const companionAllyPreferences=new Map<string,string>();
 let game: Game | null = null, speed = 1, acc = 0, last = performance.now(), zoom = Math.min(innerWidth, innerHeight) < 600 ? 1.4 : 1; // phones start closer
@@ -580,7 +580,7 @@ function buildSkills() {
       // resolve the range from the hero's current position, even during movement.
       const range=direction?.range??aim.range,half=a.id==='lera_drake'?g.c.map.size/2-2:undefined;
       h.ax=p.x;h.ay=p.y;
-      if(a.target!=='direction'||direction)storyAimRing={game:g,btn,x:p.x,y:p.y,r:aim.radius,range,half,cancel:h.cancel,direction};
+      if(a.target!=='direction'||direction)storyAimRing={game:g,key:k,btn,x:p.x,y:p.y,r:aim.radius,range,half,cancel:h.cancel,direction};
       // Recognized previews are drawn on the projected ground plane every frame.
       // Keep the legacy marker only for an unsupported direction definition.
       if(a.target==='direction'&&!direction){const q=aimTarget({x:hx,y:hy},p,range,half);r3d?.showAim(hx,hy,q.x,q.y,aim.radius,true,h.cancel);}
@@ -1652,6 +1652,10 @@ function drawOverlay() {
     }else{
       const to=r3d.project(target.x,target.y);c.beginPath();c.arc(to.x,to.y,3,0,Math.PI*2);c.stroke();
     }
+    if(aim.direction&&!aim.cancel){
+      const area=directionalImpact(g.ability(aim.key)!,g.hero.skills[aim.key]??0,g.raidAim,hero,target,g.c.map.size/2-1);
+      if(area){const edge=aimOutline(hero,area,area.r);c.strokeStyle='#d5a9ff';c.fillStyle='rgba(175,130,255,.18)';c.beginPath();edge.forEach((v,i)=>{const p=r3d!.project(v.x,v.y);if(!i)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);});c.closePath();c.fill();c.stroke();}
+    }
     c.restore();
   }
   drawJoy(c);
@@ -1737,6 +1741,10 @@ function draw() {
     }else{
       c.beginPath();c.arc(target.x,target.y,aim.r,0,Math.PI*2);c.fill();c.stroke();
       c.beginPath();c.arc(target.x,target.y,.22,0,Math.PI*2);c.stroke();
+    }
+    if(aim.direction){
+      const area=directionalImpact(g.ability(aim.key)!,g.hero.skills[aim.key]??0,g.raidAim,hero,target,g.c.map.size/2-1);
+      if(area){c.strokeStyle='#d5a9ff';c.fillStyle='rgba(175,130,255,.18)';c.beginPath();c.arc(area.x,area.y,area.r,0,Math.PI*2);c.fill();c.stroke();}
     }
     c.restore();
   }

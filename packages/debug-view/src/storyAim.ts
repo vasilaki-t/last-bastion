@@ -54,3 +54,17 @@ export function aimTarget(hero:AimPoint,target:AimPoint,range:number,half?:numbe
  const x=hero.x+dx*k,y=hero.y+dy*k;
  return half===undefined?{x,y}:{x:Math.max(-half,Math.min(half,x)),y:Math.max(-half,Math.min(half,y))};
 }
+
+/** The leap/charge has an additional area effect; modern expeditions place it
+ * at the landing point, legacy modes place it at the cast origin. The actual
+ * aimed dash travels its full range and clamps at the same map boundary. */
+export function directionalImpact(a:Ability,level:number,raidAim:boolean,hero:AimPoint,target:AimPoint,half:number):{x:number;y:number;r:number}|null{
+ if(a.id!=='berserk_leap'&&a.id!=='vera_wake')return null;
+ const d=storyDirection(a,level);if(!d)return null;
+ const effects=a.id==='berserk_leap'?a.effects?.find(e=>e.type==='delayed')?.effects:a.effects;
+ const radii=(effects??[]).filter(e=>['damage_area','slow_area','stun_area'].includes(e.type)).map(e=>Array.isArray(e.radius)?e.radius[level-1]:e.radius??0);
+ const r=Math.max(0,...radii);if(!r)return null;
+ if(!raidAim)return {...hero,r};
+ const theta=Math.atan2(target.y-hero.y,target.x-hero.x),clamp=(n:number)=>Math.max(-half,Math.min(half,n));
+ return {x:clamp(hero.x+Math.cos(theta)*d.range),y:clamp(hero.y+Math.sin(theta)*d.range),r};
+}
