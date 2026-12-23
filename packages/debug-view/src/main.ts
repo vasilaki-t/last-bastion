@@ -50,7 +50,7 @@ declare const __BUILD__: string;
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
-import {laneSnapshot} from './laneDispatch';
+import {laneSnapshot,canReturnToLane,LaneReturnIntent} from './laneDispatch';
 import { enemyPriority,reconMarkerHalf,minimapContactPick,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
@@ -938,7 +938,7 @@ function protectTempo(g:Game){
  speed=1;$('spd').textContent='×1';tip(danger?F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'):heroDanger?F('Скорость снижена до ×1: герой ранен. Можно отступить к фонтану.','Speed reduced to ×1: hero wounded. Retreat to fountain if needed.'):F('Скорость ×1: герой в зоне удара! Выйди из круга или сделай уворот.','Speed ×1: hero in attack zone! Move out of the circle or dodge.'),5);
  return true;
 }
-const defenseReturn=new DefenseReturnIntent();
+const defenseReturn=new DefenseReturnIntent(),laneReturn=new LaneReturnIntent();
 let bastionAlarm: { game: Game; until: number; from: number | null; source:DefenseRef|null } | null = null;
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
@@ -1091,6 +1091,11 @@ function handle(ev: GameEvent[]) {
   if (raised) tip(`Атрибуты повышены: +${raised} ко всем`);
   const intercept=defenseReturn.onEvents(g,ev,recentBastionHit(g)?.source);
   if(intercept){sendCmd({t:'attack',target:intercept.id});tip(F('Возврат завершён: перехват угрозы Бастиону','Return complete: intercepting Bastion threat'),2.5);}
+  const route=laneReturn.onEvents(g,ev);
+  if(route){if(route.target&&g.w.alive[route.target.id]&&g.w.gen[route.target.id]===route.target.gen){sendCmd({t:'attack',target:route.target.id});tip(F('Возврат завершён, атакуем линию: ','Return complete, attacking lane: ')+laneName(route.lane),3);}
+   else if(route.intercept&&moveToGround(g,route.intercept)){tip(F('Возврат завершён, к рубежу: ','Return complete, to lane: ')+laneName(route.lane),3);}
+   else tip(F('Возврат завершён. На выбранной линии угрозы больше нет.','Return complete. No threat remains on the selected lane.'),3);
+  }
 
 }
 // ---------- pause, vibration, fullscreen (phone comforts) ----------
@@ -1187,7 +1192,7 @@ $('cTimer').addEventListener('click',timerAction);
 $('cTimer').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&$('cTimer').getAttribute('role')==='button'){e.preventDefault();e.stopPropagation();timerAction();}});
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave') || game.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t)) return;
-  defenseReturn.onCommand(c);
+  defenseReturn.onCommand(c);laneReturn.onCommand(c);
   if(c.t==='callWave'){const hold=game.waveHold();if(hold){tip(waveHoldText(hold),2.5);return;}}
   if(!guide&&(c.t==='holdPosition'&&c.on||c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) {if(waitT<2&&!net.desync)net.send(c);} else game.push(c);
@@ -2383,14 +2388,16 @@ function renderLanePanel(force=false){
  const list=$('laneRows');
  // Keep the same touch target across live updates (especially at ×4).
  // A count/priority change must never detach a button between down and up.
- if(list.children.length!==rows.length)list.innerHTML=rows.map(row=>'<div class="laneRow"><div><b></b><small></small></div><small></small><button data-lane="'+row.index+'"></button></div>').join('');
+ if(list.children.length!==rows.length)list.innerHTML=rows.map(row=>'<div class="laneRow"><div><b></b><small></small></div><small></small><button data-lane="'+row.index+'"></button><button type="button" data-lane-return="'+row.index+'" hidden></button></div>').join('');
  const set=(el:Element,value:string)=>{if(el.textContent!==value)el.textContent=value;};
  for(const row of rows){
   const live=!!row.target,go=live?'attack':(row.next||row.queued>0)&&row.intercept?'intercept':'';
   const info=[F('Врагов ','Foes ')+row.alive,F('ожидают выхода ','queued ')+row.queued,...(row.siege?[F('Катапульты ','Siege ')+row.siege]:[]),...(row.healers?[F('Лекари ','Healers ')+row.healers]:[]),...(row.bosses?[F('Боссы ','Bosses ')+row.bosses]:[])].join(' · ');
-  const el=list.children[row.index] as HTMLElement,head=el.firstElementChild!,button=el.lastElementChild as HTMLButtonElement;
+  const el=list.children[row.index] as HTMLElement,head=el.firstElementChild!,button=el.querySelector('[data-lane]') as HTMLButtonElement;
   el.dataset.live=String(live);el.dataset.priority=String(!!row.order);set(head.children[0],laneName(row.id));set(head.children[1],row.order?F('Приоритет: ','Priority: ')+frontierName(row.order.formation)+' ×'+row.order.count:F('Следующая: ','Next: ')+(row.next?F('открыта','open'):F('закрыта','closed')));set(el.children[1],info);
   button.dataset.laneAction=go;button.disabled=!go;set(button,live?F('К цели: ','Target: ')+t(row.target!.name):go?F('К рубежу обороны','Go to defense point'):F('Нет угрозы','No threat'));
+  const rb=el.querySelector('[data-lane-return]') as HTMLButtonElement;const enabled=!net&&g.playerCount===1&&g.canReturnScroll()&&(!!row.target||!!row.intercept&&(row.next||row.queued>0));rb.hidden=!enabled;rb.disabled=!enabled;set(rb,F('ТП на базу → эта линия (1 свиток)','TP to base → this lane (1 scroll)'));
+
  }
 }
 function openLanePanel(){const g=game;if(!laneAvailable(g))return;if(!mapExpanded)setBigMap(true);if(!mapExpanded)return;
@@ -2407,6 +2414,11 @@ $('laneRows').addEventListener('click',e=>{const pressed=lanePress;lanePress=nul
  if(button.dataset.laneAction==='attack'&&row.target&&g.w.alive[row.target.id]&&g.w.gen[row.target.id]===row.target.gen){shopWant=null;groundGuide=null;sendCmd({t:'attack',target:row.target.id});tip(F('Линия: ','Lane: ')+laneName(row.id)+' · '+t(row.target.name),3);setBigMap(false);}
  else if(button.dataset.laneAction==='intercept'&&!row.target&&(row.next||row.queued>0)&&row.intercept&&moveToGround(g,row.intercept)){tip(F('Рубеж: ','Defense point: ')+laneName(row.id),3);setBigMap(false);}
  else renderLanePanel(true);
+});
+
+$('laneRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-lane-return]'),g=game;if(!b||b.disabled||b.hidden||!g||net||!mapExpanded||!laneAvailable(g))return;
+ const index=Number(b.dataset.laneReturn);if(!canReturnToLane(g,index)){renderLanePanel(true);return;}
+ sendCmd({t:'returnScroll'});if(!laneReturn.begin(g,index))return;tip(F('ТП на базу, затем линия: ','TP to base, then lane: ')+laneName(g.c.map.gates[index].id),4);setBigMap(false);
 });
 
 let lastMinimapAt=-Infinity,lastMinimapGame:Game|null=null,lastShopHalf=3,lastMarkerDisplaySize=160,lastBastionMarkRadius=5;
@@ -3226,7 +3238,7 @@ function hud() {
     const tp=$('farmTP') as HTMLButtonElement;
     tp.hidden=!charges;tp.disabled=paused||!g.canReturnScroll();
     T('farmReturn',charges?F('Пешком','Walk'):F('К бастиону','To Bastion'));
-    T('farmTP',returning?(defenseReturn.active(g)?F(`К бою ${channel} с`,`To battle ${channel}s`):F(`ТП ${channel} с`,`TP ${channel}s`)):cd?F(`ТП ${cd} с`,`TP ${cd}s`):F(`ТП ×${charges}`,`TP ×${charges}`));
+    T('farmTP',returning?(laneReturn.active(g)?F(`К линии ${channel} с`,`To lane ${channel}s`):defenseReturn.active(g)?F(`К бою ${channel} с`,`To battle ${channel}s`):F(`ТП ${channel} с`,`TP ${channel}s`)):cd?F(`ТП ${cd} с`,`TP ${cd}s`):F(`ТП ×${charges}`,`TP ×${charges}`));
     const tpLabel=returning?F('Не двигайтесь: возврат к бастиону','Do not move: returning to Bastion'):cd?F(`Свиток готов через ${cd} с`,`Scroll ready in ${cd}s`):
       !g.canReturnScroll()?F('Возврат сейчас недоступен','Return currently unavailable'):F(`Вернуться за ${RETURN_CHANNEL} с, свитков ${charges}. Урон и движение прерывают возврат.`,`Return in ${RETURN_CHANNEL}s, ${charges} scrolls. Damage and movement interrupt return.`);
     if(!same('farm-tp-label',tpLabel)){tp.title=tpLabel;tp.setAttribute('aria-label',tpLabel);}
@@ -3312,7 +3324,7 @@ function hud() {
   scroll.hidden = g.state!=='playing' || !w.alive[h] || !!shopOpen || (!stock&&(!charges||g.inPlaza()||!farmStatus.hidden));
   scroll.disabled = paused||(stock?charges>=max||g.gold<price||!g.atShop(beltItem!.shop,true):!g.canReturnScroll());
   scroll.classList.toggle('restock',stock);
-  T('returnScroll',stock?(F('ТП ','TP ')+charges+'/'+max+(charges<max?'\n+'+price:'')):g.returnAt?'↩ …':cd?cd+F(' с','s'):F('ТП ','TP ')+charges);
+  T('returnScroll',stock?(F('ТП ','TP ')+charges+'/'+max+(charges<max?'\n+'+price:'')):g.returnAt?(laneReturn.active(g)?F('ТП → линия','TP → lane'):'↩ …'):cd?cd+F(' с','s'):F('ТП ','TP ')+charges);
   const returnLabel=stock?F(`Купить свиток за ${price} з. · запас ${charges}/${max}, без слота экипировки`,`Buy scroll for ${price} g · stock ${charges}/${max}, no gear slot`):g.returnAt?F('Возврат к бастиону начат','Returning to Bastion'):F(`Свиток возврата к бастиону, осталось ${charges}`,`Return scroll, ${charges} remaining`);
   if(!same('returnLabel',returnLabel)){scroll.setAttribute('aria-label',returnLabel);scroll.title=returnLabel;}
   const draught=$('manaDraught') as HTMLButtonElement,manaStock=g.manaDraughts(),manaBuy=g.inPlaza(),manaPrice=g.item(MANA_DRAUGHT)?.price??0,manaCD=Math.max(0,Math.ceil(g.itemCds[MANA_DRAUGHT]??0));
