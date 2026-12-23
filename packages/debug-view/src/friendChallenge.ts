@@ -1,8 +1,9 @@
 import {content,DIFFICULTY_IDS} from '@lb/content';
 import {EXPEDITION_ROUTES,emptyBonus,type ExpeditionRouteId,type ExpeditionRun} from '@lb/core';
+import {heroLeagueTrial} from './heroLeague';
 type DifficultyId=typeof DIFFICULTY_IDS[number];
 export const FRIEND_CHALLENGE_KEY='lb_friend_challenges_v1';
-export const FRIEND_CHALLENGE_LIMIT=50;
+export const FRIEND_CHALLENGE_LIMIT=100;
 export type FriendChallenge={version:1|2;hero:string;difficulty:DifficultyId;route:ExpeditionRouteId;seed:number};
 export type ChallengeScore={wave:number;won:boolean;wall:number;falls:number;ticks:number};
 export type ChallengeRecord={code:string;score:ChallengeScore;at:number};
@@ -75,6 +76,6 @@ export function recordChallenge(rows:ChallengeRecord[],code:string,score:Challen
  if(!parseChallenge(code)||!parseChallengeScore(score)||!integer(at,253402300799999))return rows;
  const prev=rows.find(r=>r.code===code);if(prev&&compareChallenge(prev.score,score)<=0)return rows;
  const merged=[{code,score,at},...rows.filter(r=>r.code!==code)].sort((a,b)=>b.at-a.at);
- const curated=merged.filter(r=>leagueTrial(r.code)),ordinary=merged.filter(r=>!leagueTrial(r.code));
+ const curated=merged.filter(r=>leagueTrial(r.code)||heroLeagueTrial(r.code)),ordinary=merged.filter(r=>!leagueTrial(r.code)&&!heroLeagueTrial(r.code));
  return [...curated,...ordinary.slice(0,FRIEND_CHALLENGE_LIMIT-curated.length)].sort((a,b)=>b.at-a.at);
 }

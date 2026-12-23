@@ -10,6 +10,7 @@ import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {AUTO_TRAIN_KEY,nextTrainingCommand} from './trainingGuide';
 import {planPermanentStats} from './permanentAllocation';
+import {HERO_LEAGUE_TRIALS,heroLeagueTrial,heroLeagueMedal,heroLeagueProgress} from './heroLeague';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
 import {guildJourney} from './guildJourney';
@@ -4548,6 +4549,7 @@ function friendParse(raw:string){
 function friendText(){
  T('friendChallengeTitle',F('Лига и друзья','League & friends'));T('friendChallengeClose',F('Закрыть','Close'));
  T('friendChallengeIntro',F('Отправьте ссылку другу: один герой, карта, сложность и одинаковые противники. Постоянные статы не влияют. Результаты сравниваются по ссылке, без глобального рейтинга.','Send a link to a friend: same hero, map, difficulty and enemy seed. Permanent stats do not apply. Compare results by link, not a global leaderboard.'));
+ T('challengeVersionLabel',F('Правила','Rules'));const options=($('challengeVersion') as HTMLSelectElement).options;options[0].textContent=F('v2 · баланс v21','v2 · balance v21');options[1].textContent=F('v1 · классика','v1 · classic');
  T('challengeHeroLabel',F('Герой','Hero'));T('challengeDiffLabel',F('Сложность','Difficulty'));T('challengeRouteLabel',F('Регион','Region'));T('challengeSeedLabel',F('Код боя','Battle seed'));
  T('challengeRandom',F('Новый код','New seed'));T('challengeCopy',F('Поделиться ссылкой','Share link'));T('challengeImportLabel',F('Ссылка или код друга','Friend link or code'));T('challengeLoad',F('Открыть испытание','Open challenge'));T('challengeStart',F('Начать бой','Start battle'));T('challengeResume',F('Продолжить сохранённое испытание','Resume saved challenge'));T('challengeResultCopy',F('Поделиться результатом','Share result'));
 }
@@ -4560,11 +4562,21 @@ function renderLeague(c:FriendChallenge|undefined,rows:ReturnType<typeof friendL
  Hh('leagueTrials',names.map((name,cup)=>'<h3>'+name+' · '+medals.slice(cup*4,cup*4+4).reduce<number>((a,b)=>a+b,0)+'/12</h3>'+LEAGUE_TRIALS.map((x,i)=>{if(x.cup!==cup)return '';const spec=parseChallenge(x.code)!;return '<button type="button" data-league="'+x.code+'" aria-pressed="'+(selected===x.code)+'"><span><b>'+escapeHtml(F(x.ru,x.en))+(spot===x.code?' <small class="spotlight">'+F('На этой неделе','This week')+'</small>':'')+'</b><small>'+escapeHtml(t(content.heroes[spec.hero].name)+' · '+routeName(spec.route)+' · '+t(content.difficulty[spec.difficulty].name))+'</small><small>'+F('Золото: Бастион ≥','Gold: Bastion ≥')+x.gold+'%</small></span><span data-medal="'+medals[i]+'">'+('★'.repeat(medals[i])+'☆'.repeat(3-medals[i]))+'<br>'+leagueMedalName(medals[i])+'</span></button>';}).join('')).join(''));
 }
 $('leagueTrials').onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-league]'),c=parseChallenge(b?.dataset.league);if(!c)return;friendOpponent=undefined;friendSet(c);($('leaguePanel') as HTMLDetailsElement).open=false;renderFriendChallenge();$('challengePreview').scrollIntoView({block:'nearest'});};
+function renderHeroLeague(c:FriendChallenge|undefined,rows:ReturnType<typeof friendLocal>){
+ const medals=heroLeagueProgress(rows),selected=c?challengeCode(c):'',stars=medals.reduce<number>((a,b)=>a+b,0);
+ T('heroLeagueTitle',F('Лига 22 героев','League of 22 heroes')+' · '+stars+'/66 ★');
+ T('heroLeagueIntro',F('Каждый герой — отдельный бой на новом балансе. Четыре кубка, шесть регионов. Бронза за 7 волн, серебро за победу, золото за сохранность Бастиона. Все доступны сразу и без срока.','One trial per hero on the new balance. Four cups, six regions. Bronze for 7 waves, silver for victory, gold for Bastion HP. All are available immediately without expiration.'));
+ Hh('heroLeagueTrials',DIFFICULTY_IDS.map(tier=>{const trials=HERO_LEAGUE_TRIALS.filter(x=>x.tier===tier),count=trials.reduce((n,x)=>n+heroLeagueMedal(x.code,rows.find(r=>r.code===x.code)?.score),0);
+ return '<h3>'+escapeHtml(t(content.difficulty[tier].name))+' · '+count+'/'+trials.length*3+' ★</h3>'+trials.map(x=>{const spec=parseChallenge(x.code)!,earned=heroLeagueMedal(x.code,rows.find(r=>r.code===x.code)?.score);
+ return '<button type="button" data-hero-league="'+x.code+'" aria-pressed="'+(selected===x.code)+'"><span><b>'+escapeHtml(t(content.heroes[spec.hero].name))+'</b><small>'+escapeHtml(routeName(spec.route))+' · '+F('Золото: Бастион ≥','Gold: Bastion ≥')+x.gold+'%</small></span><span data-medal="'+earned+'">'+('★'.repeat(earned)+'☆'.repeat(3-earned))+'<br>'+leagueMedalName(earned)+'</span></button>';}).join('');}).join(''));
+}
+$('heroLeagueTrials').onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-hero-league]'),c=parseChallenge(b?.dataset.heroLeague);if(!c)return;friendOpponent=undefined;friendSet(c);($('heroLeaguePanel') as HTMLDetailsElement).open=false;renderFriendChallenge();$('challengePreview').scrollIntoView({block:'nearest'});};
 function renderFriendChallenge(){
- friendText();const c=friendFields(),saved=savedRun(true,true),rows=friendLocal();renderLeague(c,rows);
+ friendText();const c=friendFields(),saved=savedRun(true,true),rows=friendLocal();renderLeague(c,rows);renderHeroLeague(c,rows);
  T('challengePreview',c?F(`${t(content.heroes[c.hero].name)} · ${routeName(c.route)} · ${t(content.difficulty[c.difficulty].name)} · 10 волн. Нулевые постоянные бонусы.`,`${t(content.heroes[c.hero].name)} · ${routeName(c.route)} · ${t(content.difficulty[c.difficulty].name)} · 10 waves. Zero permanent bonuses.`):F('Укажите корректный код испытания.','Enter a valid challenge seed.'));
  if(c)$('challengePreview').textContent+=' · '+(c.version===2?F('Баланс героев v21','Hero balance v21'):F('Классические правила v1','Classic v1 rules'));
  const trial=c?leagueTrial(challengeCode(c)):undefined;if(trial)$('challengePreview').textContent+=' · '+F(trial.ru,trial.en)+' · '+F('Золото: победа и Бастион ≥','Gold: victory and Bastion ≥')+trial.gold+'%';
+ const heroTrial=c?heroLeagueTrial(challengeCode(c)):undefined;if(heroTrial)$('challengePreview').textContent+=' · '+F('Лига 22 героев · Золото: победа и Бастион ≥','League of 22 heroes · Gold: victory and Bastion ≥')+heroTrial.gold+'%';
  const old=c?rows.find(x=>x.code===challengeCode(c)):undefined,r=friendOpponent&&c&&challengeCode(friendOpponent.challenge)===challengeCode(c)?friendOpponent:undefined;
  const comparison=[old?F('Личный рекорд: ','Personal best: ')+friendScore(old.score):'',r?F('Результат друга (со слов игрока): ','Friend result (self-reported): ')+friendScore(r.score):'',old&&r?(compareChallenge(old.score,r.score)<0?F('Ваш результат лучше.','Your result is better.'):compareChallenge(old.score,r.score)>0?F('Результат друга лучше.','Your friend scored better.'):F('Ничья.','Tie.')):''].filter(Boolean);
  T('challengeComparison',comparison.join('\n'));$('challengeComparison').style.whiteSpace='pre-line';$('challengeResume').hidden=!saved;
@@ -4574,7 +4586,7 @@ function renderFriendChallenge(){
 function openFriendChallenge(c?:FriendChallenge){
  const h=$('challengeHero') as HTMLSelectElement,d=$('challengeDiff') as HTMLSelectElement,r=$('challengeRoute') as HTMLSelectElement;
  if(!h.options.length){h.innerHTML=Object.entries(content.heroes).map(([id,v])=>'<option value="'+id+'">'+escapeHtml(t(v.name))+'</option>').join('');d.innerHTML=DIFFICULTY_IDS.map(id=>'<option value="'+id+'">'+escapeHtml(t(content.difficulty[id].name))+'</option>').join('');r.innerHTML=EXPEDITION_ROUTES.map(x=>'<option value="'+x.id+'">'+escapeHtml(routeName(x.id))+'</option>').join('');}
- ($('leaguePanel') as HTMLDetailsElement).open=!c;if(c)friendSet(c);else if(!friendFields())friendSet({version:2,hero:'mage',difficulty:'normal',route:'meadow',seed:friendRandom()});
+ ($('leaguePanel') as HTMLDetailsElement).open=false;($('heroLeaguePanel') as HTMLDetailsElement).open=!c;if(c)friendSet(c);else if(!friendFields())friendSet({version:2,hero:'mage',difficulty:'normal',route:'meadow',seed:friendRandom()});
  T('challengeMessage','');$('friendChallengeOv').hidden=false;$('start').inert=true;renderFriendChallenge();$('friendChallengeClose').focus();
 }
 function closeFriendChallenge(){ $('friendChallengeOv').hidden=true;$('start').inert=false;$('friendChallengeBtn').focus(); }
@@ -4590,7 +4602,7 @@ function finishFriendChallenge(g:Game,won:boolean){
  for(const id of ['endStory','endContract','endRoute','endGrand','endGuildPatrol','endFeats','nextMap','retryChapter'])$(id).hidden=true;
  $('endT').textContent=won?F('Испытание выиграно!','Challenge won!'):F('Испытание завершено','Challenge finished');
  $('endHero').innerHTML=(previews[c.hero]?'<img src="'+previews[c.hero]+'" alt="">':'')+'<span><b>'+escapeHtml(t(content.heroes[c.hero].name))+'</b><small>'+escapeHtml(routeName(c.route))+'</small></span>';
- const league=leagueTrial(challengeCode(c)),leagueEarned=league?F(league.ru,league.en)+' · '+leagueMedalName(leagueMedal(league.code,score))+' · ':'';
+ const league=leagueTrial(challengeCode(c)),heroTrial=heroLeagueTrial(challengeCode(c)),leagueEarned=league?F(league.ru,league.en)+' · '+leagueMedalName(leagueMedal(league.code,score))+' · ':heroTrial?F('Лига 22 героев','League of 22 heroes')+' · '+leagueMedalName(heroLeagueMedal(heroTrial.code,score))+' · ':'';
  T('endChallengeText',leagueEarned+friendScore(score)+' · '+(!saved?F('Не удалось сохранить; поделитесь ссылкой','Could not save; share your result link'):!canPersistRun()?F('Только в этой вкладке','Only in this tab'):updated!==rows?F('Личный рекорд','Personal best'):F('Личный рекорд не улучшен','Personal best unchanged')));
  $('endChallenge').hidden=false;$('challengeResultCopy').textContent=F('Поделиться результатом','Share result');$('endS').innerHTML='';
  renderBattleReview(g,won);$('again').textContent=F('К испытаниям','Back to challenges');$('again').classList.add('go');$('end').hidden=false;bannerT=0;$('banner').style.opacity='0';
