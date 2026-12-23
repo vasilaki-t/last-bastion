@@ -177,3 +177,14 @@ it('preserves a real arena turn history on another device without duplicating cu
  const local=freshArena();local.heroes.warrior=duelTurn('warrior',beginDuel('warrior',local.heroes.warrior),'guard');b.put(ARENA_KEY,local);
  expect(applyBackup(b,planBackup(b,backup))).toBe('ok');expect(readArena(b.getItem(ARENA_KEY)).heroes.warrior.fight?.turns?.[0].action).toBe('guard');
 });
+
+it('transfers completed arena archives with the coherent selected build and does not add coins',()=>{
+ const a=new Mem(),b=new Mem(),state=freshArena(),p=beginDuel('warrior',state.heroes.warrior);
+ const finish=duelTurn('warrior',{...p,fight:{...p.fight!,p:2,e:3,enemyHp:1}},'quick');
+ state.heroes.warrior=beginDuel('warrior',finish,0);a.put(ARENA_KEY,state);
+ const backup=readBackup(JSON.stringify(exportBackup(a,55).backup))!;
+ expect(applyBackup(b,planBackup(b,backup))).toBe('ok');
+ const restored=readArena(b.getItem(ARENA_KEY)).heroes.warrior;
+ expect(restored.archive).toEqual(state.heroes.warrior.archive);expect(restored.fight).toEqual(state.heroes.warrior.fight);
+ expect(restored.coins).toBe(finish.coins);expect(planBackup(b,backup).changes).toEqual([]);
+});

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { ARENA_HEROES, ARENA_ENEMIES, ARENA_CUPS, arenaCupXp, beginCup, combatStats, MASTERY_UNLOCK, allowed, beginDuel, canAim, duelTurn, freshArena, incoming, purchaseGear, readArena,
-  arenaOwns, ARENA_TURN_LIMIT, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
+  arenaOwns, ARENA_TURN_LIMIT, ARENA_ARCHIVE_LIMIT, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
 
 it('does not spend or change state for illegal moves, and previews the actual enemy turn', () => {
   const p = beginDuel('warrior',freshArena().heroes.warrior);
@@ -258,4 +258,21 @@ it('records a real aimed cell only after a legal Lera skill, no reward or invali
  expect(duelTurn('lera',p,'skill',99)).toBe(p);
  const a=duelTurn('lera',p,'skill',3);expect(a.fight?.turns?.[0]).toMatchObject({action:'skill',cell:3,round:1});expect(a.coins).toBe(p.coins);
  state.heroes.lera=a;expect(readArena(JSON.stringify(state)).heroes.lera.fight).toEqual(a.fight);
+});
+
+it('keeps the last three completed fights when a new duel replaces them, without granting awards twice',()=>{
+ const state=freshArena();let p=beginDuel('warrior',state.heroes.warrior);
+ for(let i=0;i<5;i++){
+  const prior=p; p=duelTurn('warrior',{...p,fight:{...p.fight!,p:2,e:3,enemyHp:1}},'quick');
+  expect(p.fight?.status).toBe('won');const finished=p.fight!,coins=p.coins,xp=p.xp;
+  expect(duelTurn('warrior',p,'quick')).toBe(p);
+  p=beginDuel('warrior',p,0);
+  expect(p.archive?.at(-1)).toMatchObject({opponent:0,mode:i===0?'ladder':'practice',status:'won',rounds:finished.round,turns:finished.turns});
+  expect(p.archive?.length).toBe(Math.min(i+1,ARENA_ARCHIVE_LIMIT));
+  expect(p.coins).toBe(coins);expect(p.xp).toBe(xp);expect(p.fight?.turns).toBeUndefined();
+  expect(prior.archive?.length??0).toBe(Math.min(i,ARENA_ARCHIVE_LIMIT));
+ }
+ state.heroes.warrior=p;expect(readArena(JSON.stringify(state)).heroes.warrior.archive).toEqual(p.archive);
+ const bad=JSON.parse(JSON.stringify(state));bad.heroes.warrior.archive[0].final.enemyHp=1;
+ const clean=readArena(JSON.stringify(bad)).heroes.warrior;expect(clean.archive).toHaveLength(2);expect(clean.fight).toEqual(p.fight);expect(clean.coins).toBe(p.coins);
 });

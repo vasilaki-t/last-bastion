@@ -1,5 +1,5 @@
 import { ARENA_KEY, ARENA_HEROES, ARENA_ENEMIES, ARENA_GEAR, ARENA_CUPS, ARENA_GAUNTLET, beginGauntlet, advanceGauntlet, gauntletPending, abandonGauntlet, arenaCup, arenaTotalXp, beginCup, MASTERY_UNLOCK, readArena, combatStats, beginDuel, purchaseGear,
-  duelTurn, allowed, canAim, incoming, opponentIndex, arenaDivision, arenaOwns, gearUnlock, expandedStyle, arenaGroup, type ArenaGroup, type ArenaHero, type ArenaAction, type GearId, type Fight } from './arena';
+  duelTurn, allowed, canAim, incoming, opponentIndex, arenaDivision, arenaOwns, gearUnlock, expandedStyle, arenaGroup, type ArenaGroup, type ArenaHero, type ArenaAction, type GearId, type Fight, type ArenaArchivedDuel } from './arena';
 
 import { getLocale, t } from './localization';
 import { itemIcon } from './itemIcons';
@@ -34,11 +34,16 @@ const gearText = (g:typeof ARENA_GEAR[number]) => {
  const en=getLocale()==='en';
  return [g.damage?'+ '+g.damage+(en?' damage':' урон'):'',g.hp?'+ '+g.hp+(en?' HP':' ОЗ'):'',g.stamina?'+ '+g.stamina+(en?' stamina':' выносливость'):''].filter(Boolean).join(' · ');
 };
-function arenaTurnHistory(f:Fight|undefined|null,open:boolean){
+function arenaTurnHistory(f:Pick<Fight,'turns'>|undefined|null,open:boolean,archived=false){
  const turns=f?.turns;if(!turns?.length)return '';
  const en=getLocale()==='en',names:Record<ArenaAction,string>=en?{advance:'Advance',retreat:'Retreat',quick:'Quick strike',heavy:'Heavy strike',guard:'Guard',skill:'Skill'}:{advance:'Вперёд',retreat:'Назад',quick:'Быстрый удар',heavy:'Тяжёлый удар',guard:'Защита',skill:'Умение'};
- const delta=(before:number,after:number)=>before+' → '+after,rows=[...turns].reverse().map(r=>'<article data-ar-turn="'+r.round+'"><b>'+ (en?'Turn ':'Ход ')+r.round+' · '+names[r.action]+(r.cell===undefined?'':(en?' · cell ':' · клетка ')+(r.cell+1))+'</b><small>'+(en?'Enemy intent: ':'Намерение врага: ')+names[r.intent]+'</small><small>'+(en?'Your HP ':'Твои ОЗ ')+delta(r.before.hp,r.after.hp)+' · '+(en?'Enemy HP ':'ОЗ врага ')+delta(r.before.enemyHp,r.after.enemyHp)+'</small><small>'+(en?'Stamina ':'Силы ')+delta(r.before.stamina,r.after.stamina)+' · '+(en?'Distance ':'Дистанция ')+delta(r.before.gap,r.after.gap)+'</small><small>'+escape(arenaLog(r.log))+'</small></article>').join('');
+ const delta=(before:number,after:number)=>before+' → '+after,rows=[...turns].reverse().map(r=>'<article '+(archived?'data-ar-archive-turn':'data-ar-turn')+'="'+r.round+'"><b>'+ (en?'Turn ':'Ход ')+r.round+' · '+names[r.action]+(r.cell===undefined?'':(en?' · cell ':' · клетка ')+(r.cell+1))+'</b><small>'+(en?'Enemy intent: ':'Намерение врага: ')+names[r.intent]+'</small><small>'+(en?'Your HP ':'Твои ОЗ ')+delta(r.before.hp,r.after.hp)+' · '+(en?'Enemy HP ':'ОЗ врага ')+delta(r.before.enemyHp,r.after.enemyHp)+'</small><small>'+(en?'Stamina ':'Силы ')+delta(r.before.stamina,r.after.stamina)+' · '+(en?'Distance ':'Дистанция ')+delta(r.before.gap,r.after.gap)+'</small><small>'+escape(arenaLog(r.log))+'</small></article>').join('');
  return '<details class="ar-turn-history" '+(open?'open':'')+'><summary>'+(en?'Last turns':'Последние ходы')+' · '+turns.length+'</summary>'+rows+'</details>';
+}
+function arenaArchive(entries:readonly ArenaArchivedDuel[]|undefined,open:boolean){
+ if(!entries?.length)return '';
+ const en=getLocale()==='en',result={won:en?'Victory':'Победа',lost:en?'Defeat':'Поражение',draw:en?'Draw':'Ничья'},modes={ladder:en?'Ladder':'Турнир',practice:en?'Practice':'Тренировка',cup:en?'Cup':'Кубок',gauntlet:en?'Endurance':'Выносливость'};
+ return '<details class="ar-archive" '+(open?'open':'')+'><summary>'+(en?'Previous duels':'Предыдущие дуэли')+' · '+entries.length+'</summary>'+[...entries].reverse().map((r,i)=>'<section data-ar-archive="'+i+'"><b>'+escape(enemyName(r.opponent))+' · '+result[r.status]+'</b><small>'+modes[r.mode]+(r.cup?' · '+escape(en?arenaCup(r.cup)!.en:arenaCup(r.cup)!.ru):r.stage===undefined?'':' · '+(r.stage+1)+'/3')+' · '+r.rounds+(en?' turns':' ходов')+' · '+(en?'HP ':'ОЗ ')+r.final.hp+'</small>'+arenaTurnHistory(r,false,true)+'</section>').join('')+'</details>';
 }
 export function installArena(root:HTMLElement, openButton:HTMLButtonElement, menu:HTMLElement, art:Record<string,string>, campaignXp: (hero:ArenaHero)=>number = ()=>0, onChanged:()=>void = ()=>{}, onDuel:(hero:ArenaHero,opponent:number,won:boolean,id:string)=>void = ()=>{}) {
   const read = () => { try { return localStorage.getItem(ARENA_KEY); } catch { return null; } };
@@ -47,7 +52,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
   const persist=()=>{try{localStorage.setItem(ARENA_KEY,JSON.stringify(profile));unavailable=false;}catch{unavailable=true;}};
   const portrait=(key:string, cls='')=>art[key]?'<img class="'+cls+'" src="'+escape(art[key])+'" alt="">':'';
   function render(keepFocus?:string) {
-    const turnsOpen=root.querySelector<HTMLDetailsElement>('.ar-turn-history')?.open??false;
+    const turnsOpen=root.querySelector<HTMLDetailsElement>('.ar-turn-history:not(.ar-archive .ar-turn-history)')?.open??false,archiveOpen=root.querySelector<HTMLDetailsElement>('.ar-archive')?.open??false;
     const id=profile.hero, p=profile.heroes[id], h=ARENA_HEROES[id], f=p.fight, active=f?.status==='active', pending=gauntletPending(p);
     const slot=opponentIndex(p),rival=ARENA_ENEMIES[slot],cup=arenaCup(f?.cup),stats=combatStats(id,p,undefined,pending||active&&!!f?.gauntlet);
     const skill=skillName(id,p.alt), skillTip=skillHint(id,p.alt), effect=expandedStyle(id,p.alt)?.effect, extra=campaignXp(id), total=arenaTotalXp(p)+extra;
@@ -199,7 +204,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       }
       #arena .ar-practice{padding:10px 12px;background:#291e16;border:1px solid #725231;border-radius:9px}
       #arena .ar-practice summary{cursor:pointer}
-      #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}#arena .ar-turn-history{margin:8px 0;border:1px solid #786452;border-radius:9px;background:#28231f;padding:8px;text-align:left}#arena .ar-turn-history summary{cursor:pointer;min-height:34px;align-content:center;color:#f1dbad;font-weight:700}#arena .ar-turn-history article{border-top:1px solid #6e5d4a;padding:6px 0;font-size:12px}#arena .ar-turn-history article b,#arena .ar-turn-history article small{display:block;line-height:1.4}
+      #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}#arena .ar-turn-history{margin:8px 0;border:1px solid #786452;border-radius:9px;background:#28231f;padding:8px;text-align:left}#arena .ar-turn-history summary{cursor:pointer;min-height:34px;align-content:center;color:#f1dbad;font-weight:700}#arena .ar-turn-history article{border-top:1px solid #6e5d4a;padding:6px 0;font-size:12px}#arena .ar-turn-history article b,#arena .ar-turn-history article small{display:block;line-height:1.4}#arena .ar-archive{border:1px solid #746348;background:#29251f;border-radius:9px;padding:8px;margin:8px 0;text-align:left}#arena .ar-archive summary{cursor:pointer;min-height:34px;align-content:center;color:#f1dbad;font-weight:700}#arena .ar-archive>section{border-top:1px solid #746348;padding:7px 0}#arena .ar-archive>section>b,#arena .ar-archive>section>small{display:block}
       @media(max-height:600px) {#arena .ar-fight{gap:5px} #arena .ar-fight .ar-cell{min-height:36px;height:clamp(36px,12vw,52px)}}
       /* Tall phones: give the battlefield space and put combat actions within thumb reach. */
       @media(orientation:portrait) and (min-height:680px) and (min-width:360px){
@@ -259,7 +264,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         ${total>=MASTERY_UNLOCK?`<button type="button" data-ar="style" ${active||pending?'disabled':''} title="${skillTip}">${getLocale()==='en'?'Style':'Стиль'}: ${t(skill)}</button>`:'<small>На 100 откроется второй стиль</small>'}</div>` : ''}
       ${!active && !pending && total>=MASTERY_UNLOCK ? '<p class="ar-notice">Доступны два стиля. Нажми «Стиль», чтобы сменить приём до дуэли.</p>' : ''}
       ${unavailable?'<p class="ar-notice" role="status">Браузер не даёт сохранить прогресс. Не закрывай вкладку.</p>':''}
-      ${screen}${arenaTurnHistory(f,turnsOpen)}</div>`;
+      ${screen}${arenaTurnHistory(f,turnsOpen)}${arenaArchive(p.archive,archiveOpen)}</div>`;
     if(keepFocus?.startsWith('hero:'))root.querySelector<HTMLElement>('.ar-roster-detail summary')?.focus({preventScroll:true});
     else if (keepFocus) root.querySelector<HTMLElement>(`[data-ar="${keepFocus}"]:not([disabled])`)?.focus({preventScroll:true});
   }
