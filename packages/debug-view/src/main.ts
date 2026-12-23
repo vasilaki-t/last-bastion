@@ -1,3 +1,4 @@
+import {storyControlAction,sameStoryAction,type StoryControl,type StoryAction} from './storyControl';
 import {contractFollowup,contractNext,type ContractNext} from './contractGuide';
 import {DefenseReturnIntent,defenseCanReturn,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
@@ -4296,6 +4297,32 @@ for(const key of ['boss','support'] as const){
   groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.id});
  });
 }
+const storyControls:Record<StoryControl,string>={healer:'fifthGoHealer',intercept:'fifthIntercept',guard:'fifthGoGuard',siege:'fifthTargetSiege'};
+type StoryPress={game:Game;action:StoryAction|null};
+const storyRendered=new Map<StoryControl,StoryPress>(),storyPressed=new Map<StoryControl,StoryPress>();
+function bindStoryControl(key:StoryControl){
+ const el=$(storyControls[key]);
+ el.addEventListener('pointerdown',()=>{
+   const shown=storyRendered.get(key);storyPressed.delete(key);
+   if(shown&&!el.hidden)storyPressed.set(key,shown);
+ });
+ el.addEventListener('pointercancel',()=>storyPressed.delete(key));
+ el.addEventListener('click',e=>{
+   const pressed=storyPressed.get(key),shown=storyRendered.get(key);storyPressed.delete(key);
+   const b=fifth,g=game;
+   if(!b||!g||b.g!==g||paused||shopOpen||mapExpanded||el.hidden||!shown||shown.game!==g)return;
+   const fresh=storyControlAction(b,key);
+   // A fresh keyboard activation needs no pointer-down. Physical clicks do:
+   // the label and target must still describe the same action on release.
+   if(!sameStoryAction(shown.action,fresh)||e.detail>0&&(!pressed||pressed.game!==g||!sameStoryAction(pressed.action,fresh))){
+     tip(F('Цель изменилась. Нажми ещё раз.','Target changed. Tap again.'),1.5);return;
+   }
+   if(!fresh)return;
+   if('target' in fresh){groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.target.id});}
+   else goStoryObjective(fresh.point,key==='healer'?b.optionalHealer??undefined:undefined);
+ });
+}
+for(const key of Object.keys(storyControls) as StoryControl[])bindStoryControl(key);
 function renderFifthHud(b:FifthBattle){
   $('fifthStorageWarning').hidden=!fifthStorageLimited||b.practice||detachedStoryStage!==null;
   T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
@@ -4459,6 +4486,9 @@ function renderFifthHud(b:FifthBattle){
   T('fifthGoSmith',F('К кузнецу','Move to blacksmith'));
   $('fifthGoHealer').hidden=!healer;
   T('fifthGoHealer',healer?.target?F('Атаковать стража лекаря','Attack healer guard'):healer?.remaining?F('К лекарю','Move to healer'):F('Спасти лекаря','Rescue healer'));
+  for(const key of Object.keys(storyControls) as StoryControl[]){
+    storyRendered.set(key,{game:b.g,action:$(storyControls[key]).hidden?null:storyControlAction(b,key)});
+  }
   $('fifthEvac').hidden=!b.bonusActive&&(stage!==0||(!b.supports()&&b.clock>105));
   T('fifthEvac',b.bonusActive?F('Уйти без звезды','Leave without the star'):b.supports()?(b.checkpoint.guided?(compactJourney?F('К награде','Reward'):F('Забрать награду','Claim reward')):(compactJourney?F('Эвакуация','Evacuate'):F('Увести спасённых','Evacuate survivors'))):F('Отступить без спасённых','Retreat without rescues'));
 }
@@ -4777,18 +4807,8 @@ $('fifthLearn').onclick=()=>{
   if(!skill||(quickLearnGame===g&&quickLearnTick===g.tick))return;
   quickLearnGame=g;quickLearnTick=g.tick;sendCmd({t:'learn',key:skill});
 };
-$('fifthGoGuard').onclick=()=>{
-  if(!fifth||paused||shopOpen)return;
-  const target=fifth.openingGuard;if(target){shopWant=null;sendCmd({t:'attack',target:target.id});}
-};
 $('fifthFirstCast').onclick=()=>{if(fifth?.openingGuard&&!paused&&!shopOpen&&!$('fifthFirstCast').hidden)cast('Q');};
 $('fifthGoSmith').onclick=()=>{const smith=fifth?.openingSmith;if(smith)goStoryObjective(smith);};
-$('fifthGoHealer').onclick=()=>{
-  const rescue=fifth?.healerRescue;
-  if(!fifth||!rescue||paused||shopOpen)return;
-  if(rescue.target){groundGuide=null;shopWant=null;sendCmd({t:'attack',target:rescue.target.id});}
-  else goStoryObjective(rescue.point,fifth.optionalHealer??undefined);
-};
 $('fifthGoWard').onclick=()=>{
   const ward=fifth?.wardStatus;
   if(!ward?.eligible||ward.guards||ward.nearby||paused||shopOpen||dodgeWarning(fifth!.g))return;
@@ -4808,17 +4828,6 @@ $('fifthCatchWagon').onclick=()=>{
 $('fifthCallAttack').onclick=()=>{
   if(paused||shopOpen||!fifth||!fifth.pullFerryAmbush()&&!fifth.callIncomingAttack())return;
   renderFifthHud(fifth);
-};
-$('fifthTargetSiege').onclick=()=>{
-  if(paused||shopOpen||!fifth||$('fifthTargetSiege').hidden)return;
-  const siege=fifth.defenseSiege;
-  if(siege){shopWant=null;sendCmd({t:'attack',target:siege.id});}
-};
-$('fifthIntercept').onclick=()=>{
-  if(!fifth||paused||shopOpen)return;
-  const point=fifth.defenseWarning,target=fifth.firstDefenseTarget;
-  if(point)goStoryObjective(point);
-  else if(target){shopWant=null;groundGuide=null;sendCmd({t:'attack',target:target.id});}
 };
 $('fifthSkipGuide').onclick=()=>{fifth?.startOpeningCountdown();if(fifth)renderFifthHud(fifth);};
 $('fifthEvac').onclick=()=>{
