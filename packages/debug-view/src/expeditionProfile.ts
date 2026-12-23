@@ -25,7 +25,11 @@ export function readRegionalContractMedals(raw:unknown,global:ContractMedals):Re
   if(Object.keys(medals).length)out[route]=medals;
  }return out;
 }
-export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; regionalMedals?:RegionalContractMedals; routes?:RouteRecords; style?:EquipmentStyle;feats?:HeroFeatMedals;trophies?:TitanTrophies};
+export const LOADOUT_SLOTS=[0,1,2] as const;
+export type LoadoutSlot=typeof LOADOUT_SLOTS[number];
+export type HeroLoadout={bonus:ExpeditionBonus;style:EquipmentStyle;at:number};
+export type HeroLoadouts=Partial<Record<LoadoutSlot,HeroLoadout>>;
+export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; regionalMedals?:RegionalContractMedals; routes?:RouteRecords; style?:EquipmentStyle;feats?:HeroFeatMedals;trophies?:TitanTrophies;loadouts?:HeroLoadouts};
 export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>; codex?:string[]};
 export const emptyExpedition=():ExpeditionProfile=>({version:1,heroes:{}});
 export const heroBuild=(p:ExpeditionProfile,id:string):ExpeditionHero=>Object.prototype.hasOwnProperty.call(p.heroes,id)?p.heroes[id]!:{xp:0,bonus:emptyBonus(),claims:{}};
@@ -42,6 +46,17 @@ export function awardCodex(p:ExpeditionProfile,defeated:readonly string[]):Exped
  const ids=readCodex([...(p.codex??[]),...defeated]);if(ids.length===(p.codex?.length??0))return p;
  return {...p,codex:ids};
 }
+/** A slot contains only a legal allocation and purchase style, never XP or inventory. */
+export function readHeroLoadouts(raw:unknown,budget:number):HeroLoadouts{
+ const result:HeroLoadouts={};if(!raw||typeof raw!=='object'||Array.isArray(raw))return result;
+ for(const slot of LOADOUT_SLOTS){
+  const r=(raw as Record<number,unknown>)[slot];if(!r||typeof r!=='object')continue;
+  const {bonus,style,at}=r as Partial<HeroLoadout>,validStyle=readEquipmentStyle(style);
+  if(!validStyle||typeof at!=='number'||!Number.isSafeInteger(at)||at<0||at>253402300799999||!bonus||typeof bonus!=='object'||!STAT_KEYS.every(k=>Number.isInteger(bonus[k])&&bonus[k]>=0&&bonus[k]<=EXPEDITION_STAT_CAP)||STAT_KEYS.reduce((n,k)=>n+bonus[k],0)>budget)continue;
+  result[slot]={bonus:readBonus(bonus,budget),style:validStyle,at};
+ }
+ return result;
+}
 export function parseExpedition(text:string|null):ExpeditionProfile|null {
   if(!text||text.length>800_000)return null;
   try{
@@ -53,8 +68,8 @@ export function parseExpedition(text:string|null):ExpeditionProfile|null {
       if(h.claims&&typeof h.claims==='object')for(const [key,v] of Object.entries(h.claims).slice(-MAX_RUNS)) {
         if(/^[a-z0-9]{8,36}$/.test(key)&&typeof v==='number'&&Number.isInteger(v)&&v>0&&v<8)claims[key]=v;
       }
-      const medals=readContractMedals(h.medals),routes=readRouteRecords(h.routes),style=readEquipmentStyle(h.style),feats=featMedals(h.feats),trophies=readTitanTrophies(h.trophies),regionalMedals=readRegionalContractMedals(h.regionalMedals,medals);
-      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{}),...(Object.keys(regionalMedals).length?{regionalMedals}:{}),...(Object.keys(routes).length?{routes}:{}),...(style?{style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{})};
+      const medals=readContractMedals(h.medals),routes=readRouteRecords(h.routes),style=readEquipmentStyle(h.style),feats=featMedals(h.feats),trophies=readTitanTrophies(h.trophies),regionalMedals=readRegionalContractMedals(h.regionalMedals,medals),loadouts=readHeroLoadouts(h.loadouts,points(h.xp));
+      p.heroes[id]={xp:h.xp,bonus:readBonus(h.bonus,points(h.xp)),claims,...(contractSeals(medals)?{medals}:{}),...(Object.keys(regionalMedals).length?{regionalMedals}:{}),...(Object.keys(routes).length?{routes}:{}),...(style?{style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{}),...(Object.keys(loadouts).length?{loadouts}:{})};
     }
     return p;
   }catch{return null;}
@@ -62,6 +77,16 @@ export function parseExpedition(text:string|null):ExpeditionProfile|null {
 
 function withHero(p:ExpeditionProfile,id:string,h:ExpeditionHero):ExpeditionProfile {
   return {...p,heroes:{...p.heroes,[id]:h}};
+}
+export function saveHeroLoadout(p:ExpeditionProfile,id:string,slot:LoadoutSlot,at:number){
+ if(!names.includes(id)||!LOADOUT_SLOTS.includes(slot)||!Number.isSafeInteger(at)||at<0||at>253402300799999)return p;
+ const h=heroBuild(p,id),bonus=readBonus(h.bonus,points(h.xp)),style=h.style??'balanced';
+ return withHero(p,id,{...h,loadouts:{...h.loadouts,[slot]:{bonus,style,at}}});
+}
+export function applyHeroLoadout(p:ExpeditionProfile,id:string,slot:LoadoutSlot){
+ if(!names.includes(id)||!LOADOUT_SLOTS.includes(slot))return p;
+ const h=heroBuild(p,id),saved=readHeroLoadouts(h.loadouts,points(h.xp))[slot];if(!saved)return p;
+ return withHero(p,id,{...h,bonus:{...saved.bonus},style:saved.style});
 }
 export function changeEquipmentStyle(p:ExpeditionProfile,id:string,style:EquipmentStyle){
  if(!names.includes(id)||!readEquipmentStyle(style))return p;
@@ -99,10 +124,11 @@ export function mergeExpedition(a:ExpeditionProfile,b:ExpeditionProfile):Expedit
     const routes:RouteRecords={};for(const {id:key} of EXPEDITION_ROUTES){const best=Math.max(src.routes?.[key]??0,own.routes?.[key]??0);if(best)routes[key]=best as 1|2|3|4;}
     const feats:HeroFeatMedals={};for(const key of ['signature','counter'] as const){const n=Math.max(src.feats?.[key]??0,own.feats?.[key]??0);if(n)feats[key]=n as ContractTier;}
     const trophies=mergeTitanTrophies(own.trophies??{},src.trophies??{});
+    const loadouts:HeroLoadouts={...own.loadouts};for(const slot of LOADOUT_SLOTS){const a=own.loadouts?.[slot],b=src.loadouts?.[slot];if(b&&(!a||b.at>a.at))loadouts[slot]=b;}
     const regionalMedals:RegionalContractMedals={};
     for(const {id:route} of EXPEDITION_ROUTES){const row:ContractMedals={};for(const id of CONTRACT_IDS){const n=Math.max(own.regionalMedals?.[route]?.[id]??0,src.regionalMedals?.[route]?.[id]??0);if(n&&regionalContractEligible(route,id)&&n<=(medals[id]??0))row[id]=n as ContractTier;}if(Object.keys(row).length)regionalMedals[route]=row;}
 
-    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(regionalMedals).length?{regionalMedals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{})});
+    out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(regionalMedals).length?{regionalMedals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{}),...(Object.keys(feats).length?{feats}:{}),...(Object.keys(trophies).length?{trophies}:{}),...(Object.keys(loadouts).length?{loadouts}:{})});
   }
   return awardCodex(out,b.codex??[]);
 }

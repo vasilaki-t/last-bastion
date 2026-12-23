@@ -61,7 +61,7 @@ import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, pickPassPrep, type QuickBuyChoice } from './quickBuy';
-import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, regionalContractEligible,regionalContractCount,regionalContractTotal, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex,awardTitanTrophies } from './expeditionProfile';
+import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, LOADOUT_SLOTS, saveHeroLoadout, applyHeroLoadout, type LoadoutSlot, awardExpedition, awardContract, regionalContractEligible,regionalContractCount,regionalContractTotal, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex,awardTitanTrophies } from './expeditionProfile';
 import {codexEntries,codexRole,codexAdvice,codexRoster} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP,TITAN_TRIAL_XP,TITAN_SEAL_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
@@ -3661,6 +3661,11 @@ function renderRealm(){
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+F('С учётом постоянных характеристик. ','Includes permanent attributes. ')+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
+  const savedSlots=h.loadouts??{},blocked=!!savedRun(true);
+  $('realmSavedLoadouts').innerHTML='<summary>'+F('Мои сборки · ','My builds · ')+Object.keys(savedSlots).length+'/3</summary><small>'+F('Сохраняются только распределённые очки и стиль покупок. Вещи и золото не добавляются.','Only allocated points and purchase style are saved. No items or gold are added.')+'</small>'+LOADOUT_SLOTS.map(slot=>{
+    const x=savedSlots[slot],same=!!x&&x.style===style&&STAT_KEYS.every(k=>x.bonus[k]===h.bonus[k]);
+    return '<article data-loadout-slot="'+slot+'"><b>'+F('Сборка ','Build ')+(slot+1)+(same?' · '+F('выбрана','selected'):'')+'</b><small>'+escapeHtml(x?equipmentStyleName(x.style)+' · '+STAT_KEYS.map(k=>F(labels[k],k==='str'?'STR':k==='agi'?'AGI':'INT')+' +'+x.bonus[k]).join(' · '):F('Пустой слот','Empty slot'))+'</small><div><button type="button" data-loadout-save="'+slot+'" '+(blocked?'disabled':'')+'>'+F(x?'Перезаписать':'Сохранить',x?'Overwrite':'Save')+'</button><button type="button" data-loadout-apply="'+slot+'" '+(blocked||!x||same?'disabled':'')+'>'+F('Выбрать','Apply')+'</button></div></article>';
+  }).join('')+(blocked?'<small>'+F('Заверши или продолжи сохранённый поход перед изменением сборки.','Finish or resume the saved expedition before changing builds.')+'</small>':'');
   renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderTitanTrophies(realmHero.value,p);renderRealmWorld();renderGrandJourney();renderGuildPatrol();
 }
 // A local, linked campaign of actual expedition victories. Normal runs never
@@ -3790,6 +3795,18 @@ $('realmLoadouts').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-profile-style]'),style=readEquipmentStyle(b?.dataset.profileStyle);if(!style)return;
  if(!writeExpedition(changeEquipmentStyle(loadExpedition(),realmHero.value,style))){T('realmMsg',F('Браузер не сохранил выбор.','Could not save loadout preference.'));return;}
  equipmentStyleGame=null;renderRealm();
+});
+$('realmSavedLoadouts').addEventListener('click',e=>{
+ const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-loadout-save],[data-loadout-apply]');
+ if(!b||b.disabled||savedRun(true))return;
+ const slot=Number(b.dataset.loadoutSave??b.dataset.loadoutApply) as LoadoutSlot;if(!LOADOUT_SLOTS.includes(slot))return;
+ const id=realmHero.value,p=loadExpedition(),h=heroBuild(p,id),saving=b.dataset.loadoutSave!==undefined;
+ if(saving&&h.loadouts?.[slot]&&!confirm(F('Перезаписать сборку '+(slot+1)+'?','Overwrite build '+(slot+1)+'?')))return;
+ const next=saving?saveHeroLoadout(p,id,slot,Date.now()):applyHeroLoadout(p,id,slot);
+ if(next===p)return;
+ if(!writeExpedition(next)){T('realmMsg',F('Браузер не сохранил сборку.','Could not save the build.'));return;}
+ if(!saving){equipmentStyleGame=null;if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}}
+ renderRealm();T('realmMsg',saving?F('Сборка сохранена.','Build saved.'):F('Сборка выбрана.','Build applied.'));
 });
 $('realmStats').addEventListener('click',e=>{
   const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-realm-stat]');
