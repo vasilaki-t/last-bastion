@@ -60,3 +60,12 @@ export class LaneReturnIntent{
   if(!g.returnAt)this.cancel();return null;
  }
 }
+
+/** A lane button names a particular live enemy, not just a generic attack
+ * action. Include the entity generation to reject recycled target IDs. */
+export function laneActionKey(row:LaneRow):string{
+ return row.target?'attack:'+row.target.id+':'+row.target.gen:row.intercept&&(row.next||row.queued>0)?'intercept':'';
+}
+export function laneActionMatches(row:LaneRow,key:string):boolean{
+ return !!key&&laneActionKey(row)===key;
+}
