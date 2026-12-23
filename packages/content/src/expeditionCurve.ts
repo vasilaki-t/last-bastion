@@ -37,6 +37,12 @@ export function hellSoloFactor(route:string|undefined):number|undefined{
  const base=key==='sunken'?EXPEDITION_SUNKEN_SOLO_PRESSURE.hell:EXPEDITION_ROUTE_PRESSURE[key];
  return (base??1)*EXPEDITION_HELL_SOLO_FACTORS[key];
 }
+/** Hero kit revision v21 retains waves 1–3 and fixed difficulty targets. */
+export function heroBalanceSoloFactor(route:string|undefined,difficulty:string):number|undefined{
+ const old=difficulty==='hell'?hellSoloFactor(route):regionalSoloFactor(route,difficulty);
+ const factor=old??(route==='sunken'?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1;
+ return factor*({easy:1.12,normal:1.04,hard:1.05,hell:1.028}[difficulty]??1);
+}
 export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number,regionalHell=false){
  const peak=regionalHell&&gear&&regionalHellCurve(route,difficulty)?EXPEDITION_HELL_REGIONAL_PEAK[route??'meadow']:(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
  const factor=override??(route==='sunken'&&gear?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1,k=Math.min(1,Math.max(0,(wave-3)/7));

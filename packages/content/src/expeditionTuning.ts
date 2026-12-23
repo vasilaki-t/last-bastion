@@ -182,3 +182,28 @@ export function tunedExpeditionHeroesV5(base:Record<string,HeroDef>){
  });
  return result;
 }
+
+/** Candidate solo roster v6: separate fixed kit adjustments from difficulty.
+ * Old runs, co-op, friend challenges and Titan hunt keep their historical roster. */
+export function tunedExpeditionHeroesV6(base:Record<string,HeroDef>){
+ const result={...base},edit=(id:string,f:Edit)=>{const h=JSON.parse(JSON.stringify(base[id])) as HeroDef;f(h);result[id]=h;};
+ const dmg=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.damage=arrayScale(a.damage,m);};
+ const cd=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.cooldown=arrayScale(a.cooldown,m);};
+ const shield=(h:HeroDef,k:Ability['key'],base:number,step:number)=>skill(h,k).effects!.push({type:'shield',duration:4,amount:Array.from({length:10},(_,i)=>base+i*step)});
+ edit('druid',h=>{h.baseHp+=90;h.baseArmor+=2;dmg(h,'Q',1.6);cd(h,'Q',.73);effect(h,'Q','damage_area').radius=4.8;effect(h,'Q','stun_area').radius=4.8;dmg(h,'W',1.48);cd(h,'W',.78);const w=effect(h,'W','zone');w.radius=5.8;w.heal=Array.from({length:10},(_,i)=>22+10*i);const e=effect(h,'E','buff');e.duration=14;skill(h,'E').effects!.push({type:'heal_self',amount:Array.from({length:10},(_,i)=>125+35*i)});const r=effect(h,'R','summon');r.dmg=scale(r.dmg,1.35);r.hp=scale(r.hp,1.2);cd(h,'R',.75);});
+ edit('berserk',h=>{h.baseHp+=90;h.baseArmor+=2;dmg(h,'Q',1.6);cd(h,'Q',.8);effect(h,'Q','zone').radius=4.8;effect(h,'W','heal_self').amount=scale(effect(h,'W','heal_self').amount,1.65);effect(h,'W','buff').duration=9;cd(h,'W',.85);shield(h,'E',130,35);dmg(h,'E',1.25);cd(h,'R',.86);});
+ edit('huntress',h=>{h.baseHp+=55;const q=effect(h,'Q','summon'),r=effect(h,'R','summon');q.hp=scale(q.hp,1.5);q.dmg=scale(q.dmg,1.35);r.hp=scale(r.hp,1.25);r.dmg=scale(r.dmg,1.35);cd(h,'Q',.86);cd(h,'R',.85);effect(h,'W','damage_area').amount=scale(effect(h,'W','damage_area').amount,1.5);effect(h,'W','damage_area').radius=5.6;cd(h,'W',.8);shield(h,'W',110,30);});
+ edit('lancer',h=>{h.baseHp+=65;h.baseArmor+=2;if(h.cleave)h.cleave={radius:2.8,share:.33};dmg(h,'Q',1.23);cd(h,'Q',.87);effect(h,'Q','dash').width=3.0;shield(h,'Q',100,30);dmg(h,'W',1.23);effect(h,'W','shield').amount=scale(effect(h,'W','shield').amount,1.6);cd(h,'W',.85);dmg(h,'R',1.2);cd(h,'R',.82);});
+ edit('vera',h=>{h.baseHp+=80;if(h.cleave)h.cleave={radius:2.8,share:.52};dmg(h,'Q',1.5);effect(h,'Q','dash').width=3;cd(h,'Q',.84);effect(h,'W','shield').amount=scale(effect(h,'W','shield').amount,1.4);effect(h,'W','heal_self').amount=scale(effect(h,'W','heal_self').amount,1.4);cd(h,'W',.8);dmg(h,'R',1.24);cd(h,'R',.85);});
+ edit('ravna',h=>{h.baseHp+=65;dmg(h,'Q',1.4);effect(h,'Q','damage_area').radius=5;effect(h,'Q','slow_area').radius=5;cd(h,'Q',.82);effect(h,'W','shield').amount=scale(effect(h,'W','shield').amount,1.35);effect(h,'W','heal_self').amount=scale(effect(h,'W','heal_self').amount,1.4);cd(h,'W',.85);dmg(h,'R',1.3);cd(h,'R',.8);});
+ edit('niva',h=>{dmg(h,'Q',1.18);dmg(h,'R',1.2);cd(h,'Q',.92);const w=effect(h,'W','zone');w.amount=Array.from({length:10},(_,i)=>18+i*9);});
+ edit('warrior',h=>{h.baseHp+=70;h.baseArmor+=1;dmg(h,'Q',1.25);effect(h,'Q','shield').amount=scale(effect(h,'Q','shield').amount,1.25);cd(h,'Q',.9);dmg(h,'E',1.18);dmg(h,'R',1.2);});
+ edit('mirra',h=>{h.baseHp+=50;dmg(h,'Q',1.13);dmg(h,'R',1.12);cd(h,'Q',.92);effect(h,'W','shield').amount=scale(effect(h,'W','shield').amount,1.22);});
+ edit('chronist',h=>{dmg(h,'Q',1.32);cd(h,'Q',.83);const q=effect(h,'Q','zone');q.duration=5;effect(h,'W','heal_self').amount=scale(effect(h,'W','heal_self').amount,1.25);dmg(h,'R',1.15);cd(h,'R',.86);});
+ edit('engineer',h=>{const q=effect(h,'Q','summon');q.dmg=scale(q.dmg,.73);q.duration=14;dmg(h,'W',.85);effect(h,'E','heal_bastion').amount=scale(effect(h,'E','heal_bastion').amount,.72);cd(h,'E',1.2);const r=effect(h,'R','summon');r.hp=scale(r.hp,.85);r.dmg=scale(r.dmg,.87);});
+ edit('frostwitch',h=>{dmg(h,'Q',.89);cd(h,'Q',1.12);dmg(h,'R',.9);});
+ edit('lera',h=>{dmg(h,'Q',.9);dmg(h,'R',.9);});
+ edit('roma',h=>{dmg(h,'R',.73);cd(h,'R',1.15);dmg(h,'W',.87);});
+ edit('mage',h=>{cd(h,'Q',1.12);dmg(h,'W',.91);});
+ return result;
+}

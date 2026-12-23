@@ -19,7 +19,7 @@ import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
-import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5 } from './expeditionTuning';
+import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6 } from './expeditionTuning';
 import {campaignV4Heroes} from './campaignV4';
 export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure} from './campaignV4';
 import {tunedCampaignHeroes} from './campaignHeroTuning';
@@ -162,6 +162,7 @@ export const expeditionHeroesV2 = tunedExpeditionHeroesV2(expeditionHeroes);
 export const expeditionHeroesV3 = tunedExpeditionHeroesV3(expeditionHeroesV2);
 export const expeditionHeroesV4 = tunedExpeditionHeroesV4(expeditionHeroesV3);
 export const expeditionHeroesV5 = tunedExpeditionHeroesV5(expeditionHeroesV4);
+export const expeditionHeroesV6=tunedExpeditionHeroesV6(expeditionHeroesV5);
 export const campaignHeroes = tunedCampaignHeroes(heroes);
 export const campaignHeroesV4=campaignV4Heroes(campaignHeroes);
 
@@ -197,6 +198,6 @@ export function validateContent(c: Content = content): string[] {
 
 export { BOSS_VARIANT_IDS, pickBossVariant } from './bossRoster';
 
-export {expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
+export {expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
 
 export {HUNT_BOSS_IDS,HUNT_BOSS_NAMES,HUNT_REPLACEMENTS,huntBossRoster,huntReplacement,type HuntBossId} from './huntBosses';
