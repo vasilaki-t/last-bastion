@@ -2502,6 +2502,16 @@ function finalePreparationGame(){
  const g=game;if(!g||g.state!=='playing'||g.expedition?.curve!==1||paused||shopOpen||!g.w.alive[g.heroId]||!g.finalBossTotal||!finaleTargets(g).ready)return null;
  return g;
 }
+function heroRetreatState(g:Game){
+ const w=g.w,h=g.heroId,f=g.c.map.fountain,ratio=w.hp[h]/Math.max(1,w.maxHp[h]);
+ const at=Math.hypot(w.x[h]-f.x,w.y[h]-f.y)<=f.radius+2;
+ return {at,ratio,show:g.state==='playing'&&!!w.alive[h]&&!g.c.map.trainingArena&&fifth?.g!==g&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&(ratio<=.40||at&&ratio<.85)};
+}
+$('heroRetreat').onclick=()=>{
+ const g=game;if(!g)return;const state=heroRetreatState(g);if(!state.show||state.at)return;
+ const f=g.c.map.fountain;
+ if(moveToGround(g,f,p=>Math.hypot(p.x-f.x,p.y-f.y)<=f.radius+2))tip(F('К фонтану: восстановить здоровье.','To fountain: recover health.'),2);
+};
 $('finaleFountain').onclick=()=>{
  const g=finalePreparationGame();if(!g)return;const f=g.c.map.fountain;
  shopWant=null;moveToGround(g,{x:f.x,y:f.y},p=>Math.hypot(p.x-f.x,p.y-f.y)<=f.radius+2);
@@ -2870,6 +2880,10 @@ function hud() {
   const need = Math.round(content.economy.xp.levelBase * g.hero.level ** content.economy.xp.levelExp), maxMana = g.maxMana();
   T('lvl', String(g.hero.level));
   Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);
+  const retreat=heroRetreatState(g),retreatButton=$('heroRetreat') as HTMLButtonElement;
+  $('heroHpBar').classList.toggle('critical',!!w.alive[h]&&retreat.ratio<=.40);
+  retreatButton.hidden=!retreat.show;retreatButton.disabled=retreat.at;retreatButton.classList.toggle('healing',retreat.at);
+  if(retreat.show){T('heroRetreat',retreat.at?F('Лечение','Healing'):F('К фонтану','To fountain'));const label=retreat.at?F('Фонтан восстанавливает здоровье и ману','Fountain restores health and mana'):F('Отступить пешком к фонтану. Не тратит свиток, не гарантирует безопасность.','Retreat on foot to the fountain. No scroll used; not guaranteed safe.');if(retreatButton.title!==label){retreatButton.title=label;retreatButton.setAttribute('aria-label',label);}}
   Wd('mpb', Math.min(1, g.mana / maxMana)); T('mpt', `${Math.floor(g.mana)} / ${Math.floor(maxMana)}`);
   Wd('xpb', g.hero.level >= content.stats.maxLevel ? 1 : g.hero.xp / need);
   T('pts', g.hero.points > 0 ? `Очки умений: ${g.hero.points}` : '');

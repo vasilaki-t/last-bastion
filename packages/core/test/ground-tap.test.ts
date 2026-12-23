@@ -36,3 +36,14 @@ it('keeps a blocked shop approach inside its live trading radius',()=>{
     }
   }
 });
+
+it('finds a walkable healing spot at every real fountain from distant approaches',()=>{
+  for(const map of Object.values(maps)){
+    const f=map.fountain,accept=(p:{x:number;y:number})=>Math.hypot(p.x-f.x,p.y-f.y)<=f.radius+2;
+    for(const from of [map.heroSpawn,...map.gates.map(g=>({x:g.road[0]![0]!,y:g.road[0]![1]!}))]){
+      const p=groundTapGoal(map,from,f,.7,accept);
+      expect(p,`fountain at ${f.x},${f.y}`).not.toBeNull();expect(accept(p!)).toBe(true);expect(landAt(map,p!.x,p!.y)).toBe(true);
+      expect(obstacles(map).every(o=>Math.hypot(p!.x-o.x,p!.y-o.y)>=o.r+.7)).toBe(true);
+    }
+  }
+});
