@@ -8,12 +8,12 @@ const modes=new Set(['short','sheltered','provisions','scouts','same','flank','f
 export function replayRecordId(p:FifthCheckpoint){
   const options=fifthReplayChoices(p);
   const selected=fifthReplaySelected(p);
-  return `${p.hero}:${p.stage}:${selected&&options.includes(selected)?selected:'same'}`;
+  return `${p.hero}:${p.stage}:${p.replayOrigin==='entry'?'entry-':''}${selected&&options.includes(selected)?selected:'same'}`;
 }
 const validId=(key:string)=>{
   const fields=key.split(':'),[hero,index,mode]=fields;
   const n=Number(index);
-  return fields.length===3&&Object.hasOwn(content.heroes,hero)&&String(n)===index&&Number.isInteger(n)&&n>=2&&n<FIFTH_TOTAL&&modes.has(mode);
+  return fields.length===3&&Object.hasOwn(content.heroes,hero)&&String(n)===index&&Number.isInteger(n)&&n>=0&&n<FIFTH_TOTAL&&(mode.startsWith('entry-')?modes.has(mode.slice(6))&&(n>=2||mode==='entry-same'):n>=2&&modes.has(mode));
 };
 const validScore=(s:unknown):s is ReplayScore=>{
   if(!s||typeof s!=='object')return false;

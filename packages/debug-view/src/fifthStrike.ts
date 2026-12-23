@@ -27,7 +27,7 @@ export const FIFTH_TOTAL=stages.length+chronicle.length, FIFTH_BONUSES=chronicle
 export function fifthMission(stage:number):ChronicleMission|undefined{return chronicle[stage-stages.length];}
 export const fifthMapChapterId=(stage:number)=>fifthMission(stage)?.map??(stage<2?1:2);
 export type FifthCheckpoint={
-  version:1; guided?:true; openingSaved?:true; openingRecap?:{ms:number;kills:number;falls:number}; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; marches?:MarchChoices; carry?:Carry[];
+  version:1; replayOrigin?:'entry'; guided?:true; openingSaved?:true; openingRecap?:{ms:number;kills:number;falls:number}; openingReward?:OpeningReward; hero:string; seed:number; stage:number; smith:boolean; healer:boolean; path?:'short'|'sheltered'; tactic?:'provisions'|'scouts'; bonusRequested?:boolean; sunken?:boolean; stars?:number[]; marches?:MarchChoices; carry?:Carry[];
 };
 export function readFifth(raw:string|null):FifthCheckpoint|null {
   try{

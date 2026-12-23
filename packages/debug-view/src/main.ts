@@ -1,3 +1,4 @@
+import {STORY_SNAPSHOTS_KEY,readStoryEntries,emptyStoryEntries,captureStoryEntry,storyReplayBase} from './storySnapshots';
 import {STORY_ROSTER_KEY,readStoryRoster,storyForHero,persistStorySelection,rosterWithActive,emptyStoryRoster} from './storyRoster';
 import {storyChallengePlan,type StoryChallengeGoal} from './storyChallenge';
 import {STORY_CAMPAIGN_RECORD_KEY,campaignRecordId,readCampaignRecords,improveCampaignRecord,campaignStageRecords,campaignCleanCount} from './campaignRecords';
@@ -194,7 +195,7 @@ function renderMastery() {
   dispatchEvent(new Event('lb-adventure-refresh'));
   refreshGrandLaunch();refreshTacticLaunch();
   $('profileBackupTitle').textContent=F('Резервная копия профиля','Profile backup');
-  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, отметки Школы тактики, рубежи Великого похода, постоянных героев и контрольную точку сюжета между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, Tactical School marks, Grand Expedition frontiers, permanent heroes and a story checkpoint across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
+  $('profileBackupHint').textContent=F('Скачай файл, чтобы переносить прогресс, рекорды, повторы дуэлей, отметки Школы тактики, рубежи Великого похода, постоянных героев и контрольные точки всех героев и исходное снаряжение этапов между устройствами. Активная оборона и незавершённый поход остаются в этом браузере. Это не облачная синхронизация.','Download a file to move progress, records, duel replays, Tactical School marks, Grand Expedition frontiers, permanent heroes and all heroes’ story checkpoints and original mission gear across devices. Active defense and unfinished expeditions stay in this browser. This is not cloud sync.');
   $('profileExport').textContent=F('Скачать профиль','Download profile');
   $('profileImportBtn').textContent=F('Восстановить профиль','Restore profile');
   const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
@@ -215,7 +216,7 @@ function renderMastery() {
   const style=arenaHero?`<small>${m.xp>=MASTERY_UNLOCK?'Второй стиль на арене открыт.':`Второй стиль на арене через ${MASTERY_UNLOCK-m.xp} ОМ.`}</small>`:'';
   const row=(key:string,title:string,score:number,detail:string,label:string,disabled=false)=>
     `<button type="button" class="journeySource" data-journey="${key}" ${disabled?'disabled':''}><span><b>${title}</b><small>${detail}</small></span><span><strong>${score} ${F('ОМ','MP')}</strong><small>${label}</small></span></button>`;
-  const challenge=storyChallengePlan(id,storyForHero(store(),id),savedCampaignRecords(),savedReplayRecords());
+  const challenge=storyChallengePlan(id,storyForHero(store(),id),savedCampaignRecords(),savedReplayRecords(),readStoryEntries(store().getItem(STORY_SNAPSHOTS_KEY))??emptyStoryEntries());
   const storyGoal=m.storyChapters>=STORY_CHAPTER_ENDS.length?F('Все главы пройдены','All chapters complete'):F(`Следующая глава +${STORY_CHAPTER_XP} ОМ`,`Next chapter +${STORY_CHAPTER_XP} MP`);
   const academyGoal=m.academyCleared>=3?F('Знак мастера получен','Master seal earned'):F(`Победи нового босса +${ACADEMY_BOSS_XP} ОМ`,`Beat a new boss +${ACADEMY_BOSS_XP} MP`);
   const titanGoal=m.titansCleared===HUNT_BOSS_IDS.length?F('Знак охотника получен','Hunter seal earned'):m.titansCleared===HUNT_BOSS_IDS.length-1?F(`Последний титан +${TITAN_TRIAL_XP+TITAN_SEAL_XP} ОМ`,`Final Titan +${TITAN_TRIAL_XP+TITAN_SEAL_XP} MP`):F(`Новый титан +${TITAN_TRIAL_XP} ОМ`,`New Titan +${TITAN_TRIAL_XP} MP`);
@@ -252,7 +253,7 @@ $('masteryDetail').addEventListener('click',e=>{
     case 'regional':openAcademy();academyPicker.value=id;selectedRegionalTier=regionalCollection(readRegionalCurrent(),id).next?.tier??'hell';renderAcademy();$('regionalArenaHead').scrollIntoView({block:'start'});break;
     case 'expedition':realmHero.value=id;openRealm();break;
     case 'story-challenge':{
-      const p=storyChallengePlan(id,storyForHero(store(),id),savedCampaignRecords(),savedReplayRecords()).next;
+      const p=storyChallengePlan(id,storyForHero(store(),id),savedCampaignRecords(),savedReplayRecords(),readStoryEntries(store().getItem(STORY_SNAPSHOTS_KEY))??emptyStoryEntries()).next;
       if(!p||String(p.stage)!==b.dataset.stage||p.choice!==b.dataset.choice){renderMastery();break;}
       if(fifthMemory?.hero!==id){selectStoryHero(id);if(fifthMemory?.hero!==id)break;}
       fifthReplayReturn=null;runFifth(p.checkpoint,false,p.stage);break;
@@ -1444,7 +1445,7 @@ function frame(now: number) {
   } else if (game && game.state === 'playing' && !paused) {
     pushMove();
     acc += dt * speed;
-    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;if(primary.stage>fifth.checkpoint.stage)recordMainCampaignClear(fifth);fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour){if(detachedStoryStage===null&&!fifthReplayReturn)recordMainCampaignClear(fifth);rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
+    while (game && acc >= game.dt) { acc -= game.dt; if(!rendererOffline)r3d?.beforeStep(game); game.step(); if(!rendererOffline)r3d?.onEvents(game.events, game); soundEvents(game.events, game); handle(game.events); game.events.length = 0; if (fifth?.g===game) { const result=fifth.update(); const primary=fifth.takePrimaryCheckpoint(); if(primary&&detachedStoryStage===null&&!fifthReplayReturn){if(primary.openingRecap)primary.openingRecap.falls=run.deaths;if(primary.stage>fifth.checkpoint.stage)recordMainCampaignClear(fifth);fifthPrimarySaved=rememberFifth(primary);} const detour=fifth.detourCheckpoint(); if(detour&&detachedStoryStage===null&&!fifthReplayReturn){recordMainCampaignClear(fifth);rememberFifth(detour);runFifth(detour);break;} if(result){finishFifth();break;} } if(game&&protectTempo(game)){acc=0;break;} }
   }
   pumpGroundGuide();
   if(fifthBreak?.remaining!=null&&!document.hidden){
@@ -3983,7 +3984,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_GAUNTLET_KEY?F('Марафон титанов','Titan gauntlet'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GUILD_PATROL_KEY?F('Дозор гильдии','Guild Patrol'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===STORY_ROSTER_KEY?F('Кампании героев','Hero campaigns'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_GAUNTLET_KEY?F('Марафон титанов','Titan gauntlet'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GUILD_PATROL_KEY?F('Дозор гильдии','Guild Patrol'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===STORY_SNAPSHOTS_KEY?F('История снаряжения этапов','Mission entry gear'):key===STORY_ROSTER_KEY?F('Кампании героев','Hero campaigns'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+
@@ -4407,7 +4408,7 @@ function openFifth(){
           row.append(record);
         }
       }
-      const replay=fifthReplayCheckpoint(p,i);
+      const replay=storyReplayBase(p,i,readStoryEntries(store().getItem(STORY_SNAPSHOTS_KEY))??emptyStoryEntries());
       if(replay){
         const names={
           same:F('Повторить','Replay'),short:F('Повтор: короткая тропа','Replay: shortcut'),
@@ -4423,7 +4424,8 @@ function openFifth(){
           again.setAttribute('aria-label',names[choice]+' · '+fifthName(i));
           const selected=fifthReplayWithChoice(replay,choice);
           const best=replayRecords[replayRecordId(selected)];
-          again.title=F('С текущим снаряжением, без наград и изменения сюжета.','Current gear; no rewards or changes to story progress.');
+          again.title=replay.replayOrigin==='entry'?F('С оригинальным снаряжением в начале этапа, без наград.','Original entry gear, no rewards.'):F('С текущим снаряжением, без наград и изменения сюжета.','Current gear; no rewards or changes to story progress.');
+          if(replay.replayOrigin==='entry')again.textContent+=' · '+F('оригинал','original');
           if(best){
             const score=document.createElement('span');score.className='fifthReplayBest';
             score.textContent=F('Лучший: ','Best: ')+replayScoreText(best);
@@ -4446,14 +4448,14 @@ function openFifth(){
   $('fifthJournal').querySelector('.fifthReplayHint')?.remove();
   $('fifthJournal').querySelector('.fifthStoryChallenge')?.remove();
   if(p&&!fifthBreak){
-    const challenge=storyChallengePlan(p.hero,p,campaignRecords,replayRecords);
+    const challenge=storyChallengePlan(p.hero,p,campaignRecords,replayRecords,readStoryEntries(store().getItem(STORY_SNAPSHOTS_KEY))??emptyStoryEntries());
     if(challenge.available){
       const card=document.createElement('section');card.className='fifthStoryChallenge';
       const title=document.createElement('b');title.textContent=F('Варианты без падений: ','Flawless variants: ')+challenge.covered+'/'+challenge.available;card.append(title);
       const goal=challenge.next;
       if(goal){const button=document.createElement('button');button.type='button';button.dataset.storyChallenge=String(goal.stage);button.dataset.choice=goal.choice;button.textContent=storyChallengeLabel(goal);
         button.onclick=()=>{
-          const fresh=storyChallengePlan(p.hero,readFifth(store().getItem(FIFTH_KEY)),savedCampaignRecords(),savedReplayRecords()).next;
+          const fresh=storyChallengePlan(p.hero,readFifth(store().getItem(FIFTH_KEY)),savedCampaignRecords(),savedReplayRecords(),readStoryEntries(store().getItem(STORY_SNAPSHOTS_KEY))??emptyStoryEntries()).next;
           if(!fresh||fresh.stage!==goal.stage||fresh.choice!==goal.choice){openFifth();return;}
           fifthReplayReturn=null;runFifth(fresh.checkpoint,false,fresh.stage);
         };card.append(button);}
@@ -4461,9 +4463,9 @@ function openFifth(){
       $('fifthJournalList').before(card);
     }
   }
-  if(p?.stage&&p.stage>2&&!fifthBreak){
+  if(p?.stage&&p.stage>0&&!fifthBreak){
     const replayHint=document.createElement('p');replayHint.className='fifthReplayHint';
-    replayHint.textContent=F('Пройденные этапы можно повторять с текущим снаряжением. Награды и прогресс остаются прежними.','Replay completed stages with current gear. It does not change rewards or story progress.');
+    replayHint.textContent=F('Повторы сохраняют исходное снаряжение с момента входа, если оно записано. Для старых этапов используется текущий комплект. Награды и прогресс не меняются.','Replays use original entry equipment when recorded, otherwise current gear. Rewards and story progress remain unchanged.');
     $('fifthJournalList').before(replayHint);
   }
   renderReplayFollowups();
@@ -5179,6 +5181,9 @@ function runFifth(p:FifthCheckpoint,practice=false,replayStage:number|null=null,
   try{fifth=new FifthBattle(p,practice,academy,titanBoss,regionalBoss,regionalTier);}catch{
     fifthNotice=F('Не удалось открыть контрольную точку. Можно начать историю заново.','The checkpoint could not be loaded. You can restart the story.');
     clearFifthBattle();if(academy){academyNotice=F('Не удалось открыть испытание.','Could not open the trial.');openAcademy();}else openFifth();return;
+  }
+  if(!practice&&!academy&&replayStage===null&&!fifthReplayReturn&&!p.sunken&&!p.openingSaved){
+    try{const old=readStoryEntries(store().getItem(STORY_SNAPSHOTS_KEY));if(old){const next=captureStoryEntry(old,p);if(next!==old)store().setItem(STORY_SNAPSHOTS_KEY,JSON.stringify(next));}}catch{/* Optional replay history must not stop a campaign. */}
   }
   detachedStoryStage=replayStage;fifthPrimarySaved=false;fifthCampaignRecorded=false;fifthCampaignBest=false;
   closeFifth();unlockAudio();

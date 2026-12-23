@@ -1,16 +1,17 @@
+import {storyReplayBase,type StoryEntries} from './storySnapshots';
 import {FIFTH_TOTAL,fifthReplayCheckpoint,fifthReplayChoices,fifthReplayWithChoice,type FifthCheckpoint,type FifthReplayChoice} from './fifthStrike';
 import {campaignCleanCount,campaignRecordId,campaignStageRecords,type CampaignRecords} from './campaignRecords';
 import {replayRecordId,type ReplayRecords} from './storyReplayRecords';
 export type StoryChallengeReason='alternate'|'safer'|'first'|'retry';
 export type StoryChallengeGoal={stage:number;choice:FifthReplayChoice;checkpoint:FifthCheckpoint;reason:StoryChallengeReason};
-export function storyChallengePlan(hero:string,current:FifthCheckpoint|null,original:CampaignRecords,replays:ReplayRecords){
+export function storyChallengePlan(hero:string,current:FifthCheckpoint|null,original:CampaignRecords,replays:ReplayRecords,entries?:StoryEntries){
  const cleanOriginal=campaignCleanCount(original,hero,0,FIFTH_TOTAL-1);
  const cleanReplays=Object.entries(replays).filter(([id,s])=>id.startsWith(hero+':')&&s?.falls===0).length;
  let available=0,covered=0;
  const goals:StoryChallengeGoal[]=[];
  if(current?.hero===hero){
   for(let stage=2;stage<Math.min(current.stage,FIFTH_TOTAL);stage++){
-   const base=fifthReplayCheckpoint(current,stage);if(!base)continue;
+   const base=entries?storyReplayBase(current,stage,entries):fifthReplayCheckpoint(current,stage);if(!base)continue;
    const normal=campaignStageRecords(original,hero,stage);
    for(const choice of fifthReplayChoices(base)){
     available++;
