@@ -28,6 +28,7 @@ const builds: Readonly<Record<string, readonly string[]>> = {
   mirra: ['pilgrim_boots','eternity_staff','sage_crown','moon_scepter','mirra_prism','storm_censer','glacier_scepter','bastion_crown','frost_orb'],
   vera: ['pilgrim_boots','fortress_wall','titan_plate','troll_crown','ravna_buckle','bastion_crown','garrison_horn','vampire_maw','thunder_maul'],
   sokol: ['tempest_boots','hawk_crown','storm_herald','shadow_veil','scout_clasp','blast_quiver','dragon_lance','vampire_maw','titan_plate'],
+  saira: ['tempest_boots','storm_herald','shadow_veil','vampire_maw','titan_plate','hawk_crown','dragon_lance','thunder_maul','scout_clasp'],
   alchemist: ['pilgrim_boots','sage_crown','eternity_staff','moon_scepter','storm_censer','bastion_crown','glacier_scepter','titan_plate','frost_orb'],
   niva: ['pilgrim_boots','sage_crown','eternity_staff','moon_scepter','bastion_crown','frost_orb','glacier_scepter','titan_plate','mirra_prism'],
 };

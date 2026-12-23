@@ -26,3 +26,15 @@ it('resumes actual pre-expansion campaign and expedition command logs exactly',a
   const game=await resume(()=>{},f.realm);expect(game?.tick).toBe(f.tick);expect(game?.stateHash()).toBe(f.hash);clearSave(f.realm);
  }
 });
+
+import fixture23 from './roster23-save-fixture.json';
+import {ROSTER_23_BUILD,ROSTER_23_IDS} from '../../debug-view/src/saveFingerprint';
+it('resumes real 23-hero Alchemist v28 save without changing the original version',async()=>{
+ expect(ROSTER_23_BUILD).toBe(fixture23.CURRENT_BUILD);
+ expect(ROSTER_22_BUILD).toBe(fixture23.ROSTER_22_BUILD);
+ for(const id of ROSTER_23_IDS)expect(isCurrentRosterBuild(ROSTER_23_BUILD,id)).toBe(true);
+ expect(isCurrentRosterBuild(ROSTER_23_BUILD,'saira')).toBe(false);
+ const f=fixture23.fixture;store().setItem('lb_expedition_run_v1',f.raw);
+ expect(savedRun(true)?.compatible).toBe(true);expect(savedRun(true)?.legacyBalance).toBe(false);
+ const game=await resume(()=>{},true);expect(game?.tick).toBe(f.tick);expect(game?.stateHash()).toBe(f.hash);expect(game?.expedition?.alchemistCurve).toBe(1);clearSave(true);
+});

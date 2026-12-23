@@ -1,5 +1,6 @@
 // Presentation-only names and story. Keep simulation and save data untranslated.
 export const EN_CONTENT: Readonly<Record<string, string>> = {
+  'Лунная фехтовальщица':'Moon Duelist','Дуги клинка, парирование, отскок с лечением и движущийся танец луны.':'Blade arcs, parry, healing backstep and a moving moon dance.','Лунная дуга':'Moon Arc','Парирование':'Parry','Лунное парирование':'Moon Parry','Лунный выпад':'Moon Lunge','Лунный шаг':'Moonstep','Танец луны':'Moon Dance','Лунная фехтовальщица. Сайра умеет отражать удары и прорываться сквозь строй, чтобы защитить тех, кто остался на рубеже.':'The Moon Duelist. Saira parries blows and slips through enemy ranks to protect those still holding the frontier.',
   'Кайрен':'Kairen','Алхимик':'Alchemist','Метает колбы, ослабляет броню врагов, лечит и прикрывает союзников.':'Throws flasks, weakens armor, heals and shields allies.','Летучая колба':'Volatile Flask','Разъедающая печать':'Corrosive Seal','Целебный эликсир':'Healing Elixir','Цепная реакция':'Chain Reaction','Хранитель старинных эликсиров. Кайрен пришёл к Бастиону, чтобы вернуть надежду раненым дозорным.':'Keeper of ancient elixirs. Kairen came to the Bastion to restore hope to wounded sentinels.',
   "Железный меч": "Iron Sword",
   "Боевой топор": "Battle Axe",

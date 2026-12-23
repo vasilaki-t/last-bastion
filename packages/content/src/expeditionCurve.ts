@@ -96,3 +96,10 @@ export function alchemistSoloPressure(p:{enemyHp:number;enemyDmg:number},difficu
  const k=1+peak*Math.min(1,Math.max(0,(wave-3)/7));
  return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
 }
+// A new hero has a fixed solo curve from the first release. It is not
+// adaptive and never changes the established roster or multiplayer pressure.
+export function sairaSoloPressure(p:{enemyHp:number;enemyDmg:number},difficulty:string,wave:number){
+ const peak=difficulty==='easy' ? -.02 : difficulty==='normal' ? .025 : difficulty==='hard' ? -.005 : difficulty==='hell' ? .025 : 0;
+ const k=1+peak*Math.min(1,Math.max(0,(wave-3)/7));
+ return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
+}

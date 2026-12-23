@@ -18,8 +18,8 @@ const DRAKE = SUMMON_TYPES.indexOf('drake'), TOWER = SUMMON_TYPES.indexOf('tower
 const ELEM_COL = [0xffffff, 0xd8f4ff, 0x8ad8ff, 0xff7a2a, 0x8ae04a];
 const STORM_SKY = new THREE.Color(0xc89a58);
 const AFFIX_IDS = ((content.combat as unknown as { waveAffixes?: { id: string }[] }).waveAffixes ?? []).map(a => a.id);
-export const HERO_COL: Record<string, number> = { lera: 0x2a7a5a, roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8, vera: 0xffbc70, sokol: 0x89d2c4, niva: 0x9edb75, ravna: 0xffad60, mirra: 0x86fce1 };
-const CAST_COL: Record<string, number> = { lera: 0xff7a3a, roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
+export const HERO_COL: Record<string, number> = { saira:0x75cbea, lera: 0x2a7a5a, roma: 0x2a4a8a, lancer: 0xd8902a, frostwitch: 0x7ad8ff, stoneguard: 0x9a9aa8, warrior: 0xe3b341, archer: 0x5fd08a, mage: 0x7aa8ff, assassin: 0x8a7ad8, paladin: 0xf0e0a0, necromancer: 0x6a8a70, berserk: 0xc8503a, shaman: 0x3ac8c0, engineer: 0xc89a5a, druid: 0x6ab04a, huntress: 0xa87a4a, chronist: 0x5a6ad8, vera: 0xffbc70, sokol: 0x89d2c4, niva: 0x9edb75, ravna: 0xffad60, mirra: 0x86fce1 };
+const CAST_COL: Record<string, number> = { saira:0x99e4ff, lera: 0xff7a3a, roma: 0xc8d8f0, lancer: 0xffd08a, frostwitch: 0xbff0ff, stoneguard: 0xd8c8a0, warrior: 0xffd76a, archer: 0xc9ffb0, mage: 0x9fd8ff, assassin: 0xb59aff, paladin: 0xfff2a0, necromancer: 0x9aff9a, berserk: 0xff7a5a, shaman: 0x9affff, engineer: 0xffc86a, druid: 0xa8ff7a, huntress: 0xe8c08a, chronist: 0xb0c8ff };
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 /** Small screen (phone): lighter defaults. */
@@ -677,6 +677,10 @@ export class Renderer3D {
   private abilityFx(id: string, hx: number, hy: number, x: number, y: number, col: number) {
     const atT = (d: number, f: () => void) => setTimeout(f, d * 1000);
     switch (id) {
+      case 'saira_arc':this.ring(x,y,5,0x9de6ff,.45);this.sparkle(x,y,3.7,0xe0f2ff,16,2);break;
+      case 'saira_parry':this.ring(hx,hy,3.5,0xa1baf8,.5);this.glowFx(hx,hy,1.4,0xe1f6ff,.8,true);break;
+      case 'saira_step':this.sparkle(hx,hy,2.5,0x8fa8ff,18,2,.6);this.glowFx(hx,hy,1.3,0xa3dfff,.5);break;
+      case 'saira_moon':this.ring(hx,hy,5.7,0x93dfff,.9);this.sparkle(hx,hy,4.9,0xe5e6ff,28,3,1);break;
       case 'alchemist_flask': this.sparkle(hx,hy,1.4,0x8ce661,14,2,.5);this.glowFx(hx,hy,1.2,0xa9ff69,.35);break;
       case 'alchemist_corrode':this.ring(x,y,5,0x9cdb49,.6);this.glowFx(x,y,5,0x69a82f,.6);this.sparkle(x,y,4.5,0xd0ff7a,18,2);break;
       case 'alchemist_elixir':this.ring(hx,hy,4.7,0x8af0af,.7);this.glowFx(hx,hy,1.6,0xbdf8b3,.9,true);this.sparkle(hx,hy,4,0x99f2b8,25,2,.9);break;

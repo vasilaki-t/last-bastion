@@ -10221,5 +10221,482 @@
       "bastion_aegis",
       "titan_plate"
     ]
+  },
+  "saira": {
+    "name": "Сайра",
+    "primary": "agi",
+    "base": {
+      "str": 21,
+      "agi": 26,
+      "int": 14
+    },
+    "growth": {
+      "str": 1.2,
+      "agi": 2.05,
+      "int": 0.82
+    },
+    "baseHp": 310,
+    "baseMana": 115,
+    "baseDamage": 34,
+    "attackInterval": 1.25,
+    "range": 1.95,
+    "moveSpeed": 5.75,
+    "baseArmor": 4,
+    "skillOrder": [
+      "R",
+      "Q",
+      "W",
+      "E"
+    ],
+    "abilities": [
+      {
+        "key": "Q",
+        "id": "saira_arc",
+        "kind": "active",
+        "maxLevel": 10,
+        "target": "cluster",
+        "cooldown": [
+          4.4,
+          4.4,
+          4.4,
+          4.4,
+          4.4,
+          4.4,
+          4.4,
+          4.4,
+          4.4,
+          4.4
+        ],
+        "mana": [
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46
+        ],
+        "damage": [
+          320,
+          445,
+          570,
+          695,
+          820,
+          945,
+          1070,
+          1195,
+          1320,
+          1445
+        ],
+        "botUse": "aoe",
+        "botRadius": 5.0,
+        "effects": [
+          {
+            "type": "damage_area",
+            "radius": 5.0,
+            "amount": "damage"
+          },
+          {
+            "type": "slow_area",
+            "radius": 5.0,
+            "amount": 0.3,
+            "duration": 1.6
+          }
+        ]
+      },
+      {
+        "key": "W",
+        "id": "saira_parry",
+        "kind": "active",
+        "maxLevel": 10,
+        "target": "self",
+        "cooldown": [
+          7.8,
+          7.8,
+          7.8,
+          7.8,
+          7.8,
+          7.8,
+          7.8,
+          7.8,
+          7.8,
+          7.8
+        ],
+        "mana": [
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55,
+          55
+        ],
+        "damage": [
+          140,
+          210,
+          280,
+          350,
+          420,
+          490,
+          560,
+          630,
+          700,
+          770
+        ],
+        "botUse": "aoe",
+        "botRadius": 3.5,
+        "effects": [
+          {
+            "type": "shield",
+            "amount": [
+              280,
+              350,
+              420,
+              490,
+              560,
+              630,
+              700,
+              770,
+              840,
+              910
+            ],
+            "duration": 4
+          },
+          {
+            "type": "damage_area",
+            "radius": 3.5,
+            "amount": "damage"
+          },
+          {
+            "type": "stun_area",
+            "radius": 3.5,
+            "duration": 0.7
+          },
+          {
+            "type": "buff",
+            "duration": 4,
+            "armor": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          {
+            "type": "heal_self",
+            "amount": [
+              130,
+              155,
+              180,
+              205,
+              230,
+              255,
+              280,
+              305,
+              330,
+              355
+            ]
+          }
+        ]
+      },
+      {
+        "key": "E",
+        "id": "saira_step",
+        "kind": "active",
+        "maxLevel": 10,
+        "target": "away",
+        "cooldown": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "mana": [
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46,
+          46
+        ],
+        "damage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "botUse": "escape",
+        "botRadius": 5,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 3.4,
+            "duration": 3,
+            "tick": 0.25,
+            "amount": 0,
+            "slow": 0.5,
+            "slowDuration": 0.6,
+            "atCaster": true
+          },
+          {
+            "type": "blink",
+            "distance": 5.8
+          },
+          {
+            "type": "heal_self",
+            "amount": [
+              210,
+              255,
+              300,
+              345,
+              390,
+              435,
+              480,
+              525,
+              570,
+              615
+            ]
+          }
+        ]
+      },
+      {
+        "key": "R",
+        "id": "saira_moon",
+        "kind": "ultimate",
+        "maxLevel": 5,
+        "target": "self",
+        "cooldown": [
+          47,
+          47,
+          47,
+          47,
+          47
+        ],
+        "mana": [
+          135,
+          135,
+          135,
+          135,
+          135
+        ],
+        "damage": [
+          320,
+          495,
+          670,
+          845,
+          1020
+        ],
+        "botUse": "aoe",
+        "botRadius": 5.7,
+        "effects": [
+          {
+            "type": "zone",
+            "radius": 5.7,
+            "duration": 7,
+            "tick": 0.5,
+            "amount": "damage",
+            "perSecond": true,
+            "followCaster": true,
+            "slow": 0.38,
+            "slowDuration": 1
+          },
+          {
+            "type": "buff",
+            "duration": 7,
+            "move": 0.3,
+            "attackSpeed": [
+              0.24,
+              0.3,
+              0.36,
+              0.42,
+              0.48
+            ],
+            "lifesteal": 0.24
+          }
+        ]
+      }
+    ],
+    "talents": [
+      [
+        {
+          "name": "+20 к урону",
+          "mods": {
+            "damage": 20
+          }
+        },
+        {
+          "name": "+8% крита",
+          "mods": {
+            "crit": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "name": "+10% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.1
+          }
+        },
+        {
+          "name": "Лунная дуга +25%",
+          "ability": {
+            "key": "Q",
+            "damage": 0.25
+          }
+        }
+      ],
+      [
+        {
+          "name": "+15 ловкости",
+          "mods": {
+            "agi": 15
+          }
+        },
+        {
+          "name": "Лунный шаг −30% перезарядки",
+          "ability": {
+            "key": "E",
+            "cooldown": -0.3
+          }
+        }
+      ],
+      [
+        {
+          "name": "+8% вампиризма",
+          "mods": {
+            "lifesteal": 0.08
+          }
+        },
+        {
+          "name": "+5 брони",
+          "mods": {
+            "armor": 5
+          }
+        }
+      ],
+      [
+        {
+          "name": "Танец луны: перезарядка −25%",
+          "ability": {
+            "key": "R",
+            "cooldown": -0.25
+          }
+        },
+        {
+          "name": "+10% крита",
+          "mods": {
+            "crit": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "name": "+40 к урону",
+          "mods": {
+            "damage": 40
+          }
+        },
+        {
+          "name": "Парирование −30% перезарядки",
+          "ability": {
+            "key": "W",
+            "cooldown": -0.3
+          }
+        }
+      ],
+      [
+        {
+          "name": "+30 ловкости",
+          "mods": {
+            "agi": 30
+          }
+        },
+        {
+          "name": "+20% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.2
+          }
+        }
+      ],
+      [
+        {
+          "name": "Лунная дуга −30% перезарядки",
+          "ability": {
+            "key": "Q",
+            "cooldown": -0.3
+          }
+        },
+        {
+          "name": "+15% вампиризма",
+          "mods": {
+            "lifesteal": 0.15
+          }
+        }
+      ],
+      [
+        {
+          "name": "+80 к урону",
+          "mods": {
+            "damage": 80
+          }
+        },
+        {
+          "name": "+12 брони",
+          "mods": {
+            "armor": 12
+          }
+        }
+      ],
+      [
+        {
+          "name": "+15% крита",
+          "mods": {
+            "crit": 0.15
+          }
+        },
+        {
+          "name": "+30% скорости атаки",
+          "mods": {
+            "attackSpeed": 0.3
+          }
+        }
+      ]
+    ],
+    "botGoals": [
+      "tempest_boots",
+      "storm_herald",
+      "shadow_veil",
+      "vampire_maw",
+      "titan_plate"
+    ]
   }
 }
