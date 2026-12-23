@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {expeditionInsights} from '../../debug-view/src/journalInsights';
 import type {RunEntry} from '../../debug-view/src/history';
-const base:RunEntry={id:'testbattle1',hero:'mage',difficulty:'exp21-normal',mode:'expedition',chapter:1,wave:8,level:20,kills:10,won:false,at:1,seconds:100,review:{wallDamage:300,worstWave:7,worstWaveDamage:200,topEnemy:{id:'healer',damage:120},repairCount:1,autoRepairs:1,repairGold:20,repairHp:100,falls:2}};
+const base:RunEntry={id:'testbattle1',hero:'mage',difficulty:'exp22-normal',mode:'expedition',chapter:1,wave:8,level:20,kills:10,won:false,at:1,seconds:100,review:{wallDamage:300,worstWave:7,worstWaveDamage:200,topEnemy:{id:'healer',damage:120},repairCount:1,autoRepairs:1,repairGold:20,repairHp:100,falls:2}};
 it('counts only real unique solo expedition results and describes actual reviewed losses without mixing balance versions',()=>{
  const old={...base,id:'testbattle2',difficulty:'exp18-normal',won:true},win={...base,id:'testbattle3',won:true},loss={...base,id:'testbattle4',hero:'druid',review:{...base.review!,topEnemy:{id:'healer',damage:70}}};
  const rows=[base,base,old,win,loss,{...base,id:'testbattle5',mode:'arena' as const},{...base,id:'testbattle6',mode:'expedition-coop' as const}];

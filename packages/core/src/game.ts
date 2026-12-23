@@ -47,7 +47,7 @@ type CommandBody =
   | { t: 'reforge'; plaza?: boolean; item:string }
   | { t: 'sell'; plaza?: boolean; slot: number }
   | { t: 'use'; slot: number }
-  | {t:'rescue';target:number} | { t: 'returnScroll' } | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | {t:'autoBuilder';on:boolean} | {t:'builderNext'} | { t: 'dodge' }
+  | {t:'rescue';target:number} | { t: 'returnScroll' } | {t:'manaDraught'} | { t: 'autoRepair'; on: boolean } | {t:'autoGear'; config:AutoGearConfig|null} | {t:'autoBuilder';on:boolean} | {t:'builderNext'} | { t: 'dodge' }
   | { t: 'toBackpack'; slot: number }
   | { t: 'fromBackpack'; slot: number }
   | { t: 'buyTome'; plaza?: boolean } // Altar of experience
@@ -136,6 +136,7 @@ const DODGE_SPEED = 28, DODGE_HOLD = 1.6;
 export const ELEMENTS = ['', 'freeze', 'ice', 'fire', 'poison'] as const;
 export const DRAGON_DEPLOY_RANGE = 10;
 export const RETURN_SCROLL = 'scroll_return', RETURN_CHANNEL = 1.5, RETURN_COOLDOWN = 15;
+export const MANA_DRAUGHT='potion_mana', MANA_BELT_MAX=2, MANA_BELT_COOLDOWN=15;
 export const AUTO_REPAIR_THRESHOLD = 0.65, AUTO_REPAIR_COOLDOWN = 3;
 export const SUMMON_TYPES = ['skeleton', 'clone', 'wolf', 'turret', 'golem', 'treant', 'beast', 'drake', 'tower'];
 
@@ -904,6 +905,7 @@ export class Game {
     if(this.expedition?.contract==='recon'){mix(23122608);for(const [gate,ticks] of [...this.reconTicks].sort((a,b)=>a[0]-b[0])){mix(gate);mix(ticks);}}
     if(this.expedition?.contract==='interceptor'){mix(23122707);for(const wave of [...this.interceptorWaves].sort((a,b)=>a-b))mix(wave);for(const [id,e] of [...this.interceptorCredit].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);mix(e.wave);put(e.share);}for(const s of this.queue)if(s.contractWave!==undefined){mix(s.type);mix(s.gate);mix(s.contractWave);put(s.at);}}
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
+    if(this.manaBelt){mix(23122623);mix(this.manaDraughts());put(this.itemCds[MANA_DRAUGHT]??0);put(this.mana);}
     if(this.scrollBelt){mix(22122614);for(const o of this.slots.length>1?this.slots:[{hero:this.hero}])mix((o.hero as HeroState).stacks[RETURN_SCROLL]??0);}
     if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
     if(this.partyBond){mix(22122610);for(const amount of this.partyAbsorbed.slice(0,this.playerCount))put(amount);for(const [p,b] of [...this.partyBarriers.entries()].sort((a,b)=>a[0]-b[0]))if(b.end>this.tick&&b.amount>0){mix(p);mix(b.source);put(b.amount);mix(b.end);}}
@@ -961,6 +963,7 @@ export class Game {
       else if (c.t === 'sell') this.sell(c.slot, c.plaza);
       else if (c.t === 'use') this.use(c.slot);
       else if (c.t === 'returnScroll') this.startReturn();
+      else if(c.t==='manaDraught')this.drinkManaDraught();
       else if (c.t === 'dodge') this.startDodge();
       else if (c.t === 'autoRepair' && typeof c.on === 'boolean' && (!c.on || this.atShop('bastion', true))) this.autoRepair = c.on;
       else if(c.t==='builderNext')this.executeBuilderPlan(false);
@@ -2559,6 +2562,13 @@ export class Game {
     const it = this.item(id), h = this.hero;
     if (!it || (it.chapter ?? 1) > this.shopChapter) return this.failBuy(id, 'unknown');
     if (!this.atShop(it.shop, plaza)) return this.failBuy(id, 'tooFar');
+    if(id===MANA_DRAUGHT&&this.manaBelt){
+      // Restock only at the actual Arcane shop or plaza, never remote raid delivery.
+      if(!this.inPlaza()&&this.nearShop()!==it.shop)return this.failBuy(id,'tooFar');
+      if(this.manaDraughts()>=MANA_BELT_MAX)return this.failBuy(id,'stack');
+      if(!this.pay(id,it.price!))return false;
+      h.stacks[id]=this.manaDraughts()+1;return true;
+    }
     if(id===RETURN_SCROLL&&this.scrollBelt){
       const count=this.returnScrolls();
       if(count>=(it.stack??1))return this.failBuy(id,'stack');
@@ -2702,6 +2712,17 @@ export class Game {
   get hellBalance(){return this.expedition?.hellBalance===1&&!this.legacyBalance&&this.difficultyId==='hell';}
   get regionalBalance(){return this.expedition?.regionalBalance===1&&!this.legacyBalance&&['easy','normal','hard'].includes(this.difficultyId);}
   get regionalHell(){return this.expedition?.hellCurve===1&&!this.legacyBalance&&regionalHellCurve(this.expedition.route,this.difficultyId);}
+  get manaBelt(){return this.expedition?.manaBelt===1;}
+  manaDraughts(){return this.manaBelt?this.hero.stacks[MANA_DRAUGHT]??0:0;}
+  canDrinkManaDraught(){return this.manaBelt&&this.state==='playing'&&!!this.w.alive[this.heroId]&&this.manaDraughts()>0&&this.mana<this.maxMana()*.85&&(this.itemCds[MANA_DRAUGHT]??0)<=0&&!this.returnAt;}
+  private drinkManaDraught(){
+    if(!this.canDrinkManaDraught())return false;
+    const it=this.item(MANA_DRAUGHT)!,u=it.use as {manaOverTime:number;duration:number};
+    this.hots.push({hp:0,mana:u.manaOverTime/u.duration,t:u.duration});
+    this.itemCds[MANA_DRAUGHT]=MANA_BELT_COOLDOWN;
+    if(--this.hero.stacks[MANA_DRAUGHT]<=0)delete this.hero.stacks[MANA_DRAUGHT];
+    this.events.push({t:'used',item:MANA_DRAUGHT});return true;
+  }
   get scrollBelt(){return this.expedition?.scrollBelt===1;}
   returnScrolls() { return this.scrollBelt||this.hero.items.includes(RETURN_SCROLL) ? this.hero.stacks[RETURN_SCROLL] ?? 0 : 0; }
   canReturnScroll(): boolean {
