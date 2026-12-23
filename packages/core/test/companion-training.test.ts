@@ -1,0 +1,17 @@
+import {expect,it} from 'vitest';
+import {content} from '@lb/content';
+import {newCompanionTraining,companionCommands,recommendedCompanion} from '../../debug-view/src/companionTraining';
+it('all heroes train with an independent real ally, use ordinary commands and restore the player view',()=>{
+ for(const hero of Object.keys(content.heroes)){
+  const ally=recommendedCompanion(hero);expect(ally).not.toBe(hero);
+  const g=newCompanionTraining({hero,ally,route:'meadow',difficulty:'easy',seed:47});
+  expect(g.playerCount).toBe(2);expect(g.heroClassOf(0)).toBe(hero);expect(g.heroClassOf(1)).toBe(ally);
+  for(let i=0;i<260;i++){for(const cmd of companionCommands(g,'defend')){expect(cmd.p).toBe(1);g.push(cmd);}g.step();expect(g.cur).toBe(0);}
+  g.view(1);expect(g.hero.autoLearn).toBe(true);expect(g.hero.skills.Q).toBeGreaterThan(0);expect(g.autoGear?.style).toBe('balanced');g.view(0);expect(g.hero.autoLearn).toBe(false);
+ }
+});
+it('follows the actual hero position rather than consuming player gold or issuing player commands',()=>{
+ const g=newCompanionTraining({hero:'archer',ally:'warrior',route:'meadow',difficulty:'easy',seed:50}),[player,ally]=g.heroIds();
+ g.w.x[player]=g.w.x[ally]+14;g.w.y[player]=g.w.y[ally];const commands=companionCommands(g,'follow');
+ expect(commands.some(c=>c.t==='moveTo'&&c.p===1)).toBe(true);expect(g.cur).toBe(0);
+});
