@@ -13,3 +13,11 @@ export function contractNext(p:ContractProgress):ContractNext{
  if(p.id==='watch'||p.id==='raid')return 'party';
  return 'maintain';
 }
+/** A higher rank is offered only after an actual persisted completion. Defeat retries the same tier. */
+export function contractFollowup(p:ContractProgress,highest:number,saved:boolean):{tier:1|2|3|4;retry:boolean}|'all'|null{
+ if(!saved)return null;
+ if(!p.completed)return {tier:p.tier,retry:true};
+ if(highest<p.tier)return null;
+ if(highest>=4)return 'all';
+ return {tier:(highest+1) as 1|2|3|4,retry:false};
+}

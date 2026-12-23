@@ -1,4 +1,4 @@
-import {contractNext,type ContractNext} from './contractGuide';
+import {contractFollowup,contractNext,type ContractNext} from './contractGuide';
 import {DefenseReturnIntent,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
@@ -950,7 +950,7 @@ function handle(ev: GameEvent[]) {
       $('endChallenge').hidden=true;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
-      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);renderGuildPatrolResult(earnGuildPatrol(g));renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));renderTitanTrophyResult(g);
+      const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);const guildReceipt=earnGuildPatrol(g);renderGuildPatrolResult(guildReceipt);if(!grandReceipt.matched&&!guildReceipt.matched)renderContractFollowup(g,receipt.saved);renderHeroFeatResult(g,e.won,earnHeroFeats(g,e.won));renderTitanTrophyResult(g);
       if(!net&&!g.expedition&&!g.endless&&e.won){
         const cp=nextChapterCheckpoint(g);
         if(cp)rememberChapter(cp);
@@ -3253,6 +3253,27 @@ function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
  head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
  detail.textContent=p.id==='fortifier'||p.id==='arsenal'||p.id==='recon'?contractRule(p.id)+' · '+contractLiveText({...p,failed:false}):partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
  el.replaceChildren(head,detail);
+}
+function renderContractFollowup(g:Game,saved:boolean){
+ const p=g.expeditionContract(),e=g.expedition;
+ if(!p||!e||net||g.playerCount!==1||e.friendChallenge!==undefined||partyContract(p.id))return;
+ const hero=g.heroClassOf(0),profile=loadExpedition(),medal=heroBuild(profile,hero).medals?.[p.id]??0,next=contractFollowup(p,medal,saved);
+ if(!next)return;
+ const el=$('endContract'),note=document.createElement('small');note.className='contractFollowup';
+ if(next==='all'){note.textContent=F('Высший ранг печати уже получен. Можно выбрать другой контракт.','Highest seal rank earned. Choose another contract if you wish.');el.append(note);return;}
+ const difficulty=DIFFICULTY_IDS[next.tier-1],route=e.route??'meadow';
+ note.textContent=next.retry?F('Повтори тот же контракт: постоянный прогресс героя сохранён.','Retry the same contract: permanent hero progress is retained.'):F('Следующий ранг печати: сложность выше. Подготовка перед боем.','Next seal rank: a higher difficulty. Prepare before starting.');
+ const b=document.createElement('button');b.type='button';b.className='contractFollowupButton';b.dataset.contractContinue=difficulty;
+ b.textContent=(next.retry?F('Повторить: ','Retry: '):F('Следующий ранг: ','Next rank: '))+t(content.difficulty[difficulty].name);
+ b.onclick=()=>{
+  if(game!==g||g.state==='playing'||net||$('end').hidden)return;
+  const current=savedRun(true);if(current&&current.expedition?.id!==e.id){note.textContent=F('Есть другой незавершённый поход. Его сохранение не тронуто.','A different unfinished expedition exists. Its save was not changed.');return;}
+  $('again').click();
+  if(game||$('realmOv').hidden)return;
+  realmHero.value=hero;realmDiff.value=difficulty;selectedContract=p.id;selectedRoute=route;
+  renderRealm();$('realmContracts').scrollIntoView({block:'start'});$('realmSolo').focus({preventScroll:true});
+ };
+ el.append(note,b);
 }
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;
 realmDiff.innerHTML=diffOptions;
