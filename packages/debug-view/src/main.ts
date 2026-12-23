@@ -1,3 +1,4 @@
+import {installForgottenLands} from './forgottenLandsView';
 import {realmRoster,ROSTER_FILTERS,type RosterFilter} from './realmRoster';
 import {COMPANION_RECORD_KEY,companionRecordId,companionResult,readCompanionRecords,mergeCompanionRecords,compareCompanion} from './companionRecords';
 import {newCompanionTraining,companionCommands,recommendedCompanion,type CompanionOrder,type CompanionPlan} from './companionTraining';
@@ -3616,6 +3617,7 @@ const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHT
 menuAction('defenseBtn','shield','Оборона Бастиона','Выбери героя, сложность и волны');
 $('defenseBtn').onclick=()=>{$('defensePanel').scrollIntoView({block:'start',behavior:'smooth'});$('diff').focus({preventScroll:true});};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
+menuAction('forgottenBtn','map','Забытые земли','Открытый мир · Зелёные земли');installForgottenLands($('forgottenBtn') as HTMLButtonElement,$('start'),F);
 menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');refreshGrandLaunch();
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 17 боссов');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
