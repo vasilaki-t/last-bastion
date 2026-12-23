@@ -34,7 +34,7 @@ function store(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> { try { co
 // ---------- cloud copy (claude.ai artifact db, private to the player) ----------
 type Snap = { exists: boolean; data(): Record<string, unknown> };
 type DocRef = { get(): Promise<Snap>; set(v: Record<string, unknown>): Promise<void>; delete(): Promise<void> };
-let cloudDoc: Promise<DocRef | null> | null = null, cloudBusy = false, cloudTick = -1, cloudAt = 0;
+let cloudDoc: Promise<DocRef | null> | null = null, cloudBusy = false, cloudTick = -1, cloudCommandCount = -1, cloudGame:Game|null=null, cloudAt = 0;
 const cloudDocs = new Map<string, Promise<DocRef | null>>();
 /** The player's private document `name` (null when the page runs outside claude.ai or signed out). */
 export function cloudRef(name: string): Promise<DocRef | null> {
@@ -66,26 +66,26 @@ function pushCloud(json: string | null, force = false) {
   if (cloudBusy || !game) return;
   const now = Date.now(); if (!force && now - cloudAt < 20000) return;
   if (json && json.length > 600_000) return; // keep the document small
-  cloudBusy = true; cloudAt = now; const tick = game.tick;
-  void cloud().then(d => d ? (json ? d.set({ json }) : d.delete()).then(() => { cloudTick = tick; }) : undefined).catch(() => { /* offline: local copy stays */ }).finally(() => { cloudBusy = false; });
+  cloudBusy = true; cloudAt = now; const source=game,tick=source.tick,count=cmds.length;
+  void cloud().then(d => d ? (json ? d.set({ json }) : d.delete()).then(() => { cloudTick = tick;cloudCommandCount=count;cloudGame=source; }) : undefined).catch(() => { /* offline: local copy stays */ }).finally(() => { cloudBusy = false; });
 }
 
-let meta: SaveMeta | null = null, cmds: [number, Command][] = [], game: Game | null = null, savedTick = -1;
+let meta: SaveMeta | null = null, cmds: [number, Command][] = [], game: Game | null = null, savedTick = -1, savedCommandCount = -1;
 
 /** Start recording a run: every command pushed to the game is logged with its tick. */
 export function track(g: Game, m: SaveMeta, prior: [number, Command][] = []) {
-  game = g; meta = m; cmds = prior; savedTick = -1;
+  game = g; meta = m; cmds = prior; savedTick = -1;savedCommandCount=-1;
   const orig = g.push.bind(g);
   g.push = (c: Command) => { cmds.push([g.tick, c]); orig(c); };
 }
 export function persist(force = false) {
-  const s = store(); if (!game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
+  const s = store(); if (!game || !meta || (game.tick === savedTick && cmds.length===savedCommandCount && game.state === 'playing')) return;
   const realm=!!meta.expedition, key=saveKey(realm,!!meta.expedition?.friendChallenge);
   if (game.state !== 'playing') { s.removeItem(key); if(!realm)pushCloud(null, true); return; }
   const d: SaveData = { v: 1, build: BUILD, ...meta, expeditionHeroTuning:game.expeditionHeroTuning,campaignHeroTuning:game.campaignHeroTuning,campaignDifficultyRevision:game.campaignDifficultyRevision, campaignTerrainThroughTick: game.campaignTerrainThroughTick, campaignHealingThroughTick:game.campaignHealingThroughTick, campaignPacingThroughTick:game.campaignPacingThroughTick, campaignBroodThroughTick:game.campaignBroodThroughTick, farmThroughTick:game.farmThroughTick, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
   const json = JSON.stringify(d);
-  try { s.setItem(key, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
-  if (!realm && game.tick !== cloudTick) pushCloud(json, force);
+  try { s.setItem(key, json); savedTick = game.tick;savedCommandCount=cmds.length; } catch { /* quota or blocked: keep playing */ }
+  if (!realm && (game!==cloudGame||game.tick!==cloudTick||cmds.length!==cloudCommandCount)) pushCloud(json, force);
 }
 export function clearSave(realm = false,challenge=false) { store().removeItem(saveKey(realm,challenge)); if(!realm&&!challenge)void cloud().then(d => d?.delete()).catch(() => undefined); if(!!meta?.expedition===realm&&(!!meta?.expedition?.friendChallenge)===challenge)stopTracking(); }
 export function stopTracking() { meta = null; game = null; cmds = []; }
