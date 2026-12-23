@@ -24,3 +24,11 @@ it('shows the same effective cooldown as the next real cast, not the base skillb
  expect(g.cast('Q')).toBe(true);expect(g.cds.Q).toBeCloseTo(cd);
  expect(combatAbility(g,'Q')).toMatch(/remaining|осталось/);
 });
+
+it('reports exact disabled reason without changing original cast failure category or consuming mana',()=>{
+ const g=new Game(1,'warrior');g.hero.skills.Q=1;g.syncHero(true);g.mana=g.maxMana();const mana=g.mana;
+ g.w.stun[g.heroId]=2;expect(g.skillDisabledReason()).toBe('stun');expect(g.canCast('Q')).toBe(false);expect(g.cast('Q')).toBe(false);
+ expect(g.events.at(-1)).toMatchObject({t:'castFailed',reason:'disabled',blockedBy:'stun'});
+ expect(g.mana).toBe(mana);expect(g.cds.Q).toBe(0);
+ g.w.stun[g.heroId]=0;expect(g.skillDisabledReason()).toBeNull();expect(g.cast('Q')).toBe(true);
+});

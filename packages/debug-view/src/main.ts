@@ -1023,7 +1023,7 @@ function handle(ev: GameEvent[]) {
         passive:F('Пассивное умение — работает само','Passive ability — always active'),
         cooldown:F(`Перезарядка: ещё ${seconds} с`,`Cooldown: ${seconds}s left`),
         mana:F(`Не хватает ${missing} маны`,`Need ${missing} more mana`),
-        disabled:F('Герой пока не может применять умения','Hero cannot cast right now')}[e.reason]);
+        disabled:e.blockedBy==='dead'?F('Герой погиб — дождись возрождения','Hero is down — wait for respawn'):e.blockedBy==='stun'?F('Герой оглушён — дождись окончания','Hero is stunned — wait for it to end'):e.blockedBy==='dash'?F('Герой выполняет рывок — дождись завершения','Hero is dashing — wait for it to finish'):F('Герой пока не может применять умения','Hero cannot cast right now')}[e.reason]);
     }
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', boots:'Нельзя надеть вторые ботинки. Улучшите текущие.', components: 'Нет компонентов рецепта', stack: 'Стопка полная', supply:'Запас зелий на этот поход исчерпан', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
     else if(e.t==='reconCaptured')tip(F('Пост разведан: ','Post surveyed: ')+laneName(e.gate)+' · '+Math.min(RECON_REQUIRED,e.captured)+'/'+RECON_REQUIRED,4);
@@ -3511,7 +3511,9 @@ function hud() {
     const lv = g.hero.skills[k] ?? 0, a = g.ability(k)!;
     T('lv' + k, `${lv}/${a.maxLevel}`);
     const cdTotal = a.cooldown?.[Math.max(0, lv - 1)] ?? 1;
-    T('cd' + k, g.cds[k] > 0 ? Math.ceil(g.cds[k]) + '' : ''); P('cd' + k, g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100).toFixed(0) : '0');
+    const block=lv>0&&a.effects?g.skillDisabledReason():null;
+    const cdLabel=block==='stun'?F('СТАН','STUN'):block==='dash'?F('РЫВОК','DASH'):block==='dead'?F('ЖДИ','WAIT'):g.cds[k]>0?String(Math.ceil(g.cds[k])):'';
+    T('cd' + k,cdLabel);$('cd'+k).classList.toggle('skill-locked',!!block); P('cd' + k, g.cds[k] > 0 ? Math.min(100, g.cds[k] / cdTotal * 100).toFixed(0) : '0');
     const active=lv>0&&!!a.effects,cost=active?g.manaCost(k):0,ready=active&&g.canCast(k);
     const noMana=active&&g.mana<cost,learnable=g.hero.points>0&&canLearn(g.hero,k);
     const button=$('sk'+k);
@@ -3523,6 +3525,7 @@ function hud() {
     D('up'+k,learnable?'block':'none');
     button.classList.toggle('off',!lv||(active&&!ready));
     const status=!lv?F('Не изучено','Not learned'):!a.effects?F('Пассивное','Passive'):
+      block==='dead'?F('Ожидание возрождения','Waiting for respawn'):block==='stun'?F('Оглушение','Stunned'):block==='dash'?F('Выполняется рывок','Dashing'):
       g.cds[k]>0?F(`Перезарядка ${Math.ceil(g.cds[k])} с`,`Cooldown ${Math.ceil(g.cds[k])}s`):
       noMana?F('Не хватает маны','Not enough mana'):ready?F('Готово','Ready'):F('Недоступно','Unavailable');
     const label=`${t(names[a.id]??a.id)}, ${lv}/${a.maxLevel}, ${status}${buff?F(`, усиление ещё ${Math.ceil(buff.seconds)} с`,`, buff for ${Math.ceil(buff.seconds)}s`):''}${cost>0?F(`, ${cost} маны`,`, ${cost} mana`):''}`;

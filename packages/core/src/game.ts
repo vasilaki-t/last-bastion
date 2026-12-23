@@ -97,7 +97,7 @@ type GameEventBody =
   | {t:'partyBarrierGranted';sourcePlayer:number;targetPlayer:number;amount:number;seconds:number}
   | { t: 'dodged'; x: number; y: number }
   | { t: 'cast'; key: SkillKey; x: number; y: number }
-  | { t: 'castFailed'; key: SkillKey; item?: string; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled' }
+  | { t: 'castFailed'; key: SkillKey; item?: string; reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled'; blockedBy?: 'dead'|'stun'|'dash' }
   | { t: 'learned'; key: SkillKey; level: number }
   | { t: 'talentPicked'; tier: number; choice: number }
   | { t: 'bought'; what: string; cost: number }
@@ -1815,6 +1815,8 @@ export class Game {
   manaCost(key: SkillKey): number { const a = this.ability(key), l = this.hero.skills[key] ?? 0; return a?.mana && l ? a.mana[l - 1] : 0; }
   /** Cooldown of the next cast, with the current gear and talent bonuses. */
   skillCooldown(key: SkillKey): number { const a=this.ability(key),level=this.hero.skills[key]??0;return a?.cooldown && level ? a.cooldown[level-1] * (1-this.stats.cdr) * Math.max(0.2,1+talentAbilityMods(this.hero,key).cooldown) : 0; }
+  /** Temporary control effects shared by all active skills, in cast priority order. */
+  skillDisabledReason(): 'dead'|'stun'|'dash'|null { const w=this.w,h=this.heroId;return !w.alive[h]?'dead':w.stun[h]>0?'stun':this.dash?'dash':null; }
   canCast(key: SkillKey): boolean {
     const a = this.ability(key), l = this.hero.skills[key] ?? 0;
     return !!a?.effects && l > 0 && this.cds[key] <= 0 && this.mana >= this.manaCost(key) && this.w.alive[this.heroId] === 1 && this.w.stun[this.heroId] <= 0 && !this.dash;
@@ -1849,7 +1851,7 @@ export class Game {
   }
   cast(key: SkillKey, ax?: number, ay?: number): boolean {
     const a = this.ability(key), level = this.hero.skills[key] ?? 0, w = this.w, h = this.heroId;
-    const fail = (reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled') => { this.skillReport.failed(this.cur,key,reason);this.events.push({ t: 'castFailed', key, reason }); return false; };
+    const fail = (reason: 'notLearned' | 'passive' | 'cooldown' | 'mana' | 'disabled') => { this.skillReport.failed(this.cur,key,reason);this.events.push({ t: 'castFailed', key, reason,...(reason==='disabled'?{blockedBy:this.skillDisabledReason()??undefined}:{}) }); return false; };
     if (a && !a.effects) return fail('passive');
     if (!a?.effects || !level) return fail('notLearned');
     if (!w.alive[h] || w.stun[h] > 0 || this.dash) return fail('disabled');
