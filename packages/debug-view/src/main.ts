@@ -1,3 +1,4 @@
+import {defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
 import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
@@ -832,7 +833,7 @@ function protectTempo(g:Game){
  speed=1;$('spd').textContent='×1';tip(danger?F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'):heroDanger?F('Скорость снижена до ×1: герой ранен. Можно отступить к фонтану.','Speed reduced to ×1: hero wounded. Retreat to fountain if needed.'):F('Скорость ×1: герой в зоне удара! Выйди из круга или сделай уворот.','Speed ×1: hero in attack zone! Move out of the circle or dodge.'),5);
  return true;
 }
-let bastionAlarm: { game: Game; until: number; from: number | null } | null = null;
+let bastionAlarm: { game: Game; until: number; from: number | null; source:DefenseRef|null } | null = null;
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
   const g = game!;
@@ -859,7 +860,7 @@ function handle(ev: GameEvent[]) {
       vib(20, 1500);
       const w = g.w, b = g.bastionId, a = e.source;
       const dx = a >= 0 && a < w.n ? w.x[a] - w.x[b] : 0, dy = a >= 0 && a < w.n ? w.y[a] - w.y[b] : 0;
-      bastionAlarm = { game: g, until: performance.now() + 4000, from: Math.hypot(dx, dy) > 0.5 ? Math.atan2(dy, dx) : null };
+      bastionAlarm = { game: g, until: performance.now() + 4000, from: Math.hypot(dx, dy) > 0.5 ? Math.atan2(dy, dx) : null,source:a>=0&&a<w.n&&w.alive[a]&&w.kind[a]===KIND.enemy?{id:a,gen:w.gen[a]}:null };
     }
     if (e.t === 'damage' && settings.nums && (e.source === g.heroId || e.target === g.heroId)) {
       // Hits on the same target within ~0.3 s merge into one growing number (less clutter on small screens).
@@ -2823,6 +2824,26 @@ function renderPartyRescue(){
 $('partyRescue').addEventListener('click',e=>{
  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-rescue]');if(!b||b.disabled||!game)return;actRescue(game,Number(b.dataset.rescue));
 });
+let emergencyTarget:{game:Game;target:DefenseThreat}|null=null,emergencyPressed:{game:Game;target:DefenseThreat}|null=null;
+function emergencyEnabled(g:Game){return g.state==='playing'&&!!g.w.alive[g.heroId]&&!g.academy&&fifth?.g!==g&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&!dodgeWarning(g);}
+function renderEmergencyDefense(g:Game){
+ const el=$('defendNow') as HTMLButtonElement,target=emergencyEnabled(g)?defenseThreat(g,recentBastionHit(g)?.source):null;
+ emergencyTarget=target?{game:g,target}:null;el.hidden=!target;el.disabled=!target;
+ if(!target)return;
+ const enemy=g.c.enemies[target.enemy],name=enemy?t(enemy.name):F('Враг','Enemy');
+ T('defendNow',F('Перехват: ','Intercept: ')+name);
+ const detail=F('К угрозе Бастиону: ','Target the Bastion threat: ')+name+F('. Обычная атака, без расхода свитка.','. Normal attack; no scroll consumed.');
+ if(el.title!==detail){el.title=detail;el.setAttribute('aria-label',detail);}
+}
+$('defendNow').addEventListener('pointerdown',()=>{emergencyPressed=emergencyTarget;});
+$('defendNow').addEventListener('pointercancel',()=>{emergencyPressed=null;});
+$('defendNow').addEventListener('click',e=>{
+ const pressed=emergencyPressed;emergencyPressed=null;const a=emergencyTarget,g=game;
+ if(!a||!g||g!==a.game||!emergencyEnabled(g))return;
+ if(e.detail>0&&pressed&&(pressed.game!==g||pressed.target.id!==a.target.id||pressed.target.gen!==a.target.gen))return;
+ const fresh=defenseThreat(g,recentBastionHit(g)?.source);if(!fresh||fresh.id!==a.target.id||fresh.gen!==a.target.gen)return;
+ groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.id});
+});
 function hud() {
   if (game) warnCatapult(game);
   renderPartyRescue();bossHud(); tutorial();
@@ -2833,6 +2854,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
+  renderEmergencyDefense(g);
   if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target'))+(g.fieldWorkForecast()?.paid!=null?F(' · Бирюзовый квадрат: заслон',' · Cyan square: barricade'):'')+(g.expedition?.contract==='recon'?F(' · Бирюзовые ромбы: посты',' · Cyan diamonds: survey posts'):''));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
