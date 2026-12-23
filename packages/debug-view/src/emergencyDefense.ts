@@ -21,10 +21,13 @@ export function defenseThreat(g:Game,last?:DefenseRef|null):DefenseThreat|null{
 }
 
 /** Local player intent only; combat rules, scroll accounting and saves stay in the engine. */
+export function defenseCanReturn(g:Game,last?:DefenseRef|null){
+ return g.playerCount===1&&g.canReturnScroll()&&!!defenseThreat(g,last);
+}
 export class DefenseReturnIntent {
  private pending:{game:Game;started:boolean}|null=null;
  begin(g:Game,last?:DefenseRef|null):boolean{
-  if(g.playerCount!==1||!g.canReturnScroll()||!g.onFarm()||!defenseThreat(g,last))return false;
+  if(!defenseCanReturn(g,last))return false;
   this.pending={game:g,started:false};return true;
  }
  cancel(){this.pending=null;}

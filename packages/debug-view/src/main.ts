@@ -1,5 +1,5 @@
 import {contractFollowup,contractNext,type ContractNext} from './contractGuide';
-import {DefenseReturnIntent,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
+import {DefenseReturnIntent,defenseCanReturn,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
 import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
@@ -2113,10 +2113,14 @@ $('returnScroll').onclick = ()=>{
  quickReturn();
 };
 $('farmTP').onclick = quickReturn;
-$('farmDefendTP').onclick=()=>{
- const g=game;if(!g||net||!emergencyEnabled(g)||!g.canReturnScroll()||!g.onFarm()||!defenseThreat(g,recentBastionHit(g)?.source))return;
+function quickDefenseReturn(fromFarm:boolean){
+ const g=game;
+ if(!g||net||g.onFarm()!==fromFarm||!emergencyEnabled(g)||!$('settings').hidden||!$('storyOv').hidden||!defenseCanReturn(g,recentBastionHit(g)?.source))return;
+ if(!fromFarm&&emergencyTarget?.game!==g)return;
  quickReturn();defenseReturn.begin(g,recentBastionHit(g)?.source);
-};
+}
+$('farmDefendTP').onclick=()=>quickDefenseReturn(true);
+$('defendTP').onclick=()=>quickDefenseReturn(false);
 function farmLabel(g: Game) {
   return g.farmLocked ? 'Ферма закрыта: финальная битва' : g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
 }
@@ -2851,6 +2855,18 @@ function emergencyEnabled(g:Game){return g.state==='playing'&&!!g.w.alive[g.hero
 function renderEmergencyDefense(g:Game){
  const el=$('defendNow') as HTMLButtonElement,target=emergencyEnabled(g)?defenseThreat(g,recentBastionHit(g)?.source):null;
  emergencyTarget=target?{game:g,target}:null;el.hidden=!target;el.disabled=!target;
+ const teleport=$('defendTP') as HTMLButtonElement;
+ const channel=!net&&!g.onFarm()&&g.returnAt>0&&defenseReturn.active(g),canTeleport=!!target&&!net&&!g.onFarm()&&g.playerCount===1&&g.canReturnScroll();
+ teleport.hidden=!canTeleport&&!channel;teleport.disabled=!canTeleport;
+ if(channel){
+  T('defendTP',F('ТП к бою ','TP to battle ')+Math.max(0,(g.returnAt-g.tick)*g.dt).toFixed(1)+F(' с','s'));
+  const label=F('Возврат с перехватом. Не двигайтесь, урон прерывает возврат.','Return and intercept. Stay still; damage interrupts the channel.');
+  if(teleport.title!==label){teleport.title=label;teleport.setAttribute('aria-label',label);}
+ }else if(canTeleport){
+  T('defendTP',F('ТП + перехват ×','TP + intercept ×')+g.returnScrolls());
+  const label=F('Потратить один свиток и после возврата атаковать актуальную угрозу Бастиону. Движение и урон прерывают возврат.','Spend one scroll and intercept the current Bastion threat on arrival. Movement and damage interrupt the channel.');
+  if(teleport.title!==label){teleport.title=label;teleport.setAttribute('aria-label',label);}
+ }
  if(!target)return;
  const enemy=g.c.enemies[target.enemy],name=enemy?t(enemy.name):F('Враг','Enemy');
  T('defendNow',F('Перехват: ','Intercept: ')+name);

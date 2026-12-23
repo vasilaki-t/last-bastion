@@ -50,3 +50,11 @@ it('never attacks after a cancelled channel, manual override, or clear wall',()=
  }
  const {g,a,z}=returnSetup(),intent=new DefenseReturnIntent();g.damage(a,1e9,g.heroId);g.damage(z,1e9,g.heroId);expect(intent.begin(g)).toBe(false);
 });
+it('allows a paid interception teleport from a normal lane, not just the farm, with the same engine accounting',()=>{
+ const {g,a,z}=returnSetup(),intent=new DefenseReturnIntent(),w=g.w,h=g.heroId;
+ w.x[h]=0;w.y[h]=30;g.refreshGrid();expect(g.onFarm()).toBe(false);expect(g.canReturnScroll()).toBe(true);
+ expect(intent.begin(g,{id:a,gen:w.gen[a]})).toBe(true);g.push({t:'returnScroll'});g.step();intent.onEvents(g,g.events);g.events.length=0;
+ g.damage(a,1e9,h);const ev=g.run(Math.ceil(RETURN_CHANNEL/g.dt)+1);
+ expect(intent.onEvents(g,ev)?.id).toBe(z);expect(g.returnScrolls()).toBe(0);expect(g.inPlaza()).toBe(true);
+ expect(intent.begin(g)).toBe(false);
+});
