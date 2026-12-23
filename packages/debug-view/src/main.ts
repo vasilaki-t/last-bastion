@@ -3719,7 +3719,7 @@ function renderRealm(){
   renderRealmRoster();
   const allyPick=$('realmCompanionHero') as HTMLSelectElement,previousAlly=companionAllyPreferences.get(realmHero.value);
   T('realmCompanionTitle',F('Тренировка со спутником','Train with a companion'));
-  T('realmCompanionHint',F('Два героя, 10 волн. Спутник сам сражается, покупает предметы и помогает подняться. Отдельный тренировочный бой, без опыта и рейтинга.','Two heroes, 10 waves. The ally fights, buys gear and helps revive you. Separate training, no progression or ranking rewards.'));
+  T('realmCompanionHint',F('Два героя, 10 волн. Спутник сражается, лечит, покупает предметы и помогает подняться. Четыре приказа: оборона, следование, атака и прикрытие. Отдельный тренировочный бой, без опыта и рейтинга.','Two heroes, 10 waves. The ally fights, heals, buys gear and helps revive you. Four orders: defend, follow, attack and protect. Separate training, no progression or ranking rewards.'));
   T('realmCompanionStart',F('Играть со спутником','Play with a companion'));
   T('realmCompanionRecommended',F('Рекомендуемый союзник: ','Recommended ally: ')+t(content.heroes[recommendedCompanion(realmHero.value)].name));
   allyPick.replaceChildren(...Object.entries(content.heroes).filter(([id])=>id!==realmHero.value).map(([id,h])=>new Option(t(h.name),id)));
@@ -3971,10 +3971,10 @@ function renderCompanionHud(){
  const g=game,el=$('companionHud');el.hidden=!g||g!==companionMatch||g.state!=='playing';if(el.hidden||!g)return;
  const ally=g.heroIds()[1],hp=g.w.alive[ally]?Math.ceil(100*g.w.hp[ally]/g.w.maxHp[ally]):0;
  T('companionLabel',F('Спутник: ','Ally: ')+t(content.heroes[g.heroClassOf(1)].name)+' · '+hp+'%');
- T('companionOrder',companionOrder==='defend'?F('Защищает Бастион','Defending Bastion'):companionOrder==='follow'?F('Следует за тобой','Following you'):F('Атакует твою цель','Attacking your target'));
+ T('companionOrder',companionOrder==='defend'?F('Защищает Бастион','Defending Bastion'):companionOrder==='follow'?F('Следует за тобой','Following you'):companionOrder==='assist'?F('Атакует твою цель','Attacking your target'):F('Прикрывает героя','Protecting hero'));
  T('companionExit',F('Выйти','Leave'));
 }
-$('companionOrder').onclick=()=>{if(!game||game!==companionMatch)return;companionOrder=companionOrder==='defend'?'follow':companionOrder==='follow'?'assist':'defend';renderCompanionHud();};
+$('companionOrder').onclick=()=>{if(!game||game!==companionMatch)return;companionOrder=companionOrder==='defend'?'follow':companionOrder==='follow'?'assist':companionOrder==='assist'?'protect':'defend';renderCompanionHud();};
 $('companionExit').onclick=()=>leaveCompanion(true);
 function leaveCompanion(ask:boolean){
  if(!game||game!==companionMatch)return;
