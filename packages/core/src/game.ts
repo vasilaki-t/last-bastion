@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionCurvePressure, regionalSoloFactor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -423,7 +423,7 @@ export class Game {
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
       const groupSize=opts.coop?.length??1;
-      const pressure=()=>this.groupCurve?expeditionGroupPressure(base,this.difficultyId,this.wave,this.expedition?.route,groupSize,this.raidSupport,this.raidRoles,this.raidGear):expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles,this.raidGear,this.regionalBalance?regionalSoloFactor(this.expedition?.route,this.difficultyId):undefined,this.regionalHell);
+      const pressure=()=>this.groupCurve?expeditionGroupPressure(base,this.difficultyId,this.wave,this.expedition?.route,groupSize,this.raidSupport,this.raidRoles,this.raidGear):expeditionCurvePressure(base,this.difficultyId,this.wave,this.expedition?.route,this.raidSupport,this.raidRoles,this.raidGear,this.hellBalance?hellSoloFactor(this.expedition?.route):this.regionalBalance?regionalSoloFactor(this.expedition?.route,this.difficultyId):undefined,this.regionalHell||this.hellBalance&&this.expedition?.route==='swamp');
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else this.diff=base;
     this.rng = makeRng(seed);
@@ -862,7 +862,7 @@ export class Game {
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
       for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
     }
-    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);if(this.regionalBalance)mix(23122606);if(this.expedition?.fieldWorks===1){mix(23122605);if(this.paidFieldWork){mix(this.paidFieldWork.wave);mix(this.paidFieldWork.gate);}for(const [i,s] of this.queue.entries())if(s.screened===1){mix(i);mix(s.gate);put(s.at);}for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.w.kind[i]===KIND.enemy&&this.w.slowT[i]>0){mix(i);put(this.w.slowT[i]);put(this.w.slow[i]);}}
+    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);if(this.regionalBalance)mix(23122606);if(this.hellBalance)mix(23122607);if(this.expedition?.fieldWorks===1){mix(23122605);if(this.paidFieldWork){mix(this.paidFieldWork.wave);mix(this.paidFieldWork.gate);}for(const [i,s] of this.queue.entries())if(s.screened===1){mix(i);mix(s.gate);put(s.at);}for(let i=0;i<this.w.n;i++)if(this.w.alive[i]&&this.w.kind[i]===KIND.enemy&&this.w.slowT[i]>0){mix(i);put(this.w.slowT[i]);put(this.w.slow[i]);}}
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
@@ -2634,6 +2634,7 @@ export class Game {
     this.events.push({ t: 'used', item: id });
     return true;
   }
+  get hellBalance(){return this.expedition?.hellBalance===1&&!this.legacyBalance&&this.difficultyId==='hell';}
   get regionalBalance(){return this.expedition?.regionalBalance===1&&!this.legacyBalance&&['easy','normal','hard'].includes(this.difficultyId);}
   get regionalHell(){return this.expedition?.hellCurve===1&&!this.legacyBalance&&regionalHellCurve(this.expedition.route,this.difficultyId);}
   get scrollBelt(){return this.expedition?.scrollBelt===1;}

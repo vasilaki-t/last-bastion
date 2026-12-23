@@ -25,9 +25,17 @@ export const EXPEDITION_REGIONAL_SOLO_FACTORS:Record<string,Readonly<Record<stri
  hard:{swamp:1.14,winter:1.08},
 };
 export function regionalSoloFactor(route:string|undefined,difficulty:string):number|undefined{
- const key=route??'meadow',factor=EXPEDITION_REGIONAL_SOLO_FACTORS[difficulty]?.[key];if(!factor)return;
+ const key=route??'meadow',table=Object.hasOwn(EXPEDITION_REGIONAL_SOLO_FACTORS,difficulty)?EXPEDITION_REGIONAL_SOLO_FACTORS[difficulty]:undefined;if(!table||!Object.hasOwn(table,key))return;const factor=table[key];
  const base=key==='sunken'?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[key];
  return (base??1)*factor;
+}
+/** Hell solo uses independent fixed late-wave regional coefficients. Swamp retains
+ * the established v15 peak instead of recalibrating an already suitable map. */
+export const EXPEDITION_HELL_SOLO_FACTORS:Readonly<Record<string,number>>={meadow:.91,winter:.98,ash:.97,desert:.985,sunken:.97};
+export function hellSoloFactor(route:string|undefined):number|undefined{
+ const key=route??'meadow';if(!Object.hasOwn(EXPEDITION_HELL_SOLO_FACTORS,key))return;
+ const base=key==='sunken'?EXPEDITION_SUNKEN_SOLO_PRESSURE.hell:EXPEDITION_ROUTE_PRESSURE[key];
+ return (base??1)*EXPEDITION_HELL_SOLO_FACTORS[key];
 }
 export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number,regionalHell=false){
  const peak=regionalHell&&gear&&regionalHellCurve(route,difficulty)?EXPEDITION_HELL_REGIONAL_PEAK[route??'meadow']:(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
