@@ -80,7 +80,7 @@ type GameEventBody =
   | { t: 'death'; id: number; kind: number; type: string; x: number; y: number }
   | { t: 'gold'; amount: number; reason: 'kill' | 'boss' | 'wave' | 'interest' | 'earlyCall'; x?: number; y?: number }
   | { t: 'levelUp'; level: number; attributesRaised?: boolean }
-  | { t: 'heroDied'; respawnIn: number }
+  | { t: 'heroDied'; respawnIn: number; enemy?: string|null }
   | { t: 'bash'; target: number; x: number; y: number }
   | { t: 'campCleared'; gold: number; buff: number }
   | { t: 'campSpawned' }
@@ -1403,6 +1403,8 @@ export class Game {
     const ward=this.storyWard;
     if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
+    // Capture the fatal source before callbacks/thorns can remove or recycle it.
+    const fatalEnemy=t===this.heroId&&dealt>=w.hp[t]&&source>=0&&w.kind[source]===KIND.enemy?this.enemyTypes[w.type[source]]??null:null;
     if(t===this.bastionId)this.review.damage(this.wave,source>=0&&w.kind[source]===KIND.enemy?this.enemyTypes[w.type[source]]??null:null,lost);
     w.hp[t] -= dealt;
     if(source>=0&&lost>0&&w.kind[t]===KIND.enemy&&!(w.flags[t]&FLAG.neutral)&&(w.kind[source]===KIND.hero||w.kind[source]===KIND.summon)&&w.team[source]===TEAM.defenders){
@@ -1434,7 +1436,7 @@ export class Game {
     if (!skill && source === this.heroId && ls > 0 && w.alive[source])
       {const before=w.hp[source];w.hp[source] = Math.min(w.maxHp[source], w.hp[source] + dealt * ls);if(w.kind[t]===KIND.enemy&&!(w.flags[t]&FLAG.neutral))this.feats[this.cur].sustain+=Math.max(0,w.hp[source]-before);}
     if (t === this.heroId && source >= 0 && w.alive[source] && w.hp[source] > 0 && w.kind[source] === KIND.enemy && dealt > 0) { const k = this.boonN('thorns'); if (k) this.damage(source, dealt * 0.2 * k, t, false, 'proc'); } // «Шипы»
-    if (w.hp[t] <= 0) this.die(t);
+    if (w.hp[t] <= 0) this.die(t,fatalEnemy);
     else if (t === this.bastionId && dealt > 0) this.tryAutoRepair();
     return dealt;
   }
@@ -1448,7 +1450,7 @@ export class Game {
     this.view(back);
     this.events.push({ t: 'campCleared', gold, buff: Game.CAMP_BUFF });
   }
-  private die(id: number) {
+  private die(id: number, enemy:string|null=null) {
     const w = this.w, c = this.c;
     w.hp[id] = 0;
     this.events.push({ t: 'death', id, kind: w.kind[id], type: w.kind[id] === KIND.enemy ? this.enemyTypes[w.type[id]] : '', x: w.x[id], y: w.y[id] });
@@ -1492,7 +1494,7 @@ export class Game {
       if(this.raidAim){this.delayed=this.delayed.filter(d=>!d.landing);this.escapeHoldUntil=0;}
       if(this.raidRoles){this.skillBuffs={};this.mergeSkillBuffs();}
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');
-      this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;this.review.fall();
+      this.events.push({ t: 'heroDied', respawnIn: this.respawnIn,enemy }); this.waveDeaths++;this.review.fall(this.wave,this.cur,enemy);
     } else if (w.kind[id] === KIND.bastion) {
       w.alive[id] = 0;
       this.state = 'lost';

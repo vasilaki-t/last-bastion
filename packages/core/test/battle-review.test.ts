@@ -29,3 +29,16 @@ it('replays command history with identical report and hash, without new save fie
  const g=new Game(meta.seed,meta.hero,undefined,meta);track(g,meta);g.push({t:'callWave'});g.push({t:'autoRepair',on:true});g.run(900);persist(true);
  const restored=await resume(()=>{},true);expect(restored?.battleReview()).toEqual(g.battleReview());expect(restored?.stateHash()).toBe(g.stateHash());
 });
+it('records a real fatal source, wave and player, then replaces it with unknown on subsequent unattributed death',()=>{
+ const g=new Game(8,'druid',undefined,{expedition:exp}),w=g.w,h=g.heroId;
+ g.wave=5;const enemy=g.spawnEnemyAt('storm_regent',15,15);
+ g.damage(h,1e9,enemy);expect(g.battleReview().lastFall).toEqual({wave:5,player:0,enemy:'storm_regent'});
+ expect(g.events.find(e=>e.t==='heroDied')).toMatchObject({enemy:'storm_regent'});
+ w.alive[h]=1;w.hp[h]=w.maxHp[h];g.wave=10;g.damage(h,1e9,-1);
+ expect(g.battleReview().lastFall).toEqual({wave:10,player:0,enemy:null});expect(g.battleReview().falls).toBe(2);
+});
+it('records the correct teammate on a fatal hit',()=>{
+ const g=new Game(8,'warrior',undefined,{coop:['warrior','druid'],expedition:{...exp,bonus:[emptyBonus(),emptyBonus()]}}),w=g.w;
+ g.wave=9;const enemy=g.spawnEnemyAt('catapult',15,15);g.damage(g.heroIds()[1],1e9,enemy);
+ expect(g.battleReview().lastFall).toEqual({wave:9,player:1,enemy:'catapult'});
+});

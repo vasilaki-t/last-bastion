@@ -4,11 +4,11 @@ import {codexRoster} from './enemyCodex';
 import { chapters, content, legacyDifficulty } from '@lb/content';
 import {readContractId,type ContractId,type ContractTier} from '@lb/core';
 import {ARENA_ENEMIES} from './arena';
-import type {BattleReviewSnapshot} from '../../core/src/battleReview';
+import type {BattleReviewSnapshot,HeroFallReview} from '../../core/src/battleReview';
 export const HISTORY_KEY = 'lb_history_v1';
 export const HISTORY_LIMIT = 250;
 export type Mode = 'solo' | 'endless' | 'coop' | 'coop-endless' | 'arena' | 'expedition' | 'expedition-coop';
-export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:number;topEnemy?:{id:string;damage:number};repairCount:number;autoRepairs:number;repairGold:number;repairHp:number;falls:number;};
+export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:number;topEnemy?:{id:string;damage:number};repairCount:number;autoRepairs:number;repairGold:number;repairHp:number;falls:number;lastFall?:HeroFallReview;};
 export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
@@ -49,7 +49,8 @@ function readRunReview(raw:unknown,wave:number):RunReview|undefined{
  if(r.worstWave!==null&&!validInt(r.worstWave,wave))return;
  if((r.wallDamage>0)!==(r.worstWave!==null)||r.wallDamage>0&&r.worstWaveDamage<=0)return;
  if(r.topEnemy&&(!Object.hasOwn(codexRoster,r.topEnemy.id)||!amount(r.topEnemy.damage)||r.topEnemy.damage>r.wallDamage))return;
- return {wallDamage:r.wallDamage,worstWave:r.worstWave as number|null,worstWaveDamage:r.worstWaveDamage,repairCount:r.repairCount,autoRepairs:r.autoRepairs,repairGold:r.repairGold,repairHp:r.repairHp,falls:r.falls,...(r.topEnemy?{topEnemy:{id:r.topEnemy.id,damage:r.topEnemy.damage}}:{})};
+ const f=r.lastFall,lastFall=r.falls>0&&f&&validInt(f.wave,wave)&&validInt(f.player,3)&&(f.enemy===null||typeof f.enemy==='string'&&Object.hasOwn(codexRoster,f.enemy))?{wave:f.wave,player:f.player,enemy:f.enemy}:undefined;
+ return {wallDamage:r.wallDamage,worstWave:r.worstWave as number|null,worstWaveDamage:r.worstWaveDamage,repairCount:r.repairCount,autoRepairs:r.autoRepairs,repairGold:r.repairGold,repairHp:r.repairHp,falls:r.falls,...(lastFall?{lastFall}:{}),...(r.topEnemy?{topEnemy:{id:r.topEnemy.id,damage:r.topEnemy.damage}}:{})};
 }
 export function runReviewForHistory(r:BattleReviewSnapshot,wave:number):RunReview|undefined{
  if(!r.wallDamage&&!r.repairCount&&!r.falls)return;

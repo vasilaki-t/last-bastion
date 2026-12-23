@@ -24,3 +24,13 @@ it('exports and restores diagnostics with portable history, preserving existing 
  expect(readHistory(target.getItem(HISTORY_KEY))).toEqual([updated,old]);
  expect(planBackup(target,backup).changes).toEqual([]);
 });
+it('keeps a valid last fall in journal and portable backup; invalid optional fall drops only that field',()=>{
+ const lastFall={wave:10,player:0,enemy:'storm_regent'};
+ const value=runReviewForHistory({...snap,lastFall},10)!;expect(value.lastFall).toEqual(lastFall);
+ const row={...updated,review:value},source=new Mem(),target=new Mem();
+ source.setItem(HISTORY_KEY,JSON.stringify({version:1,runs:[row]}));const backup=readBackup(JSON.stringify(exportBackup(source,1).backup))!;
+ expect(applyBackup(target,planBackup(target,backup))).toBe('ok');expect(readHistory(target.getItem(HISTORY_KEY))[0].review?.lastFall).toEqual(lastFall);
+ for(const bad of [{...lastFall,wave:11},{...lastFall,enemy:'<script>'},{...lastFall,player:5}]){
+  const rows=readHistory(JSON.stringify({version:1,runs:[{...row,review:{...value,lastFall:bad}}]}));expect(rows[0].review).toEqual(review);
+ }
+});
