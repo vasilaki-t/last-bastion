@@ -46,7 +46,7 @@ import {heroDangerCue,type HeroDangerCue} from './heroDangerCue';
 import {OpeningTempo} from './openingTempo';
 import {SafeTempoResume} from './safeTempoResume';
 import {RepairActivation} from './repairActivation';
-import {gearSupplySnapshot,gearSupplyMatches,gearSupplyScrollAvailable} from './gearSupplyReturn';
+import {gearSupplySnapshot,gearSupplyMatches,gearSupplyScrollAvailable,packedGearOffer,packedGearMatches} from './gearSupplyReturn';
 import {restoreCombatFocus,inventoryTouchMatches,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -1997,10 +1997,14 @@ function renderShop() {
   const slotRows=g.raidGear&&gearRoute.length?g.expeditionGearSlots(g.equipmentStyle):[];
   const slotQuote=slotRows.length?g.expeditionGearQuote(g.equipmentStyle,g.autoGear?.reserve??(g.autoRepair?1:0)):null;
   const nextSlot=slotQuote?.choice,slotCount=slotRows.filter(r=>r.index>=0).length;
+  const packedCount=slotRows.filter(r=>r.packed>=0).length,packedOffer=slotRows.length?packedGearOffer(g):null;
+  const packedRow=packedOffer?btn('equipPacked:'+packedOffer.item.id+':'+packedOffer.slot,
+    `<span class="irow">${itemIcon(packedOffer.item.id,packedOffer.item.tier)}<span>${F('Надеть из рюкзака','Equip from backpack')}<em>${escapeHtml(t(packedOffer.item.name))} · ${packedOffer.available?F('Уже куплено, бесплатно','Already owned, free'):F('Освободите слот экипировки','Free an equipped slot')}</em></span></span>`,0,packedOffer.available):'';
   const starterCost=slotRows.reduce((n,r)=>n+(r.path[0]?.price??0),0);
-  const slotPanel=slotRows.length?`<section class="raidGearPanel"><b>${F('Походный комплект','Expedition loadout')} · ${slotCount}/9</b>
+  const slotPanel=slotRows.length?`<section class="raidGearPanel"><b>${F('Походный комплект','Expedition loadout')} · ${slotCount}/9${packedCount?F(' · в рюкзаке ',' · packed ')+packedCount:''}</b>
     <small>${F('Девять доступных предметов, затем последовательное улучшение каждого слота.','Nine affordable items, then progressive upgrades in each slot.')} ${F('Базовый набор: ','Starter set: ')}${starterCost} ${F('з.','g')}</small>
-    <div class="raidGearSlots">${slotRows.map(r=>{const i=r.current??r.path[0];return `<div data-filled="${r.index>=0}" title="${escapeHtml(t(i.name))}"><span>${itemIcon(i.id,i.tier)}</span><small>${r.index<0?'0':r.index+1}/${r.path.length}</small></div>`}).join('')}</div>
+    <div class="raidGearSlots">${slotRows.map(r=>{const i=r.current??(r.packed>=0?r.path[r.packed]:r.path[0]);return `<div data-filled="${r.index>=0}" data-packed="${r.packed>=0}" title="${escapeHtml(t(i.name)+(r.packed>=0?F(' · в рюкзаке',' · backpack'):''))}"><span>${itemIcon(i.id,i.tier)}</span><small>${r.packed>=0?'↥'+(r.packed+1):r.index<0?'0':r.index+1}/${r.path.length}</small></div>`}).join('')}</div>
+    ${packedRow}
     ${nextSlot?btn('raidGearNext:'+nextSlot.item.id+':'+nextSlot.cost,`<span class="irow">${itemIcon(nextSlot.item.id,nextSlot.item.tier)}<span>${F('Купить следующее','Buy next')}<em>${escapeHtml(t(nextSlot.item.name))} · ${nextSlot.kind==='component'?F('Свободный слот','Empty slot'):F('Улучшение','Upgrade')}</em></span></span>`,nextSlot.cost):'<small>'+F('Жду золота или безопасного слота; ни одной вещи не продам.','Waiting for gold or a safe slot; no gear will be sold.')+'</small>'}
     <small>${F('Резерв на ремонт: ','Repair reserve: ')}${slotQuote?.reserve??0} ${F('з.','g')}</small></section>`:'';
   const buildRows=gearRoute.length?'<section class="loadoutChooser"><b>'+F('Сборка героя','Hero loadout')+'</b><div role="group">'+EQUIPMENT_STYLES.map(style=>`<button data-act="style:${style}" aria-pressed="${g.equipmentStyle===style}">${equipmentStyleName(style)}</button>`).join('')+'</div><small>'+equipmentStyleDetail(g.equipmentStyle,g.hero.def.primary)+'</small>'+
@@ -2075,6 +2079,10 @@ $('shop').addEventListener('click', e => {
     const info=game.reforgeInfo(v);
     if(!info||info.cost===null||info.cost!==Number(n)||info.cost>game.gold||!game.hero.items.includes(v)||!game.atShop(info.item.shop,true)){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'reforge',item:v,plaza:true});
+  }
+  if(a==='equipPacked'&&(shopOpen==='forge'||shopOpen==='arcane')){
+    const g=game,slot=Number(n);if(!g.atShop(shopOpen,true)||!packedGearMatches(g,v,slot)){shopKey='';renderShop();return;}
+    b.disabled=true;sendCmd({t:'fromBackpack',slot});return;
   }
   if(a==='raidGearNext'&&(shopOpen==='forge'||shopOpen==='arcane')&&game.raidGear){
     const g=game,pick=g.expeditionGearQuote(g.equipmentStyle,g.autoGear?.reserve??(g.autoRepair?1:0)).choice;
