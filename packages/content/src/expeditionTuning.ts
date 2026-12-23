@@ -146,3 +146,39 @@ export function tunedExpeditionHeroesV4(base:Record<string,HeroDef>){
  skill(assassin,'E').effects!.push({type:'shield',duration:4,amount:ar(100*rogue,30*rogue)},{type:'heal_self',amount:ar(60*rogue,22*rogue)});
  return result;
 }
+
+/** Solo-only roster v5: give fragile specialists distinct, useful combat tools
+ * while reducing the near-permanent dragon blockade. Never mutate v4. */
+export function tunedExpeditionHeroesV5(base:Record<string,HeroDef>){
+ const result={...base};
+ const edit=(id:string,f:Edit)=>{const h=JSON.parse(JSON.stringify(base[id])) as HeroDef;f(h);result[id]=h;};
+ const dmg=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.damage=arrayScale(a.damage,m);};
+ const cd=(h:HeroDef,k:Ability['key'],m:number)=>{const a=skill(h,k);a.cooldown=arrayScale(a.cooldown,m);};
+ edit('sokol',h=>{
+  h.baseHp+=80;h.baseArmor+=1;dmg(h,'Q',1.35);cd(h,'Q',.85);cd(h,'W',.85);
+  const w=effect(h,'W','shield');w.amount=scale(w.amount,1.35);dmg(h,'R',1.25);cd(h,'R',.8);
+  const p=effect(h,'Q','projectiles');p.count=[2,2,2,2,3,3,3,3,3,3];p.spread=14;p.hitRadius=.82;p.range=12;dmg(h,'Q',.85);
+  const heal=effect(h,'W','heal_self');heal.amount=scale(heal.amount,1.65);
+  const e=skill(h,'E');e.passiveMods=e.passiveMods?.map(x=>({...x,hpRegen:(x.hpRegen??0)*1.5,lifesteal:(x.lifesteal??0)*1.35}));
+ });
+ edit('mirra',h=>{
+  h.baseHp+=65;dmg(h,'Q',1.26);cd(h,'W',.8);effect(h,'W','zone').radius!*=1.22;dmg(h,'R',1.35);cd(h,'R',.8);
+  const shield=effect(h,'W','shield');shield.amount=scale(shield.amount,1.35);
+  const e=skill(h,'E');e.passiveMods=e.passiveMods?.map(x=>({...x,spellVamp:(x.spellVamp??0)+.008,hpRegen:1.2}));
+ });
+ edit('lera',h=>{
+  const w=effect(h,'W','summon'),r=effect(h,'R','summon');w.dmg=scale(w.dmg,.82);r.dmg=scale(r.dmg,.8);cd(h,'R',1.14);
+  dmg(h,'Q',.83);const p=effect(h,'Q','projectiles');p.count=(p.count as number[]).map(x=>Math.min(6,x));w.duration=10;w.hp=scale(w.hp,.85);w.count=(w.count as number[]).map(x=>Math.min(2,x));r.hp=scale(r.hp,.85);r.count=(r.count as number[]).map(x=>Math.min(4,x));
+  cd(h,'Q',1.18);dmg(h,'Q',.8);w.hp=scale(w.hp,.78);w.duration=8;r.hp=scale(r.hp,.78);r.duration=12;
+ });
+ edit('frostwitch',h=>{dmg(h,'Q',.85);dmg(h,'R',.85);const a=effect(h,'E','shield');a.amount=scale(a.amount,.85);cd(h,'E',1.12);});
+ edit('shaman',h=>{
+  h.baseHp+=75;dmg(h,'Q',1.22);const w=effect(h,'W','zone');w.amount=Array.from({length:10},(_,i)=>22+i*12);w.heal=scale(w.heal,1.3);cd(h,'W',.84);
+  const e=effect(h,'E','summon');e.dmg=scale(e.dmg,1.32);dmg(h,'R',1.25);
+ });
+ edit('huntress',h=>{
+  const q=effect(h,'Q','summon'),r=effect(h,'R','summon');q.hp=scale(q.hp,1.2);q.dmg=scale(q.dmg,1.25);r.dmg=scale(r.dmg,1.25);
+  const w=effect(h,'W','damage_area');w.amount=scale(w.amount,1.55);w.radius=5;cd(h,'W',.85);
+ });
+ return result;
+}

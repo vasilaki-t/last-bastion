@@ -34,7 +34,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition } from './expeditionProfile';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
-import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
+import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
 import { LATEST_HERO_ART } from './latestHeroArt';
@@ -224,6 +224,7 @@ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
 $('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,true,true,true,false,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,true,true,true,false,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true)}">${rankDifficultyName(expeditionBalanceRankId(id,true,true,true,true,true,false,false,false,true))}</option>`).join('')
@@ -249,8 +250,8 @@ function renderJournal(){
   extra.textContent=F('Затопленная крепость','Sunken Keep');extra.hidden=extra.disabled=!expMode;
   if(mapSelect.value==='6'&&!expMode)mapSelect.value='1';
 
-  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11|12|13)-/.test(o.value),groupOnly=/^exp(?:8|9|10|13)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode||/^exp(?:11|12)-/.test(o.value)&&groupMode;}
-  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10|11|12|13)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode,true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11|12|13|14)-/.test(o.value),groupOnly=/^exp(?:8|9|10|13)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode||/^exp(?:11|12|14)-/.test(o.value)&&groupMode;}
+  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10|11|12|13|14)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode,true,!groupMode):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   const diff=diffSelect.value,teamRank=groupMode&&/^exp(?:10|13)-/.test(diff);
   $('journalTeamLabel').firstChild!.textContent=F('Отряд ','Party ');
   for(const o of Array.from(($('journalTeam') as HTMLSelectElement).options))o.textContent=F(o.value+' игрока',o.value+' players');
@@ -275,7 +276,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp(?:[2-9]|10|11|12|13)-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp(?:[2-9]|10|11|12|13)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition',true):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[234]-|exp(?:[2-9]|10|11|12|13|14)-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp(?:[2-9]|10|11|12|13|14)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition',true,mode==='expedition'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -818,7 +819,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,g.expedition.soloBalance===1,g.scrollBelt):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(g.groupCurve?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -2972,7 +2973,7 @@ function renderRealm(){
   const floor=n?ASCENT[n-1]:0;
   const labels={str:'Сила',agi:'Ловкость',int:'Интеллект'};
   const continuing=save?.compatible&&save.hero===realmHero.value;
-  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.soloBalance===1?expeditionHeroesV4:save.expedition?.roles===1?expeditionHeroesV3:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV4)[realmHero.value];
+  const hero=(continuing?(save.legacyBalance||save.expeditionHeroTuning===false?content.heroes:save.expedition?.soloBalance===2?expeditionHeroesV5:save.expedition?.soloBalance===1?expeditionHeroesV4:save.expedition?.roles===1?expeditionHeroesV3:save.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes):expeditionHeroesV5)[realmHero.value];
   const roleNotes:Record<string,string>={
     warrior:F('Соло: контратака восстанавливает здоровье и усиливает защиту рядом с Бастионом; рывок даёт щит.','Solo: Counterattack adds sustain and protection near the Bastion; Charge grants a shield.'),
     assassin:F('Соло: усиленный удар и уход в тень восстанавливают здоровье; клоны живут дольше.','Solo: empowered strike and escape restore health; clones last longer.'),
@@ -2986,7 +2987,15 @@ function renderRealm(){
     lera:F('Драконы остаются основной силой, но для победы нужно атаковать самой.','Dragons remain central but Lera must also attack.'),
     lancer:F('Вихрь Копейщика даёт защитный щит.','Lancer’s whirlwind grants a shield.'),
   };
-  const roleNote=roleNotes[realmHero.value]??(realmHero.value==='sokol' ?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'');
+  const v14Notes:Record<string,string>={
+    sokol:F('Залп выпускает 2–3 пробивающие стрелы; кувырок лучше лечит.','Volley fires 2–3 piercing arrows; Roll heals more.'),
+    mirra:F('Больше цепного урона, шире поле, прочнее щит.','Stronger chain damage, wider field, tougher shield.'),
+    lera:F('Драконы призываются на меньшее время: выбирай момент атаки.','Dragons last less time: time your attacks.'),
+    frostwitch:F('Лёд сдерживает врагов, но щит и урон ослаблены.','Ice controls enemies, with less damage and shielding.'),
+    shaman:F('Тотем лечит и наносит урон врагам в зоне.','Totem heals and damages enemies in its area.'),
+    huntress:F('Сеть шире и сильнее, звери наносят больше урона.','Wider, stronger net; beasts deal more damage.'),
+  };
+  const roleNote=((!continuing||save.expedition?.soloBalance===2)?v14Notes[realmHero.value]:undefined)??roleNotes[realmHero.value]??(realmHero.value==='sokol' ?F('Новый поход: кувырок лечит и защищает. На высоких сложностях попробуй стиль «Защитник».','New expedition: roll heals and shields. Try Guardian on higher difficulties.'):realmHero.value==='niva'?F('Новый поход: усилена лечебная роща. На высоких сложностях попробуй стиль «Защитник».','New expedition: stronger healing grove. Try Guardian on higher difficulties.'):'');
   const aimNote=(!continuing||save.expedition?.aim===1)?F('Нажатие навыка учитывает выбранную цель; перетаскивание сохраняет ручное прицеливание.','Tap skills prefer your selected target; dragging keeps manual aim.'):'';
   const balanceNote=continuing&&!save.expedition?.soloBalance?F('Сохранён исходный баланс этого похода.','This run keeps its original balance.'):roleNote;
   const portrait=previews[realmHero.value];
@@ -3065,7 +3074,7 @@ $('grandJourney').addEventListener('click',e=>{
  if(transport)leaveRoom();const build=heroBuild(loadExpedition(),hero);selectedRoute=grandChoice;selectedContract=contract;
  unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
  const initial=prepCommands(loadPrep(true),hero,build.style,contract);
- startRun({seed:(Math.random()*1e9)|0,hero,difficulty:grandDifficulty(tr.tier),endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:1,scrollBelt:1,bonus:[build.bonus],route:grandChoice,contract}},initial);
+ startRun({seed:(Math.random()*1e9)|0,hero,difficulty:grandDifficulty(tr.tier),endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id,tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,bonus:[build.bonus],route:grandChoice,contract}},initial);
 });
 function openRealm(){
   $('realmMsg').textContent='';renderRealm();$('realmOv').hidden=false;$('start').inert=true;$('realmClose').focus();
@@ -3094,7 +3103,7 @@ $('realmSolo').onclick=()=>{
   const id=realmHero.value, h=heroBuild(loadExpedition(),id);if(!content.heroes[id])return;
   if(transport)leaveRoom();
   unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeRealm(false);
-  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:1,scrollBelt:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}},prepCommands(loadPrep(false),id,h.style,selectedContract&&contractUnlocked(selectedContract,h.medals??{})?selectedContract:undefined));
+  startRun({seed:(Math.random()*1e9)|0,hero:id,difficulty:realmDiff.value,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:{id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,bonus:[h.bonus],route:routeUnlocked(selectedRoute,realmWorldProgress(loadExpedition()))?selectedRoute:'meadow',...(selectedContract&&contractUnlocked(selectedContract,h.medals??{})?{contract:selectedContract}:{})}},prepCommands(loadPrep(false),id,h.style,selectedContract&&contractUnlocked(selectedContract,h.medals??{})?selectedContract:undefined));
 };
 $('realmResume').onclick=async()=>{
   const button=$('realmResume') as HTMLButtonElement;if(button.disabled)return;

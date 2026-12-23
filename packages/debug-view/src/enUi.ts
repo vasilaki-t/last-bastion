@@ -460,6 +460,7 @@ export const enFragments=pairs(`
 скорость атаки|attack speed
 соло v11|solo v11
 соло v12|solo v12
+соло v14|solo v14
 отряд v13|party v13
 походы v7|expedition v7
 походы v6|expedition v6
