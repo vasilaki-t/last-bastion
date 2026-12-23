@@ -70,3 +70,13 @@ it('dash is a collision-checked movement-only action with saved cooldown and leg
  const legacy=JSON.parse(JSON.stringify(newForgottenLands()));delete legacy.dodgeCd;expect(readForgottenLands(JSON.stringify(legacy))?.dodgeCd).toBe(0);
  expect(flDash(s,1,1)).toBe(false);
 });
+it('abandoned camp requires secret passage, no duplicate or loss of old early claim',()=>{
+ const s=newForgottenLands();const camp=FL_OBJECTS.find(o=>o.id==='ruinCamp')!;
+ for(const p of flPath(s,s.hero,camp.p,1))expect(flMove(s,p)).toBe(true);
+ expect(flWalkable(camp.p,s)).toBe(false);expect(flInteract(s,'ruinCamp')).toBe(false);expect(s.gold).toBe(25);expect(s.pots).toBe(2);
+ const old=JSON.parse(serializeForgottenLands(s));old.claimed.push('ruinCamp');old.gold=75;old.pots=3;const recovered=readForgottenLands(JSON.stringify(old))!;
+ expect(recovered?.gold).toBe(75);expect(recovered?.pots).toBe(3);expect(flInteract(recovered,'ruinCamp')).toBe(false);
+ s.quest=3;const gate=FL_OBJECTS.find(o=>o.id==='secretGate')!;
+ for(const p of flPath(s,s.hero,gate.p,1))expect(flMove(s,p)).toBe(true);expect(flInteract(s,'secretGate')).toBe(true);
+ for(const p of flPath(s,s.hero,camp.p,1))expect(flMove(s,p)).toBe(true);expect(flInteract(s,'ruinCamp')).toBe(true);expect(s.gold).toBe(75);expect(s.pots).toBe(3);expect(flInteract(s,'ruinCamp')).toBe(false);
+});

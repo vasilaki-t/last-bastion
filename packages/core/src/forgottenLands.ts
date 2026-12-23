@@ -156,7 +156,7 @@ export function flInteract(s:FlState,id:FlObjectId){
  if(o.kind==='npc'){if(FL_QUESTS[s.quest]?.npc!==id||!flQuestReady(s))return false;const q=s.quest;s.quest++;s.gold+=q===5?120:45+q*12;s.xp+=30+q*10;if(q===1){s.ore-=3;s.wood-=2;}if(q===4)s.nextRaidAt=s.tick+100;if(q===5)s.completed=true;msg(s,'quest:'+s.quest);return true;}
  if(o.kind==='crate'){if(s.breaks.includes(id))return false;s.breaks.push(id);s.gold+=12;s.stats[id==='crate1'?'attackSpeed':'critDamage']++;return true;}
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[id]??0)>s.tick)return false;s.nodes[id]=s.tick+90;if(o.kind==='ore')s.ore++;else s.wood++;return true;}
- if(o.kind==='chest'){if(s.claimed.includes(id)||id==='hiddenChest'&&!s.breaks.includes('crate2'))return false;s.claimed.push(id);s.gold+=id==='hiddenChest'?80:50;s.pots=Math.min(9,s.pots+1);return true;}
+ if(o.kind==='chest'){if(s.claimed.includes(id)||id==='hiddenChest'&&!s.breaks.includes('crate2')||id==='ruinCamp'&&!s.claimed.includes('secretGate'))return false;s.claimed.push(id);s.gold+=id==='hiddenChest'?80:50;s.pots=Math.min(9,s.pots+1);return true;}
  if(id==='prisoner'||id==='relic'||id==='secretGate'){if(s.claimed.includes(id)||id==='prisoner'&&s.kills.goblin<3||id==='relic'&&!s.claimed.includes('chest')||id==='secretGate'&&s.quest<3)return false;s.claimed.push(id);return true;}
  if(o.kind==='fountain'){s.hp=flMaxHp(s);return true;}
  if(o.kind==='teleport'){s.claimed.includes('portal')||s.claimed.push('portal');s.hero={...FL_HOME};return true;}
