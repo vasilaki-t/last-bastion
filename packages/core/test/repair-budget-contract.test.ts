@@ -38,3 +38,13 @@ it('shared expedition counts paid repairs across different players',()=>{
  for(const p of [0,1,0]){g.view(p);g.gold=10000;expect(g.upgradeBastion('repair',true)).toBe(true);}
  for(const p of [0,1]){g.view(p);expect(g.expeditionContract()?.repairs).toBe(3);expect(g.expeditionContract()?.failed).toBe(true);}
 });
+
+it('offers a direct auto-repair stop before the budget runs out, not after failure',()=>{
+ const f={cleared:5,won:false,lost:false,deaths:0,camps:0,bastionHealth:.5,repairs:0};
+ expect(contractNext(evaluateContract('repairBudget',2,f),true)).toBe('maintain');
+ for(const repairs of [1,2]){
+  const p=evaluateContract('repairBudget',2,{...f,repairs});
+  expect(contractNext(p,true)).toBe('stopRepair');expect(contractNext(p,false)).toBe('maintain');
+ }
+ expect(contractNext(evaluateContract('repairBudget',2,{...f,repairs:3}),true)).toBe('failed');
+});
