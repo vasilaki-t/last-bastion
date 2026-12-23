@@ -1,3 +1,4 @@
+import {FL_CONTRACT_BY_ID,flContractBoard,flContractStats,flAcceptContract,flCancelContract,flClaimContract,flContractProgress,flContractObjectiveText,type FlContract} from '../../core/src/forgottenLandsContracts';
 import {FL_LANDMARKS} from '../../core/src/forgottenLandmarks';
 import {FL_WATCH,flWatchActive,flWatchEligible,flWatchSatisfied,flWatchGoal} from '../../core/src/forgottenLandsWatch';
 import {ForgottenStepMotion} from './forgottenMotion';
@@ -6,12 +7,12 @@ import {FORGOTTEN_SAVE_KEY,FL_REGIONS,FL_WIDTH,FL_HEIGHT,FL_WEAPONS,FL_GEAR,FL_S
  newForgottenLands,readForgottenLands,serializeForgottenLands,flTerrain,flPath,flWalkable,flDistance,flMove,flDash,flMoveInterval,flStep,flLevel,flMaxHp,flEffective,flAvailableMobs,flQuestReady,flInteract,flClaimWatchQuest,flBuy,flEquip,flPotion,flUpgradeWeapon,flSpendSoul,flAbility,flTeleport,flStartRaid,flFortify,
  type FlState,type FlPoint,type FlMob,type FlObject,type FlObjectId,type FlWeaponId,type FlGear,type FlStat} from '../../core/src/forgottenLands';
 type Intent={kind:'ground';p:FlPoint}|{kind:'mob';id:string}|{kind:'object';id:FlObjectId};
-type Panel='journal'|'gear'|'stats'|'base'|'map'|'regions'|'';
+type Panel='contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'';
 const TICK=135;
 const palette={grass:'#5c7e3e',road:'#b2996b',water:'#287da0',rock:'#858a78',ruin:'#827563',forest:'#456c35',bridge:'#9d7946',cliff:'#74776d'};
 export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,F:(ru:string,en:string)=>string){
  let lastSaved:string|null=null,saveBlocked=false,saveConflict=false;const backupKey=FORGOTTEN_SAVE_KEY+'_backup';
- let shownLandmarks=0,trackWatch=false,holding=false,holdTarget:string|null=null,cameraZoom=1,lastDir={x:1,y:0},manualNext=0;
+ let shownLandmarks=0,trackWatch=false,trackContract=false,holding=false,holdTarget:string|null=null,cameraZoom=1,lastDir={x:1,y:0},manualNext=0;
  const keys=new Set<string>();let fieldJoy:{id:number;x:number;y:number;cx:number;cy:number;far:boolean;eligible:boolean;capture:Intent|null;t0:number}|null=null;
  const fieldTouches=new Map<number,{x:number;y:number}>();let fieldPinch:{d0:number;zoom:number}|null=null;
  let state:FlState|null=null,intent:Intent|null=null,loop:number|undefined,active=false,panel:Panel='',tickTime=0,paused=false,storageError=false,uiKey='',lastNote='',mapView=false;
@@ -87,11 +88,22 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    default:return null;
   }
  }
- function questTarget(s:FlState):Intent|null{return (trackWatch?flWatchGoal(s):null)??mainQuestTarget(s);}
+ function currentContract(s:FlState){return s.contracts.active?FL_CONTRACT_BY_ID.get(s.contracts.active.id):undefined;}
+ function contractReady(s:FlState){const P=flContractProgress(s,s.contracts);return P.length>0&&P.every(p=>p.done>=p.need);}
+ function contractTarget(s:FlState):Intent|null{
+  const q=currentContract(s);if(!q)return null;const pending=flContractProgress(s,s.contracts).find(p=>p.done<p.need);
+  if(!pending)return {kind:'object',id:q.npc};
+  const g=pending.goal;if(g.kind==='hunt'){const m=goalMob(s,g.mob);if(m)return {kind:'mob',id:m.id};const spawn=s.mobs.find(m=>m.kind===g.mob);return spawn?{kind:'ground',p:spawn.home}:null;}
+  if(g.kind==='patrol')return {kind:'object',id:'bastion'};
+  const kind=s.ore<g.ore?'ore':'wood',o=FL_OBJECTS.filter(o=>o.kind===kind&&objectAvailable(s,o)).sort((a,b)=>flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];
+  return o?{kind:'object',id:o.id}:{kind:'ground',p:kind==='ore'?{x:38,y:10}:{x:9,y:25}};
+ }
+ function questTarget(s:FlState):Intent|null{return (trackContract?contractTarget(s):null)??(trackWatch?flWatchGoal(s):null)??mainQuestTarget(s);}
  function goalId(s:FlState){const t=questTarget(s);return t?.kind==='object'?t.id:undefined;}
  function targetPoint(i:Intent|null,s:FlState){return i?.kind==='ground'?i.p:i?.kind==='object'?byId(i.id).p:i?.kind==='mob'?s.mobs.find(m=>m.id===i.id&&m.hp>0)?.p:undefined;}
  function interaction(o:FlObject){
   if(!state)return;const s=state;
+  if(trackContract&&flClaimContract(s,s.contracts,o.id)){trackContract=false;save();toast(F('Контракт: награда получена!','Contract: reward received!'));return;}
   if(trackWatch&&flClaimWatchQuest(s,o.id)){if(!flWatchActive(s))trackWatch=false;save();toast(F('Дозор: награда получена!','Watch: reward received!'));return;}
   if(o.kind==='merchant'){openPanel('gear');return;}
   if(o.kind==='bastion'){flInteract(s,o.id);openPanel('base');save();return;}
@@ -193,7 +205,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    if(!full){const v=point(o.p);if(o.kind==='fountain')sceneSprite('fountain',v.x,v.y,z,1.6,{kind:'object',id:o.id});if(o.kind==='chest')sceneSprite('chest',v.x,v.y,z,1.2,{kind:'object',id:o.id});if(o.kind==='crate')sceneSprite('crate',v.x,v.y,z,1.02,{kind:'object',id:o.id});if(o.kind==='ore')sceneSprite('ore',v.x,v.y,z,1.1,{kind:'object',id:o.id});if(o.kind==='teleport')sceneSprite('portal',v.x,v.y,z,1.8,{kind:'object',id:o.id});if(o.kind==='wood')sceneSprite('oak',v.x,v.y,z,1.4,{kind:'object',id:o.id});
     if(o.kind==='npc'||o.kind==='rescue'||o.kind==='merchant'){
      const type:ForgottenSprite=o.kind==='rescue'?'miner':o.id==='elder'?'elder':o.id==='smith'?'smith':o.id==='scout'?'scout':'merchant';sceneSprite(type,v.x,v.y,z,o.id==='smith'?1.32:1.23,{kind:'object',id:o.id});
-     if(o.id===(trackWatch?flWatchActive(s)?.npc:FL_QUESTS[s.quest]?.npc))labels.push(()=>{c.fillStyle='#f9d368';c.font='900 '+Math.max(13,z*.45)+'px system-ui';c.textAlign='center';c.strokeStyle='#28281c';c.lineWidth=3;const mark=(trackWatch?flWatchSatisfied(s,s.watchQuest):flQuestReady(s))?'?':'!';c.strokeText(mark,v.x,v.y-z*1.48);c.fillText(mark,v.x,v.y-z*1.48);});
+     if(o.id===(trackContract?currentContract(s)?.npc:trackWatch?flWatchActive(s)?.npc:FL_QUESTS[s.quest]?.npc))labels.push(()=>{c.fillStyle='#f9d368';c.font='900 '+Math.max(13,z*.45)+'px system-ui';c.textAlign='center';c.strokeStyle='#28281c';c.lineWidth=3;const mark=(trackContract?contractReady(s):trackWatch?flWatchSatisfied(s,s.watchQuest):flQuestReady(s))?'?':'!';c.strokeText(mark,v.x,v.y-z*1.48);c.fillText(mark,v.x,v.y-z*1.48);});
     }
    }
   }
@@ -219,7 +231,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   motionDeaths=s.deaths;motionDodge=s.dodgeCd;motionReturn=s.returnCd;
  }
  function render(snapMotion=false){if(!state||!active)return;const stage=el('flStage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const s=state,{w,h}=fit(canvas);lastMotionPaint=performance.now();syncHeroMotion(s,lastMotionPaint,snapMotion);renderWorld(ctx,w,h,s);const mi=fit(mini,1);renderWorld(mctx,mi.w,mi.h,s,true);
-  if(trackWatch&&!flWatchActive(s))trackWatch=false;const watch=trackWatch?flWatchActive(s):undefined;const quest=FL_QUESTS[s.quest],ready=watch?flWatchSatisfied(s,s.watchQuest):flQuestReady(s),target=questTarget(s),point=targetPoint(target,s);
+  if(trackContract&&!currentContract(s))trackContract=false;if(trackWatch&&!flWatchActive(s))trackWatch=false;const contract=trackContract?currentContract(s):undefined,watch=trackWatch?flWatchActive(s):undefined;const quest=FL_QUESTS[s.quest],ready=contract?contractReady(s):watch?flWatchSatisfied(s,s.watchQuest):flQuestReady(s),target=questTarget(s),point=targetPoint(target,s);
   el('flPause').textContent=paused?'▶':'Ⅱ';el('flTitle').textContent=F('Забытые земли','Forgotten Lands');el('flSubtitle').textContent=F('Зелёные земли · Ур. ','Green Lands · Lv. ')+flLevel(s)+(paused?F(' · пауза',' · paused'):'');
   el('flHp').textContent='♥ '+Math.ceil(s.hp)+'/'+flMaxHp(s)+' · ▣ '+Math.ceil(s.bastionHp)+'/'+s.bastionMax;
   el('flMoney').textContent='◉ '+s.gold+' ◆ '+s.crystals+' ✦ '+s.souls+' ◇ '+s.shards;
@@ -228,8 +240,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   for(let i=0;i<5;i++){const b=weaponHud.children[i] as HTMLButtonElement,id=s.slots[i],locked=i>=s.unlockedSlots,text=locked?'🔒 '+(i+1):id?marks[id]+' '+s.weaponLevels[id]+(s.weaponCd[i]?' · '+s.weaponCd[i]:''):F('Пусто','Empty');if(b.textContent!==text)b.textContent=text;b.dataset.locked=String(locked);b.dataset.cd=String(!!s.weaponCd[i]);b.title=locked?F('Слот закрыт','Slot locked'):id?label(FL_WEAPONS[id]):F('Пустой слот','Empty slot');}
 
   el('flAlert').textContent=saveConflict?F('В другой вкладке сохранена новая версия. Открой режим заново.','A newer save exists in another tab. Reopen this mode.'):storageError?F('Сохранение недоступно, не закрывайте вкладку.','Save unavailable; keep this tab open.'):s.raidActive?F('НАПАДЕНИЕ! Вернись к Бастиону.','RAID! Return to Bastion.'):s.quest===5&&s.nextRaidAt?F('Следующее нападение через ','Next raid in ')+Math.max(0,Math.ceil((s.nextRaidAt-s.tick)*TICK/1000))+'s':'';
-  el('flQuestTitle').textContent=watch?F(watch.name,watch.en):s.completed?F('Зелёные земли освобождены','Green Lands liberated'):quest?F(quest.name,quest.en):'';
-  el('flQuestText').textContent=ready?F('Цель выполнена. Вернись к NPC.','Objective complete. Return to NPC.'):watch?F(watch.description,watch.descEn):quest?F(quest.description,quest.descEn):F('Продолжай развивать героя. Следующие регионы закрыты.','Keep building your hero. Other regions remain locked.');
+  el('flQuestTitle').textContent=contract?F(contract.titleRu,contract.titleEn):watch?F(watch.name,watch.en):s.completed?F('Зелёные земли освобождены','Green Lands liberated'):quest?F(quest.name,quest.en):'';
+  el('flQuestText').textContent=ready?F('Цель выполнена. Вернись к NPC.','Objective complete. Return to NPC.'):contract?flContractProgress(s,s.contracts).map(p=>F(flContractObjectiveText(p.goal,'ru'),flContractObjectiveText(p.goal,'en'))+' · '+p.done+'/'+p.need).join(' / '):watch?F(watch.description,watch.descEn):quest?F(quest.description,quest.descEn):F('Продолжай развивать героя. Следующие регионы закрыты.','Keep building your hero. Other regions remain locked.');
   el<HTMLButtonElement>('flGuide').disabled=!target;el('flGuide').textContent=F('К цели','To goal');
   const selectedMob=intent?.kind==='mob'?s.mobs.find(m=>m.id===(intent as {kind:'mob';id:string}).id&&m.hp>0):undefined;
   el('flMarker').textContent=selectedMob?label(FL_MOBS[selectedMob.kind])+' · '+Math.ceil(selectedMob.hp)+'/'+FL_MOBS[selectedMob.kind].hp+' ♥ · +'+F(...FL_STATS[FL_MOBS[selectedMob.kind].stat]):point?F('Цель: ','Goal: ')+flDistance(s.hero,point)+F(' кл.',' tiles'):F('Свободный мир','Free roam');
@@ -253,9 +265,16 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  function openPanel(kind:Panel){if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;root.querySelectorAll<HTMLElement>('[data-panel]').forEach(b=>b.dataset.active=String(b.dataset.panel===kind));if(!kind)return;uiKey='';renderPanel();}
  function renderPanel(){
   if(!state||!panel)return;const s=state,section=panel;
-  const titles={journal:F('Журнал заданий','Quest journal'),gear:F('Оружие и лавки','Weapons and shops'),stats:F('Характеристики героя','Hero stats'),base:F('Оборона Бастиона','Bastion defense'),map:F('Карта Зелёных земель','Map of Green Lands'),regions:F('Регионы мира','World regions')};el('flPanelTitle').textContent=titles[section];
+  const titles={contracts:F('Доска контрактов','Contract board'),journal:F('Журнал заданий','Quest journal'),gear:F('Оружие и лавки','Weapons and shops'),stats:F('Характеристики героя','Hero stats'),base:F('Оборона Бастиона','Bastion defense'),map:F('Карта Зелёных земель','Map of Green Lands'),regions:F('Регионы мира','World regions')};el('flPanelTitle').textContent=titles[section];
   const b=(act:string,text:string,sub='',disabled=false)=>`<button data-act="${act}" ${disabled?'disabled':''}><span>${text}${sub?'<small>'+sub+'</small>':''}</span><b>›</b></button>`;
-  if(section==='journal'){body.innerHTML='<div class="flRows">'+b('guide',F('Отметить основное задание','Track main quest'),'',s.completed)+'</div>'+FL_QUESTS.map((q,i)=>`<article><b>${i<s.quest?'✓ ':i===s.quest?'➤ ':'🔒 '}${i+1}. ${F(q.name,q.en)}</b><small>${F(q.description,q.descEn)}</small>${i===s.quest?'<small>'+F('Волки: ','Wolves: ')+s.kills.wolf+F(' · гоблины: ',' · goblins: ')+s.kills.goblin+F(' · руды: ',' · ore: ')+s.ore+F(' · древесины: ',' · wood: ')+s.wood+'</small>':''}</article>`).join('')+'<article><b>'+F('Дозор рубежей','Frontier watch')+' · '+s.watchQuest+'/'+FL_WATCH.length+'</b><small>'+F('Побочная цепочка. Основной сюжет не изменяется.','Optional chain, independent of the main story.')+'</small></article><div class="flRows">'+FL_WATCH.map((q,i)=>{
+  if(section==='contracts'){
+   const q=currentContract(s),stats=flContractStats(s,s.contracts),reward=(q:FlContract)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
+   const progress=flContractProgress(s,s.contracts),isReady=contractReady(s);
+   const progressText=progress.map(p=>{const g=p.goal;return '<small data-contract-progress>'+F(flContractObjectiveText(g,'ru'),flContractObjectiveText(g,'en'))+' · '+p.done+'/'+p.need+(g.kind==='supply'?' · '+F('В наличии: руда ','Stock: ore ')+s.ore+' / '+g.ore+F(', дерево ',', wood ')+s.wood+' / '+g.wood:'')+'</small>';}).join('');
+   body.innerHTML='<article><b>'+F('Контракты Зелёных земель','Green Lands contracts')+' · '+stats.claimed+'/'+stats.total+'</b><small>'+F('Доступно: ','Available: ')+stats.available+' · '+F('Один контракт одновременно; добыча после принятия.','One contract at a time; hunts count after accepting.')+'</small></article><div class="flRows">'+b('contractjournal',F('К журналу заданий','Back to quest journal'))+(s.quest<1?'<article>'+F('Откроется после первого задания старейшины.','Unlocks after the Elder’s first quest.')+'</article>':q?'<article data-contract-active="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b>'+progressText+'<small>'+F('Сдать: ','Report to: ')+label(byId(q.npc))+' · '+reward(q)+'</small>'+b('contractguide',F('Отметить цель','Track objective'))+b('contractclaim',F('Получить награду','Claim reward'),'',!isReady||flDistance(s.hero,byId(q.npc).p)>1)+b('contractcancel',F('Отменить контракт','Cancel contract'),F('Прогресс охоты сбросится','Hunt progress will reset'))+'</article>':flContractBoard(s,s.contracts).map(q=>'<article data-contract-offer="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b><small>'+F(q.descRu,q.descEn)+'</small><small>'+F('Сдать: ','Report to: ')+label(byId(q.npc))+' · '+reward(q)+'</small>'+b('contractaccept:'+q.id,F('Принять','Accept'))+'</article>').join(''))+'</div>';
+   return;
+  }
+  if(section==='journal'){body.innerHTML='<div class="flRows">'+b('guide',F('Отметить основное задание','Track main quest'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000'+(s.contracts.active?' · '+F('Активен контракт','Contract active'):''))+'</div>'+FL_QUESTS.map((q,i)=>`<article><b>${i<s.quest?'✓ ':i===s.quest?'➤ ':'🔒 '}${i+1}. ${F(q.name,q.en)}</b><small>${F(q.description,q.descEn)}</small>${i===s.quest?'<small>'+F('Волки: ','Wolves: ')+s.kills.wolf+F(' · гоблины: ',' · goblins: ')+s.kills.goblin+F(' · руды: ',' · ore: ')+s.ore+F(' · древесины: ',' · wood: ')+s.wood+'</small>':''}</article>`).join('')+'<article><b>'+F('Дозор рубежей','Frontier watch')+' · '+s.watchQuest+'/'+FL_WATCH.length+'</b><small>'+F('Побочная цепочка. Основной сюжет не изменяется.','Optional chain, independent of the main story.')+'</small></article><div class="flRows">'+FL_WATCH.map((q,i)=>{
     const current=i===s.watchQuest&&flWatchEligible(s,i),done=i<s.watchQuest,ready=current&&flWatchSatisfied(s,i),npc=byId(q.npc);
     return '<article data-watch-stage="'+i+'" data-claimed="'+done+'"><b>'+(done?'✓ ':current?'➤ ':'🔒 ')+F(q.name,q.en)+'</b><small>'+F(q.description,q.descEn)+'</small>'+q.objectives.map(o=>'<small>'+F(o.ru,o.en)+' · '+Math.min(o.need,o.count(s))+'/'+o.need+'</small>').join('')+'<small>◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp+'</small>'+(current?b('watchguide',F('Отметить побочную цель','Mark side objective')):'')+(ready&&flDistance(s.hero,npc.p)<=1?b('watchclaim',F('Получить награду','Claim reward')):'')+'</article>';
    }).join('')+'</div>'+'<article><b>'+F('Бестиарий и награды','Bestiary and rewards')+'</b>'+Object.entries(FL_MOBS).map(([k,m])=>'<small>'+label(m)+' · +1 '+F(...FL_STATS[m.stat])+' · '+m.gold+' ◉ · '+m.xp+' XP'+(m.respawn?' · '+Math.ceil(m.respawn*TICK/1000)+'s':'')+'</small>').join('')+'</article>'+(s.completed?'<article>'+F('Зелёные земли пройдены. Следующие регионы пока недоступны.','Green Lands complete. Other regions are not yet available.')+'</article>':'');return;}
@@ -266,9 +285,14 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   const shop=flDistance(s.hero,byId('merchant').p)<=2,smith=flDistance(s.hero,byId('smith').p)<=1;
   body.innerHTML='<article><b>'+F('Слоты оружия','Weapon slots')+' '+s.unlockedSlots+'/5</b><small>'+F('Активное оружие атакует одновременно, каждое со своим радиусом, скоростью и уровнем.','All equipped weapons attack independently, each with its own range, speed and level.')+'</small><div class="flGrid">'+s.slots.map((id,i)=>'<article><b>'+F('Слот ','Slot ')+(i+1)+'</b>'+(i>=s.unlockedSlots?'<small>🔒</small>':'<select data-slot="'+i+'">'+(i>0?'<option value="">—</option>':'')+s.owned.map(w=>'<option value="'+w+'" '+(w===id?'selected':'')+' '+(s.slots.some((k,j)=>k===w&&j!==i)?'disabled':'')+'>'+label(FL_WEAPONS[w])+'</option>').join('')+'</select>')+'</article>').join('')+'</div></article><div class="flRows">'+(Object.entries(FL_WEAPONS) as [FlWeaponId,typeof FL_WEAPONS[FlWeaponId]][]).map(([id,w])=>'<article><b>'+label(w)+' · '+F('ур. ','lv. ')+s.weaponLevels[id]+'</b><small>'+F('База ','Base ')+(w.power+(s.weaponLevels[id]-1)*4)+' · '+F('радиус ','range ')+w.range+' · '+(w.interval*TICK/1000).toFixed(2)+'s</small>'+ (s.owned.includes(id)?b('weapon:'+id,F('Улучшить за ','Upgrade for ')+s.weaponLevels[id]*4+' ◆','',!smith||s.weaponLevels[id]>=5||s.crystals<s.weaponLevels[id]*4):b('buy:'+id,F('Купить ','Buy ')+w.price+' ◉'+(w.ore?' + '+w.ore+F(' руды',' ore'):''),'',!shop||s.gold<w.price||s.ore<w.ore))+'</article>').join('')+(Object.entries(FL_GEAR) as [FlGear,typeof FL_GEAR[FlGear]][]).map(([id,g])=>b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat]),s.gear.includes(id)?F('Надето','Equipped'):g.price+' ◉',!shop||s.gear.includes(id)||s.gold<g.price)).join('')+b('buy:potion',F('Зелье лечения','Healing potion'),'18 ◉',!shop||s.gold<18||s.pots>=9)+b('buy:repair',F('Ремонт Бастиона','Repair Bastion'),'40 ◉',!shop||s.gold<40||s.bastionHp===s.bastionMax)+b('merchant',F('К торговцу','To merchant'))+b('smith',F('К кузнецу','To smith'))+'</div>';
  }
- function handleAction(action:string){if(!state)return;const s=state,[a,v]=action.split(':');let ok=false;
-  if(a==='guide'){trackWatch=false;openPanel('');setIntent(mainQuestTarget(s));return;}if(a==='basehome'){openPanel('');setIntent({kind:'object',id:'bastion'});return;}if(a==='merchant'||a==='smith'){openPanel('');setIntent({kind:'object',id:a});return;}
-  if(a==='watchguide'){trackWatch=!!flWatchActive(s);openPanel('');setIntent(questTarget(s));return;}if(a==='watchclaim'){const q=flWatchActive(s);if(q&&flClaimWatchQuest(s,q.npc)){if(!flWatchActive(s))trackWatch=false;save();renderPanel();toast(F('Награда получена!','Reward received!'));}return;}
+ function handleAction(action:string){if(!state)return;const s=state,[a,...args]=action.split(':'),v=args.join(':');let ok=false;
+  if(a==='guide'){trackContract=false;trackWatch=false;openPanel('');setIntent(mainQuestTarget(s));return;}if(a==='basehome'){openPanel('');setIntent({kind:'object',id:'bastion'});return;}if(a==='merchant'||a==='smith'){openPanel('');setIntent({kind:'object',id:a});return;}
+  if(a==='watchguide'){trackContract=false;trackWatch=!!flWatchActive(s);openPanel('');setIntent(questTarget(s));return;}if(a==='watchclaim'){const q=flWatchActive(s);if(q&&flClaimWatchQuest(s,q.npc)){if(!flWatchActive(s))trackWatch=false;save();renderPanel();toast(F('Награда получена!','Reward received!'));}return;}
+  if(a==='contracts'){openPanel('contracts');return;}if(a==='contractjournal'){openPanel('journal');return;}
+  if(a==='contractaccept'){if(flAcceptContract(s,s.contracts,v)){save();renderPanel();toast(F('Контракт принят.','Contract accepted.'));}return;}
+  if(a==='contractguide'){trackWatch=false;trackContract=!!currentContract(s);openPanel('');setIntent(contractTarget(s));return;}
+  if(a==='contractclaim'){const q=currentContract(s);if(q&&flClaimContract(s,s.contracts,q.npc)){trackContract=false;save();renderPanel();toast(F('Награда получена!','Reward received!'));}return;}
+  if(a==='contractcancel'){if(currentContract(s)&&confirm(F('Отменить контракт? Прогресс охоты будет потерян.','Cancel contract? Hunt progress will be lost.'))&&flCancelContract(s.contracts)){trackContract=false;save();renderPanel();}return;}
   if(a==='landmark'){const l=FL_LANDMARKS.find(l=>l.id===v);if(l&&s.landmarks.includes(l.id)&&flWalkable(l.p,s)){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
   if(a==='buy')ok=flBuy(s,v as FlWeaponId|FlGear|'potion'|'repair');else if(a==='weapon')ok=flUpgradeWeapon(s,v as FlWeaponId);else if(a==='soul')ok=flSpendSoul(s,v as FlStat);else if(a==='fort')ok=flFortify(s,v as 'hp'|'armor'|'towers'|'guards'|'autoRepair');else if(a==='raid'){ok=flStartRaid(s);if(ok)openPanel('');}
   if(ok){save();renderPanel();}else toast(F('Условие не выполнено.','Requirements not met.'));
@@ -324,7 +348,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  document.addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key);},true);window.addEventListener('blur',clearMovement);
  function close(){if(!active)return;save();active=false;clearMovement();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;home.inert=false;home.hidden=false;button.focus();}
  click('flBack',close);
- button.onclick=()=>{if(active)return;state=load();shownLandmarks=state.landmarks.length;trackWatch=false;heroMotion.reset(state.hero);motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};floats.length=0;manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;openPanel('');el('flPause').textContent='Ⅱ';canvas.focus();render();loop=requestAnimationFrame(frame);};
+ button.onclick=()=>{if(active)return;state=load();shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};floats.length=0;manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;openPanel('');el('flPause').textContent='Ⅱ';canvas.focus();render();loop=requestAnimationFrame(frame);};
  window.addEventListener('pagehide',()=>{if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
 }
