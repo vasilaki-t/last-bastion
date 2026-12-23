@@ -1,5 +1,5 @@
 import {type ContractProgress,type Game,WARDEN_HEALTH,SIEGE_ECONOMY_HEALTH,REPAIR_BUDGET,GARRISON_GUARDS,FORTIFIER_KINDS,ARSENAL_ITEMS} from '@lb/core';
-export type ContractNext='failed'|'completed'|'win'|'maintain'|'repair'|'survey'|'camp'|'build'|'upgrade'|'gear'|'reforge'|'party'|'intercept'|'stopRepair'|'guard'|'waitGuard'|'protectGuard';
+export type ContractNext='failed'|'completed'|'win'|'maintain'|'repair'|'survey'|'camp'|'build'|'upgrade'|'gear'|'reforge'|'party'|'intercept'|'stopRepair'|'guard'|'waitGuard'|'protectGuard'|'stronghold';
 /** An explanation of the next unmet real condition; never awards progress or buys anything. */
 /** HP is read from the live paid guard entities, not estimated by wave or price. */
 export function guardReadiness(g:Game){
@@ -15,6 +15,7 @@ export function contractNext(p:ContractProgress,autoRepair=false,guardRisk=false
  if(p.id==='siegeEconomy'&&p.bastionHealth<SIEGE_ECONOMY_HEALTH)return 'repair';
  if(p.met)return ['warden','undying','champion','watch','siegeEconomy','repairBudget'].includes(p.id)?'maintain':'win';
  if((p.id==='warden'||p.id==='champion'||p.id==='watch')&&p.bastionHealth<WARDEN_HEALTH)return 'repair';
+ if(p.id==='stronghold')return 'stronghold';
  if(p.id==='garrison')return (p.garrison?.guards??0)<GARRISON_GUARDS?'guard':guardRisk?'protectGuard':'waitGuard';
  if(p.id==='recon')return 'survey';
  if(p.id==='interceptor')return 'intercept';
