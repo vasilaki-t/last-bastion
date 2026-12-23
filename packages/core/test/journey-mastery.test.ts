@@ -53,3 +53,28 @@ it('cup achievements contribute bounded mastery independently of arena currency 
  expect(journey.duel).toBe(loaded.heroes.warrior.xp+130);
  expect(journey.xp).toBe(journey.duel);expect(loaded.heroes.warrior.coins).toBe(400);
 });
+it('awards Titan Academy mastery once per boss and one full-series seal for each hero',async()=>{
+ const {HUNT_BOSS_IDS,content}=await import('@lb/content');
+ const {titanTrialId,titanTrialWin,titanTrialRecord}=await import('../../debug-view/src/titanAcademy');
+ const p=freshProfile();let records:Record<string,number>={};
+ for(const hero of Object.keys(content.heroes)){
+  expect(journeyProgress(p,hero,{titans:records}).titans).toBe(0);
+  for(let n=0;n<HUNT_BOSS_IDS.length;n++){
+   const boss=HUNT_BOSS_IDS[n],next=titanTrialWin(records,hero,boss,10000)!;records=next;
+   const progress=journeyProgress(p,hero,{titans:records});expect(progress.titansCleared).toBe(n+1);
+   expect(progress.titans).toBe((n+1)*20+(n===4?40:0));
+   expect(progress.shared).toBe(progress.titans);expect(progress.academy).toBe(0);
+   const repeat=titanTrialWin(records,hero,boss,9000)!;records=repeat;
+   expect(journeyProgress(p,hero,{titans:records})).toEqual(progress);
+  }
+ }
+ expect(Object.keys(records)).toHaveLength(110);
+ const stored=titanTrialRecord(JSON.stringify({version:1,best:records}));expect(stored).toEqual(records);
+ const bad={[titanTrialId('warrior',HUNT_BOSS_IDS[0])]:180001,[titanTrialId('warrior',HUNT_BOSS_IDS[1])]:-1};
+ expect(journeyProgress(p,'warrior',{titans:bad}).titans).toBe(0);
+ const a=freshArena(),h=a.heroes.warrior;h.alt=true;
+ const x=(hero:string)=>journeyProgress(p,hero,{titans:stored}).shared;
+ expect(x('warrior')).toBe(140);expect(x('warrior')).toBeGreaterThanOrEqual(MASTERY_UNLOCK);
+ const restored=readArena(JSON.stringify(a),x);expect(restored.heroes.warrior.alt).toBe(true);
+ expect(combatStats('warrior',restored.heroes.warrior)).toEqual(combatStats('warrior',h));
+});

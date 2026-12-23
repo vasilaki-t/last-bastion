@@ -1,7 +1,8 @@
-import { chapters, content } from '@lb/content';
+import { chapters, content,HUNT_BOSS_IDS } from '@lb/content';
 import { ARENA_HEROES, arenaTotalXp, type ArenaSave } from './arena';
 import { chronicle } from './fifthChronicle';
-import { ACADEMY_BOSSES,academyId,type AcademyRecords } from './academy';
+import { ACADEMY_BOSSES,ACADEMY_LIMIT,academyId,type AcademyRecords } from './academy';
+import {titanTrialId,type TitanRecords} from './titanAcademy';
 import { type ExpeditionProfile,heroBuild,emptyExpedition,heroFeatMastery } from './expeditionProfile';
 import { EXPEDITION_ROUTES,CONTRACT_IDS } from '@lb/core';
 
@@ -15,8 +16,8 @@ export type Profile = { version:1; campaign: Partial<Record<string,HeroMarks>>; 
 const heroIds = Object.keys(content.heroes);
 // Story stages 0–3 form the first two chapters; the authored chronicle defines the remaining boundaries.
 export const STORY_CHAPTER_ENDS=[2,4,...chronicle.flatMap((m,i)=>chronicle[i+1]?.chapter!==m.chapter?[i+5]:[])];
-export const STORY_CHAPTER_XP=35,STORY_FINISH_XP=55,ACADEMY_BOSS_XP=25,ACADEMY_SEAL_XP=25;
-export type JourneySources={academy?:AcademyRecords;previousAcademy?:AcademyRecords;expedition?:ExpeditionProfile};
+export const STORY_CHAPTER_XP=35,STORY_FINISH_XP=55,ACADEMY_BOSS_XP=25,ACADEMY_SEAL_XP=25,TITAN_TRIAL_XP=20,TITAN_SEAL_XP=40;
+export type JourneySources={academy?:AcademyRecords;previousAcademy?:AcademyRecords;titans?:TitanRecords;expedition?:ExpeditionProfile};
 export function storyChapterCount(stage:number){
   return Number.isInteger(stage)&&stage>=0&&stage<=STORY_CHAPTER_ENDS.at(-1)!?STORY_CHAPTER_ENDS.filter(n=>n<=stage).length:0;
 }
@@ -57,19 +58,21 @@ export function campaignXp(profile:Profile,id:string) {
   return Object.values(profile.campaign[id]??{}).reduce((xp,m)=>xp+(m?.won?CHAPTER_XP:0)+MILESTONES.reduce((s,[w,n])=>s+(w<=(m?.wave??0)?n:0),0),0);
 }
 export function journeyProgress(profile:Profile,id:string,sources:JourneySources={}){
-  if(!heroIds.includes(id))return {campaign:0,story:0,academy:0,expedition:0,storyChapters:0,academyCleared:0,routeCount:0,seals:0,shared:0};
+  if(!heroIds.includes(id))return {campaign:0,story:0,academy:0,titans:0,titansCleared:0,expedition:0,storyChapters:0,academyCleared:0,routeCount:0,seals:0,shared:0};
   const storyChapters=profile.story?.[id]??0;
   const story=storyChapters*STORY_CHAPTER_XP+(storyChapters===STORY_CHAPTER_ENDS.length?STORY_FINISH_XP:0);
   // Both versions are legitimate feats, but a victory against the same boss only counts once.
   const academyCleared=ACADEMY_BOSSES.filter(stage=>!!(sources.academy?.[academyId(id,stage)]||sources.previousAcademy?.[academyId(id,stage)])).length;
   const academy=academyCleared*ACADEMY_BOSS_XP+(academyCleared===ACADEMY_BOSSES.length?ACADEMY_SEAL_XP:0);
+  const titansCleared=HUNT_BOSS_IDS.filter(b=>{const time=sources.titans?.[titanTrialId(id,b)];return typeof time==='number'&&Number.isSafeInteger(time)&&time>0&&time<=ACADEMY_LIMIT*1000;}).length;
+  const titans=titansCleared*TITAN_TRIAL_XP+(titansCleared===HUNT_BOSS_IDS.length?TITAN_SEAL_XP:0);
   const h=heroBuild(sources.expedition??emptyExpedition(),id);
   const routeCount=EXPEDITION_ROUTES.filter(r=>!!h.routes?.[r.id]).length;
   const expedition=EXPEDITION_ROUTES.reduce((n,r)=>n+(h.routes?.[r.id]?25+10*(h.routes[r.id]!-1):0),0)
     +CONTRACT_IDS.reduce((n,k)=>n+10*(h.medals?.[k]??0),0)+heroFeatMastery(h);
   const seals=CONTRACT_IDS.reduce((n,k)=>n+(h.medals?.[k]??0),0);
   const campaign=campaignXp(profile,id);
-  return {campaign,story,academy,expedition,storyChapters,academyCleared,routeCount,seals,shared:campaign+story+academy+expedition};
+  return {campaign,story,academy,titans,titansCleared,expedition,storyChapters,academyCleared,routeCount,seals,shared:campaign+story+academy+titans+expedition};
 }
 export function mastery(profile:Profile, arena:ArenaSave,id:string,sources:JourneySources={}) {
   const journey=journeyProgress(profile,id,sources), ar=Object.prototype.hasOwnProperty.call(ARENA_HEROES,id)?arena.heroes[id as keyof ArenaSave['heroes']]:null,duel=ar?arenaTotalXp(ar):0;

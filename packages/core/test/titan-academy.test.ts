@@ -24,6 +24,7 @@ it('exports and merges only legitimate fastest titan times without touching orig
  const before=[target.getItem(ACADEMY_KEY),target.getItem(FIFTH_KEY)],backup=readBackup(JSON.stringify(exportBackup(source,1).backup))!;
  expect(applyBackup(target,planBackup(target,backup))).toBe('ok');expect(titanTrialRecord(target.getItem(TITAN_ACADEMY_KEY))).toEqual({[key]:2000,[other]:4000});
  expect([target.getItem(ACADEMY_KEY),target.getItem(FIFTH_KEY)]).toEqual(before);expect(planBackup(target,backup).changes).toEqual([]);
+ const {journeyProgress,freshProfile}=await import('../../debug-view/src/mastery');const titans=titanTrialRecord(target.getItem(TITAN_ACADEMY_KEY));expect(journeyProgress(freshProfile(),'mage',{titans}).titans).toBe(20);expect(journeyProgress(freshProfile(),'warrior',{titans}).titans).toBe(20);
 });
 it('practice preserves actual raid telegraphs, dodge opening and healing cap mechanics',()=>{
  const b=new FifthBattle(titanCheckpoint('warrior','ember_judge'),true,true,'ember_judge'),g=b.g,w=g.w,h=g.heroId,id=b.boss!.id;

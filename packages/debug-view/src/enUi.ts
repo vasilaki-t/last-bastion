@@ -9,9 +9,9 @@ export const enUi=pairs(`
 
 Язык|Language
 Путь героя|Hero journey
-Общий прогресс героя во всех пяти режимах. Сохраняется в этом браузере и не меняет боевые характеристики.|Hero progress across all five modes. Stored in this browser and does not change combat stats.
+Общий прогресс героя во всех шести направлениях. Сохраняется в этом браузере и не меняет боевые характеристики.|Hero progress across all six paths. Stored in this browser and does not change combat stats.
 Академия героев|Hero Academy
-Испытай каждого героя · 3 босса|Try every hero · 3 bosses
+Испытай каждого героя · 8 боссов|Try every hero · 8 bosses
 Как на устройстве|Device language
 Русский|Русский
 Схема|Map View

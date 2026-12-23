@@ -35,7 +35,7 @@ import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, 
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex } from './expeditionProfile';
 import {codexEntries,codexRole,codexAdvice,codexRoster} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
-import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
+import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP,TITAN_TRIAL_XP,TITAN_SEAL_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
 import { chapters, content, HUNT_REPLACEMENTS,HUNT_BOSS_IDS,HUNT_BOSS_NAMES,type HuntBossId, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, regionalHellCurve, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
 import { HERO_COL, Renderer3D, heroPreviews } from './renderer3d';
 import { HERO_ART as LEGACY_HERO_ART } from './heroArt';
@@ -120,9 +120,10 @@ const storyMastery=(p:FifthCheckpoint|null,showReward=false)=>{
   return award.profile;
 };
 const readMastery = () => storyMastery(readFifth(store().getItem(FIFTH_KEY)));
+let titanMemory:TitanRecords={},academyStorageFailed=false;
 const readJourneySources=():JourneySources=>({
   academy:readAcademy(store().getItem(ACADEMY_KEY)),previousAcademy:academyHistory(readAcademy(store().getItem(ACADEMY_OLD_KEY)),readAcademy(store().getItem(ACADEMY_V2_KEY))),
-  expedition:parseExpedition(store().getItem(EXPEDITION_KEY))??emptyExpedition()
+  titans:readTitanCurrent(),expedition:parseExpedition(store().getItem(EXPEDITION_KEY))??emptyExpedition()
 });
 const sharedHeroXp=(id:string)=>journeyProgress(readMastery(),id,readJourneySources()).shared;
 installArena($('arena'), $('arenaBtn') as HTMLButtonElement, $('start'), previews, sharedHeroXp, renderMastery,
@@ -160,12 +161,14 @@ function renderMastery() {
     `<button type="button" class="journeySource" data-journey="${key}" ${disabled?'disabled':''}><span><b>${title}</b><small>${detail}</small></span><span><strong>${score} ${F('ОМ','MP')}</strong><small>${label}</small></span></button>`;
   const storyGoal=m.storyChapters>=STORY_CHAPTER_ENDS.length?F('Все главы пройдены','All chapters complete'):F(`Следующая глава +${STORY_CHAPTER_XP} ОМ`,`Next chapter +${STORY_CHAPTER_XP} MP`);
   const academyGoal=m.academyCleared>=3?F('Знак мастера получен','Master seal earned'):F(`Победи нового босса +${ACADEMY_BOSS_XP} ОМ`,`Beat a new boss +${ACADEMY_BOSS_XP} MP`);
+  const titanGoal=m.titansCleared===HUNT_BOSS_IDS.length?F('Знак охотника получен','Hunter seal earned'):m.titansCleared===HUNT_BOSS_IDS.length-1?F(`Последний титан +${TITAN_TRIAL_XP+TITAN_SEAL_XP} ОМ`,`Final Titan +${TITAN_TRIAL_XP+TITAN_SEAL_XP} MP`):F(`Новый титан +${TITAN_TRIAL_XP} ОМ`,`New Titan +${TITAN_TRIAL_XP} MP`);
   const routeGoal=(m.routeCount>=EXPEDITION_ROUTES.length?F('Все маршруты пройдены','All routes cleared'):F('Новый маршрут или уровень контракта','New route or contract tier'))+F(' · подвиги ',' · feats ')+heroFeatMastery(heroBuild(loadExpedition(),id))/20+'/8';
   const ar=arenaHero?arena.heroes[id as keyof typeof arena.heroes]:null;
   $('masteryDetail').innerHTML=`<b>${m.rank} · ${m.xp} ${F('ОМ','MP')}</b><progress aria-label="${F('До следующего ранга','Until next rank')}" max="${m.next?m.next[0]-m.floor:1}" value="${m.next?m.xp-m.floor:1}"></progress><small>${b}</small>
     <div class="journeySources">${row('campaign',F('Оборона Бастиона','Bastion defense'),m.campaign,goal,F('К герою','Hero'))}
     ${row('story',F('Сюжет · ','Story · ')+m.storyChapters+'/7',m.story,storyGoal,F('К главам','Chapters'))}
     ${row('academy',F('Академия · ','Academy · ')+m.academyCleared+'/3',m.academy,academyGoal,F('К боссам','Bosses'))}
+    ${row('titans',F('Академия титанов · ','Titan Academy · ')+m.titansCleared+'/5',m.titans,titanGoal,F('К титанам','Titans'))}
     ${row('expedition',F('Походы · ','Expeditions · ')+m.routeCount+'/'+EXPEDITION_ROUTES.length,m.expedition,routeGoal,F('К походам','Routes'))}
     ${row('arena',F('Арена','Arena'),m.duel,ar?F(`Победы: ${ar.wins} · Кубки: ${ARENA_CUPS.filter(c=>ar.cups?.[c.id]).length}/3`,`Wins: ${ar.wins} · Cups: ${ARENA_CUPS.filter(c=>ar.cups?.[c.id]).length}/3`):F('Этот герой пока не участвует','This hero does not duel yet'),F('К дуэлям','Duels'),!arenaHero)}</div>
     <small>${F('Новые результаты открывают ранги и стили на арене. Повтор одной главы, босса или уже полученного ранга контракта не удваивает награду.','New feats unlock ranks and arena styles. Repeating a chapter, boss or already earned contract tier does not double the reward.')}</small>${style}`;
@@ -185,13 +188,14 @@ $('masteryDetail').addEventListener('click',e=>{
   const id=masterySelect.value;
   switch(b.dataset.journey){
     case 'academy':openAcademy();academyPicker.value=id;renderAcademy();break;
+    case 'titans':openAcademy();academyPicker.value=id;renderAcademy();($('academyTrials').querySelector<HTMLElement>('[data-titan][data-cleared="0"]')??$('academyTrials').querySelector<HTMLElement>('[data-titan]'))?.scrollIntoView({block:'nearest'});break;
     case 'expedition':realmHero.value=id;openRealm();break;
     case 'story':openFifth();if(!fifthMemory){fifthHero.value=id;syncStarterChoice();}break;
     case 'arena':$('arenaBtn').click();$('arena').querySelector<HTMLButtonElement>(`[data-ar="hero:${id}"]`)?.click();break;
     case 'campaign':{const tag=$('heroes').querySelector<HTMLElement>(`button[data-h="${id}"]`);tag?.scrollIntoView({block:'center',behavior:'smooth'});tag?.focus({preventScroll:true});break;}
   }
 });
-addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===ACADEMY_V2_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY||e.key===GRAND_KEY||e.key==='lb_tactical_school_v1')renderMastery();});
+addEventListener('storage',e=>{if(e.key===PROFILE_KEY||e.key===ARENA_KEY||e.key===ACADEMY_KEY||e.key===ACADEMY_OLD_KEY||e.key===ACADEMY_V2_KEY||e.key===TITAN_ACADEMY_KEY||e.key===EXPEDITION_KEY||e.key===FIFTH_KEY||e.key===GRAND_KEY||e.key==='lb_tactical_school_v1')renderMastery();});
 addEventListener('lb-menu-refresh',renderMastery);
 renderMastery();
 $('heroes').addEventListener('click', e => {
@@ -2863,7 +2867,7 @@ $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="in
 const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
 menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
 menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');refreshGrandLaunch();
-menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 3 босса');
+menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 8 боссов');
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
 menuAction('tacticBtn','arena','Школа тактики','11 задач · изучите сильные стороны героев');refreshTacticLaunch();
 menuAction('friendlyBtn','arena','Дуэль с другом','С другом или офлайн · равные условия');
@@ -3337,7 +3341,7 @@ profileFile.onchange=async()=>{
       return;
     }
     const story=plan.story==='restored'?F('Сюжетная контрольная точка будет восстановлена.','Story checkpoint will be restored.'):plan.story==='kept'?F('Текущая сюжетная контрольная точка останется.','Your current story checkpoint will remain.'):'';
-    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
+    const name=(key:string)=>key==='lb_profile_v1'?F('Путь героя','Hero journey'):key==='lb_expedition_v1'?F('Походы','Expeditions'):key==='lb_arena_v1'?F('Арена','Arena'):key===TITAN_ACADEMY_KEY?F('Академия титанов','Titan Academy'):key.startsWith('lb_academy')?F('Академия','Academy'):key==='lb_history_v1'?F('Журнал боёв','Battle journal'):key==='lb_friendly_duel_v1'?F('Дуэли с друзьями','Friendly duels'):key==='lb_practice_duel_v1'?F('Тренировки дуэлей','Duel practice'):key===GRAND_KEY?F('Великий поход','Grand Expedition'):key==='lb_tactical_school_v1'?F('Школа тактики','Tactical School'):key===FIFTH_KEY?F('Сюжет','Story'):F('Рекорды','Records');
     const sections=[...new Set(plan.changes.map(c=>name(c.key)))].join(', ');
     const message=F('Импорт профиля','Restore profile')+'\n\n'+F(`Обновится: ${sections}. Героев в копии: ${plan.heroCount}. Новых записей журнала: ${plan.historyCount}.`,`To update: ${sections}. Heroes in backup: ${plan.heroCount}. New journal entries: ${plan.historyCount}.`)+'\n'+story+'\n'+
       (plan.arenaActiveKept?F(`Текущие дуэли сохранены у героев: ${plan.arenaActiveKept}. Для их переноса завершите дуэль и повторите импорт.`,`Active duels kept for ${plan.arenaActiveKept} heroes. Finish them and import again for newer progress.`)+'\n':'')+
@@ -3812,9 +3816,9 @@ function finishFifth(){
   if(!fifth||fifthBreak)return;
   if(fifth.academy){
     if(fifth.titanBoss){const hero=fifth.checkpoint.hero,boss=fifth.titanBoss,ms=Math.max(1,Math.round(fifth.g.tick*fifth.g.dt*1000));
-      if(fifth.result==='won'){const next=titanTrialWin(readTitanCurrent(),hero,boss,ms);if(next){titanMemory=next;try{store().setItem(TITAN_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=F('Победа над титаном за ','Titan defeated in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');}
+      if(fifth.result==='won'){const before=journeyProgress(readMastery(),hero,readJourneySources()).titans,next=titanTrialWin(readTitanCurrent(),hero,boss,ms);if(next){titanMemory=next;try{store().setItem(TITAN_ACADEMY_KEY,JSON.stringify({version:1,best:next}));}catch{academyStorageFailed=true;}}academyNotice=F('Победа над титаном за ','Titan defeated in ')+frostTime(ms)+(next?F(' · новый рекорд!',' · new best!'):'');const gained=journeyProgress(readMastery(),hero,readJourneySources()).titans-before;if(gained>0)academyNotice+=F(` · Путь героя +${gained} ОМ`,` · Hero journey +${gained} MP`);}
       else academyNotice=F('Испытание титана не пройдено. Попробуй другую тактику.','Titan trial not cleared. Try another tactic.');
-      clearFifthBattle();openAcademy();return;
+      clearFifthBattle();masterySelect.value=hero;renderMastery();openAcademy();return;
     }
     const stage=academyStage(fifth.checkpoint.stage)!,hero=fifth.checkpoint.hero;
     if(fifth.result==='won'){
@@ -4131,7 +4135,7 @@ function drawFifthMarkers(c:CanvasRenderingContext2D,project:(x:number,y:number)
   }
   c.restore();
 }
-let academyMemory:AcademyRecords={},academyNotice='',academyStorageFailed=false,titanMemory:TitanRecords={};
+let academyMemory:AcademyRecords={},academyNotice='';
 function readTitanCurrent(){let saved:TitanRecords={};try{saved=titanTrialRecord(store().getItem(TITAN_ACADEMY_KEY));}catch{academyStorageFailed=true;}for(const [id,ms] of Object.entries(titanMemory))saved[id]=Math.min(saved[id]??Infinity,ms);return saved;}
 const academyPicker=$('academyHero') as HTMLSelectElement;
 function readAcademyOld(){try{return academyHistory(readAcademy(store().getItem(ACADEMY_OLD_KEY)),readAcademy(store().getItem(ACADEMY_V2_KEY)));}catch{academyStorageFailed=true;return {};}}
@@ -4147,7 +4151,7 @@ function renderAcademy(){
   const h=academyPicker.value,records=readAcademyCurrent(),old=readAcademyOld(),cleared={...old,...records},count=ACADEMY_BOSSES.filter(s=>cleared[academyId(h,s)]).length;
   const total=Object.keys(cleared).length,max=ACADEMY_HEROES.length*ACADEMY_BOSSES.length,oldCount=ACADEMY_BOSSES.filter(s=>old[academyId(h,s)]&&!records[academyId(h,s)]).length;
   T('academyTitle',F('Академия героев','Hero Academy'));
-  T('academyIntro',F('Три классических и пять новых испытаний титанов для каждого героя. Одна жизнь, три минуты, фиксированное снаряжение. Рекорды двух серий отдельные.','Three classic and five new Titan trials per hero. One life, three minutes, fixed starting gear. Each series has separate records.'));
+  T('academyIntro',F('Три классических и пять новых испытаний титанов для каждого героя. Одна жизнь, три минуты, фиксированное снаряжение. Первые победы дают очки Пути героя.','Three classic and five new Titan trials per hero. One life, three minutes, fixed starting gear. First victories grant Hero Journey points.'));
   T('academyHeroLabel',F('Герой','Hero'));
   ($('academyPortrait') as HTMLImageElement).src=previews[h];
   T('academyHeroName',t(content.heroes[h].name)+' · '+F('Уровень 12','Level 12'));
@@ -4173,12 +4177,12 @@ function renderAcademy(){
   const titans=readTitanCurrent(),titanCount=HUNT_BOSS_IDS.filter(id=>titans[titanTrialId(h,id)]).length;
   const heading=document.createElement('h3');heading.textContent=F('Испытания титанов','Titan trials')+' · '+titanCount+'/5 · '+Object.keys(titans).length+'/110'+(titanCount===5?F(' · Знак охотника',' · Hunter seal'):'');$('academyTrials').append(heading);
   for(const boss of HUNT_BOSS_IDS){const button=document.createElement('button'),name=HUNT_BOSS_NAMES[boss],best=titans[titanTrialId(h,boss)],icon=document.createElement('span'),body=document.createElement('span'),title=document.createElement('b'),tip=document.createElement('small'),record=document.createElement('small');
-    button.type='button';button.dataset.titan=boss;button.dataset.cleared=best?'1':'0';icon.className='trialIcon';icon.textContent='◆';icon.style.color='#'+name.color.toString(16).padStart(6,'0');title.textContent=F(name.ru,name.en);const advice=codexAdvice(codexRoster[boss]);tip.textContent=advice.slice(1,3).map(a=>F(a.ru,a.en)).join(' ');record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F('Начать испытание','Start trial');body.append(title,tip,record);button.append(icon,body);button.onclick=()=>{academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(titanCheckpoint(h,boss),true,null,true,boss);};$('academyTrials').append(button);
+    button.type='button';button.dataset.titan=boss;button.dataset.cleared=best?'1':'0';icon.className='trialIcon';icon.textContent='◆';icon.style.color='#'+name.color.toString(16).padStart(6,'0');title.textContent=F(name.ru,name.en);const advice=codexAdvice(codexRoster[boss]);tip.textContent=advice.slice(1,3).map(a=>F(a.ru,a.en)).join(' ');record.className='trialBest';record.textContent=best?F('Рекорд: ','Best: ')+frostTime(best):F(`Начать испытание · +${titanCount===4?TITAN_TRIAL_XP+TITAN_SEAL_XP:TITAN_TRIAL_XP} ОМ`,`Start trial · +${titanCount===4?TITAN_TRIAL_XP+TITAN_SEAL_XP:TITAN_TRIAL_XP} MP`);body.append(title,tip,record);button.append(icon,body);button.onclick=()=>{academyNotice='';$('academyOv').hidden=true;$('start').inert=false;runFifth(titanCheckpoint(h,boss),true,null,true,boss);};$('academyTrials').append(button);
   }
   T('academyResult',academyNotice+(academyStorageFailed?F(' Рекорды сохраняются только до закрытия вкладки.',' Records last only until this tab closes.'):''));
   T('academyClose',F('В меню','Main menu'));
 }
-function openAcademy(){academyStorageFailed=!canPersistRun();renderAcademy();$('academyOv').hidden=false;$('start').inert=true;academyPicker.focus();}
+function openAcademy(){academyStorageFailed=academyStorageFailed||!canPersistRun();renderAcademy();$('academyOv').hidden=false;$('start').inert=true;academyPicker.focus();}
 function closeAcademy(){$('academyOv').hidden=true;$('start').inert=false;$('academyBtn').focus();}
 $('academyBtn').onclick=()=>{academyNotice='';openAcademy();};
 $('academyClose').onclick=closeAcademy;academyPicker.onchange=()=>{academyNotice='';renderAcademy();};
