@@ -199,6 +199,6 @@ export function validateContent(c: Content = content): string[] {
 
 export { BOSS_VARIANT_IDS, pickBossVariant } from './bossRoster';
 
-export {expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
+export {expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,regionalV25Factor,EXPEDITION_REGION_V25,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
 
 export {HUNT_BOSS_IDS,HUNT_BOSS_NAMES,HUNT_REPLACEMENTS,huntBossRoster,huntReplacement,type HuntBossId} from './huntBosses';

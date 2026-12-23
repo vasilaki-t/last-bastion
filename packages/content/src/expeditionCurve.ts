@@ -43,6 +43,17 @@ export function heroBalanceSoloFactor(route:string|undefined,difficulty:string):
  const factor=old??(route==='sunken'?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1;
  return factor*({easy:1.12,normal:1.04,hard:1.05,hell:1.028}[difficulty]??1);
 }
+/** Versioned regional correction from three six-region full-roster audits.
+ * Fixed before the battle, not adjusted using player behavior or win history. */
+export const EXPEDITION_REGION_V25:Readonly<Record<string,Readonly<Record<string,number>>>>={
+ easy:{meadow:1.025,winter:1.04,ash:1.045,swamp:.97,desert:1,sunken:.98},
+ normal:{meadow:1.035,winter:1,ash:1.015,swamp:1.06,desert:1.025,sunken:1},
+ hard:{meadow:.96,winter:.97,ash:.975,swamp:1.035,desert:1.04,sunken:1},
+ hell:{meadow:.98,winter:.95,ash:.95,swamp:1.015,desert:.985,sunken:1.015},
+};
+export function regionalV25Factor(route:string|undefined,difficulty:string):number|undefined{
+ const old=heroBalanceSoloFactor(route,difficulty);return old===undefined?undefined:old*(EXPEDITION_REGION_V25[difficulty]?.[route??'meadow']??1);
+}
 export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number,regionalHell=false){
  const peak=regionalHell&&gear&&regionalHellCurve(route,difficulty)?EXPEDITION_HELL_REGIONAL_PEAK[route??'meadow']:(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
  const factor=override??(route==='sunken'&&gear?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1,k=Math.min(1,Math.max(0,(wave-3)/7));
