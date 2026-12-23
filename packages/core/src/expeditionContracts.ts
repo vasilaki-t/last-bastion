@@ -1,5 +1,6 @@
+import {RECON_REQUIRED} from './recon';
 /** Optional solo or shared expedition challenges. They add objectives, not combat power. */
-export const CONTRACT_IDS=['warden','undying','scout','champion','watch','raid','fortifier','arsenal'] as const;
+export const CONTRACT_IDS=['warden','undying','scout','champion','watch','raid','fortifier','arsenal','recon'] as const;
 export type ContractId=typeof CONTRACT_IDS[number];
 export type ContractTier=1|2|3|4;
 export type ContractMedals=Partial<Record<ContractId,ContractTier>>;
@@ -22,14 +23,15 @@ export type BuildFacts={towerKinds:number;towerLevel:number;player:number;equipm
 function validBuildFacts(b:BuildFacts|undefined):b is BuildFacts{
  return !!b&&Number.isInteger(b.towerKinds)&&b.towerKinds>=0&&b.towerKinds<=4&&Number.isInteger(b.towerLevel)&&b.towerLevel>=0&&b.towerLevel<=5&&Array.isArray(b.equipment)&&b.equipment.length>=1&&b.equipment.length<=4&&Number.isInteger(b.player)&&b.player>=0&&b.player<b.equipment.length&&b.equipment.every(e=>Number.isInteger(e.items)&&e.items>=0&&e.items<=9&&Number.isInteger(e.reforged)&&e.reforged>=0&&e.reforged<=e.items);
 }
-export type ContractFacts={cleared:number;won:boolean;lost:boolean;deaths:number;camps:number;bastionHealth:number;party?:PartyFacts;build?:BuildFacts};
+export type ContractFacts={cleared:number;won:boolean;lost:boolean;deaths:number;camps:number;bastionHealth:number;party?:PartyFacts;build?:BuildFacts;recon?:{captured:number;total:number;closed:boolean}};
 export type ContractProgress=ContractFacts&{id:ContractId;tier:ContractTier;completed:boolean;failed:boolean;met:boolean};
 export function evaluateContract(id:ContractId,tier:ContractTier,f:ContractFacts):ContractProgress {
  const keep=id==='warden'||id==='champion',alive=id==='undying'||id==='champion',camp=id==='scout'||id==='champion';
  const partyMet=!partyContract(id)||(validPartyFacts(f.party)&&(id==='watch'?f.bastionHealth>=WARDEN_HEALTH&&f.party.waves.every(n=>n>=PARTY_WAVES):f.party.jointBosses>=PARTY_BOSSES));
  const buildMet=id!=='fortifier'&&id!=='arsenal'||validBuildFacts(f.build)&&(id==='fortifier'?f.build.towerKinds>=FORTIFIER_KINDS&&f.build.towerLevel>=FORTIFIER_LEVEL:f.build.equipment[f.build.player].items>=ARSENAL_ITEMS&&f.build.equipment[f.build.player].reforged>=ARSENAL_REFORGED);
- const met=partyMet&&buildMet&&(!keep||f.bastionHealth>=WARDEN_HEALTH)&&(!alive||f.deaths===0)&&(!camp||f.camps>=1);
- return {...f,id,tier,met,completed:f.won&&!f.lost&&f.cleared>=10&&met,failed:f.lost||(alive&&f.deaths>0)||(f.won&&(!met||f.cleared<10))};
+ const reconMet=id!=='recon'||!!f.recon&&Number.isInteger(f.recon.captured)&&Number.isInteger(f.recon.total)&&f.recon.total>=RECON_REQUIRED&&f.recon.captured>=RECON_REQUIRED&&f.recon.captured<=f.recon.total;
+ const met=partyMet&&buildMet&&reconMet&&(!keep||f.bastionHealth>=WARDEN_HEALTH)&&(!alive||f.deaths===0)&&(!camp||f.camps>=1);
+ return {...f,id,tier,met,completed:f.won&&!f.lost&&f.cleared>=10&&met,failed:f.lost||(id==='recon'&&f.recon?.closed===true&&!reconMet)||(alive&&f.deaths>0)||(f.won&&(!met||f.cleared<10))};
 }
 export function contractUnlocked(id:ContractId,medals:ContractMedals):boolean {
  return id!=='champion'||BASE_CONTRACTS.every(c=>(medals[c]??0)>=1);

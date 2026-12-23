@@ -52,7 +52,7 @@ import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,LEAGUE_TRIALS,leagueTrial,leagueMedal,leagueProgress,leagueSpotlight,type FriendChallenge,type ChallengeScore} from './friendChallenge';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
-import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind, frontierOrder,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS, type FrontierFormation,HERO_SIGNATURES,evaluateHeroFeats,type HeroFeatFacts,type FeatMetric } from '@lb/core';
+import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind, frontierOrder,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,RECON_REQUIRED,RECON_SECONDS, type FrontierFormation,HERO_SIGNATURES,evaluateHeroFeats,type HeroFeatFacts,type FeatMetric } from '@lb/core';
 
 const $ = (id: string) => document.getElementById(id)!;
 const cv = $('cv') as HTMLCanvasElement, g2 = cv.getContext('2d')!;
@@ -210,7 +210,7 @@ function startRun(meta: SaveMeta,initial:Command[] = []) {
   persist(true); // make a new chapter resumable before the first tick
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
-  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(game.expedition.friendChallenge===1?F('Испытание друзей: равные условия, 10 волн, отдельный результат.','Friend challenge: equal conditions, 10 waves, separate result.'):c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
+  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(game.expedition.friendChallenge===1?F('Испытание друзей: равные условия, 10 волн, отдельный результат.','Friend challenge: equal conditions, 10 waves, separate result.'):c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='recon'?F('. Бирюзовые ромбы на карте — разведывательные посты.','. Cyan diamonds are survey posts.'):c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 5 ? 'солнечные' : game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
@@ -779,6 +779,7 @@ function handle(ev: GameEvent[]) {
         disabled:F('Герой пока не может применять умения','Hero cannot cast right now')}[e.reason]);
     }
     else if (e.t === 'buyFailed') tip({ tooFar: 'Подойдите к нужному магазину', gold: 'Не хватает золота', slots: 'Инвентарь и рюкзак полны', unique: 'Такой предмет уже есть', boots:'Нельзя надеть вторые ботинки. Улучшите текущие.', components: 'Нет компонентов рецепта', stack: 'Стопка полная', maxed: 'Максимальный уровень', tomeLimit: 'Не больше 3 томов за волну', full: 'Бастион цел', unknown: 'Неизвестный предмет' }[e.reason]);
+    else if(e.t==='reconCaptured')tip(F('Пост разведан: ','Post surveyed: ')+laneName(e.gate)+' · '+Math.min(RECON_REQUIRED,e.captured)+'/'+RECON_REQUIRED,4);
     else if(e.t==='fieldWorkBuilt')tip(F('Заслон подготовлен: ','Barricade prepared: ')+laneName(e.gate),3);
     else if(e.t==='fieldWorkTriggered')tip(F('Заслон задержит врагов: ','Barricade will slow foes: ')+e.count,3);
     else if (e.t === 'boonOffer') { banner('Дар за победу над боссом', 'выберите один'); renderBoons(); vib(40); }
@@ -1997,7 +1998,7 @@ $('bigMapShade').addEventListener('pointerdown',e=>e.stopPropagation());
 let laneLast=-Infinity,lanePress:{index:string;action:string}|null=null;
 function laneAvailable(g:Game|null){return !!g&&g.state==='playing'&&!g.c.map.trainingArena&&fifth?.g!==g&&!g.finalBossTotal&&!paused&&!shopOpen&&!!g.w.alive[g.heroId];}
 function frontierName(f:FrontierFormation){return ({rush:F('Гончие','Hounds'),armor:F('Латники','Armored foes'),archers:F('Арбалетчики','Crossbowmen'),healers:F('Знахари','Healers'),warlocks:F('Колдуны','Warlocks')})[f];}
-function laneName(id:string){return ({north:F('Север','North'),east:F('Восток','East'),south:F('Юг','South'),west:F('Запад','West')} as Record<string,string>)[id]??id;}
+function laneName(id:string){return ({north:F('Север','North'),east:F('Восток','East'),south:F('Юг','South'),west:F('Запад','West'),nw:F('Северо-запад','Northwest'),ne:F('Северо-восток','Northeast'),sw:F('Юго-запад','Southwest'),se:F('Юго-восток','Southeast')} as Record<string,string>)[id]??id;}
 function closeLanePanel(focus=true){$('lanePanel').hidden=true;laneLast=-Infinity;lanePress=null;if(focus&&mapExpanded)$('bigMapLanes').focus({preventScroll:true});}
 let fieldPress:{gate:string;wave:string}|null=null;
 function renderFieldWorks(g:Game){
@@ -2010,11 +2011,19 @@ function renderFieldWorks(g:Game){
 $('fieldWorksRows').addEventListener('pointerdown',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-field-gate]');fieldPress=b?{gate:b.dataset.fieldGate!,wave:b.dataset.wave!}:null;});
 $('fieldWorksRows').addEventListener('pointercancel',()=>{fieldPress=null;});
 $('fieldWorksRows').addEventListener('click',e=>{const pressed=fieldPress;fieldPress=null;const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-field-gate]'),g=game;if(!b||b.disabled||!g||!mapExpanded)return;if(e.detail>0&&pressed&&(pressed.gate!==b.dataset.fieldGate||pressed.wave!==b.dataset.wave)){renderLanePanel(true);return;}sendCmd({t:'fieldWork',gate:Number(b.dataset.fieldGate),wave:Number(b.dataset.wave)});});
+function renderReconPanel(g:Game){
+ const panel=$('reconPanel'),points=g.reconStatus();panel.hidden=!points.length;if(panel.hidden)return;
+ T('reconTitle',F('Разведывательные посты','Survey posts')+' · '+Math.min(RECON_REQUIRED,points.filter(p=>p.captured).length)+'/'+RECON_REQUIRED);
+ T('reconInfo',g.reconClosed?F('Разведка завершена: началась последняя волна.','Survey closed: final wave started.'):F('Нажми пост, герой пойдёт туда. Останься в круге 2 секунды.','Select a post to approach. Stay within the circle for 2 seconds.'));
+ const row=$('reconRows');if(row.children.length!==points.length)row.innerHTML=points.map((p)=>'<button type="button" data-recon="'+p.gate+'"></button>').join('');
+ for(const [i,p] of points.entries()){const b=row.children[i] as HTMLButtonElement;b.dataset.recon=String(p.gate);b.disabled=p.captured||g.reconClosed;const t=laneName(p.id)+(p.captured?' ✓':p.progress>0?' · '+Math.floor(p.progress*100)+'%':'');if(b.textContent!==t)b.textContent=t;}
+}
+$('reconRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-recon]'),g=game;if(!g||!b||b.disabled||!mapExpanded||!laneAvailable(g)||g.reconClosed)return;const p=g.reconStatus().find(x=>x.gate===Number(b.dataset.recon));if(p&&!p.captured){shopWant=null;groundGuide=null;if(moveToGround(g,p)){tip(F('К посту: ','To post: ')+laneName(p.id),3);setBigMap(false);}}});
 function renderLanePanel(force=false){
  const g=game,panel=$('lanePanel');if(panel.hidden)return;
  if(!g||!laneAvailable(g)||!mapExpanded){closeLanePanel(false);return;}
  const now=performance.now();if(!force&&now-laneLast<120)return;laneLast=now;
- renderFieldWorks(g);
+ renderFieldWorks(g);renderReconPanel(g);
  const rows=laneSnapshot(g);
  $('laneHint').textContent=rows.some(r=>r.order)?F('Янтарная линия — гарантированный тактический отряд. Остальные открытые ворота — возможные направления. Бой продолжается.','Amber lane marks the guaranteed tactical formation. Other open gates can also spawn enemies. Battle continues.'):F('Бой продолжается. Враги сгруппированы по реальным воротам. Следующая волна показывает возможные направления, а не прогноз состава.','Battle continues. Foes are grouped by their actual gates. The next wave shows eligible directions, not predicted unit counts.');
  const list=$('laneRows');
@@ -2183,6 +2192,8 @@ function minimap() {
     }
     else if (kd === KIND.summon) { mmc.fillStyle = '#cfe8ff'; mmc.fillRect(P(w.x[i]) - 1.5, P(w.y[i]) - 1.5, 3, 3); }
   }
+  // Survey markers share the exact world point used for physical capture.
+  for(const post of g.reconStatus()){const x=P(post.x),y=P(post.y),s=Math.max(5,4*S/Math.max(1,lastMarkerDisplaySize));mmc.save();mmc.fillStyle=post.captured?'#97d58c':'#60e5cf';mmc.strokeStyle='#122b30';mmc.lineWidth=2;mmc.beginPath();mmc.moveTo(x,y-s);mmc.lineTo(x+s,y);mmc.lineTo(x,y+s);mmc.lineTo(x-s,y);mmc.closePath();mmc.fill();mmc.stroke();if(post.progress>0&&!post.captured){mmc.strokeStyle='#fff3a8';mmc.beginPath();mmc.arc(x,y,s+3,-Math.PI/2,-Math.PI/2+2*Math.PI*post.progress);mmc.stroke();}mmc.restore();}
   // Draw special enemies above the swarm so healers and siege can't be hidden by red dots.
   for(const m of minimapEnemies)if(m.role)drawEnemyPriority(mmc,m.role,m.x,m.y,m.half);
   for(const m of g.finalBossMarkers()){
@@ -2283,6 +2294,8 @@ mm.addEventListener('pointerdown', e => {
     shopWant=null;sendCmd({t:'attack',target:boss.id});
     tip(F(`Цель: босс №${boss.number}.`,`Target: boss #${boss.number}.`),2.2);accepted=true;return;
   }
+  const post=!g.reconClosed?g.reconStatus().filter(p=>!p.captured).map(p=>({p,d:Math.hypot(bx-mm.width*(p.x/map.size+.5),by-mm.width*(p.y/map.size+.5))})).filter(q=>q.d<=hitRadius).sort((a,b)=>a.d-b.d)[0]?.p:undefined;
+  if(post){shopWant=null;groundGuide=null;accepted=moveToGround(g,post);if(accepted)tip(F('К посту: ','To post: ')+laneName(post.id),3);return;}
   // Match the actual drawn stack first; a red enemy covers the shop/farm beneath it.
   const radiusEnemy=Math.max(3,3.5*mm.width/Math.max(1,mm.clientWidth));
   const liveMarkers=lastMinimapGame===g?minimapEnemies.filter(m=>g.w.alive[m.id]&&g.w.gen[m.id]===m.gen&&g.w.kind[m.id]===KIND.enemy&&!(g.w.flags[m.id]&FLAG.neutral)):[];
@@ -2656,7 +2669,7 @@ function hud() {
   const farming = atFarm(g), alarm = !!recentBastionHit(g);
   const bastionHealth=Math.max(0,Math.min(1,g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]));
   const critical=bastionHealth<=.25&&bastionHealth>0&&g.state==='playing';
-  if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target'))+(g.fieldWorkForecast()?.paid!=null?F(' · Бирюзовый квадрат: заслон',' · Cyan square: barricade'):''));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
+  if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target'))+(g.fieldWorkForecast()?.paid!=null?F(' · Бирюзовый квадрат: заслон',' · Cyan square: barricade'):'')+(g.expedition?.contract==='recon'?F(' · Бирюзовые ромбы: посты',' · Cyan diamonds: survey posts'):''));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
@@ -2961,11 +2974,12 @@ function renderRouteResult(g:Game,receipt:{improved:boolean;saved:boolean;opened
  el.textContent=routeName(id)+' · '+(receipt.improved?receipt.saved?F('Новый рекорд региона!','New region record!'):F('Победа, рекорд не сохранился','Won, record could not be saved'):g.state==='won'?F('Регион пройден','Region cleared'):F('Регион не пройден','Region not cleared'))+' · '+F(`Мир ${open}/${EXPEDITION_ROUTES.length} · пройдено героем ${cleared}/${EXPEDITION_ROUTES.length}`,`World ${open}/${EXPEDITION_ROUTES.length} · hero cleared ${cleared}/${EXPEDITION_ROUTES.length}`)+(receipt.opened?F(' · Открыта Затопленная крепость!',' · Sunken Keep unlocked!'):g.state==='won'&&cleared===EXPEDITION_ROUTES.length?F(' · Все шесть земель пройдены!',' · All six lands cleared!'):'');
 }
 
-function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial'),watch:F('Дозор братства','Brotherhood Watch'),raid:F('Слаженный рейд','United Raid'),fortifier:F('Зодчий крепости','Fortress Architect'),arsenal:F('Мастер арсенала','Arsenal Master')}[id];}
-function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared'),watch:F('2–4 игрока: победа, Бастион ≥65% ОЗ, вклад каждого в 5 волн (250 урона или 100 лечения/ремонта)','2–4 players: win, Bastion ≥65% HP, each helps in 5 waves (250 damage or 100 allied healing/repair)'),raid:F('2–4 игрока: победа, два босса с вкладом каждого ≥3% ОЗ','2–4 players: win, two bosses with ≥3% HP damage from every member'),fortifier:F('Победа: построить 2 разных типа башен и улучшить башни хотя бы один раз','Win: build 2 different tower types and upgrade towers at least once'),arsenal:F('Победа: у героя 9 активных предметов экипировки, из них 2 разных перекованы. Печать личная.','Win: your hero has 9 equipped gear items, including 2 distinct reforged families. Personal seal.')}[id];}
+function contractName(id:ContractId){return {warden:F('Страж крепости','Fortress Warden'),undying:F('Без потерь','Deathless'),scout:F('Разведчик','Scout'),champion:F('Испытание чемпиона','Champion Trial'),watch:F('Дозор братства','Brotherhood Watch'),raid:F('Слаженный рейд','United Raid'),fortifier:F('Зодчий крепости','Fortress Architect'),arsenal:F('Мастер арсенала','Arsenal Master'),recon:F('Дозор рубежей','Frontier Survey')}[id];}
+function contractRule(id:ContractId){return {warden:F('Победа, Бастион ≥65% ОЗ','Win with Bastion ≥65% HP'),undying:F('Победа без смертей','Win without deaths'),scout:F('Победа и зачищен лагерь','Win and clear a neutral camp'),champion:F('Победа: ≥65% ОЗ, без смертей, лагерь','Win: ≥65% HP, no deaths, camp cleared'),watch:F('2–4 игрока: победа, Бастион ≥65% ОЗ, вклад каждого в 5 волн (250 урона или 100 лечения/ремонта)','2–4 players: win, Bastion ≥65% HP, each helps in 5 waves (250 damage or 100 allied healing/repair)'),raid:F('2–4 игрока: победа, два босса с вкладом каждого ≥3% ОЗ','2–4 players: win, two bosses with ≥3% HP damage from every member'),fortifier:F('Победа: построить 2 разных типа башен и улучшить башни хотя бы один раз','Win: build 2 different tower types and upgrade towers at least once'),arsenal:F('Победа: у героя 9 активных предметов экипировки, из них 2 разных перекованы. Печать личная.','Win: your hero has 9 equipped gear items, including 2 distinct reforged families. Personal seal.'),recon:F('Победа и три разведанных поста: подойди и стой в каждом 2 секунды до 10-й волны.','Win and survey three posts: reach each and stay for 2 seconds before wave 10.')}[id];}
 function contractLiveText(c:ContractProgress){
  if(c.failed)return F('Контракт не выполнен','Contract failed');
  const hp=Math.floor(c.bastionHealth*100);
+ if(c.id==='recon')return F('Посты: ','Posts: ')+Math.min(RECON_REQUIRED,c.recon?.captured??0)+'/'+RECON_REQUIRED;
  if(c.id==='fortifier')return F('Типы башен: ','Tower types: ')+Math.min(2,c.build?.towerKinds??0)+'/2 · '+F('ур. ','lvl ')+Math.min(1,c.build?.towerLevel??0)+'/1';
  if(c.id==='arsenal'){const all=c.build?.equipment??[],own=all[c.build?.player??0]??all[0];return F('Арсенал: ','Arsenal: ')+(own?.items??0)+'/9 · '+F('перековка ','reforge ')+Math.min(2,own?.reforged??0)+'/2';}
 
@@ -2996,7 +3010,7 @@ function renderContractResult(g:Game,receipt:{gain:number;saved:boolean}){
  el.dataset.outcome=p.completed&&receipt.saved?'completed':'failed';
  const head=document.createElement('b'),detail=document.createElement('small');
  head.textContent=p.completed?receipt.saved?receipt.gain?F(`+${receipt.gain} печатей · `,`+${receipt.gain} seals · `)+contractName(p.id):F('Контракт выполнен · рекорд уже есть','Contract completed · best already recorded'):F('Контракт выполнен, не удалось сохранить','Completed, but could not save'):F('Контракт не выполнен','Contract not completed');
- detail.textContent=p.id==='fortifier'||p.id==='arsenal'?contractRule(p.id)+' · '+contractLiveText({...p,failed:false}):partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
+ detail.textContent=p.id==='fortifier'||p.id==='arsenal'||p.id==='recon'?contractRule(p.id)+' · '+contractLiveText({...p,failed:false}):partyContract(p.id)?contractRule(p.id)+' · '+contractLiveText({...p,failed:false})+' · '+contractPartyDetail(p):contractName(p.id)+' · '+contractRule(p.id)+' · '+F(`ОЗ ${Math.floor(p.bastionHealth*100)}%, смертей ${p.deaths}, лагерей ${p.camps}`,`HP ${Math.floor(p.bastionHealth*100)}%, deaths ${p.deaths}, camps ${p.camps}`);
  el.replaceChildren(head,detail);
 }
 const realmHero=$('realmHero') as HTMLSelectElement, realmDiff=$('realmDifficulty') as HTMLSelectElement;

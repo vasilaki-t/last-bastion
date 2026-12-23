@@ -18,6 +18,7 @@ import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
 import {frontierOrder,frontierGate,FIELD_WORK_COST,FIELD_WORK_COUNT,FIELD_WORK_SLOW,FIELD_WORK_SECONDS,type WaveObjective} from './frontierOrders';
 import {emptyFeatFacts,type HeroFeatFacts} from './heroFeats';
+import {reconPoints,RECON_RADIUS,RECON_SECONDS,type ReconStatus} from './recon';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean; autoGear?:AutoGearConfig }
@@ -69,6 +70,7 @@ export type SkillKey = 'Q' | 'W' | 'E' | 'R';
 export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
   | { t: 'boonOffer'; options: string[] } | { t: 'boonPicked'; id: string } | { t: 'thunder'; x: number; y: number; r: number }
+  | { t:'reconCaptured';gate:string;x:number;y:number;captured:number}
   | { t:'fieldWorkBuilt';gate:string;wave:number;cost:number } | {t:'fieldWorkTriggered';gate:string;wave:number;count:number}
   | { t: 'waveCleared'; wave: number }
   | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string; objective?: WaveObjective; frontierGate?:string }
@@ -177,6 +179,7 @@ export class Game {
   kills = 0;
   private contractDeaths=0;
   private contractCamps=0;
+  private reconTicks=new Map<number,number>();
   // Party-only objectives are derived from actual effective damage and support, not commands or proximity.
   private partyWaves:number[][]=Array.from({length:4},()=>Array(10).fill(0));
   private partyBossDamage=new Map<number,{gen:number;shares:number[]}>();
@@ -221,12 +224,28 @@ export class Game {
     });
     return {towerKinds:kinds.size,towerLevel:this.towerLevel,player:this.cur,equipment};
   }
+  reconStatus():ReconStatus[]{
+    if(this.expedition?.contract!=='recon')return [];
+    const needed=Math.ceil(RECON_SECONDS/this.dt);
+    return reconPoints(this.c.map).map(p=>{const ticks=this.reconTicks.get(p.gate)??0;return {...p,captured:ticks>=needed,progress:Math.min(1,ticks/needed)};});
+  }
+  get reconClosed(){return this.wave>=this.lastWave||this.finalStage>0;}
+  private reconStep(){
+    if(this.expedition?.contract!=='recon'||this.wave<=this.chapter.waveOffset||this.reconClosed||this.state!=='playing')return;
+    const w=this.w,heroes=this.heroIds(),need=Math.ceil(RECON_SECONDS/this.dt);
+    for(const point of reconPoints(this.c.map)){
+      const before=this.reconTicks.get(point.gate)??0;if(before>=need)continue;
+      const near=heroes.some(h=>w.alive[h]&&Math.hypot(w.x[h]-point.x,w.y[h]-point.y)<=RECON_RADIUS);
+      const ticks=near?before+1:0;if(ticks)this.reconTicks.set(point.gate,ticks);else if(before)this.reconTicks.delete(point.gate);
+      if(ticks===need)this.events.push({t:'reconCaptured',gate:point.id,x:point.x,y:point.y,captured:[...this.reconTicks.values()].filter(n=>n>=need).length});
+    }
+  }
   /** Computed from deterministic engine events, so replay restores challenge progress. */
   expeditionContract():ContractProgress|undefined {
     const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
     if(!id||!tier)return;
     const b=this.bastionId;
-    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {})});
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{})});
   }
 
   private partyBarriers=new Map<number,{source:number;amount:number;end:number}>();
@@ -815,6 +834,7 @@ export class Game {
     this.tryAutoBuilder();
     this.tryAutoGear();
     this.rescueStep();
+    this.reconStep();
     this.checkEnd();
     this.view(me); this.tagEvents();
   }
@@ -853,6 +873,7 @@ export class Game {
       for(const row of this.partyWaves.slice(0,this.playerCount))for(const credit of row)put(credit);
       for(const [id,e] of [...this.partyBossDamage.entries()].sort((a,b)=>a[0]-b[0])){mix(id);mix(e.gen);for(const share of e.shares)put(share);}
     }
+    if(this.expedition?.contract==='recon'){mix(23122608);for(const [gate,ticks] of [...this.reconTicks].sort((a,b)=>a[0]-b[0])){mix(gate);mix(ticks);}}
     if(this.groupCurve){mix(22122611);mix(this.playerCount);}
     if(this.scrollBelt){mix(22122614);for(const o of this.slots.length>1?this.slots:[{hero:this.hero}])mix((o.hero as HeroState).stacks[RETURN_SCROLL]??0);}
     if(this.autoBuilderOwner!==null){mix(22122613);mix(this.autoBuilderOwner);mix(this.autoBuilderAt);for(const type of ['ice','fire','arrow','poison'] as const)mix(this.contractTowerKinds.has(type)?1:0);}
