@@ -1,3 +1,4 @@
+import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
 import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
 import {REGIONAL_ACADEMY_KEY,REGIONAL_BOSSES,regionalBoss,regionalId,regionalName,regionalCheckpoint,regionalRecords,regionalWin,regionalCollection,regionalRoster,type RegionalBoss,type RegionalRecords} from './regionalAcademy';
@@ -2674,7 +2675,7 @@ function bossHud() {
     const sourceText=F(`Поддержка: ${heal.sources.length} · резерв ${percent}% ОЗ`,`Support: ${heal.sources.length} · reserve ${percent}% HP`);
     $('bossSupportText').textContent=exhausted?F('Резерв лечения босса исчерпан','Boss healing reserve spent'):sourceText+(heal.regenPerSecond?F(` · до +${Math.ceil(heal.regenPerSecond)} ОЗ/с`,` · up to +${Math.ceil(heal.regenPerSecond)} HP/s`):'');
     const button=$('bossSupportGo') as HTMLButtonElement;
-    button.hidden=exhausted;button.disabled=!bossSupportAction;
+    button.hidden=exhausted||g.academy;button.disabled=!bossSupportAction;
     button.textContent=F('К лекарю','To healer');
     button.title=F('Убей источник лечения — откроется окно для атаки босса.','Defeat the healing source to expose the boss.');
   }
@@ -2721,7 +2722,7 @@ function bossHud() {
       finale?.cleanupCount?(finale.betweenCleanup?F(`Сначала свита: ${finale.cleanupCount}`,`Clear adds first: ${finale.cleanupCount}`):F(`Боссы побеждены · осталось врагов: ${finale.cleanupCount}`,`Bosses defeated · remaining enemies: ${finale.cleanupCount}`)):
       nextRank?F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'совет #'+finale.preferred.number+' · ':''}сила ${nextRank}/4`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · ${prep&&finale?.preferred?'suggest #'+finale.preferred.number+' · ':''}threat ${nextRank}/4`):F(`Финал ${finale!.total-finale!.remaining}/${finale!.total} · выбери босса`,`Finale ${finale!.total-finale!.remaining}/${finale!.total} · select a boss`);
     $('bossTacticText').textContent=text;
-    $('bossGo').hidden=!!warning||!!finale?.remaining&&!finale?.betweenCleanup;
+    $('bossGo').hidden=g.academy||!!warning||!!finale?.remaining&&!finale?.betweenCleanup;
     $('bossGo').textContent=finale?.cleanupCount?F('К врагу','To enemy'):F('К боссу','To boss');
     ($('bossGo') as HTMLButtonElement).disabled=!!shopOpen||paused||g.state!=='playing'||!!warning;
   }
@@ -4126,6 +4127,32 @@ function storySuggestedSkill(b:FifthBattle):SkillKey|undefined{
   if(b.openingGuided||h.points<=0||!g.w.alive[g.heroId]||fifthBreak||g.state!=='playing')return;
   return h.def.skillOrder.find((key):key is SkillKey=>KEYS.includes(key as SkillKey)&&canLearn(h,key,g.c));
 }
+let academyTargetGame:Game|null=null,academyAim:{boss:AcademyTarget|null;support:AcademyTarget|null}={boss:null,support:null},academyPress:{key:'boss'|'support';target:AcademyTarget|null;game:Game|null}|null=null;
+function renderAcademyTargetControls(b:FifthBattle,danger:boolean){
+ const g=b.g,enabled=b.academy&&b.practice&&!b.result;academyTargetGame=enabled?g:null;academyAim=enabled?academyTargets(g,b.boss):{boss:null,support:null};
+ for(const key of ['boss','support'] as const){
+  const el=$(key==='boss'?'academyTargetBoss':'academyTargetAdd') as HTMLButtonElement,target=academyAim[key];el.hidden=!target;
+  el.disabled=!target||danger||paused||!!shopOpen||mapExpanded;
+  if(!target)continue;
+  const def=g.c.enemies[g.enemyTypes[g.w.type[target.id]]],focused=g.focusedEnemy()===target.id;
+  const label=key==='boss'?F('К боссу','To boss'):target.kind==='healer'?F('К лекарю','To healer'):F('К свите','To add');
+  T(el.id,focused?F('✓ ','✓ ')+label:label);el.classList.toggle('on',focused);
+  const full=label+' · '+(def?t(def.name):F('Враг','Enemy'));
+  if(el.title!==full){el.title=full;el.setAttribute('aria-label',full);}
+ }
+}
+for(const key of ['boss','support'] as const){
+ const el=$(key==='boss'?'academyTargetBoss':'academyTargetAdd') as HTMLButtonElement;
+ el.addEventListener('pointerdown',()=>{academyPress={key,target:academyAim[key],game:academyTargetGame};});
+ el.addEventListener('pointercancel',()=>{academyPress=null;});
+ el.addEventListener('click',e=>{
+  const rendered=academyAim[key],pressed=academyPress;academyPress=null;
+  const g=game,b=fifth;if(el.disabled||!g||!b||b.g!==g||!b.academy||!b.practice||g!==academyTargetGame||paused||shopOpen||mapExpanded||dodgeWarning(g)||!rendered)return;
+  if(e.detail>0&&pressed&&(pressed.key!==key||pressed.game!==g||pressed.target?.id!==rendered.id||pressed.target?.gen!==rendered.gen))return;
+  const fresh=academyTargets(g,b.boss)[key];if(!fresh||fresh.id!==rendered.id||fresh.gen!==rendered.gen||!liveAcademyTarget(g,fresh))return;
+  groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.id});
+ });
+}
 function renderFifthHud(b:FifthBattle){
   $('fifthStorageWarning').hidden=!fifthStorageLimited||b.practice||detachedStoryStage!==null;
   T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
@@ -4197,6 +4224,7 @@ function renderFifthHud(b:FifthBattle){
   const boss=b.boss&&b.alive(b.boss)?b.boss:null;
   const ward=b.wardStatus;
   const danger=!!boss&&dodgeWarning(b.g);
+  renderAcademyTargetControls(b,danger);
   const lateSiege=b.mission&&!b.bonusActive&&!ward&&!danger&&!!b.g.w.alive[b.g.heroId]?b.defenseSiege:null;
   $('fifthTargetSiege').hidden=!lateSiege;
   T('fifthTargetSiege',F('Атаковать катапульту','Target catapult'));
