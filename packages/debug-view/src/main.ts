@@ -51,6 +51,7 @@ import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
 import {laneSnapshot,canReturnToLane,LaneReturnIntent} from './laneDispatch';
+import {FarmWatchIntent,farmWatchEligible,farmDefenseDestination,type FarmReturnPlan} from './farmWatch';
 import { enemyPriority,reconMarkerHalf,minimapContactPick,type EnemyPriority } from './enemyPriority';
 import { drawEnemyPriority } from './enemyPriorityArt';
 import { localWave, waveCash } from './waveFeedback';
@@ -938,7 +939,7 @@ function protectTempo(g:Game){
  speed=1;$('spd').textContent='×1';tip(danger?F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'):heroDanger?F('Скорость снижена до ×1: герой ранен. Можно отступить к фонтану.','Speed reduced to ×1: hero wounded. Retreat to fountain if needed.'):F('Скорость ×1: герой в зоне удара! Выйди из круга или сделай уворот.','Speed ×1: hero in attack zone! Move out of the circle or dodge.'),5);
  return true;
 }
-const defenseReturn=new DefenseReturnIntent(),laneReturn=new LaneReturnIntent();
+const defenseReturn=new DefenseReturnIntent(),laneReturn=new LaneReturnIntent(),farmWatch=new FarmWatchIntent();
 let bastionAlarm: { game: Game; until: number; from: number | null; source:DefenseRef|null } | null = null;
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
@@ -1091,6 +1092,7 @@ function handle(ev: GameEvent[]) {
   if (raised) tip(`Атрибуты повышены: +${raised} ко всем`);
   const intercept=defenseReturn.onEvents(g,ev,recentBastionHit(g)?.source);
   if(intercept){sendCmd({t:'attack',target:intercept.id});tip(F('Возврат завершён: перехват угрозы Бастиону','Return complete: intercepting Bastion threat'),2.5);}
+  const farmFallback=farmWatch.onEvents(g,ev);if(farmFallback)executeFarmWatch(g,farmFallback);
   const route=laneReturn.onEvents(g,ev);
   if(route){if(route.target&&g.w.alive[route.target.id]&&g.w.gen[route.target.id]===route.target.gen){sendCmd({t:'attack',target:route.target.id});tip(F('Возврат завершён, атакуем линию: ','Return complete, attacking lane: ')+laneName(route.lane),3);}
    else if(route.intercept&&moveToGround(g,route.intercept)){tip(F('Возврат завершён, к рубежу: ','Return complete, to lane: ')+laneName(route.lane),3);}
@@ -1192,7 +1194,7 @@ $('cTimer').addEventListener('click',timerAction);
 $('cTimer').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&$('cTimer').getAttribute('role')==='button'){e.preventDefault();e.stopPropagation();timerAction();}});
 function sendCmd(c: Command,guide=false) {
   if (!game || fifthBreak || (fifth?.g===game && c.t==='callWave') || game.academy&&!['move','moveTo','attack','cast','dodge'].includes(c.t)) return;
-  defenseReturn.onCommand(c);laneReturn.onCommand(c);
+  defenseReturn.onCommand(c);laneReturn.onCommand(c);farmWatch.onCommand(c);
   if(c.t==='callWave'){const hold=game.waveHold();if(hold){tip(waveHoldText(hold),2.5);return;}}
   if(!guide&&(c.t==='holdPosition'&&c.on||c.t==='moveTo'||c.t==='attack'||c.t==='dodge'||c.t==='returnScroll'||c.t==='use'||(c.t==='move'&&(c.dx||c.dy)))){groundGuide=null;shopWant=null;}
   if (net) {if(waitT<2&&!net.desync)net.send(c);} else game.push(c);
@@ -2298,6 +2300,14 @@ function quickDefenseReturn(fromFarm:boolean){
 }
 $('farmDefendTP').onclick=()=>quickDefenseReturn(true);
 $('defendTP').onclick=()=>quickDefenseReturn(false);
+function executeFarmWatch(g:Game,p:FarmReturnPlan){
+ if(game!==g||net||g.state!=='playing')return;
+ if(p.method==='scroll'&&g.canReturnScroll()){sendCmd({t:'returnScroll'});farmWatch.beginChannel(g);tip(p.reason==='danger'?F('Угроза Бастиону: возвращаемся свитком.','Bastion threatened: returning by scroll.'):F('Скоро новая волна: возвращаемся свитком.','Next wave soon: returning by scroll.'),3);return;}
+ shopWant=null;groundGuide=null;if(moveToGround(g,p))tip(p.reason==='interrupted'?F('ТП прерван, свиток сохранён. Идём к Бастиону.','TP interrupted, scroll kept. Walking to Bastion.'):F('Автовозврат: идём к Бастиону.','Auto-return: walking to Bastion.'),3);
+}
+function pumpFarmWatch(g:Game){if(paused||net||shopOpen||fifth?.g===g||!$('settings').hidden||!$('storyOv').hidden)return;const p=farmWatch.poll(g,!!recentBastionHit(g));if(p)executeFarmWatch(g,p);}
+$('farmWatch').onclick=()=>{const g=game;if(!g||net||farmWatch.channel(g))return;if(farmWatch.active(g)){farmWatch.cancel();tip(F('Автовозврат отменён.','Auto-return canceled.'),2);return;}
+ if(farmWatch.arm(g,g.canReturnScroll()))tip(F('Вернёмся до следующей волны или при угрозе Бастиону.','Return before the next wave or when Bastion is threatened.'),3);};
 function farmLabel(g: Game) {
   return g.farmLocked ? 'Ферма закрыта: финальная битва' : g.farmCooldown > 0 ? `Группа через ${Math.ceil(g.farmCooldown)} с` : `Ферма · +${g.farmGold} за врага`;
 }
@@ -2314,12 +2324,8 @@ $('farmBtn').onclick = () => { if (game?.state === 'playing' && game.w.alive[gam
 $('farmReturn').onclick = () => {
   const g = game;
   if (!g || g.state !== 'playing' || !g.w.alive[g.heroId] || !atFarm(g)) return;
-  const w = g.w, b = g.bastionId;
-  const dx = g.farm.x - w.x[b], dy = g.farm.y - w.y[b], length = Math.hypot(dx, dy) || 1;
-  const distance = w.r[b] + w.r[g.heroId] + 1.5;
-  const x = w.x[b] + dx / length * distance, y = w.y[b] + dy / length * distance;
   shopWant = null; // Return ready to fight, without opening a shop over the battlefield.
-  moveToGround(g,{x,y});
+  moveToGround(g,farmDefenseDestination(g));
 };
 // ---------- minimap ----------
 const mm = $('mm') as HTMLCanvasElement, mmc = mm.getContext('2d')!;
@@ -3204,7 +3210,7 @@ function hud() {
   if(mapExpanded){$('bigMapLanes').hidden=!laneAvailable(g);renderLanePanel();if(!g.c.map.trainingArena&&!g.c.map.islands){const label=$('legendFarm').querySelector('em')!;const name=g.farmLocked?F('Ферма закрыта','Farm locked'):F('Ферма','Farm');if(label.textContent!==name)label.textContent=name;}const rejected=performance.now()<mapRejectUntil;T('bigMapHint',(g.c.map.trainingArena?'':F(`Бастион ${Math.ceil(bastionHealth*100)}% · `,`Bastion ${Math.ceil(bastionHealth*100)}% · `))+(rejected?mapRejectText:F('Бой идёт. Нажми цель','Battle live. Tap a target'))+(g.fieldWorkForecast()?.paid!=null?F(' · Бирюзовый квадрат: заслон',' · Cyan square: barricade'):'')+(g.expedition?.contract==='recon'?F(' · Бирюзовые ромбы: посты',' · Cyan diamonds: survey posts'):''));$('bigMapHint').classList.toggle('critical',alarm||critical||rejected);}
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
-  pumpAutoTraining();pumpAutoScroll();pumpAutoMana();pumpAutoDefense();renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
+  pumpFarmWatch(g);pumpAutoTraining();pumpAutoScroll();pumpAutoMana();pumpAutoDefense();renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
   const titan=upcomingTitan(g),formation=g.frontierWaveOrder(),objective = g.nextWaveObjective(), threat = titan?titanPrepText(titan):formation?frontierName(formation.formation)+' · '+laneName(formation.gateId):objective === 'rush' ? F('Гончие','Hounds') : objective === 'siege' ? F('Катапульты','Catapults') : '';
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
@@ -3238,6 +3244,10 @@ function hud() {
     const tp=$('farmTP') as HTMLButtonElement;
     tp.hidden=!charges;tp.disabled=paused||!g.canReturnScroll();
     T('farmReturn',charges?F('Пешком','Walk'):F('К бастиону','To Bastion'));
+    const watch=$('farmWatch') as HTMLButtonElement,armed=farmWatch.active(g),channeling=farmWatch.channel(g);watch.hidden=!armed&&!farmWatchEligible(g);watch.disabled=channeling||paused;watch.setAttribute('aria-pressed',String(armed));
+    T('farmWatch',channeling?F('Автовозврат выполняется','Auto-return in progress'):armed?F('Автовозврат: отменить','Auto-return: cancel'):g.canReturnScroll()?F('До волны · 1 свиток ТП','Return before wave · 1 scroll'):F('До волны · пешком','Walk back before wave'));
+    const watchTitle=F('Один раз вернуться до новой волны или при атаке Бастиона. Свиток расходуется только если разрешён кнопкой и возврат завершён.','Return once before the next wave or a Bastion attack. A scroll is used only when chosen and the channel completes.');if(watch.title!==watchTitle)watch.title=watchTitle;
+
     T('farmTP',returning?(laneReturn.active(g)?F(`К линии ${channel} с`,`To lane ${channel}s`):defenseReturn.active(g)?F(`К бою ${channel} с`,`To battle ${channel}s`):F(`ТП ${channel} с`,`TP ${channel}s`)):cd?F(`ТП ${cd} с`,`TP ${cd}s`):F(`ТП ×${charges}`,`TP ×${charges}`));
     const tpLabel=returning?F('Не двигайтесь: возврат к бастиону','Do not move: returning to Bastion'):cd?F(`Свиток готов через ${cd} с`,`Scroll ready in ${cd}s`):
       !g.canReturnScroll()?F('Возврат сейчас недоступен','Return currently unavailable'):F(`Вернуться за ${RETURN_CHANNEL} с, свитков ${charges}. Урон и движение прерывают возврат.`,`Return in ${RETURN_CHANNEL}s, ${charges} scrolls. Damage and movement interrupt return.`);
