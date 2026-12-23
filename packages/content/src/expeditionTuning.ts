@@ -244,3 +244,14 @@ export function tunedExpeditionHeroesV8(base:Record<string,HeroDef>){
  if(base.alchemist)edit('alchemist',h=>{h.baseHp-=8;const e=skill(h,'E');for(const f of e.effects??[]){if(f.type==='heal_self'||f.type==='shield')f.amount=scale(f.amount,.94);if(f.type==='zone')f.heal=scale(f.heal,.95);}});
  return result;
 }
+
+/** Solo-only dragon rider revision; previous saved kits remain byte-for-byte unchanged. */
+export function tunedLeraKit(base:Record<string,HeroDef>):Record<string,HeroDef>{
+ const h=JSON.parse(JSON.stringify(base.lera)) as HeroDef;
+ h.baseHp+=15;h.baseMana+=5;
+ const q=skill(h,'Q');q.damage=arrayScale(q.damage,1.07);q.mana=arrayScale(q.mana,.97);
+ const w=effect(h,'W','summon');w.duration=9;w.hp=scale(w.hp,1.06);w.dmg=scale(w.dmg,1.05);
+ const r=effect(h,'R','summon');r.duration=12;r.hp=scale(r.hp,1.03);r.dmg=scale(r.dmg,1.03);
+ for(const k of ['W','R'] as const){const a=skill(h,k);a.mana=arrayScale(a.mana,.97);}
+ return {...base,lera:h};
+}

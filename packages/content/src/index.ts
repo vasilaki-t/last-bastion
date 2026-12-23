@@ -20,7 +20,7 @@ import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
-import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8 } from './expeditionTuning';
+import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8,tunedLeraKit } from './expeditionTuning';
 import {campaignV4Heroes} from './campaignV4';
 export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure} from './campaignV4';
 import {tunedCampaignHeroes} from './campaignHeroTuning';
@@ -167,6 +167,7 @@ export const expeditionHeroesV5 = tunedExpeditionHeroesV5(expeditionHeroesV4);
 export const expeditionHeroesV6=tunedExpeditionHeroesV6(expeditionHeroesV5);
 export const expeditionHeroesV7=tunedExpeditionHeroesV7(expeditionHeroesV6);
 export const expeditionHeroesV8=tunedExpeditionHeroesV8(expeditionHeroesV7);
+export const expeditionHeroesLera=tunedLeraKit(expeditionHeroesV8);
 export const campaignHeroes = tunedCampaignHeroes(heroes);
 export const campaignHeroesV4=campaignV4Heroes(campaignHeroes);
 
@@ -202,7 +203,7 @@ export function validateContent(c: Content = content): string[] {
 
 export { BOSS_VARIANT_IDS, pickBossVariant } from './bossRoster';
 
-export {crystalHeroPressure,CRYSTAL_HERO_FACTORS,sairaSoloPressure,alchemistSoloPressure,expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,regionalV25Factor,regionalV27Factor,EXPEDITION_HARD_V27,EXPEDITION_REGION_V25,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
+export {crystalHeroPressure,CRYSTAL_HERO_FACTORS,sairaSoloPressure,alchemistSoloPressure,leraSoloPressure,expeditionCurvePressure,hellSoloFactor,EXPEDITION_HELL_SOLO_FACTORS,regionalSoloFactor,heroBalanceSoloFactor,regionalV25Factor,regionalV27Factor,EXPEDITION_HARD_V27,EXPEDITION_REGION_V25,EXPEDITION_REGIONAL_SOLO_FACTORS,regionalHellCurve,EXPEDITION_HELL_REGIONAL_PEAK,expeditionGroupPressure,expeditionGroupFactors,EXPEDITION_GROUP_PEAK,EXPEDITION_CURVE_PEAK,EXPEDITION_ROUTE_PRESSURE,EXPEDITION_FINAL_STAGES,EXPEDITION_FINAL_BASTION_DAMAGE} from './expeditionCurve';
 
 export {HUNT_BOSS_IDS,HUNT_BOSS_NAMES,HUNT_REPLACEMENTS,huntBossRoster,huntReplacement,type HuntBossId} from './huntBosses';
 export {CRYSTAL_WARDEN_IDS,CRYSTAL_WARDEN_NAMES,CRYSTAL_WARDEN_REPLACEMENT,crystalWardenRoster,crystalWardenReplacement,crystalWardenPressure,crystalWardenBossScale,type CrystalWardenId} from './crystalWardens';

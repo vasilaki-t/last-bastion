@@ -114,3 +114,11 @@ export function crystalHeroPressure(p:{enemyHp:number;enemyDmg:number},hero:stri
  const k=1+((CRYSTAL_HERO_FACTORS[hero]??1)-1)*Math.min(1,Math.max(0,(wave-3)/7));
  return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
 }
+
+// Dragon rider's new fixed solo kit is stronger at lower tiers. These small
+// late-wave coefficients keep difficulty distinctions without adaptive RNG.
+export function leraSoloPressure(p:{enemyHp:number;enemyDmg:number},difficulty:string,wave:number){
+ const peak=difficulty==='easy'?.03:difficulty==='normal'?.05:0;
+ const k=1+peak*Math.min(1,Math.max(0,(wave-3)/7));
+ return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
+}
