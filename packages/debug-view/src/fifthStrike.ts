@@ -1,6 +1,6 @@
-import {regionalScaling,regionalTier as validRegionalTier,type RegionalTier} from './regionalChallengeBalance';
-import {regionalBoss as validRegionalBoss,regionalName,REGIONAL_TRIAL_STATS,type RegionalBoss} from './regionalAcademy';
-import { content, campaignHeroesV4,expeditionHeroesV5,expeditionHeroesV6, sunkenKeep, academyCourt,HUNT_BOSS_NAMES,HUNT_BOSS_IDS,type HuntBossId, type MapDef } from '@lb/content';
+import {regionalTier as validRegionalTier,type RegionalTier} from './regionalChallengeBalance';
+import {regionalBoss as validRegionalBoss,regionalName,REGIONAL_TRIAL_STATS,isCrystalTrial,regionalTrialScaling,type RegionalBoss} from './regionalAcademy';
+import { content, campaignHeroesV4,expeditionHeroesV5,expeditionHeroesV6, sunkenKeep, academyCourt,crystalWardenRoster,HUNT_BOSS_NAMES,HUNT_BOSS_IDS,type HuntBossId, type MapDef } from '@lb/content';
 import { FLAG, Game, KIND, learn, killGold, type Carry } from '@lb/core';
 import { ACADEMY_LIMIT, academyCheckpoint, academyStage } from './academy';
 import { chronicle, type ChronicleMission, type Encounter } from './fifthChronicle';
@@ -342,7 +342,7 @@ export class FifthBattle {
     this.mission=fifthMission(stage);
     this.chapter=fifthMapChapterId(stage);
     this.routeName=fifthRouteName(checkpoint);
-    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:regionalBoss?expeditionHeroesV6:titanBoss?expeditionHeroesV5:campaignHeroesV4}:undefined,{academy,titanPractice:!!(titanBoss||regionalBoss),chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:academy?academyCourt(stage):checkpoint.sunken?sunkenKeep:undefined});
+    this.g=new Game(seed+stage*104729,hero,academy?{...content,heroes:regionalBoss?expeditionHeroesV6:titanBoss?expeditionHeroesV5:campaignHeroesV4,...(regionalBoss&&isCrystalTrial(regionalBoss)?{enemies:{...content.enemies,...crystalWardenRoster(content.enemies)}}:{})}:undefined,{academy,titanPractice:!!(titanBoss||regionalBoss),chapter:this.chapter,carry,endless:false,adaptive:false,waves:5,difficulty:'easy',storyMap:academy?academyCourt(stage):checkpoint.sunken?sunkenKeep:undefined});
     const g=this.g;
     g.storyShopChapter=Math.min(5,this.mission?.chapter??this.chapter);
     g.nextWaveIn=3600; // handcrafted encounters only, independent of the campaign wave schedule.
@@ -368,7 +368,7 @@ export class FifthBattle {
         const w=g.w,b=this.boss.id,h=g.heroId;
         w.hp[b]=w.maxHp[b]=regionalBoss?REGIONAL_TRIAL_STATS[regionalBoss].hp:titanBoss?{iron_colossus:2700,venom_broodmother:2200,ember_judge:2400,rime_hunter:2250,void_oracle:2300}[titanBoss]:stage===3?2300:stage===6?2300:2600;
         w.dmg[b]=regionalBoss?REGIONAL_TRIAL_STATS[regionalBoss].dmg:titanBoss?{iron_colossus:75,venom_broodmother:55,ember_judge:65,rime_hunter:60,void_oracle:60}[titanBoss]:stage===3?65:stage===6?55:85;
-        if(regionalBoss){const scale=regionalScaling(hero,regionalTier);w.hp[b]*=scale.hp;w.maxHp[b]=w.hp[b];w.dmg[b]*=scale.damage;}
+        if(regionalBoss){const scale=regionalTrialScaling(hero,regionalBoss,regionalTier);w.hp[b]*=scale.hp;w.maxHp[b]=w.hp[b];w.dmg[b]*=scale.damage;}
         w.armor[b]=regionalBoss?REGIONAL_TRIAL_STATS[regionalBoss].armor:titanBoss?(titanBoss==='iron_colossus'?16:12):stage===9?16:12;
         g.storyEnemyAbilityScale=1;
         // Begin within aggro distance of the boss, not in the fountain or behind a building.
