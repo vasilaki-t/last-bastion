@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {content} from '@lb/content';
 import {Game,emptyBonus,ITEM_SLOTS,PACK_SLOTS,heroStats,applyBoons,type Stats,type ExpeditionRun} from '../src';
-import {purchasePreview,purchaseStatDelta} from '../../debug-view/src/purchasePreview';
+import {purchasePreview,purchaseStatDelta,itemLevelMods} from '../../debug-view/src/purchasePreview';
 const exp:ExpeditionRun={id:'previewbuy01',bonus:[emptyBonus()],tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,soloBalance:2,scrollBelt:1,regionalBalance:1,heroBalance:1};
 const make=()=>{const g=new Game(42,'warrior',undefined,{difficulty:'normal',expedition:exp});g.gold=1e6;g.storyShopChapter=5;return g;};
 it('preview matches actual purchase price, consumed parts and inventory for every accessible item',()=>{
@@ -33,4 +33,11 @@ it('manual item delta equals real equipped stats for all heroes, including craft
   expect(checked).toBeGreaterThan(1);
  }
  const full=make();full.hero.items=Array(ITEM_SLOTS).fill('boots');const item=full.c.items.find(it=>!it.recipe&&!it.consumable&&!full.hero.items.includes(it.id)&&full.atShop(it.shop,true))!;const p=purchasePreview(full,item);expect(p.destination).toBe('backpack');expect(purchaseStatDelta(full,item,p)).toEqual({});expect(full.buy(item.id,true)).toBe(true);
+});
+
+it('item inspection reports current paid levels rather than only base modifiers',()=>{
+ const item=content.items.find(i=>i.id==='bloodthirst')!;
+ expect(itemLevelMods(item,1)).toEqual(item.mods);
+ expect(itemLevelMods(item,3)).toMatchObject({damage:45,lifesteal:0.26});
+ expect(item.mods).toEqual({damage:25,lifesteal:0.18});
 });

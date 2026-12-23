@@ -30,7 +30,7 @@ import {AUTO_SCROLL_KEY,autoScrollEligible,scrollSupplyCommand} from './scrollSu
 import {AUTO_MANA_KEY,autoManaEligible,manaSupplyCommand} from './manaSupply';
 import {BossProgressTracker} from './bossProgress';
 import {planPermanentStats} from './permanentAllocation';
-import {purchaseStatDelta,purchasePreview} from './purchasePreview';
+import {purchaseStatDelta,purchasePreview,itemLevelMods} from './purchasePreview';
 import {HERO_LEAGUE_TRIALS,heroLeagueTrial,heroLeagueMedal,heroLeagueProgress} from './heroLeague';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
@@ -1898,7 +1898,7 @@ function renderShop() {
   $('inv').innerHTML = `<div class="invh">Надето <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
     const id = g.hero.items[i], it = id ? g.item(id) : undefined;
     const lv = id ? g.hero.itemLevels[id] ?? 1 : 1, cd = id ? Math.ceil(g.itemCds[id] ?? 0) : 0, rank=id?g.reforgeInfo(id)?.rank??0:0;
-    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?escapeHtml(t(it.name)+(it.active||it.consumable?' · '+F('Клавиша ','Key ')+ITEM_HOTKEYS[i].slice(3):'')):''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${rank?`<s class="reforgeMark" title="${F('Закалка','Reforge')}: ${rank}/5">◆${rank}</s>`:''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
+    return `<div class="slot${it ? ' t' + (it.tier ?? 1) : ' empty'}${it?.active ? ' act' : ''}${it?.active && cd <= 0 ? ' ready' : ''}" data-i="${i}" title="${it?escapeHtml(t(it.name)+F(' · ПКМ: детали',' · Right-click: details')+(it.active||it.consumable?' · '+F('Клавиша ','Key ')+ITEM_HOTKEYS[i].slice(3):'')):''}">${it ? `${itemIcon(id, it.tier)}${lv > 1 ? `<s class="ilv">${lv}</s>` : ''}${rank?`<s class="reforgeMark" title="${F('Закалка','Reforge')}: ${rank}/5">◆${rank}</s>`:''}${it.consumable ? `<b>${g.hero.stacks[id]}</b>` : cd > 0 ? `<b>${cd}</b>` : ''}${sh && sh !== 'bastion' ? `<i data-sell="${i}" title="Продать за ${g.sellPrice(i)} з.">×</i>` : `<i data-bp="${i}" class="bp">↓</i>`}` : ''}</div>`;
   }).join('') + `<div class="pack"><span>Рюкзак <b>${g.hero.backpack.length}/${PACK_SLOTS}</b> · без бонусов</span>${Array.from({ length: PACK_SLOTS }, (_, i) => i).map(i => { const id = g.hero.backpack[i]; return `<u data-from="${i}" title="${id ? g.item(id)!.name : ''}">${id ? itemIcon(id, g.item(id)!.tier) : ''}</u>`; }).join('')}</div>`;
   { const ready = g.hero.items.some(id => id && g.item(id)?.active && !(g.itemCds[id] > 0));
     const pill=$('invN'), count=settings.inv || sh ? '' : `${g.hero.items.length}/${ITEM_SLOTS}`;
@@ -2135,7 +2135,7 @@ function armInventoryHold(e:PointerEvent,g:Game,slot:number,id:string,hint:strin
   invHold=hold;
 }
 $('inv').addEventListener('pointerdown', e => {
-  const t = e.target as HTMLElement, g = game; if (!g) return;
+  const t = e.target as HTMLElement, g = game; if (!g||e.pointerType==='mouse'&&e.button!==0) return;
   // A second finger is a gesture, not another inventory action.
   if(e.pointerType!=='mouse'&&!e.isPrimary){cancelInventoryHold();return;}
   if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: true, slot: +t.dataset.sell }); return; }
@@ -2148,6 +2148,13 @@ $('inv').addEventListener('pointerdown', e => {
   const slot = +s.dataset.i!;
   if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
   const id = g.hero.items[slot];armInventoryHold(e,g,slot,id,g.item(id)?.active?F('Нажмите, чтобы применить','Tap to use'):'');
+});
+$('inv').addEventListener('contextmenu',e=>{
+ const g=game,el=e.target as HTMLElement;if(!g)return;
+ const pack=el.closest('[data-from]') as HTMLElement|null,slot=el.closest('.slot') as HTMLElement|null;
+ const id=pack?g.hero.backpack[+pack.dataset.from!]:slot?g.hero.items[+slot.dataset.i!]:undefined;
+ if(!id)return;e.preventDefault();cancelInventoryHold();
+ showItemCard(id,pack?F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'):'');
 });
 addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();},true);
 addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();},{passive:true});
@@ -2244,12 +2251,12 @@ document.addEventListener('click',e=>{
 const TIER_LABEL = ['', 'Базовый', 'Составной', 'Легендарный', 'Мифический', 'Божественный', 'Первородный', 'Солнечный'];
 function showItemCard(id: string, hint = '') {
   const g = game; const it = g?.item(id); if (!g || !it) return;
-  const lv = g.hero.itemLevels[id] ?? 1, t = it.tier ?? 1;
+  const lv = g.hero.itemLevels[id] ?? 1, tier = it.tier ?? 1;
   const comps = it.recipe?.components ?? [],reforge=g.reforgeInfo(id);
-  $('itemCard').className = 't' + t;
-  $('itemCard').innerHTML = `<div class="icArt">${itemIcon(id, t)}</div><div class="icTxt"><b>${escapeHtml(it.name)}${lv > 1 ? ` <s>ур. ${lv}</s>` : ''}</b>
-    <small>${TIER_LABEL[t] ?? ''}${it.element ? ' · ' + ELEM_NAME[it.element] : ''}${it.consumable ? ' · расходник' : ''}${it.active ? ' · активный' : ''}</small>
-    ${it.consumable ? '' : `<p>${modsText(it.mods as Record<string, number>)}</p>`}
+  $('itemCard').className = 't' + tier;
+  $('itemCard').innerHTML = `<div class="icArt">${itemIcon(id, tier)}</div><div class="icTxt"><b>${escapeHtml(t(it.name))}${lv > 1 ? ` <s>${F('ур.','lv.')} ${lv}</s>` : ''}</b>
+    <small>${TIER_LABEL[tier] ?? ''}${it.element ? ' · ' + ELEM_NAME[it.element] : ''}${it.consumable ? ' · расходник' : ''}${it.active ? ' · активный' : ''}</small>
+    ${it.consumable ? '' : `<p class="itemLevelMods"><small>${F('Бонусы на текущем уровне','Bonuses at current level')}</small><br>${modsText(itemLevelMods(it,lv))}</p>`}
     ${reforge?.rank?`<p class="reforgeDetail">◆ ${F('Закалка','Reforge')} ${reforge.rank}/5 · ${modsText(reforge.bonus)}</p>`:''}
     ${comps.length ? `<div class="icRec">из ${comps.map(c => `<span title="${escapeHtml(g.item(c)?.name ?? c)}">${itemIcon(c, g.item(c)?.tier)}</span>`).join('<i>+</i>')}</div>` : ''}
     ${hint ? `<em>${hint}</em>` : ''}</div>`;

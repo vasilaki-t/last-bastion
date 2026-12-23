@@ -38,3 +38,14 @@ export function purchaseStatDelta(g:Game,it:ItemDef,p:PurchasePreview):Partial<S
  for(const k of Object.keys(before) as (keyof Stats)[]){const n=after[k]-before[k];if(Math.abs(n)>1e-7)delta[k]=n;}
  return delta;
 }
+
+/** The raw item bonuses at its current paid level, excluding family reforge
+ * (shown separately), other items and the hero's aggregate stat caps. */
+export function itemLevelMods(item:ItemDef,level:number):Record<string,number>{
+ const mods:Record<string,number>={...item.mods};
+ if(item.levels&&level>1)for(const [key,value] of Object.entries(item.levels.perLevel)){
+   const upgrade=value*(level-1);
+   mods[key]=(key==='critMultSet'||key==='splashRadius')?Math.max(mods[key]??0,upgrade):(mods[key]??0)+upgrade;
+ }
+ return mods;
+}
