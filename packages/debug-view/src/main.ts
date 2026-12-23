@@ -22,6 +22,7 @@ import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from '
 import {AUTO_TRAIN_KEY,nextTrainingCommand,storyGrowthOpportunity} from './trainingGuide';
 import {AUTO_SCROLL_KEY,autoScrollEligible,scrollSupplyCommand} from './scrollSupply';
 import {AUTO_MANA_KEY,autoManaEligible,manaSupplyCommand} from './manaSupply';
+import {BossProgressTracker} from './bossProgress';
 import {planPermanentStats} from './permanentAllocation';
 import {purchasePreview} from './purchasePreview';
 import {HERO_LEAGUE_TRIALS,heroLeagueTrial,heroLeagueMedal,heroLeagueProgress} from './heroLeague';
@@ -2681,7 +2682,7 @@ $('finaleIntercept').onclick=e=>{
 $('finaleInterceptTP').onclick=()=>{const g=game;if(g&&finaleWallThreats(g,recentBastionHit(g)?.source).length)quickDefenseReturn(false);};
 
 // The final preparation tray can wrap differently across phones and locales.
-function measureFinaleTray(){const box=$('bossBar');if(!box.hidden&&(!$('finalePrep').hidden||!$('finaleWall').hidden)){const bottom=Math.ceil(box.getBoundingClientRect().bottom)+8;const value=bottom+'px';if(document.body.style.getPropertyValue('--finale-bottom')!==value)document.body.style.setProperty('--finale-bottom',value);}}
+function measureFinaleTray(){const box=$('bossBar');if(!box.hidden){const bottom=Math.ceil(box.getBoundingClientRect().bottom)+8,value=bottom+'px';if(document.body.style.getPropertyValue('--boss-hud-bottom')!==value)document.body.style.setProperty('--boss-hud-bottom',value);if((!$('finalePrep').hidden||!$('finaleWall').hidden)&&document.body.style.getPropertyValue('--finale-bottom')!==value)document.body.style.setProperty('--finale-bottom',value);}}
 if(typeof ResizeObserver!=='undefined'){const r=new ResizeObserver(measureFinaleTray);r.observe($('bossBar'));}window.addEventListener('resize',measureFinaleTray);
 const finaleButtons=Array.from({length:4},(_,i)=>$('finaleBoss'+(i+1)) as HTMLButtonElement);
 function attackBoss(a:{id:number;gen:number;game:Game}|null){
@@ -2783,6 +2784,7 @@ $('finaleQuick').onclick=()=>{
  finaleQuickPending={game:g,until:g.tick+(net?DELAY+2:1)};($('finaleQuick') as HTMLButtonElement).disabled=true;
  sendCmd(pick.kind==='reforge'?{t:'reforge',item:pick.item.id,plaza:true}:{t:'buy',item:pick.item.id,plaza:true,keep:pick.keep});
 };
+const bossProgressTracker=new BossProgressTracker();let bossProgressGame:Game|null=null;
 function bossHud() {
   const g = game, w = g?.w;
   if(scoutGame&&finalePreparationGame()!==scoutGame)closeFinaleScout();
@@ -2815,7 +2817,7 @@ function bossHud() {
     if(closest>=0)b=closest;
   }
   const el = $('bossBar');
-  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;bossSupportAction=null;finaleActions=[];$('finalePrep').hidden=true;$('bossSupport').hidden=true;$('finaleWall').hidden=true;finaleWallShown=null;el.dataset.brood='false'; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;bossSupportAction=null;finaleActions=[];$('finalePrep').hidden=true;$('bossSupport').hidden=true;$('finaleWall').hidden=true;finaleWallShown=null;el.dataset.brood='false';bossProgressTracker.clear();$('bossProgress').hidden=true; return; }
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
   const waiting=g.waitingBosses.has(b);
@@ -2836,6 +2838,17 @@ function bossHud() {
   finaleActions=finale?.rows.map(r=>r.alive&&canTarget?{id:r.id,gen:r.gen,game:g}:null)??[];
   const prep=!!(g.expedition?.curve===1&&finale?.ready);
   const heal=isBoss?g.raidHealingStatus(b):null,showSupport=!!heal?.sources.length;
+  if(bossProgressGame!==g){bossProgressGame=g;bossProgressTracker.clear();}
+  const progress=bossProgressTracker.update(isBoss&&!waiting&&!ward&&g.expedition&&w.alive[g.heroId]&&w.gap(g.heroId,b)<=14?{id:b,gen:w.gen[b],seconds:g.tick*g.dt,hp:w.hp[b],maxHp:w.maxHp[b],healReserve:heal?.remaining}:null);
+  const progressEl=$('bossProgress');progressEl.hidden=!progress||!!warning||broodSeconds>0;
+  if(progress&&!progressEl.hidden){
+    const delta=progress.percent,slow=Math.abs(delta)<.5,state=delta>.5?'good':delta<-.5?'heal':slow?'slow':'';
+    const fmt=(n:number)=>Math.abs(n).toLocaleString(displayLocale(),{maximumFractionDigits:1});
+    const detail=slow?F('ОЗ почти не меняются','HP barely changing'):delta>0?F('−'+fmt(delta)+'% ОЗ','−'+fmt(delta)+'% HP'):F('+'+fmt(delta)+'% ОЗ','+'+fmt(delta)+'% HP');
+    const line=F('За '+progress.seconds+' с: ','Last '+progress.seconds+'s: ')+detail+(progress.supportHeal>0?F(' · поддержка +',' · support healed +')+fmt(progress.supportHeal):'');
+    T('bossProgress',line);progressEl.dataset.progress=state;
+    progressEl.title=F('Изменение здоровья босса за прошедшие игровые секунды; не прогноз времени победы.','Observed boss HP change over recent simulation seconds; not a predicted time to victory.');
+  }
   const healingSource=heal?.sources[0];
   bossSupportAction=showSupport&&heal!.remaining>0&&healingSource&&canTarget?{id:healingSource.id,gen:healingSource.gen,game:g}:null;
   const wallThreats=finale&&canTarget&&emergencyEnabled(g)?finaleWallThreats(g,recentBastionHit(g)?.source):[],wallTarget=wallThreats[0],wallTP=!!wallTarget&&!net&&g.playerCount===1&&!g.onFarm()&&g.canReturnScroll();
@@ -2941,10 +2954,13 @@ const D = (id: string, v: string) => { if (!same('d' + id, v)) $(id).style.displ
 // Multi-line status chips (high gold, threat, auto-repair, alarm) must never sit behind the hero panel.
 const hudChips=document.querySelector<HTMLElement>('#top .chips')!;
 function fitCombatHud(){
-  const extra=Math.max(0,Math.ceil(hudChips.getBoundingClientRect().bottom+5-48));
-  document.body.style.setProperty('--hud-extra',extra+'px');
+  const portraitControls=matchMedia('(pointer:coarse) and (max-width:600px) and (min-height:501px)').matches;
+  const edge=Math.max(hudChips.getBoundingClientRect().bottom,portraitControls?$('ctl').getBoundingClientRect().bottom:0);
+  const extra=Math.max(0,Math.ceil(edge+5-48));
+  const v=extra+'px';if(document.body.style.getPropertyValue('--hud-extra')!==v)document.body.style.setProperty('--hud-extra',v);
+  if(portraitControls){const bottom=Math.ceil($('heroPanel').getBoundingClientRect().bottom+5)+'px';if(document.body.style.getPropertyValue('--hero-panel-bottom')!==bottom)document.body.style.setProperty('--hero-panel-bottom',bottom);}
 }
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(fitCombatHud).observe(hudChips);
+if(typeof ResizeObserver!=='undefined'){const hudObserver=new ResizeObserver(fitCombatHud);hudObserver.observe(hudChips);hudObserver.observe($('ctl'));hudObserver.observe($('heroPanel'));}
 addEventListener('resize',fitCombatHud);
 fitCombatHud();
 let catapultSeen: Game | null = null;
