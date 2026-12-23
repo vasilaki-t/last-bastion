@@ -1,3 +1,4 @@
+import {earnedArenaBadges,mergeArenaBadges,readArenaBadges,type ArenaBadges} from './arenaBadges';
 // The Arena has no dependency on the campaign simulation or save file.
 export const ARENA_KEY = 'lb_arena_v1', MASTERY_UNLOCK = 100;
 export const ARENA_HEROES = {
@@ -114,7 +115,7 @@ export type Fight = {
 export type DuelRecord={rounds:number;hp:number};
 export const ARENA_ARCHIVE_LIMIT=3;
 export type ArenaArchivedDuel={opponent:number;mode:'ladder'|'practice'|'cup'|'gauntlet';cup?:ArenaCupId;stage?:number;rounds:number;status:Exclude<BattleStatus,'active'>;final:ArenaTurnState;turns:ArenaTurn[]};
-export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null; owned?:GearId[]; records?:Partial<Record<number,DuelRecord>>; cups?:Partial<Record<ArenaCupId,DuelRecord>>; gauntletBest?:DuelRecord; archive?:ArenaArchivedDuel[] };
+export type ArenaProgress = { wins: number; coins: number; xp: number; alt: boolean; gear: Partial<Record<Slot,GearId>>; fight: Fight | null; owned?:GearId[]; records?:Partial<Record<number,DuelRecord>>; cups?:Partial<Record<ArenaCupId,DuelRecord>>; gauntletBest?:DuelRecord; archive?:ArenaArchivedDuel[];badges?:ArenaBadges };
 export const arenaEnduranceXp=(p:ArenaProgress)=>p.gauntletBest?ARENA_GAUNTLET.mastery:0;
 export const arenaTotalXp=(p:ArenaProgress)=>p.xp+arenaCupXp(p)+arenaEnduranceXp(p);
 export type ArenaSave = { version: 1; hero: ArenaHero; heroes: Record<ArenaHero,ArenaProgress> };
@@ -179,6 +180,7 @@ export function readArena(raw: string | null, campaignXp: (hero: ArenaHero) => n
       const p = v.heroes[id], n = save.heroes[id];
       if (!p || !integer(p.wins,0,ARENA_ENEMIES.length) || !integer(p.coins,0,MAX_COINS)) continue;
       n.wins = p.wins; n.coins = p.coins;
+      const badges=readArenaBadges(p.badges,n.wins);if(Object.keys(badges).length)n.badges=badges;
       const archive=readArenaArchive(p.archive);if(archive)n.archive=archive;
       n.xp = ARENA_ENEMIES.slice(0,n.wins).reduce((a,e)=>a+e.xp,0);
       if(p.cups&&typeof p.cups==='object'){
@@ -403,9 +405,11 @@ export function duelTurn(id:ArenaHero,p:ArenaProgress,action:ArenaAction,cell?:n
       return {...p,fight:f,cups};
     }
     const records=!oldRecord||record.rounds<oldRecord.rounds||record.rounds===oldRecord.rounds&&record.hp>oldRecord.hp?{...p.records,[index]:record}:p.records;
-    if(f.replay!==undefined) {f.log+=' Тренировочная победа, без наград.';return {...p,fight:f,records};}
+    const badges=mergeArenaBadges(p.badges,earnedArenaBadges(f.turns??[],index,f.hp,stats.maxHp,f.stamina),f.replay!==undefined?p.wins:p.wins+1);
+    const badgeResult=Object.keys(badges).length?{badges}:{};
+    if(f.replay!==undefined) {f.log+=' Тренировочная победа, без наград.';return {...p,fight:f,records,...badgeResult};}
     f.log+=` +${opponent.coins} жетонов · +${opponent.xp} мастерства.`;
-    return {...p,fight:f,wins:p.wins+1,coins:p.coins+opponent.coins,xp:p.xp+opponent.xp,records};
+    return {...p,fight:f,wins:p.wins+1,coins:p.coins+opponent.coins,xp:p.xp+opponent.xp,records,...badgeResult};
   }
   if(!f.hp) {f.status='lost'; return {...p,fight:f};}
   if(f.round===(arenaCup(f.cup)?.limit??60)) {f.status='draw';return {...p,fight:f};}
