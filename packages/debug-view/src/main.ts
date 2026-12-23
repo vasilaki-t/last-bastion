@@ -2880,9 +2880,24 @@ function attackBoss(a:{id:number;gen:number;game:Game}|null){
  const g=game;if(!a||g!==a.game||g.state!=='playing'||paused||shopOpen||!g.w.alive[g.heroId]||!g.w.alive[a.id]||g.w.gen[a.id]!==a.gen)return;
  groundGuide=null;sendCmd({t:'attack',target:a.id});
 }
-finaleButtons.forEach((button,i)=>button.onclick=()=>attackBoss(finaleActions[i]??null));
-$('bossGo').onclick=()=>attackBoss(bossAction);
-$('bossSupportGo').onclick=()=>attackBoss(bossSupportAction);
+// At ×4 a healer or add can disappear between pressing and releasing its
+// shortcut. Keep the actual rendered entity and its generation until release.
+function bindBossShortcut(button:HTMLElement,shown:()=>WallIntent|null){
+ let pressed:WallIntent|null=null;
+ button.addEventListener('pointerdown',()=>{pressed=shown();});
+ button.addEventListener('pointercancel',()=>{pressed=null;});
+ button.addEventListener('click',e=>{
+   const target=shown(),p=pressed;pressed=null;
+   if(!target||combatModalOpen()||button.closest('[hidden]')||(button as HTMLButtonElement).disabled)return;
+   if(e.detail>0&&(!p||p.game!==target.game||p.id!==target.id||p.gen!==target.gen)){
+     tip(F('Цель изменилась. Нажми ещё раз.','Target changed. Tap again.'),1.5);return;
+   }
+   attackBoss(target);
+ });
+}
+finaleButtons.forEach((button,i)=>bindBossShortcut(button,()=>finaleActions[i]??null));
+bindBossShortcut($('bossGo'),()=>bossAction);
+bindBossShortcut($('bossSupportGo'),()=>bossSupportAction);
 function finalePreparationGame(){
  const g=game;if(!g||g.state!=='playing'||g.expedition?.curve!==1||paused||shopOpen||!g.w.alive[g.heroId]||!g.finalBossTotal||!finaleTargets(g).ready)return null;
  return g;
@@ -3071,7 +3086,10 @@ function bossHud() {
     const button=$('bossSupportGo') as HTMLButtonElement;
     button.hidden=exhausted||g.academy;button.disabled=!bossSupportAction;
     button.textContent=F('К лекарю','To healer');
-    button.title=F('Убей источник лечения — откроется окно для атаки босса.','Defeat the healing source to expose the boss.');
+    const source=healingSource?g.c.enemies[g.enemyTypes[w.type[healingSource.id]]]:null;
+    const sourceName=source?' · '+t(source.name):'';
+    button.title=button.textContent+sourceName+' · '+F('Убей источник лечения — откроется окно для атаки босса.','Defeat the healing source to expose the boss.');
+    button.setAttribute('aria-label',button.textContent+sourceName);
   }
   if(prep){
     $('finalePrepStatus').textContent=F(`Подготовка без таймера · ОЗ ${heroHealth}% · мана ${manaHealth}% · Бастион ${baseHealth}%`,`No timer · HP ${heroHealth}% · mana ${manaHealth}% · Bastion ${baseHealth}%`);
