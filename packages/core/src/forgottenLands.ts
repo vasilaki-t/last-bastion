@@ -75,8 +75,8 @@ const MOB_SPAWNS:{id:string;kind:FlMobKind;p:FlPoint}[]=[
  {id:'rare',kind:'rare',p:{x:13,y:7}},{id:'hidden',kind:'hidden',p:{x:13,y:31}},
  {id:'guard',kind:'guard',p:{x:43,y:26}},{id:'king',kind:'king',p:{x:45,y:29}},
 ];
-export type FlMob={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;raid?:true};
-export type FlState={v:1;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
+export type FlMob={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;raid?:true;heroCredit?:true};
+export type FlState={v:1;rewardAttribution?:1;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
 export const FL_QUESTS=[
  {name:'Опасные волки',en:'Dangerous wolves',npc:'elder',description:'Убей 3 волков и вернись к старейшине.',descEn:'Defeat 3 wolves and return to the elder.'},
  {name:'Помощь кузнецу',en:'Smith supplies',npc:'smith',description:'Собери 3 руды и 2 древесины, вернись к кузнецу.',descEn:'Gather 3 ore and 2 wood and return to the smith.'},
@@ -87,7 +87,7 @@ export const FL_QUESTS=[
 ] as const;
 const mobKinds=Object.keys(FL_MOBS) as FlMobKind[];
 const newMob=(id:string,kind:FlMobKind,p:FlPoint,raid?:true):FlMob=>({id,kind,p:{...p},home:{...p},hp:FL_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid}:{})});
-export function newForgottenLands():FlState{return {v:1,tick:0,hero:{...FL_HOME},hp:100,stats:{health:0,physical:0,magic:0,crush:0,armor:0,regen:0,attackSpeed:0,moveSpeed:0,critDamage:0,lifesteal:0},xp:0,gold:25,ore:0,wood:0,crystals:0,souls:0,shards:0,pots:2,weaponLevels:{sword:1,axe:1,hammer:1,staff:1,hook:1},gear:[],abilityUnlocked:false,abilityCd:0,returnCd:0,dodgeCd:0,owned:['sword'],slots:['sword',null,null,null,null],unlockedSlots:1,weaponCd:[0,0,0,0,0],mobs:MOB_SPAWNS.map(m=>newMob(m.id,m.kind,m.p)),kills:Object.fromEntries(mobKinds.map(k=>[k,0])) as FlState['kills'],quest:0,watchQuest:0,landmarks:['green.haven'],claimed:[],breaks:[],nodes:{},bastionHp:260,bastionMax:260,defense:0,patrolRaids:0,raidActive:false,nextRaidAt:0,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,deaths:0,log:[]};}
+export function newForgottenLands():FlState{return {v:1,rewardAttribution:1,tick:0,hero:{...FL_HOME},hp:100,stats:{health:0,physical:0,magic:0,crush:0,armor:0,regen:0,attackSpeed:0,moveSpeed:0,critDamage:0,lifesteal:0},xp:0,gold:25,ore:0,wood:0,crystals:0,souls:0,shards:0,pots:2,weaponLevels:{sword:1,axe:1,hammer:1,staff:1,hook:1},gear:[],abilityUnlocked:false,abilityCd:0,returnCd:0,dodgeCd:0,owned:['sword'],slots:['sword',null,null,null,null],unlockedSlots:1,weaponCd:[0,0,0,0,0],mobs:MOB_SPAWNS.map(m=>newMob(m.id,m.kind,m.p)),kills:Object.fromEntries(mobKinds.map(k=>[k,0])) as FlState['kills'],quest:0,watchQuest:0,landmarks:['green.haven'],claimed:[],breaks:[],nodes:{},bastionHp:260,bastionMax:260,defense:0,patrolRaids:0,raidActive:false,nextRaidAt:0,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,deaths:0,log:[]};}
 const box=(x:number,y:number,a:number,b:number,c:number,d:number)=>x>=a&&x<=c&&y>=b&&y<=d;
 export type FlTerrain='grass'|'road'|'water'|'rock'|'ruin'|'forest'|'bridge'|'cliff';
 /** The same geometry drives collisions, pathfinding and both map renderers. */
@@ -167,24 +167,24 @@ export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||!automat
  const offsets=[{x:2,y:17},{x:45,y:17},{x:24,y:2},{x:24,y:31}];
  const n=s.completed?Math.min(15,9+s.patrolRaids):3+s.defense*2;for(let i=0;i<n;i++){const p=offsets[i%4];s.mobs.push(newMob('raid'+s.defense+'-'+i,i%3===2&&s.defense>0?'brute':'raider',p,true));}return true;
 }
-const kill=(s:FlState,m:FlMob)=>{const d=FL_MOBS[m.kind];m.hp=0;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=d.xp;s.gold+=d.gold;s.crystals+=m.kind==='guard'||m.kind==='king'||m.kind==='hidden'?8:m.kind==='rare'?4:1;s.souls+=m.kind==='king'?8:m.kind==='hidden'?4:1;if(m.kind==='guard'||m.kind==='king'||m.kind==='hidden')s.shards++;
+const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const earned=source==='hero'||m.heroCredit===true,d=FL_MOBS[m.kind];m.hp=0;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=d.xp;s.gold+=d.gold;s.crystals+=m.kind==='guard'||m.kind==='king'||m.kind==='hidden'?8:m.kind==='rare'?4:1;if(earned)s.souls+=m.kind==='king'?8:m.kind==='hidden'?4:1;if(m.kind==='guard'||m.kind==='king'||m.kind==='hidden')s.shards++;
  // Unlimited permanent gains; only derived speed and armor effects diminish.
- s.stats[d.stat]++;if(d.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);
+ if(earned){s.stats[d.stat]++;if(d.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}
  if(m.kind==='king'){s.unlockedSlots=2;msg(s,'slot:2');}msg(s,'kill:'+m.kind);
 };
 export function flStep(s:FlState,target?:string){
  s.tick++;s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
- for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;}
+ for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;}
  const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
  for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flDistance(s.hero,x.p)<=w.range);if(!m)continue;
   const damage=w.power+(s.weaponLevels[id]-1)*4+flEffective(s,w.stat)*1.25+flLevel(s)+(s.tick%5===0?flEffective(s,'critDamage')*.75:0);
-  const hit=(x:FlMob,power:number)=>{if(x.hp<=0)return;x.hp=Math.max(0,x.hp-power);if(!x.hp)kill(s,x);};
+  const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;x.hp=Math.max(0,x.hp-power);if(!x.hp)kill(s,x);};
   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flDistance(x.p,m.p)<=1)hit(x,damage*.65);
   if(w.kind==='stun'&&m.hp>0)m.stun=3;
   if(w.kind==='pull'&&m.hp>0&&flDistance(s.hero,m.p)>1){const next=flPath(s,m.p,s.hero,1)[0];if(next)m.p=next;}
   s.weaponCd[i]=Math.max(1,w.interval-Math.min(w.interval-1,Math.floor(flEffective(s,'attackSpeed')/(flEffective(s,'attackSpeed')+14)*w.interval)));}
  for(const m of live){if(m.hp<=0)continue;if(m.stun){m.stun--;continue;}const d=FL_MOBS[m.kind],dist=flDistance(s.hero,m.p);m.cd=Math.max(0,m.cd-1);
-  if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m);continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
+  if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m,'fort');continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
   if(dist>d.range&&dist<=5&&flDistance(m.p,m.home)<6&&s.tick%3===0){const p=flPath(s,m.p,s.hero,d.range)[0];if(p)m.p=p;}
   else if(dist<=d.range&&!m.cd){s.hp-=Math.max(1,d.atk/(1+flEffective(s,'armor')/12));m.cd=5;}
   else if(dist>7&&flDistance(m.p,m.home)>0&&s.tick%3===0){const p=flPath(s,m.p,m.home)[0];if(p)m.p=p;}
@@ -199,7 +199,7 @@ export function flStep(s:FlState,target?:string){
 export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
 export function flSpendSoul(s:FlState,stat:FlStat){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
 export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
-export function flAbility(s:FlState){if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flDistance(s.hero,m.p)<=3){m.hp=Math.max(0,m.hp-20-flLevel(s)*3);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);return true;}
+export function flAbility(s:FlState){if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flDistance(s.hero,m.p)<=3){m.heroCredit=true;m.hp=Math.max(0,m.hp-20-flLevel(s)*3);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);return true;}
 export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(!near(s,'bastion'))return false;
  if(key==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}
  const level=s.fort[key],cost=55+level*30;if(level>=3||s.gold<cost||s.wood<1)return false;s.gold-=cost;s.wood--;s.fort[key]++;
@@ -217,11 +217,14 @@ export function readForgottenLands(raw:string|null):FlState|null{
   if(!s.stats||!Object.keys(FL_STATS).every(k=>integer(s.stats[k as FlStat],0,1e6))||s.stats.lifesteal!==0||![s.xp,s.gold,s.ore,s.wood,s.crystals,s.souls,s.shards,s.deaths,s.nextRaidAt,s.abilityCd,s.returnCd].every(v=>integer(v))||!integer(s.dodgeCd,0,12)||!integer(s.pots,0,9)||!Number.isFinite(s.hp)||s.hp<=0||s.hp>flMaxHp(s)||!integer(s.bastionMax,260,440)||!integer(s.bastionHp,1,s.bastionMax))return null;
   if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5)))return null;
   if(!Array.isArray(s.gear)||s.gear.length>3||new Set(s.gear).size!==s.gear.length||!s.gear.every(k=>Object.hasOwn(FL_GEAR,k))||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5))||!s.fort||!['hp','armor','towers','guards'].every(k=>integer(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean')return null;
-  if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||s.unlockedSlots!==(s.kills.king?2:1)||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)))return null;
+  if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||s.unlockedSlots!==(s.kills.king?2:1)||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)&&(m.heroCredit===undefined||m.heroCredit===true)))return null;
   if(!MOB_SPAWNS.every(m=>s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0))||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0))return null;
   if(!Array.isArray(s.claimed)||!s.claimed.every(id=>['chest','hiddenChest','prisoner','relic','secretGate','portal','ruinCamp'].includes(id))||!Array.isArray(s.breaks)||!s.breaks.every(id=>id==='crate1'||id==='crate2')||!s.nodes||typeof s.nodes!=='object'||!Object.values(s.nodes).every(v=>integer(v))||!Array.isArray(s.log)||s.log.length>8||!s.log.every(v=>typeof v==='string'&&v.length<80))return null;
   if(!Array.isArray(s.landmarks)||s.landmarks.length>FL_LANDMARKS.length||new Set(s.landmarks).size!==s.landmarks.length||!s.landmarks.every(id=>FL_LANDMARKS.some(l=>l.id===id)&&flLandmarkAvailable(s,id)))return null;
   for(let i=0;i<s.watchQuest;i++)if(!flWatchSatisfied(s,i))return null;
+  if(s.rewardAttribution!==undefined&&s.rewardAttribution!==1)return null;
+  // Older active raids may contain hero damage not tracked at the time. Preserve those rewards once.
+  if(s.rewardAttribution===undefined){if(s.raidActive)for(const m of s.mobs)if(m.raid&&m.hp>0)m.heroCredit=true;s.rewardAttribution=1;}
   return s;
  }catch{return null;}
 }

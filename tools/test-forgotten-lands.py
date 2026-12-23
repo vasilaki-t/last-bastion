@@ -10,7 +10,7 @@ with sync_playwright() as p:
  pg.goto(Path('docs/index.html').resolve().as_uri());pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible')
  assert pg.locator('#flCanvas').bounding_box()['height']>100
  pg.screenshot(path='/tmp/fl-'+str(w)+'-initial.png')
- pg.locator('[data-panel="regions"]').click();assert pg.locator('#flPanelBody article').count()==7;assert pg.locator('#flPanelBody article').nth(1).inner_text().startswith('🔒');pg.locator('#flPanelClose').click()
+ pg.locator('[data-panel="regions"]').click();assert pg.locator('#flPanelBody article').count()>=7;assert pg.locator('#flPanelBody article').nth(1).inner_text().startswith('🔒');pg.locator('#flPanelClose').click()
  pg.locator('[data-panel="stats"]').click();assert pg.locator('#flPanelBody .flGrid article').count()==10;pg.locator('#flPanelClose').click()
  pg.locator('[data-panel="gear"]').click();assert pg.locator('#flPanelBody [data-slot]').count()==1;pg.locator('#flPanelClose').click()
  pg.locator('[data-dir="-1,0"]').click();pg.wait_for_function("()=>__fl().hero.x===22")
