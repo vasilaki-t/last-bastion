@@ -72,3 +72,11 @@ it('shows actual pass wave locations, then selects live guards and the first Tit
  g.damage(b.boss!.id,100000,h);b.update();
  expect(storyControlAction(b,'intercept')).toBeNull();
 });
+
+it('gives the guided first Titan a bounded preparation window and an immediate start option',()=>{
+ const b=new FifthBattle(cp(3));
+ expect(b.passPreparing).toBe(true);expect(b.wait).toBe(20);
+ expect(b.startPassAttack()).toBe(true);b.update();
+ expect(b.passPreparing).toBe(false);expect(b.wave).toBe(1);expect(b.startPassAttack()).toBe(false);
+ const legacy=new FifthBattle({...cp(3),guided:undefined});expect(legacy.wait).toBe(7);
+});

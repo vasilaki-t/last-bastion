@@ -138,3 +138,20 @@ export function pickLoadoutBuy(g:Game,shop:Shop){
  });
  return candidates.find(c=>c.cost<=g.gold)??candidates.sort((a,b)=>a.cost-b.cost)[0]??null;
 }
+
+/** First-Titan preparation: buy actual equipment only at an available shop.
+ * Start with survivability, then develop the hero's primary combat role. */
+export function pickPassPrep(g:Game):QuickBuyChoice|null {
+  const defense=(item:ItemDef)=>!!item.mods&&((item.mods.armor??0)>0||
+    (item.mods.str??0)>0||(item.mods.lifesteal??0)>0||(item.mods.spellVamp??0)>0);
+  const role=(item:ItemDef)=>fitsStoryRole(item,g.hero.def.primary);
+  const prefer=g.hero.items.length<3?defense:role;
+  const candidates=(accept?:typeof defense)=>['forge','arcane'].map(shop=>pickQuickBuy(g,shop as Shop,true,accept)).filter((c):c is QuickBuyChoice=>!!c);
+  const score=(q:QuickBuyChoice)=>{
+    const d=q.delta;
+    const survival=(d.hp??0)/100+(d.armor??0)/3+(d.hpRegen??0)/2+(d.lifesteal??0)*10+(d.spellVamp??0)*10;
+    const attack=(d.damage??0)/10+(d.attackSpeed??0)*7+(d.spellPower??0)*7+(d.crit??0)*10;
+    return (g.hero.items.length<3?2*survival+attack:survival+2*attack)/Math.sqrt(q.cost);
+  };
+  const choices=candidates(prefer);return (choices.length?choices:candidates()).sort((a,b)=>score(b)-score(a)||a.cost-b.cost||a.item.id.localeCompare(b.item.id))[0]??null;
+}

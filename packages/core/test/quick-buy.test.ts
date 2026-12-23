@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { content, type ItemDef } from '@lb/content';
 import { Game, ITEM_SLOTS } from '../src';
-import { fitsStoryRole, nextQuickBuy, pickQuickBuy } from '../../debug-view/src/quickBuy';
+import { fitsStoryRole, nextQuickBuy, pickQuickBuy, pickPassPrep } from '../../debug-view/src/quickBuy';
 
 const shop = (g: Game, id = 'forge') => {
   const p = g.c.map.shops.find(p => p.id === id)!;
@@ -120,4 +120,21 @@ it('shows the cheapest useful future target without changing gold or allowing a 
   expect(g.buy('soon')).toBe(false);
   g.gold=150;expect(pickQuickBuy(g,'forge')?.item.id).toBe('soon');
   expect(g.buy('soon')).toBe(true);expect(g.gold).toBe(0);
+});
+
+it('offers legal paid first-Titan preparation across all hero classes',()=>{
+ for(const hero of Object.keys(content.heroes)){
+  const g=new Game(41,hero,undefined,{chapter:2});
+  g.gold=1200;shop(g);
+  const first=pickPassPrep(g);
+  expect(first,hero).not.toBeNull();
+  const q=first!,cash=g.gold;
+  expect(q.cost).toBeGreaterThan(0);expect(q.cost).toBeLessThanOrEqual(cash);
+  expect(Object.values(q.delta).every(n=>n>=0)).toBe(true);
+  expect(g.hero.items).toHaveLength(0);
+  g.buy(q.item.id,true,q.keep);
+  expect(g.gold).toBe(cash-q.cost);expect(g.hero.items).toContain(q.item.id);
+  g.w.x[g.heroId]=g.c.map.size/2-1;g.w.y[g.heroId]=g.c.map.size/2-1;
+  expect(pickPassPrep(g)).toBeNull();
+ }
 });

@@ -193,6 +193,8 @@ export class FifthBattle {
     return this.checkpoint.stage===1 && !this.remaining() && this.wave<2
       ? {...safeDefense[this.wave],name:defenseNames[this.wave],siege:this.wave===1}:null;
   }
+  get passPreparing(){return this.checkpoint.stage===3&&!this.practice&&!this.result&&this.wave===0&&!this.remaining()&&!!this.g.w.alive[this.g.heroId];}
+  startPassAttack(){if(!this.passPreparing)return false;this.wait=0;return true;}
   get passWarning(){
     if(this.checkpoint.stage!==3||this.practice||this.result||this.remaining()||this.wave>=3||!this.g.w.alive[this.g.heroId])return null;
     return this.wave===2?{x:12,y:9,boss:true}:{...safeDefense[this.wave],boss:false};
@@ -413,7 +415,7 @@ export class FifthBattle {
       const h=g.heroId;
       g.w.x[h]=this.wagon.x>0?this.wagon.x-3:this.wagon.x+3;g.w.y[h]=this.wagon.y;
       if(this.smith)g.gold+=250;
-    } else this.wait=7;
+    } else this.wait=stage===3&&checkpoint.guided?20:7;
   }
   private spawn(type:string,x:number,y:number,scale:number):EnemyRef {
     const g=this.g,id=g.spawnEnemyAt(type,x,y),w=g.w;

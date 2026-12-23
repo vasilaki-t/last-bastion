@@ -56,7 +56,7 @@ import { installLocalization, displayLocale, t } from './localization';
 import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
-import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
+import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, pickPassPrep, type QuickBuyChoice } from './quickBuy';
 import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex,awardTitanTrophies } from './expeditionProfile';
 import {codexEntries,codexRole,codexAdvice,codexRoster} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
@@ -2602,7 +2602,7 @@ function finalePreparationGame(){
 function heroRetreatState(g:Game){
  const w=g.w,h=g.heroId,f=g.c.map.fountain,ratio=w.hp[h]/Math.max(1,w.maxHp[h]);
  const at=Math.hypot(w.x[h]-f.x,w.y[h]-f.y)<=f.radius+2;
- return {at,ratio,show:g.state==='playing'&&!!w.alive[h]&&!g.c.map.trainingArena&&fifth?.g!==g&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&(ratio<=.40||at&&ratio<.85)};
+ return {at,ratio,show:g.state==='playing'&&!!w.alive[h]&&!g.c.map.trainingArena&&(fifth?.g!==g||fifth.checkpoint.stage===3&&!fifth.practice)&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&(ratio<=(fifth?.g===g? .5:.4)||at&&ratio<.85)};
 }
 $('heroRetreat').onclick=()=>{
  const g=game;if(!g)return;const state=heroRetreatState(g);if(!state.show||state.at)return;
@@ -4325,6 +4325,28 @@ function bindStoryControl(key:StoryControl){
  });
 }
 for(const key of Object.keys(storyControls) as StoryControl[])bindStoryControl(key);
+let passPrepGame:Game|null=null,passPrepKey='',passPrepOffer:QuickBuyChoice|null=null;
+function passPrepQuote(b:FifthBattle){
+ const g=b.g;
+ if(!b.passPreparing||!g.inPlaza())return null;
+ const k=JSON.stringify([g.gold,g.hero.items,g.hero.backpack,g.hero.itemLevels,g.hero.level,g.hero.skills,g.hero.statBuys,g.hero.pointStats,g.hero.bookStats,g.equipmentStyle,g.atShop('forge',true),g.atShop('arcane',true)]);
+ if(passPrepGame!==g||passPrepKey!==k){passPrepGame=g;passPrepKey=k;passPrepOffer=pickPassPrep(g);}
+ return passPrepOffer;
+}
+type PassPrepIntent={game:Game;item:string;cost:number;kind:string};
+let prepShown:PassPrepIntent|null=null,prepPressed:PassPrepIntent|null=null,prepBuyTick=-1,prepBuyGame:Game|null=null;
+const prepButton=$('fifthPrepareGear');
+prepButton.addEventListener('pointerdown',()=>{prepPressed=prepShown;});
+prepButton.addEventListener('pointercancel',()=>{prepPressed=null;});
+prepButton.addEventListener('click',e=>{
+ const pressed=prepPressed,shown=prepShown;prepPressed=null;
+ const b=fifth,g=game;if(!b||!g||b.g!==g||!shown||shown.game!==g||paused||shopOpen||mapExpanded||!b.passPreparing)return;
+ const choice=passPrepQuote(b);
+ if(!choice||choice.item.id!==shown.item||choice.cost!==shown.cost||choice.kind!==shown.kind||
+   e.detail>0&&(!pressed||pressed.game!==g||pressed.item!==shown.item||pressed.cost!==shown.cost||pressed.kind!==shown.kind)||prepBuyGame===g&&prepBuyTick===g.tick)return;
+ prepBuyGame=g;prepBuyTick=g.tick;
+ sendCmd({t:'buy',plaza:true,item:choice.item.id,...(choice.keep?{keep:choice.keep}:{})});
+});
 function renderFifthHud(b:FifthBattle){
   $('fifthStorageWarning').hidden=!fifthStorageLimited||b.practice||detachedStoryStage!==null;
   T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
@@ -4361,7 +4383,7 @@ function renderFifthHud(b:FifthBattle){
     `Атака ${b.wave}/2 · врагов ${b.remaining()}. ${b.defenseSiege?'Катапульта бьёт по Бастиону. Перехвати катапульту первой.':b.interceptBreached?'Враг пересёк линию. Отбей атаку.':'Удержи врагов за линией у ворот.'}`,
     `Attack ${b.wave}/2 · enemies: ${b.remaining()}. ${b.defenseSiege?'The catapult is targeting the Bastion. Intercept the catapult first.':b.interceptBreached?'An enemy crossed the line. Repel the attack.':'Keep enemies outside the gate line.'}`))+
     (b.intercepts?F(` Получено: +${b.intercepts*INTERCEPT_GOLD} золота.`,` Earned: +${b.intercepts*INTERCEPT_GOLD} gold.`):''):null;
-  const passText=stage===3&&!b.practice?(passWarning?
+  const passText=stage===3&&!b.practice?(b.passPreparing?F(`Подготовка: ${Math.ceil(b.wait)} с · экипировка ${b.g.hero.items.length}/9. Купи предметы или начни бой.`,`Prepare: ${Math.ceil(b.wait)}s · equipment ${b.g.hero.items.length}/9. Buy gear or start battle.`):passWarning?
     passWarning.boss?F(`Ледяной Титан появится через ${Math.ceil(b.wait)} с. Подготовься к удару.`,`Frost Titan arrives in ${Math.ceil(b.wait)}s. Prepare to dodge.`):
     F(`Нападение ${b.wave+1}/3 · через ${Math.ceil(b.wait)} с. Перехвати врагов.`,`Attack ${b.wave+1}/3 · in ${Math.ceil(b.wait)}s. Intercept enemies.`):
     F(`Нападение ${b.wave}/3 · врагов ${b.remaining()}`,`Attack ${b.wave}/3 · ${b.remaining()} enemies`)):null;
@@ -4472,7 +4494,7 @@ function renderFifthHud(b:FifthBattle){
   const healerGoal=healer?healer.remaining?
     F(`Лекарь: стражей ${healer.remaining}`,`Healer: ${healer.remaining} guards`):
     F('Лекарь свободен — подойди к нему','Healer free — approach to rescue'):null;
-  const compactJourney=shortStoryScreen.matches&&!b.practice&&(stage<=1||!!escort);
+  const compactJourney=shortStoryScreen.matches&&!b.practice&&(stage<=1||!!escort||b.passPreparing);
   $('fifthObjective').dataset.journey=compactJourney?'1':'0';
   const compactIntro=compactJourney&&stage===0?(guide?(!b.openingMoved?
     F('Коснись земли или потяни слева.','Tap the ground or drag on the left.'):
@@ -4482,8 +4504,15 @@ function renderFifthHud(b:FifthBattle){
       F(`Зачисти золотые метки · ${Math.ceil(b.clock)} с`,`Clear the gold markers · ${Math.ceil(b.clock)}s`)):null;
   $('fifthObjective').dataset.guide=guide?'1':'0';
   T('fifthTask',compactIntro??(b.academy?F(`Одна жизнь · осталось ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))} с · победи босса`,`One life · ${Math.max(0,Math.ceil(ACADEMY_LIMIT-b.g.tick*b.g.dt))}s left · defeat the boss`):b.practice?F(`Победи босса · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Сюжет не изменится.`,`Defeat the boss · ${frostTime(Math.floor(b.g.tick*b.g.dt)*1000)}. Story is unchanged.`):guide?guideText:stage===0&&b.supports()?F(`Спасено: ${b.supports()}/2. ${healerGoal??""}. Лекарь будет лечить у Бастиона и откроет запасной путь каравану. Можно уйти сейчас · ${Math.ceil(b.clock)} с`,`Rescued: ${b.supports()}/2. ${healerGoal??""}. The healer restores health near the Bastion and unlocks a second caravan route. You can leave now · ${Math.ceil(b.clock)}s`):defense??passText??attackPreview??(ferry?F('Четвёртый огонь: засада отмечена голубым.','Fourth beacon: the ambush is marked in blue.')+(ferry.ready?' '+F('Её можно выманить.','You can draw it out.'):''):escortText)??captureText??status));
-  $('fifthCallAttack').hidden=!incoming&&!ferry?.ready;
-  T('fifthCallAttack',ferry?.ready?F('Выманить засаду','Draw out ambush'):F('Начать атаку','Start the attack'));
+  const prep=passPrepQuote(b);
+  prepShown=prep?{game:b.g,item:prep.item.id,cost:prep.cost,kind:prep.kind}:null;
+  prepButton.hidden=!prep;
+  if(prep){const health=Math.round(prep.delta.hp??0),armor=Math.round((prep.delta.armor??0)*10)/10;
+    T('fifthPrepareGear',F(`Купить ${t(prep.item.name)} · ${prep.cost} з.`,`Buy ${t(prep.item.name)} · ${prep.cost} g`));
+    prepButton.title=[health?F(`+${health} ОЗ`,`+${health} HP`):'',armor?F(`+${armor} брони`,`+${armor} armor`):''].filter(Boolean).join(' · ');
+  }
+  $('fifthCallAttack').hidden=!incoming&&!ferry?.ready&&!b.passPreparing;
+  T('fifthCallAttack',b.passPreparing?F('Начать бой','Start battle'):ferry?.ready?F('Выманить засаду','Draw out ambush'):F('Начать атаку','Start the attack'));
   $('fifthIntercept').hidden=(!warning&&!defenseTarget&&!passWarning&&!passTarget)||(stage===3&&danger);
   T('fifthIntercept',warning||passWarning?F('К месту атаки','Move to intercept'):
     b.defenseSiege?F('Атаковать катапульту','Attack catapult'):
@@ -4828,7 +4857,7 @@ $('fifthGoCapture').onclick=()=>{
   if(site)goStoryObjective(site);
 };
 $('fifthCallAttack').onclick=()=>{
-  if(paused||shopOpen||!fifth||!fifth.pullFerryAmbush()&&!fifth.callIncomingAttack())return;
+  if(paused||shopOpen||!fifth||!fifth.startPassAttack()&&!fifth.pullFerryAmbush()&&!fifth.callIncomingAttack())return;
   renderFifthHud(fifth);
 };
 $('fifthSkipGuide').onclick=()=>{fifth?.startOpeningCountdown();if(fifth)renderFifthHud(fifth);};
