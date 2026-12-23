@@ -255,3 +255,14 @@ export function tunedLeraKit(base:Record<string,HeroDef>):Record<string,HeroDef>
  for(const k of ['W','R'] as const){const a=skill(h,k);a.mana=arrayScale(a.mana,.97);}
  return {...base,lera:h};
 }
+
+/** Solo ice-controller revision, isolated from recorded runs and other modes. */
+export function tunedFrostKit(base:Record<string,HeroDef>):Record<string,HeroDef>{
+ const h=JSON.parse(JSON.stringify(base.frostwitch)) as HeroDef;
+ h.baseHp+=20;h.baseMana+=10;
+ const q=skill(h,'Q');q.damage=arrayScale(q.damage,1.08);q.mana=arrayScale(q.mana,.95);
+ const w=skill(h,'W');w.damage=arrayScale(w.damage,1.08);w.mana=arrayScale(w.mana,.95);
+ const e=skill(h,'E');e.cooldown=arrayScale(e.cooldown,.95);const shield=effect(h,'E','shield');shield.amount=scale(shield.amount,1.13);shield.duration=7;
+ const r=skill(h,'R');r.damage=arrayScale(r.damage,1.06);r.mana=arrayScale(r.mana,.95);
+ return {...base,frostwitch:h};
+}
