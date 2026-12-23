@@ -62,3 +62,21 @@ it('puts a real, vulnerable siege engine behind the second attack without inflat
   expect(b.update()).toBe('won');
   expect(b.nextCheckpoint()?.stage).toBe(2);
 });
+
+it('retargets the most urgent live enemy and gives priority to the real siege engine',()=>{
+ const b=new FifthBattle(initial()),g=b.g,w=g.w,h=g.heroId,base=g.bastionId;
+ expect(b.firstDefenseTarget).toBeNull();
+ launch(b);const close=b.waveGuards[1];
+ for(const e of b.waveGuards){w.x[e.id]=w.x[base]+20;w.y[e.id]=w.y[base];}
+ w.x[close.id]=w.x[base]+12;w.y[close.id]=w.y[base];
+ expect(b.firstDefenseTarget?.id).toBe(close.id);
+ g.damage(close.id,10000,h);
+ expect(b.firstDefenseTarget?.id).not.toBe(close.id);
+ defeat(b);b.update();expect(b.firstDefenseTarget).toBeNull();
+ launch(b);const siege=b.defenseSiege!;
+ expect(b.firstDefenseTarget?.id).toBe(siege.id);
+ g.damage(siege.id,10000,h);
+ expect(b.firstDefenseTarget).not.toBeNull();
+ expect(b.firstDefenseTarget?.id).not.toBe(siege.id);
+ defeat(b);b.update();expect(b.firstDefenseTarget).toBeNull();
+});

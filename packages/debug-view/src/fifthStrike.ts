@@ -176,6 +176,18 @@ export class FifthBattle {
     this.startMissionEncounter();this.wait=4;
     return true;
   }
+  get firstDefenseTarget(){
+    const {g}=this,w=g.w,h=g.heroId;
+    if(this.checkpoint.stage!==1||this.result||!w.alive[h])return null;
+    const siege=this.defenseSiege;
+    if(siege)return this.waveGuards.find(e=>e.id===siege.id&&this.alive(e))??null;
+    let target:EnemyRef|null=null,closest=Infinity;
+    for(const e of this.waveGuards)if(this.alive(e)){
+      const distance=w.dist(e.id,g.bastionId);
+      if(distance<closest){target=e;closest=distance;}
+    }
+    return target;
+  }
   get defenseWarning(){
     return this.checkpoint.stage===1 && !this.remaining() && this.wave<2
       ? {...safeDefense[this.wave],name:defenseNames[this.wave],siege:this.wave===1}:null;
