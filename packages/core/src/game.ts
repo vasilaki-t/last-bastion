@@ -854,7 +854,7 @@ export class Game {
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
       for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
     }
-    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);
+    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}

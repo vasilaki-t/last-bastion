@@ -48,6 +48,7 @@ import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, re
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, runReviewForHistory, type RunEntry, type Mode } from './history';
 import {relayTransport,readRelayUrl} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
+import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,type FriendChallenge,type ChallengeScore} from './friendChallenge';
 import { clearSave, legacyContent, persist, resume, savedRun, store, syncFromCloud, track, stopTracking, canPersistRun, type SaveMeta } from './save';
 import { isMuted, setAudioPaused, setMuted, soundEvents, unlockAudio } from './sfx';
 import { EQUIPMENT_STYLES,readEquipmentStyle,chapterEquipment,expeditionGearPaths,newHero,heroStats,reforgeFamily,type EquipmentStyle, EXPEDITION_ROUTES,expeditionRouteChapter,routeInfo,routeUnlocked,type ExpeditionRouteId, CONTRACT_IDS,contractUnlocked,contractTier,contractSeals,partyContract,PARTY_WAVES,PARTY_WAVE_CREDIT,PARTY_BOSSES,PARTY_BOSS_SHARE,partyBarrierAbility,PARTY_BARRIER_RADIUS,PARTY_BARRIER_DURATION,RESCUE_SECONDS,RESCUE_RADIUS,RESCUE_RETRY,WARDEN_HEALTH,type ContractId,type ContractProgress, Game, KIND, FLAG, housePos, obstacles, DRAGON_DEPLOY_RANGE, BOOTS, RETURN_SCROLL, RETURN_CHANNEL, RETURN_COOLDOWN, AUTO_REPAIR_THRESHOLD, AUTO_REPAIR_COOLDOWN, ITEM_SLOTS, PACK_SLOTS, canLearn, EXPEDITION_STAT_CAP, EXPEDITION_WAVES, STAT_KEYS, readBonus, readExpedition, skillsMaxed, canPickTalent, armorReduction, landAt, BOONS, boonDef, boonCount, type SkillKey, type GameEvent, type BastionUpgrade, type Command, type ShopId, type TowerKind } from '@lb/core';
@@ -208,7 +209,7 @@ function startRun(meta: SaveMeta,initial:Command[] = []) {
   persist(true); // make a new chapter resumable before the first tick
   $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!game.expedition)storyOnStart(meta.chapter ?? 1, meta.hero, !!meta.endless);
-  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
+  if (game.expedition) { beginTutorial(game); const c=game.expeditionContract();tip(game.expedition.friendChallenge===1?F('Испытание друзей: равные условия, 10 волн, отдельный результат.','Friend challenge: equal conditions, 10 waves, separate result.'):c?contractName(c.id)+' · '+contractRule(c.id)+(c.id==='scout'||c.id==='champion'?F('. Лагерь — золотое кольцо на карте.','. Camp: gold ring on the map.'):''):F('Поход: 10 волн. Постоянные очки останутся у героя.','Expedition: 10 waves. Permanent points stay with the hero.'),5); }
   if ((meta.chapter ?? 1) > 1) { tut.step = -1; banner(game.chapter.name); tip(`Новая карта: герой, предметы и золото с вами. В магазинах — ${game.chapter.id >= 5 ? 'солнечные' : game.chapter.id >= 4 ? 'первородные' : game.chapter.id >= 3 ? 'божественные' : 'мифические'} предметы и великие книги.${game.chapter.onHit ? ' ' + game.chapter.onHit.name : ''}`, 6); }
 }
 /** After a won chapter: the next map with the same hero, items, gold and Bastion upgrades. */
@@ -305,7 +306,7 @@ function renderRecords() {
 }
 $('diff').addEventListener('change', renderRecords); $('endless').addEventListener('change', renderRecords);
 renderRecords(); void syncRecords().then(ch => { if (ch) renderRecords(); });
-$('again').onclick = () => { if(game?.expedition&&game.state==='won'){const r=earnGrand(game);if(r.matched&&!r.saved){renderGrandResult(r);return;}}const wasCoop = !!net, realm=!!game?.expedition,returnGrand=grandReturnGame===game; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm){if(returnGrand)selectedContract=undefined;openRealm();if(returnGrand)$('grandJourney').scrollIntoView({block:'start'});} };
+$('again').onclick = () => { if(game?.expedition?.friendChallenge===1){const c=challengeSpecFromRun(game.seed,game.heroClassOf(0),game.difficultyId,game.expedition);clearSave(true,true);$('end').hidden=true;$('start').hidden=false;game=null;showResume();openFriendChallenge(c);return;} if(game?.expedition&&game.state==='won'){const r=earnGrand(game);if(r.matched&&!r.saved){renderGrandResult(r);return;}}const wasCoop = !!net, realm=!!game?.expedition,returnGrand=grandReturnGame===game; if(realm&&game){realmHero.value=game.heroClassOf(game.cur);realmDiff.value=game.difficultyId;selectedRoute=sunkenUnlockGame===game?'sunken':game.expedition?.route??'meadow';if(sunkenUnlockGame===game)($('realmWorld') as HTMLDetailsElement).open=true;showRealmTarget();} $('end').hidden = true; $('start').hidden = false; game = null; if (wasCoop) endCoop(); else { clearSave(realm); showResume(); } if(realm){if(returnGrand)selectedContract=undefined;openRealm();if(returnGrand)$('grandJourney').scrollIntoView({block:'start'});} };
 // ---------- save / resume ----------
 setInterval(persist, 4000);
 addEventListener('pagehide', () => persist(true));
@@ -814,6 +815,8 @@ function handle(ev: GameEvent[]) {
     else if (e.t === 'adapt') tip(e.why === 'hard' ? `Тяжело — враги ослаблены (${pct(e.mult)})` : `Легко справляетесь — враги усилены (${pct(e.mult)}), золота за них больше`, 2.5);
     else if (e.t === 'gameOver') {
       if(fifth?.g===g) continue;
+      if(g.expedition?.friendChallenge===1){finishFriendChallenge(g,e.won);continue;}
+      $('endChallenge').hidden=true;
       const cleared=e.won?e.wave-g.chapter.waveOffset:g.clearedWave;
       const masteryGain=earnMastery(g,cleared,e.won), realmGain=earnExpedition(g,cleared,e.won);
       const receipt=earnContract(g);renderContractResult(g,receipt);renderRouteResult(g,earnRoute(g));const grandReceipt=earnGrand(g);renderGrandResult(grandReceipt);
@@ -1527,7 +1530,7 @@ function equipmentStyleDetail(style:EquipmentStyle,primary:'str'|'agi'|'int'){
 function syncEquipmentStyle(g:Game){
  const hero=g.heroClassOf(g.cur);
  if(equipmentStyleGame===g&&equipmentStyleHero===hero)return;
- equipmentStyleGame=g;equipmentStyleHero=hero;g.equipmentStyle=g.autoGear?.style??heroBuild(loadExpedition(),hero).style??'balanced';
+ equipmentStyleGame=g;equipmentStyleHero=hero;g.equipmentStyle=g.autoGear?.style??(g.expedition?.friendChallenge===1?'balanced':heroBuild(loadExpedition(),hero).style??'balanced');
 }
 function equipmentKeep(g:Game){return g.equipmentStyle==='balanced'?undefined:g.equipmentRoute().map(i=>i.id);}
 function renderShop() {
@@ -1719,7 +1722,7 @@ $('shop').addEventListener('click', e => {
   if(a==='style'){
     const style=readEquipmentStyle(v);if(!style)return;
     const g=game,hero=g.heroClassOf(g.cur);g.equipmentStyle=style;equipmentStyleGame=g;equipmentStyleHero=hero;if(g.autoGear)sendCmd({t:'autoGear',config:{...g.autoGear,style}});
-    if(!writeExpedition(changeEquipmentStyle(loadExpedition(),hero,style)))tip(F('Сборка изменена только на текущую игру.','Loadout changed for this run only.'));
+    if(g.expedition?.friendChallenge!==1&&!writeExpedition(changeEquipmentStyle(loadExpedition(),hero,style)))tip(F('Сборка изменена только на текущую игру.','Loadout changed for this run only.'));
     shopKey='';renderShop();return;
   }
   if(a==='reforge'&&(shopOpen==='forge'||shopOpen==='arcane')){
@@ -2823,6 +2826,7 @@ menuAction('academyBtn','arena','Академия героев','Испытай 
 menuAction('arenaBtn','arena','Арена чемпионов','Дуэли один на один');
 menuAction('tacticBtn','arena','Школа тактики','11 задач · изучите сильные стороны героев');refreshTacticLaunch();
 menuAction('friendlyBtn','arena','Дуэль с другом','С другом или офлайн · равные условия');
+menuAction('friendChallengeBtn','arena','Испытание друзей','Один бой · одинаковый старт · сравни результат');
 menuAction('coopBtn','users','Играть с друзьями','Комната на 2–4 игрока');
 menuAction('journalBtn','journal','Журнал Бастиона','История и личный рейтинг');
 menuAction('cfg2','gear','Настройки','Графика, звук и игра');
@@ -2834,7 +2838,7 @@ function writeExpedition(p:ReturnType<typeof loadExpedition>){
 }
 function expeditionId(){return Array.from(crypto.getRandomValues(new Uint32Array(3)),x=>x.toString(36).padStart(7,'0')).join('');}
 function earnExpedition(g:Game,wave:number,won=false){
-  if(!g.expedition)return 0;
+  if(!g.expedition||g.expedition.friendChallenge===1)return 0;
   const next=awardExpedition(loadExpedition(),g.heroClassOf(net?me:0),g.expedition.id,wave,won,g.difficultyId==='hard'||g.difficultyId==='hell');
   return next.gain&&writeExpedition(next.profile)?next.gain:0;
 }
@@ -2842,6 +2846,7 @@ function earnExpedition(g:Game,wave:number,won=false){
 let realmGoalCache:{game:Game;wave:number;final:boolean;second:number;locale:string;text:string}|null=null;
 function expeditionGoal(g:Game){
   if(!g.expedition)return '';
+  if(g.expedition.friendChallenge===1)return F('Испытание друзей · 10 волн · отдельный результат','Friend challenge · 10 waves · separate result');
   const final=!!g.finalBossTotal, wave=g.clearedWave, second=Math.floor(performance.now()/1000),locale=displayLocale();
   const c=realmGoalCache;
   if(c?.game===g&&c.wave===wave&&c.final===final&&c.second===second&&c.locale===locale)return c.text;
@@ -2865,7 +2870,7 @@ function routeHazard(id:ExpeditionRouteId){
 }
 let sunkenUnlockGame:Game|null=null;
 function earnRoute(g:Game){
- if(!g.expedition||g.state!=='won')return {improved:false,saved:true};
+ if(!g.expedition||g.expedition.friendChallenge===1||g.state!=='won')return {improved:false,saved:true};
  const p=loadExpedition(),wasOpen=realmWorldProgress(p).frontier;
  const a=awardRouteVictory(p,g.heroClassOf(net?me:0),g.expedition.route??'meadow',g.difficultyId,true,g.playerCount>1);
  const saved=!a.improved||writeExpedition(a.profile),opened=saved&&a.improved&&!wasOpen&&realmWorldProgress(a.profile).frontier;
@@ -2904,7 +2909,7 @@ function contractPartyDetail(c:ContractProgress){
 }
 $('realmContractGoal').onclick=()=>{const c=game?.expeditionContract();if(c)tip(contractName(c.id)+' · '+contractRule(c.id)+(partyContract(c.id)?' · '+contractPartyDetail(c):''),7);};
 function earnContract(g:Game){
- const result=g.expeditionContract();if(!result||!result.completed)return {gain:0,saved:true};
+ const result=g.expeditionContract();if(g.expedition?.friendChallenge===1||!result||!result.completed)return {gain:0,saved:true};
  const next=awardContract(loadExpedition(),g.heroClassOf(net?me:0),result);
  return next.gain?{gain:next.gain,saved:writeExpedition(next.profile)}:{gain:0,saved:true};
 }
@@ -3052,6 +3057,7 @@ function writeGrand(p:ReturnType<typeof emptyGrand>){if(!canPersistRun())return 
 function refreshGrandLaunch(){const b=$('grandBtn'),title=b.querySelector('b'),sub=b.querySelector('small');if(!title||!sub)return;const p=loadGrand(),last=p&&preferredGrand(p);title.textContent=last&&last.trail.legs.length<GRAND_LEGS?F('Продолжить Великий поход','Continue Grand Expedition'):F('Великий поход','Grand Expedition');sub.textContent=last?heroLabelForGrand(last.hero)+' · '+F('Рубежи ','Frontiers ')+last.trail.legs.length+'/6 · '+t(content.difficulty[grandDifficulty(last.trail.tier)].name):F('Шесть рубежей · один герой','Six frontiers · one hero');}
 function heroLabelForGrand(id:string){return t(content.heroes[id]?.name??id);}
 function earnGrand(g:Game){
+ if(g.expedition?.friendChallenge===1)return {matched:false,advanced:false,complete:false,saved:true};
  const p=loadGrand(),result=grandResultFromGame(g,!net);if(!p||!result)return {matched:false,advanced:false,complete:false,saved:true};
  const r=advanceGrand(p,result);
  const saved=!r.advanced||writeGrand(r.profile);return {...r,saved};
@@ -4185,3 +4191,79 @@ addEventListener('lb-language-change',()=>{
   if(fifth){$('fifthExit').textContent=fifth.academy?F('К испытаниям','Back to trials'):F('К этапам','Story menu');renderFifthHud(fifth);}
   if(!$('academyOv').hidden)renderAcademy();
 });
+
+
+// ---------- asynchronous friend expeditions: no server or permanent power advantage ----------
+let friendOpponent:{challenge:FriendChallenge;score:ChallengeScore}|undefined,friendLast:{challenge:FriendChallenge;score:ChallengeScore}|undefined;
+const challengeInputs=['challengeHero','challengeDiff','challengeRoute','challengeSeed'];
+function friendFields():FriendChallenge|undefined{
+ return parseChallenge('v1.'+selectValue('challengeHero')+'.'+selectValue('challengeDiff')+'.'+selectValue('challengeRoute')+'.'+($('challengeSeed') as HTMLInputElement).value);
+}
+function friendSet(c:FriendChallenge){for(const [id,v] of [['challengeHero',c.hero],['challengeDiff',c.difficulty],['challengeRoute',c.route],['challengeSeed',String(c.seed)]])($(id) as HTMLInputElement|HTMLSelectElement).value=v;}
+function friendRandom(){return crypto.getRandomValues(new Uint32Array(1))[0]%1000000000;}
+function friendScore(s:ChallengeScore){return F(`Отбито волн ${s.wave}/10 · ${s.won?'победа':'поражение'} · Бастион ${s.wall}% · падений ${s.falls} · ${Math.floor(s.ticks/content.combat.tickRate)} с`,`Waves cleared ${s.wave}/10 · ${s.won?'victory':'defeat'} · Bastion ${s.wall}% · falls ${s.falls} · ${Math.floor(s.ticks/content.combat.tickRate)} s`);}
+function friendLocal(){return readChallengeRecords(store().getItem(FRIEND_CHALLENGE_KEY));}
+function friendLink(c:FriendChallenge,score?:ChallengeScore){const u=new URL(location.href);u.hash='';u.search='';u.searchParams.set('challenge',challengeCode(c));if(score)u.searchParams.set('result',challengeResultCode(c,score));return u.href;}
+function friendParse(raw:string){
+ const direct=parseChallengeResult(raw);if(direct)return direct;
+ const code=parseChallenge(raw);if(code)return {challenge:code};
+ try{const u=new URL(raw);if(u.protocol!=='https:'&&u.protocol!=='http:'&&u.protocol!=='file:')return;const c=parseChallenge(u.searchParams.get('challenge')),r=parseChallengeResult(u.searchParams.get('result'));if(c&&(!r||challengeCode(r.challenge)===challengeCode(c)))return r??{challenge:c};}catch{}
+ return;
+}
+function friendText(){
+ T('friendChallengeTitle',F('Испытание друзей','Friend challenge'));T('friendChallengeClose',F('Закрыть','Close'));
+ T('friendChallengeIntro',F('Отправьте ссылку другу: один герой, карта, сложность и одинаковые противники. Постоянные статы не влияют. Результаты сравниваются по ссылке, без глобального рейтинга.','Send a link to a friend: same hero, map, difficulty and enemy seed. Permanent stats do not apply. Compare results by link, not a global leaderboard.'));
+ T('challengeHeroLabel',F('Герой','Hero'));T('challengeDiffLabel',F('Сложность','Difficulty'));T('challengeRouteLabel',F('Регион','Region'));T('challengeSeedLabel',F('Код боя','Battle seed'));
+ T('challengeRandom',F('Новый код','New seed'));T('challengeCopy',F('Поделиться ссылкой','Share link'));T('challengeImportLabel',F('Ссылка или код друга','Friend link or code'));T('challengeLoad',F('Открыть испытание','Open challenge'));T('challengeStart',F('Начать бой','Start battle'));T('challengeResume',F('Продолжить сохранённое испытание','Resume saved challenge'));T('challengeResultCopy',F('Поделиться результатом','Share result'));
+}
+function renderFriendChallenge(){
+ friendText();const c=friendFields(),saved=savedRun(true,true);
+ T('challengePreview',c?F(`${content.heroes[c.hero].name} · ${routeName(c.route)} · ${t(content.difficulty[c.difficulty].name)} · 10 волн. Нулевые постоянные бонусы.`,`${content.heroes[c.hero].name} · ${routeName(c.route)} · ${t(content.difficulty[c.difficulty].name)} · 10 waves. Zero permanent bonuses.`):F('Укажите корректный код испытания.','Enter a valid challenge seed.'));
+ const old=c?friendLocal().find(x=>x.code===challengeCode(c)):undefined,r=friendOpponent&&c&&challengeCode(friendOpponent.challenge)===challengeCode(c)?friendOpponent:undefined;
+ const comparison=[old?F('Личный рекорд: ','Personal best: ')+friendScore(old.score):'',r?F('Результат друга (со слов игрока): ','Friend result (self-reported): ')+friendScore(r.score):'',old&&r?(compareChallenge(old.score,r.score)<0?F('Ваш результат лучше.','Your result is better.'):compareChallenge(old.score,r.score)>0?F('Результат друга лучше.','Your friend scored better.'):F('Ничья.','Tie.')):''].filter(Boolean);
+ T('challengeComparison',comparison.join('\n'));$('challengeComparison').style.whiteSpace='pre-line';$('challengeResume').hidden=!saved;
+ T('challengeSaved',!canPersistRun()?F('Сохранение недоступно: результаты остаются только в этой вкладке.','Storage unavailable: results stay in this tab.'):saved?F('Есть незавершённое испытание. Обычный поход и кампания хранятся отдельно.','An unfinished challenge exists. Regular expedition and campaign saves are separate.'):'');
+ ($('challengeStart') as HTMLButtonElement).disabled=!c;($('challengeCopy') as HTMLButtonElement).disabled=!c;
+}
+function openFriendChallenge(c?:FriendChallenge){
+ const h=$('challengeHero') as HTMLSelectElement,d=$('challengeDiff') as HTMLSelectElement,r=$('challengeRoute') as HTMLSelectElement;
+ if(!h.options.length){h.innerHTML=Object.entries(content.heroes).map(([id,v])=>'<option value="'+id+'">'+escapeHtml(t(v.name))+'</option>').join('');d.innerHTML=DIFFICULTY_IDS.map(id=>'<option value="'+id+'">'+escapeHtml(t(content.difficulty[id].name))+'</option>').join('');r.innerHTML=EXPEDITION_ROUTES.map(x=>'<option value="'+x.id+'">'+escapeHtml(routeName(x.id))+'</option>').join('');}
+ if(c)friendSet(c);else if(!friendFields())friendSet({version:1,hero:'warrior',route:'meadow',difficulty:'normal',seed:friendRandom()});
+ T('challengeMessage','');$('friendChallengeOv').hidden=false;$('start').inert=true;renderFriendChallenge();$('friendChallengeClose').focus();
+}
+function closeFriendChallenge(){ $('friendChallengeOv').hidden=true;$('start').inert=false;$('friendChallengeBtn').focus(); }
+async function shareFriend(c:FriendChallenge,score?:ChallengeScore){
+ const link=friendLink(c,score),status=$($('friendChallengeOv').hidden?'endChallengeStatus':'challengeMessage');try{if(navigator.share){await navigator.share({title:F('Последний бастион — испытание','Last Bastion — challenge'),url:link});return;}if(navigator.clipboard){await navigator.clipboard.writeText(link);status.textContent=F('Ссылка скопирована.','Link copied.');return;}}catch{}
+ const input=$($('friendChallengeOv').hidden?'endChallengeLink':'challengeImport') as HTMLInputElement;input.hidden=false;input.value=link;input.focus();input.select();status.textContent=F('Скопируйте ссылку из поля.','Copy the link from the field.');
+}
+function finishFriendChallenge(g:Game,won:boolean){
+ const c=challengeSpecFromRun(g.seed,g.heroClassOf(0),g.difficultyId,g.expedition);if(!c){persist(true);return;}
+ const score:ChallengeScore={wave:won?10:Math.max(0,Math.min(10,g.clearedWave)),won,wall:Math.floor(Math.max(0,Math.min(100,100*g.w.hp[g.bastionId]/g.w.maxHp[g.bastionId]))),falls:g.battleReview().falls,ticks:g.tick};
+ const rows=friendLocal(),updated=recordChallenge(rows,challengeCode(c),score,Date.now());let saved=true;try{store().setItem(FRIEND_CHALLENGE_KEY,JSON.stringify({version:1,records:updated}));}catch{saved=false;}
+ friendLast={challenge:c,score};$('endChallengeLink').hidden=true;T('endChallengeStatus','');persist(true);
+ for(const id of ['endStory','endContract','endRoute','endGrand','nextMap','retryChapter'])$(id).hidden=true;
+ $('endT').textContent=won?F('Испытание выиграно!','Challenge won!'):F('Испытание завершено','Challenge finished');
+ $('endHero').innerHTML=(previews[c.hero]?'<img src="'+previews[c.hero]+'" alt="">':'')+'<span><b>'+escapeHtml(t(content.heroes[c.hero].name))+'</b><small>'+escapeHtml(routeName(c.route))+'</small></span>';
+ T('endChallengeText',friendScore(score)+' · '+(!saved?F('Не удалось сохранить; поделитесь ссылкой','Could not save; share your result link'):!canPersistRun()?F('Только в этой вкладке','Only in this tab'):updated!==rows?F('Личный рекорд','Personal best'):F('Личный рекорд не улучшен','Personal best unchanged')));
+ $('endChallenge').hidden=false;$('challengeResultCopy').textContent=F('Поделиться результатом','Share result');$('endS').innerHTML='';
+ renderBattleReview(g,won);$('again').textContent=F('К испытаниям','Back to challenges');$('again').classList.add('go');$('end').hidden=false;bannerT=0;$('banner').style.opacity='0';
+}
+$('friendChallengeBtn').onclick=()=>openFriendChallenge();
+$('friendChallengeClose').onclick=closeFriendChallenge;
+for(const id of challengeInputs)$(id).addEventListener('change',renderFriendChallenge);
+$('challengeRandom').onclick=()=>{($('challengeSeed') as HTMLInputElement).value=String(friendRandom());friendOpponent=undefined;renderFriendChallenge();};
+$('challengeLoad').onclick=()=>{const parsed=friendParse(($('challengeImport') as HTMLInputElement).value.trim());if(!parsed){T('challengeMessage',F('Ссылка или код не распознаны.','Invalid link or code.'));return;}friendOpponent='score' in parsed?{challenge:parsed.challenge,score:parsed.score}:undefined;friendSet(parsed.challenge);T('challengeMessage','');renderFriendChallenge();};
+$('challengeCopy').onclick=()=>{const c=friendFields();if(c)void shareFriend(c);};
+$('challengeResultCopy').onclick=()=>{if(friendLast)void shareFriend(friendLast.challenge,friendLast.score);};
+$('challengeStart').onclick=()=>{const c=friendFields();if(!c)return;
+ if(savedRun(true,true)&&!confirm(F('Заменить только незавершённое испытание? Обычные сохранения не изменятся.','Replace only the unfinished challenge? Regular saves will not change.')))return;
+ if(transport)leaveRoom();clearSave(true,true);closeFriendChallenge();unlockAudio();run.dmg=run.gold=run.deaths=0;run.start=performance.now();
+ startRun({seed:c.seed,hero:c.hero,difficulty:c.difficulty,endless:false,adaptive:false,waves:EXPEDITION_WAVES,expedition:challengeRun(c)});
+};
+$('challengeResume').onclick=async()=>{const b=$('challengeResume') as HTMLButtonElement;b.disabled=true;try{
+ if(transport)leaveRoom();unlockAudio();const g=await resume(k=>b.textContent=F('Загрузка ','Loading ')+Math.round(k*100)+'%',true,true);if(!g){T('challengeMessage',F('Сохранение испытания не открылось.','Challenge save could not open.'));return;}
+ game=g;float=[];run.dmg=run.gold=run.deaths=0;run.start=performance.now();closeFriendChallenge();$('start').hidden=true;$('end').hidden=true;tut.step=-1;buildSkills();setPaused(true);
+ }finally{b.disabled=false;renderFriendChallenge();}};
+addEventListener('lb-language-change',()=>{if(!$('friendChallengeOv').hidden){const c=friendFields();($('challengeHero') as HTMLSelectElement).innerHTML='';openFriendChallenge(c);}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('friendChallengeOv').hidden){e.preventDefault();e.stopImmediatePropagation();closeFriendChallenge();}},{capture:true});
+queueMicrotask(()=>{if(location.hash)return;const p=new URLSearchParams(location.search),c=parseChallenge(p.get('challenge')),r=parseChallengeResult(p.get('result'));if(c){if(r&&challengeCode(c)===challengeCode(r.challenge))friendOpponent=r;openFriendChallenge(c);}});

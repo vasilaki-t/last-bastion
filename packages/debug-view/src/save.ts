@@ -2,10 +2,11 @@
 // so a run is fully described by its seed, options and the commands with the tick they were issued on.
 import { content, farm, legacyDifficulty, expeditionDifficulty, expeditionHeroes, BOSS_VARIANT_IDS, type Content } from '@lb/content';
 import { ADDED_HERO_IDS, ADDED_ITEM_IDS, LATEST_HERO_IDS } from '../../content/src/extraRoster';
+import {challengeSpecFromRun} from './friendChallenge';
 import { Game, readExpedition, type Carry, type Command, type ExpeditionRun } from '@lb/core';
 
-const KEY = 'lb_run_v1', EXP_KEY = 'lb_expedition_run_v1';
-const saveKey=(expedition:boolean)=>expedition?EXP_KEY:KEY;
+const KEY = 'lb_run_v1', EXP_KEY = 'lb_expedition_run_v1', CHALLENGE_KEY='lb_friend_challenge_run_v1';
+const saveKey=(expedition:boolean,challenge=false)=>challenge?CHALLENGE_KEY:expedition?EXP_KEY:KEY;
 export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean }
 interface SaveData extends SaveMeta { campaignTerrainThroughTick?: number; campaignHealingThroughTick?: number; campaignPacingThroughTick?: number; campaignBroodThroughTick?:number; expeditionHeroTuning?: boolean; farmThroughTick?: number; mobilityThroughTick?: number; itemTradeThroughTick?: number; soloGuardThroughTick?: number; classicThroughTick?: number; previousThroughTick?: number; legacyThroughTick?: number; v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
 
@@ -82,22 +83,22 @@ export function track(g: Game, m: SaveMeta, prior: [number, Command][] = []) {
 }
 export function persist(force = false) {
   const s = store(); if (!game || !meta || (game.tick === savedTick && game.state === 'playing')) return;
-  const realm=!!meta.expedition, key=saveKey(realm);
+  const realm=!!meta.expedition, key=saveKey(realm,meta.expedition?.friendChallenge===1);
   if (game.state !== 'playing') { s.removeItem(key); if(!realm)pushCloud(null, true); return; }
   const d: SaveData = { v: 1, build: BUILD, ...meta, expeditionHeroTuning:game.expeditionHeroTuning,campaignHeroTuning:game.campaignHeroTuning,campaignDifficultyRevision:game.campaignDifficultyRevision, campaignTerrainThroughTick: game.campaignTerrainThroughTick, campaignHealingThroughTick:game.campaignHealingThroughTick, campaignPacingThroughTick:game.campaignPacingThroughTick, campaignBroodThroughTick:game.campaignBroodThroughTick, farmThroughTick:game.farmThroughTick, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
   const json = JSON.stringify(d);
   try { s.setItem(key, json); savedTick = game.tick; } catch { /* quota or blocked: keep playing */ }
   if (!realm && game.tick !== cloudTick) pushCloud(json, force);
 }
-export function clearSave(realm = false) { store().removeItem(saveKey(realm)); if(!realm)void cloud().then(d => d?.delete()).catch(() => undefined); if(!!meta?.expedition===realm)stopTracking(); }
+export function clearSave(realm = false,challenge=false) { store().removeItem(saveKey(realm,challenge)); if(!realm&&!challenge)void cloud().then(d => d?.delete()).catch(() => undefined); if(!!meta?.expedition===realm&&(meta?.expedition?.friendChallenge===1)===challenge)stopTracking(); }
 export function stopTracking() { meta = null; game = null; cmds = []; }
 
-export function savedRun(realm=false): (SaveData & { compatible: boolean }) | null {
-  try { const raw = store().getItem(saveKey(realm)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)) return null; return { ...d, legacyBalance:(d.build!==BUILD && d.build!==PRE_DODGE && d.build!==PRE_HERO_TUNING) || d.legacyBalance===true, compatible: d.build === BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
+export function savedRun(realm=false,challenge=false): (SaveData & { compatible: boolean }) | null {
+  try { const raw = store().getItem(saveKey(realm,challenge)); if (!raw) return null; const d = JSON.parse(raw) as SaveData; if (d.v !== 1 || (realm ? !readExpedition(d.expedition,1) : !!d.expedition)||challenge!== (d.expedition?.friendChallenge===1)) return null; if(challenge&&(!realm||d.build!==BUILD||d.legacyBalance||d.endless||d.adaptive||d.carry||d.expeditionHeroTuning===false||!challengeSpecFromRun(d.seed,d.hero,d.difficulty,d.expedition)||readExpedition(d.expedition,1)?.friendChallenge!==1))return null; return { ...d, legacyBalance:(d.build!==BUILD && d.build!==PRE_DODGE && d.build!==PRE_HERO_TUNING) || d.legacyBalance===true, compatible: d.build === BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING || d.build === PRE_BALANCE || d.build === PRE_MOBILITY || d.build === PRE_TRADE || d.build === SOLO || d.build === CLASSIC || d.build === PREVIOUS || d.build === ORIGINAL }; } catch { return null; }
 }
 /** Rebuild the saved run by replaying its commands; yields to the browser between chunks. */
-export async function resume(onProgress: (k: number) => void,realm=false): Promise<Game | null> {
-  const d = savedRun(realm); if (!d || !d.compatible) return null;
+export async function resume(onProgress: (k: number) => void,realm=false,challenge=false): Promise<Game | null> {
+  const d = savedRun(realm,challenge); if (!d || !d.compatible) return null;
   const legacyBalance=d.legacyBalance===true;
   const currentTerrain=d.build===BUILD || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING;
   const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true,campaignDifficultyRevision:d.campaignDifficultyRevision===true, expeditionHeroTuning:(d.build===BUILD || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });

@@ -260,6 +260,8 @@ export const enUi=pairs(`
 11 задач · изучите сильные стороны героев|11 puzzles · explore hero strengths
 Шесть рубежей · один герой|Six frontiers · one hero
 Дуэль с другом|Friendly duel
+Испытание друзей|Friend challenge
+Один бой · одинаковый старт · сравни результат|Same battle · equal start · compare scores
 С другом или офлайн · равные условия|Friend or offline · fair start
 Играть с друзьями|Play with Friends
 Комната на 2–4 игрока|Room for 2–4 players
