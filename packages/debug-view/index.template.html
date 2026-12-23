@@ -831,7 +831,7 @@ body.mapExpanded #mm#mm{width:var(--big-map-size)!important;height:var(--big-map
 #realmContractChoices button:disabled{opacity:.65}
 #realmContractInfo{display:block;color:#d6cfb8;font-size:11px;margin-top:7px}
 #realmContractGoal{pointer-events:auto;touch-action:manipulation;appearance:none;background:none;border:0;padding:1px 0;border-radius:0;min-height:0;cursor:pointer;font:700 10px/11px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;color:#f2d894}
-#realmContractGoal.failed{color:#ffab96}
+#realmContractGoal.failed{color:#ffab96}#realmContractGoal.ready{color:#a9e4a1}#realmContractGoal.actionable{text-decoration:underline;text-decoration-color:#f2d89480;text-underline-offset:2px;cursor:pointer}
 #realmObjectives{display:flex;min-width:0;align-items:center;gap:5px;justify-content:center}
 #realmObjectives:has(>small[hidden]+button[hidden]){display:none}
 #realmObjectives #realmGoal{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -850,6 +850,10 @@ body.mapExpanded #mm#mm{width:var(--big-map-size)!important;height:var(--big-map
 <style>
 body:has(#realmContractGoal:not([hidden])) #heroPanel{padding-block:3px!important}
 body:has(#realmContractGoal:not([hidden])) #heroPanel .hbars{gap:1px}
+@media(max-width:600px) and (min-height:501px){
+ body:not(.fifthActive):not(.mapExpanded):not(:has(#bossBar:not([hidden]))):has(#realmContractGoal:not([hidden])) :is(#plaza,#farmBtn,#farmStatus){translate:0 calc(var(--hud-extra,0px) + 26px)}
+ body:not(.fifthActive):not(.mapExpanded):not(.invForce):not(:has(#bossBar:not([hidden]))):has(#realmContractGoal:not([hidden])) #mm{translate:0 calc(var(--hud-extra,0px) + 26px)}
+}
 .journalRow .journalContract{grid-column:1/-1;color:#f3ce81}.journalRow .journalReview{grid-column:1/-1;border-top:1px solid #39424d;margin-top:5px;padding-top:6px}.journalReview summary{cursor:pointer;color:#bdd5ea;font-size:12px;padding:5px 0}.journalReview small{display:block;line-height:1.45;margin:2px 0}#journalFilters[hidden]{display:none}
 </style>
 

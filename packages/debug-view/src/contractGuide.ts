@@ -1,0 +1,15 @@
+import {type ContractProgress,WARDEN_HEALTH,FORTIFIER_KINDS,ARSENAL_ITEMS} from '@lb/core';
+export type ContractNext='failed'|'completed'|'win'|'maintain'|'repair'|'survey'|'camp'|'build'|'upgrade'|'gear'|'reforge'|'party';
+/** An explanation of the next unmet real condition; never awards progress or buys anything. */
+export function contractNext(p:ContractProgress):ContractNext{
+ if(p.completed)return 'completed';
+ if(p.failed)return 'failed';
+ if(p.met)return ['warden','undying','champion','watch'].includes(p.id)?'maintain':'win';
+ if((p.id==='warden'||p.id==='champion'||p.id==='watch')&&p.bastionHealth<WARDEN_HEALTH)return 'repair';
+ if(p.id==='recon')return 'survey';
+ if(p.id==='scout'||p.id==='champion'&&p.camps<1)return 'camp';
+ if(p.id==='fortifier')return (p.build?.towerKinds??0)<FORTIFIER_KINDS?'build':'upgrade';
+ if(p.id==='arsenal')return (p.build?.equipment[p.build.player]?.items??0)<ARSENAL_ITEMS?'gear':'reforge';
+ if(p.id==='watch'||p.id==='raid')return 'party';
+ return 'maintain';
+}

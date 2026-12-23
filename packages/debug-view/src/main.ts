@@ -1,3 +1,4 @@
+import {contractNext,type ContractNext} from './contractGuide';
 import {DefenseReturnIntent,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
@@ -3000,7 +3001,13 @@ function hud() {
   const goalEl=$('realmGoal');goalEl.hidden=!g.expedition;
   if(g.expedition)T('realmGoal',expeditionGoal(g));
   const contract=g.expeditionContract(),contractGoal=$('realmContractGoal');contractGoal.hidden=!contract;
-  if(contract){const text=contractLiveText(contract);T('realmContractGoal',text);contractGoal.classList.toggle('failed',contract.failed);const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text+(partyContract(contract.id)?' · '+contractPartyDetail(contract):'')+(contract.id==='raid'?F(' · Бирюзовое кольцо на карте: общий босс.',' · Cyan ring on map: shared boss.'):'');if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}}
+  if(contract){
+    const text=contractLiveText(contract),next=contractNext(contract),label=contractGuideLabel(next),actionable=contractGuideAction(next);
+    T('realmContractGoal',text+(actionable?' › '+label:next==='win'||next==='maintain'?' · '+label:''));
+    contractGoal.classList.toggle('failed',contract.failed);contractGoal.classList.toggle('ready',next==='win'||next==='maintain');contractGoal.classList.toggle('actionable',actionable);
+    const detail=contractName(contract.id)+' · '+contractRule(contract.id)+' · '+text+' · '+contractGuideDetail(next)+(partyContract(contract.id)?' · '+contractPartyDetail(contract):'');
+    if(!same('contract-goal-label',detail)){contractGoal.title=detail;contractGoal.setAttribute('aria-label',detail);}
+  }
   const featGoal=$('realmFeatGoal'),featStatus=liveFeatStatus(g);featGoal.hidden=!featStatus;
   if(featStatus){T('realmFeatGoal',featStatus.compact);featGoal.classList.toggle('ready',featStatus.complete===2);if(!same('feat-goal-label',featStatus.detail)){featGoal.title=featStatus.detail;featGoal.setAttribute('aria-label',featStatus.detail);}}
   const activeBuffs=g.activeSkillBuffs();
@@ -3219,7 +3226,21 @@ function contractPartyDetail(c:ContractProgress){
  const boss=c.id==='raid'&&g&&b&&g.w.alive[b.id]&&g.w.gen[b.id]===b.gen? t(g.c.enemies[g.enemyTypes[g.w.type[b.id]]].name)+' · ':'';
  return rows?boss+rows.map((v,p)=>F('Игрок ','Player ')+(p+1)+(p===me?F(' (вы)',' (you)'):'')+': '+v).join(' · '):'';
 }
-$('realmContractGoal').onclick=()=>{const c=game?.expeditionContract();if(c)tip(contractName(c.id)+' · '+contractRule(c.id)+(partyContract(c.id)?' · '+contractPartyDetail(c):''),7);};
+function contractGuideLabel(n:ContractNext){return {failed:F('Не выполнен','Failed'),completed:F('Выполнен','Completed'),win:F('Победи','Win'),maintain:F('Удержи условия','Maintain'),repair:F('Ремонт','Repair'),survey:F('Карта постов','Post map'),camp:F('К лагерю','To camp'),build:F('Башни','Towers'),upgrade:F('Улучшить башни','Upgrade towers'),gear:F('Экипировка','Gear'),reforge:F('Перековка','Reforge'),party:F('Вклад отряда','Party contribution')}[n];}
+function contractGuideDetail(n:ContractNext){return {failed:F('Контракт больше не выполнить в этом походе. Можно продолжить бой.','Contract can no longer be completed in this run. You can still fight.'),completed:F('Условия выполнены, победа одержана.','Conditions met and victory earned.'),win:F('Дополнительные цели выполнены. Победи, сохранив результат.','Extra objectives met. Win to record the result.'),maintain:F('Сейчас условия соблюдены. Удержи их до победы.','Conditions currently met. Maintain them until victory.'),repair:F('Нажми, чтобы подойти к лавке Бастиона. Ремонт оплачивается вручную.','Tap to approach the Bastion shop. Repairs are paid manually.'),survey:F('Нажми, чтобы открыть карту с ещё не разведанными постами.','Tap to open the map with remaining survey posts.'),camp:F('Нажми, чтобы открыть карту и найти нейтральный лагерь.','Tap to open the map and find the neutral camp.'),build:F('Нажми, чтобы подойти к лавке Бастиона и выбрать разные башни.','Tap to approach the Bastion shop and select different towers.'),upgrade:F('Нажми, чтобы подойти к лавке Бастиона и улучшить башни.','Tap to approach the Bastion shop and upgrade towers.'),gear:F('Нажми, чтобы подойти к лавке экипировки. Покупки только по твоей команде.','Tap to approach the gear shop. Purchases require your command.'),reforge:F('Нажми, чтобы подойти к лавке и перековать разные предметы.','Tap to approach the shop and reforge different items.'),party:F('Внеси вклад вместе с союзниками до завершения похода.','Contribute alongside allies before the expedition ends.')}[n];}
+function contractGuideAction(n:ContractNext){return ['repair','survey','camp','build','upgrade','gear','reforge'].includes(n);}
+$('realmContractGoal').onclick=()=>{
+ const g=game,c=g?.expeditionContract();if(!g||!c||g.state!=='playing'||!g.w.alive[g.heroId]||paused||shopOpen||mapExpanded||g.returnAt||!$('settings').hidden||!$('storyOv').hidden)return;
+ const n=contractNext(c);
+ if(n==='survey'){openLanePanel();return;}
+ if(n==='camp'){setBigMap(true);return;}
+ if(n==='repair'||n==='build'||n==='upgrade'){approachBastionShop();return;}
+ if(n==='gear'||n==='reforge'){
+  const id=g.hero.def.primary==='int'?'arcane':'forge',s=g.c.map.shops.find(x=>x.id===id);
+  if(s){approachShop({id:s.id,x:s.x,y:s.y,r:s.radius});return;}
+ }
+ tip(contractName(c.id)+' · '+contractGuideDetail(n)+(partyContract(c.id)?' · '+contractPartyDetail(c):''),7);
+};
 function earnContract(g:Game){
  const result=g.expeditionContract();if(g.expedition?.friendChallenge!==undefined||!result||!result.completed)return {gain:0,saved:true};
  const next=awardContract(loadExpedition(),g.heroClassOf(net?me:0),result);
