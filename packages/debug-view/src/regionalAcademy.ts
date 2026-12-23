@@ -25,3 +25,22 @@ export function regionalWin(records:RegionalRecords,hero:string,boss:RegionalBos
  if(!ACADEMY_HEROES.includes(hero)||!regionalBoss(boss)||!REGIONAL_TIERS.includes(tier)||!good(ms))return null;
  const id=regionalId(hero,boss,tier);return records[id]!==undefined&&records[id]<=ms?null:{...records,[id]:ms};
 }
+/** Medals are cumulative difficulty coverage, not fabricated lower-tier records. */
+export function regionalCollection(records:RegionalRecords,hero:string){
+ const medals:Record<string,number>={};let stars=0,completed=0,practice=0;
+ const valid=ACADEMY_HEROES.includes(hero);
+ for(const boss of REGIONAL_BOSSES){
+  let highest=0;
+  if(valid&&good(records[regionalId(hero,boss)]))practice++;
+  if(valid)for(let i=1;i<REGIONAL_TIERS.length;i++)if(good(records[regionalId(hero,boss,REGIONAL_TIERS[i])])){highest=i;completed++;}
+  medals[boss]=highest;stars+=highest;
+ }
+ const rank=Math.min(...REGIONAL_BOSSES.map(b=>medals[b]));
+ const target=valid&&rank<4?REGIONAL_BOSSES.find(b=>medals[b]===rank):undefined;
+ const next=target?{boss:target,tier:(rank===0&&!good(records[regionalId(hero,target)])?'practice':REGIONAL_TIERS[rank+1]) as RegionalTier}:null;
+ return {medals,stars,completed,practice,rank,next};
+}
+export function regionalRoster(records:RegionalRecords){
+ const rows=ACADEMY_HEROES.map(hero=>({hero,...regionalCollection(records,hero)}));
+ return {stars:rows.reduce((n,r)=>n+r.stars,0),completed:rows.reduce((n,r)=>n+r.completed,0),legends:rows.filter(r=>r.rank===4).length};
+}

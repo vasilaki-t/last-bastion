@@ -26,3 +26,16 @@ it('keeps practice unchanged and four separate strictly increasing challenge tie
  }
  const practice=regionalWin({},'druid','storm_regent',2000)!,hard=regionalWin(practice,'druid','storm_regent',3000,'hard')!;expect(regionalRecords(JSON.stringify({version:1,best:hard}))).toEqual(hard);expect(hard[regionalId('druid','storm_regent')]).toBe(2000);expect(hard[regionalId('druid','storm_regent','hard')]).toBe(3000);
 });
+it('derives cosmetic medals and next goal from actual highest tier, not duplicate or fictional lower records',async()=>{
+ const {regionalCollection,regionalRoster}=await import('../../debug-view/src/regionalAcademy');
+ let records={};const hero='warrior',boss='guardian';
+ expect(regionalCollection(records,hero).next).toEqual({boss,tier:'practice'});
+ records=regionalWin(records,hero,boss,1000)!;expect(regionalCollection(records,hero).next).toEqual({boss,tier:'easy'});
+ records=regionalWin(records,hero,boss,2000,'hell')!;expect(regionalCollection(records,hero)).toMatchObject({stars:4,completed:1,rank:0,next:{boss:'swarm_queen',tier:'practice'}});
+ records=regionalWin(records,hero,boss,1500,'normal')!;expect(regionalCollection(records,hero)).toMatchObject({stars:4,completed:2});
+ for(const b of REGIONAL_BOSSES)records=regionalWin(records,hero,b,3000,'hard')??records;
+ expect(regionalCollection(records,hero)).toMatchObject({rank:3,stars:25,next:{boss:'swarm_queen',tier:'hell'}});
+ for(const b of REGIONAL_BOSSES)records=regionalWin(records,hero,b,1000,'hell')??records;
+ expect(regionalCollection(records,hero)).toMatchObject({rank:4,stars:32,next:null});expect(regionalRoster(records)).toMatchObject({stars:32,legends:1});
+ expect(regionalCollection({'warrior:guardian:hell':-5} as any,hero).stars).toBe(0);
+});
