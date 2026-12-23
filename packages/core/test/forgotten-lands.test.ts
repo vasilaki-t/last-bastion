@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {FL_HOME,FL_OBJECTS,FL_REGIONS,FL_WEAPONS,FL_MOBS,FL_STATS,flAbility,flBuy,flDistance,flEquip,flFortify,flInteract,flLevel,flMaxHp,flMove,flDash,flPath,flPotion,flQuestReady,flSpendSoul,flStartRaid,flStep,flTerrain,flUpgradeWeapon,flWalkable,newForgottenLands,readForgottenLands,serializeForgottenLands,type FlState,type FlPoint,type FlObjectId} from '../src/forgottenLands';
+import {FL_HOME,FL_OBJECTS,FL_REGIONS,FL_WEAPONS,FL_MOBS,FL_STATS,flAbility,flBuy,flCombatReach,flDistance,flEquip,flFortify,flInteract,flLevel,flMaxHp,flMove,flDash,flPath,flPotion,flQuestReady,flSpendSoul,flStartRaid,flStep,flTerrain,flUpgradeWeapon,flWalkable,newForgottenLands,readForgottenLands,serializeForgottenLands,type FlState,type FlPoint,type FlObjectId} from '../src/forgottenLands';
 const walk=(s:FlState,to:FlPoint,range=1)=>{
  for(let n=0;n<180&&flDistance(s.hero,to)>range;n++){const step=flPath(s,s.hero,to,range)[0];expect(step).toBeDefined();expect(flMove(s,step)).toBe(true);flStep(s);}
  expect(flDistance(s.hero,to)).toBeLessThanOrEqual(range);
@@ -9,7 +9,7 @@ function fight(s:FlState,id:string){
  const m=s.mobs.find(x=>x.id===id)!;for(let n=0;n<200&&m.hp>0;n++){
   if(s.hp<flMaxHp(s)*.45)flPotion(s);
   const range=Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
-  if(flDistance(s.hero,m.p)>range){const p=flPath(s,s.hero,m.p,range)[0];if(p)flMove(s,p);}
+  if(!flCombatReach(s,s.hero,m.p,range)){const p=flPath(s,s.hero,m.p,range,true)[0];if(p)flMove(s,p);}
   flStep(s,id);
  }expect(m.hp).toBe(0);
 }
