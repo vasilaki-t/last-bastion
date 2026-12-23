@@ -9,7 +9,7 @@ import {GAUNTLET_SHARE_PARAM,gauntletShareLink,parseGauntletShare,parseGauntletS
 import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {trophyMastery} from './titanTrophies';
-import {titanHuntPlan,huntPotential,bestHuntRoute} from './titanHuntPlan';
+import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -393,6 +393,10 @@ const BOSS_HINT: Record<string,string> = {
   bog_matron: 'Перехватывайте гончих и выходите из красных кругов.',
   storm_regent: 'Не стойте в красном круге. Под конец босс атакует быстрее.',
 };
+const TITAN_PREP_EN:Record<HuntBossId,string>={iron_colossus:'Move out of the stomp; strike when armor fades.',venom_broodmother:'Eliminate healers first; save area attacks.',ember_judge:'Leave marked zones; the Judge speeds up near defeat.',rime_hunter:'Save your dodge for the leap; eliminate crossbows.',void_oracle:'Leave the mark; eliminate reinforcements.'};
+function upcomingTitan(g:Game){return g.state==='playing'&&!g.finalBossTotal&&g.expedition?.bossHunt===1?nextTitanEncounter(g.expedition.route??'meadow',g.wave):undefined;}
+function titanPrepText(id:HuntBossId){const info=HUNT_BOSS_NAMES[id];return F('Титан: ','Titan: ')+F(info.ru,info.en);}
+function titanPrepHint(id:HuntBossId){return F(BOSS_HINT[id],TITAN_PREP_EN[id]);}
 const ABIL_ICON: Record<string, string> = { vera_pierce:'dash', vera_crossguard:'shield', vera_stride:'wing', vera_wake:'burst', sokol_pin:'spear', sokol_roll:'blink', sokol_angle:'bounce', sokol_crossfire:'rain', niva_thorn:'spear', niva_grove:'sun', niva_bark:'shield', niva_seal:'aura', ravna_breaker: 'hammer', ravna_bulwark: 'shield', ravna_oath: 'shield', ravna_last_line: 'aura', mirra_sparks: 'bounce', mirra_field: 'aura', mirra_coil: 'burst', mirra_thunderhead: 'rain', lera_breath: 'fire', lera_drake: 'wing', lera_scales: 'shield', lera_flight: 'army', roma_hook: 'chain', roma_slam: 'hammer', roma_vest: 'shield', roma_mill: 'burst', lancer_lunge: 'spear', lancer_whirl: 'burst', lancer_stance: 'aura', lancer_skyspear: 'meteor', frost_shards: 'fan', frost_ring: 'frost', frost_armor: 'shield', frost_blizzard: 'rain', stone_slam: 'hammer', stone_skin: 'shield', stone_golem: 'army', stone_quake: 'burst', warrior_smash: 'burst', warrior_counter: 'counter', warrior_charge: 'dash', warrior_quake: 'hammer', archer_volley: 'fan', archer_ricochet: 'bounce', archer_leap: 'roll', archer_rain: 'rain',
   mage_fireball: 'fire', mage_nova: 'frost', mage_blink: 'blink', mage_meteor: 'meteor', assassin_backstab: 'dagger', assassin_mark: 'eye', assassin_shadowstep: 'smoke', assassin_clones: 'clones',
   paladin_shield: 'shield', paladin_consecrate: 'sun', paladin_aura: 'aura', paladin_intervention: 'crown', necro_raise: 'skull', necro_curse: 'curse', necro_spear: 'spear', necro_army: 'army',
@@ -781,9 +785,9 @@ function handle(ev: GameEvent[]) {
       const details=[income.wave?F(`бонус ${Math.round(income.wave)}`,`bonus ${Math.round(income.wave)}`):'',income.interest?F(`проценты ${Math.round(income.interest)}`,`interest ${Math.round(income.interest)}`):'',income.early?F(`ранний вызов ${Math.round(income.early)}`,`early call ${Math.round(income.early)}`):''].filter(Boolean).join(' · ');
       const reward=income.total?F(`+${Math.round(income.total)} з. · ${details}`,`+${Math.round(income.total)} gold · ${details}`):'';
       const wave=localWave(e.wave,g.chapter.waveOffset);
-      banner(F(`Волна ${wave}`,`Wave ${wave}`), task || (e.boss ? 'Идёт босс: ' + (g.c.enemies[e.boss]?.name ?? e.boss) : af ? af.name : ''),reward);
+      banner(F(`Волна ${wave}`,`Wave ${wave}`), task || (e.boss ? (HUNT_BOSS_IDS.includes(e.boss as HuntBossId)?titanPrepText(e.boss as HuntBossId):F('Идёт босс: ','Boss incoming: ')+(g.c.enemies[e.boss]?.name ?? e.boss)) : af ? af.name : ''),reward);
       if (af) tip(`${af.name}: ${af.desc}`, 4);
-      if (e.boss && BOSS_HINT[e.boss]) tip(BOSS_HINT[e.boss], 5);
+      if (e.boss && BOSS_HINT[e.boss]) tip(HUNT_BOSS_IDS.includes(e.boss as HuntBossId)?titanPrepHint(e.boss as HuntBossId):BOSS_HINT[e.boss],5);
       curAffix = af?.name ?? ''; if (e.boss) r3d?.shake(0.6);
       if (e.boss && settings.story && e.boss === g.chapter.mainBoss) { const sb = story.chapters[String(g.chapter.id)]?.boss; if (sb) tip(sb, 5); } }
     else if (e.t === 'levelUp') {
@@ -2053,6 +2057,7 @@ function renderLanePanel(force=false){
  renderFieldWorks(g);renderReconPanel(g);
  const rows=laneSnapshot(g);
  $('laneHint').textContent=rows.some(r=>r.order)?F('Янтарная линия — гарантированный тактический отряд. Остальные открытые ворота — возможные направления. Бой продолжается.','Amber lane marks the guaranteed tactical formation. Other open gates can also spawn enemies. Battle continues.'):F('Бой продолжается. Враги сгруппированы по реальным воротам. Следующая волна показывает возможные направления, а не прогноз состава.','Battle continues. Foes are grouped by their actual gates. The next wave shows eligible directions, not predicted unit counts.');
+ const titan=upcomingTitan(g);if(titan)$('laneHint').textContent+=' '+titanPrepText(titan)+' · '+titanPrepHint(titan);
  const list=$('laneRows');
  // Keep the same touch target across live updates (especially at ×4).
  // A count/priority change must never detach a button between down and up.
@@ -2699,7 +2704,7 @@ function hud() {
   const incomingDamage=bastionDamageWindow.total(g,g.tick,g.dt);
   const damageText=incomingDamage>0?F(`Урон за 5 игр. с: ${Math.max(1,Math.round(incomingDamage))} ОЗ`,`Damage in last 5 game s: ${Math.max(1,Math.round(incomingDamage))} HP`):'';
   renderShop(); renderGrow(); renderBoons(); minimap(); // one elapsed-time cap for a visible minimap
-  const formation=g.frontierWaveOrder(),objective = g.nextWaveObjective(), threat = formation?frontierName(formation.formation)+' · '+laneName(formation.gateId):objective === 'rush' ? F('Гончие','Hounds') : objective === 'siege' ? F('Катапульты','Catapults') : '';
+  const titan=upcomingTitan(g),formation=g.frontierWaveOrder(),objective = g.nextWaveObjective(), threat = titan?titanPrepText(titan):formation?frontierName(formation.formation)+' · '+laneName(formation.gateId):objective === 'rush' ? F('Гончие','Hounds') : objective === 'siege' ? F('Катапульты','Catapults') : '';
   const farmVisible = !storyBattle && !g.farmLocked && g.state === 'playing' && !!g.w.alive[g.heroId] && !shopOpen;
   $('farmBtn').hidden = !farmVisible || farming;
   T('farmBtn', `Ферма +${g.farmGold} з.`);
@@ -2715,7 +2720,7 @@ function hud() {
     T('farmHealth', `${Math.ceil(hp)} / ${Math.ceil(max)} ОЗ`);
     Wd('farmHealthBar', hp / max);
     $('farmNext').hidden = !threat;
-    T('farmNext', threat ? `${threat} через ${Math.ceil(g.nextWaveIn)} с` : '');
+    T('farmNext', threat ? F(`${threat} через ${Math.ceil(g.nextWaveIn)} с`,`${threat} in ${Math.ceil(g.nextWaveIn)}s`)+(titan?' · '+titanPrepHint(titan):'') : '');
     $('farmRepair').dataset.state=!repair.enabled?'off':repair.shortfall?'poor':'ready';
     T('farmRepair',!repair.enabled?F('Авторемонт выключен','Auto-repair off'):
       repair.shortfall?F(`Авторемонт: не хватает ${repair.shortfall} з.`,`Auto-repair: need ${repair.shortfall} more g`):
@@ -2773,7 +2778,7 @@ function hud() {
     preparing?F('Передышка','Prep time')+` · ${seconds}`+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     first&&next?F('Старт через ','Starts in ')+seconds+(threat?F(` · Далее: ${threat}`,` · Next: ${threat}`):''):
     F(`Врагов ${enemies}`,`${enemies} foes`)+(next?F(` · Далее ${seconds}`,` · Next ${seconds}`)+(threat?` · ${threat}`:''):F(' · последняя',' · final wave')));
-  const timerLabel=(storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):holding?holdText+(targetable?F('. Нажми, чтобы выбрать оставшегося врага.','. Select to target a remaining enemy.'):''):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`))+(laneTap?F(' · Нажми для выбора линии',' · Select to choose a lane'):'');
+  const timerLabel=(storyBattle?'':g.finalBossTotal?F('Финальные боссы','Final bosses'):holding?holdText+(targetable?F('. Нажми, чтобы выбрать оставшегося врага.','. Select to target a remaining enemy.'):''):F(`Врагов сейчас: ${enemies}${next?`. Следующая волна через ${seconds}${threat?', '+threat:''}`:'. Последняя волна.'}`,`Enemies now: ${enemies}${next?`. Next wave in ${seconds}${threat?', '+threat:''}`:'. Final wave.'}`))+(titan?' · '+titanPrepHint(titan):'')+(laneTap?F(' · Нажми для выбора линии',' · Select to choose a lane'):'');
   if(!same('timer-label',timerLabel)){$('cTimer').title=timerLabel;$('cTimer').setAttribute('aria-label',timerLabel);}
   Hh('cGold', `<b>${Math.floor(g.gold)}</b> з.`);
   const gearNote=F(`Золото ${Math.floor(g.gold)}`,`Gold ${Math.floor(g.gold)}`)+(g.autoGear?' · '+F(`Снабженец включён · резерв ${g.gearReserve(g.autoGear.reserve)} з.`,`Quartermaster on · reserve ${g.gearReserve(g.autoGear.reserve)} g`):'');

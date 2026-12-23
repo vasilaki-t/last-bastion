@@ -25,3 +25,10 @@ export function huntPotential(route:ExpeditionRouteId,trophies:TitanTrophies,tie
 export function bestHuntRoute(current:ExpeditionRouteId,trophies:TitanTrophies,tier:ContractTier,world:{seals:number;xp:number;frontier?:boolean}){
  return EXPEDITION_ROUTES.map(r=>r.id).filter(id=>routeUnlocked(id,world)).map(id=>({id,...huntPotential(id,trophies,tier)})).sort((a,b)=>b.gain-a.gain||b.earlyGain-a.earlyGain||Number(b.id===current)-Number(a.id===current))[0];
 }
+
+const forecastPlans=new Map<ExpeditionRouteId,ReturnType<typeof titanHuntPlan>>();
+/** The next wave, not the next distant boss; never predicts a regular wave. */
+export function nextTitanEncounter(route:ExpeditionRouteId,currentWave:number):HuntBossId|undefined{
+ let plan=forecastPlans.get(route);if(!plan){plan=titanHuntPlan(route);forecastPlans.set(route,plan);}
+ return plan.encounters.find(e=>e.wave===currentWave+1)?.id;
+}
