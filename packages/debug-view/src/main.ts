@@ -2,7 +2,7 @@ import {storyChallengePlan,type StoryChallengeGoal} from './storyChallenge';
 import {STORY_CAMPAIGN_RECORD_KEY,campaignRecordId,readCampaignRecords,improveCampaignRecord,campaignStageRecords,campaignCleanCount} from './campaignRecords';
 import {storyControlAction,sameStoryAction,type StoryControl,type StoryAction} from './storyControl';
 import {contractFollowup,contractNext,type ContractNext} from './contractGuide';
-import {DefenseReturnIntent,defenseCanReturn,defenseThreat,type DefenseThreat,type DefenseRef} from './emergencyDefense';
+import {DefenseReturnIntent,defenseCanReturn,defenseThreat, finaleWallThreats,type DefenseThreat,type DefenseRef} from './emergencyDefense';
 import {academyTargets,liveAcademyTarget,type AcademyTarget} from './academyTargets';
 import {REGIONAL_TIERS,regionalTier as parseRegionalTier,regionalScaling,type RegionalTier} from './regionalChallengeBalance';
 import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
@@ -2630,8 +2630,20 @@ let bossKey = '';
 let bossAction:{id:number;gen:number;game:Game}|null=null;
 let bossSupportAction:{id:number;gen:number;game:Game}|null=null;
 let finaleActions:({id:number;gen:number;game:Game}|null)[]=[];
+type WallIntent={game:Game;id:number;gen:number};
+let finaleWallShown:WallIntent|null=null,finaleWallPressed:WallIntent|null=null;
+$('finaleIntercept').addEventListener('pointerdown',()=>{finaleWallPressed=finaleWallShown;});
+$('finaleIntercept').addEventListener('pointercancel',()=>{finaleWallPressed=null;});
+$('finaleIntercept').onclick=e=>{
+ const shown=finaleWallShown,pressed=finaleWallPressed,g=game;finaleWallPressed=null;
+ if(!g||!shown||g!==shown.game||!emergencyEnabled(g)||e.detail>0&&(!pressed||pressed.game!==g||pressed.id!==shown.id||pressed.gen!==shown.gen))return;
+ const fresh=finaleWallThreats(g,recentBastionHit(g)?.source)[0];if(!fresh||fresh.id!==shown.id||fresh.gen!==shown.gen)return;
+ shopWant=null;attackBoss(shown);
+};
+$('finaleInterceptTP').onclick=()=>{const g=game;if(g&&finaleWallThreats(g,recentBastionHit(g)?.source).length)quickDefenseReturn(false);};
+
 // The final preparation tray can wrap differently across phones and locales.
-function measureFinaleTray(){const box=$('bossBar');if(!box.hidden&&!$('finalePrep').hidden){const bottom=Math.ceil(box.getBoundingClientRect().bottom)+8;const value=bottom+'px';if(document.body.style.getPropertyValue('--finale-bottom')!==value)document.body.style.setProperty('--finale-bottom',value);}}
+function measureFinaleTray(){const box=$('bossBar');if(!box.hidden&&(!$('finalePrep').hidden||!$('finaleWall').hidden)){const bottom=Math.ceil(box.getBoundingClientRect().bottom)+8;const value=bottom+'px';if(document.body.style.getPropertyValue('--finale-bottom')!==value)document.body.style.setProperty('--finale-bottom',value);}}
 if(typeof ResizeObserver!=='undefined'){const r=new ResizeObserver(measureFinaleTray);r.observe($('bossBar'));}window.addEventListener('resize',measureFinaleTray);
 const finaleButtons=Array.from({length:4},(_,i)=>$('finaleBoss'+(i+1)) as HTMLButtonElement);
 function attackBoss(a:{id:number;gen:number;game:Game}|null){
@@ -2749,7 +2761,7 @@ function bossHud() {
     if(closest>=0)b=closest;
   }
   const el = $('bossBar');
-  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;bossSupportAction=null;finaleActions=[];$('finalePrep').hidden=true;$('bossSupport').hidden=true;el.dataset.brood='false'; return; }
+  if (b < 0 || !g || !w) { if (!el.hidden) el.hidden = true; bossKey = '';bossAction=null;bossSupportAction=null;finaleActions=[];$('finalePrep').hidden=true;$('bossSupport').hidden=true;$('finaleWall').hidden=true;finaleWallShown=null;el.dataset.brood='false'; return; }
   el.hidden = false;
   const def=g.c.enemies[g.enemyTypes[w.type[b]]],name=def?t(def.name):F('Враг','Enemy');
   const waiting=g.waitingBosses.has(b);
@@ -2772,18 +2784,28 @@ function bossHud() {
   const heal=isBoss?g.raidHealingStatus(b):null,showSupport=!!heal?.sources.length;
   const healingSource=heal?.sources[0];
   bossSupportAction=showSupport&&heal!.remaining>0&&healingSource&&canTarget?{id:healingSource.id,gen:healingSource.gen,game:g}:null;
+  const wallThreats=finale&&canTarget&&emergencyEnabled(g)?finaleWallThreats(g,recentBastionHit(g)?.source):[],wallTarget=wallThreats[0],wallTP=!!wallTarget&&!net&&g.playerCount===1&&!g.onFarm()&&g.canReturnScroll();
+  finaleWallShown=wallTarget?{game:g,id:wallTarget.id,gen:wallTarget.gen}:null;
   const heroHealth=Math.floor(100*w.hp[g.heroId]/w.maxHp[g.heroId]),manaHealth=Math.floor(100*g.mana/Math.max(1,g.maxMana()));
   const baseHealth=Math.floor(100*w.hp[g.bastionId]/Math.max(1,w.maxHp[g.bastionId]));
   const repairPrice=g.bastionPrice('repair')??0,repairClose=g.atShop('bastion',true),canPrep=prep&&canTarget;
   const quickPending=finaleQuickPending?.game===g&&g.tick<=finaleQuickPending.until,prepSupply=prep&&g.raidGear&&g.raidSupplyWindow(),gearSignature=prepSupply?[g.equipmentStyle,g.autoGear,g.autoRepair,g.autoBuilderReserve(),g.hero.items,g.hero.backpack,g.hero.itemLevels,g.hero.reforges]:null;
-  const k=JSON.stringify([showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,shownRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const k=JSON.stringify([wallThreats.length,wallTarget?.id,wallTarget?.gen,wallTarget?.reason,wallTP,g.returnScrolls(),showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,shownRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
   el.dataset.brood=String(tactic||showSupport);
   $('bossTactic').hidden=!tactic;
   $('finaleBosses').hidden=!finale?.remaining;
   $('finalePrep').hidden=!prep;if(!prep){finaleQuickQuote=null;$('finaleQuick').hidden=true;}
-  $('bossSupport').hidden=!showSupport;
+  $('bossSupport').hidden=!showSupport;$('finaleWall').hidden=!wallTarget;
+  if(wallTarget){
+   const name=t(g.c.enemies[wallTarget.enemy].name),a=$('finaleIntercept') as HTMLButtonElement,tp=$('finaleInterceptTP') as HTMLButtonElement;
+   $('finaleWallText').textContent=F('Бастион '+baseHealth+'% · угроз у стен '+wallThreats.length,'Bastion '+baseHealth+'% · wall threats '+wallThreats.length);
+   a.textContent=F('Перехват: ','Intercept: ')+name;a.title=F('Переключить обычную атаку на угрозу стенам','Switch normal attack to the wall threat');
+   tp.hidden=!wallTP;tp.disabled=!wallTP;tp.textContent=F('ТП + перехват ×','TP + intercept ×')+g.returnScrolls();
+   measureFinaleTray();
+  }
+
   if(showSupport&&heal){
     const exhausted=heal.remaining<=.01,percent=Math.ceil(100*heal.remaining/Math.max(1,w.maxHp[b]));
     const sourceText=F(`Поддержка: ${heal.sources.length} · резерв ${percent}% ОЗ`,`Support: ${heal.sources.length} · reserve ${percent}% HP`);
@@ -2966,7 +2988,7 @@ $('defendNow').addEventListener('pointercancel',()=>{emergencyPressed=null;});
 $('defendNow').addEventListener('click',e=>{
  const pressed=emergencyPressed;emergencyPressed=null;const a=emergencyTarget,g=game;
  if(!a||!g||g!==a.game||!emergencyEnabled(g))return;
- if(e.detail>0&&pressed&&(pressed.game!==g||pressed.target.id!==a.target.id||pressed.target.gen!==a.target.gen))return;
+ if(e.detail>0&&(!pressed||pressed.game!==g||pressed.target.id!==a.target.id||pressed.target.gen!==a.target.gen))return;
  const fresh=defenseThreat(g,recentBastionHit(g)?.source);if(!fresh||fresh.id!==a.target.id||fresh.gen!==a.target.gen)return;
  groundGuide=null;shopWant=null;sendCmd({t:'attack',target:fresh.id});
 });

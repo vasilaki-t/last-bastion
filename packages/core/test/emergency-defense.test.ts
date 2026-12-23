@@ -58,3 +58,19 @@ it('allows a paid interception teleport from a normal lane, not just the farm, w
  expect(intent.onEvents(g,ev)?.id).toBe(z);expect(g.returnScrolls()).toBe(0);expect(g.inPlaza()).toBe(true);
  expect(intent.begin(g)).toBe(false);
 });
+
+import {finaleWallThreats} from '../../debug-view/src/emergencyDefense';
+it('during portal finale ignores enemies engaged with hero, ranks actual wall attackers and retargets after a kill',()=>{
+ const g=new Game(42,'archer',undefined,{waves:5}),w=g.w,b=g.bastionId,h=g.heroId;g.nextWaveIn=1e6;
+ (g as any).startFinal();
+ const boss=g.finalBossMarkers()[0].id;g.waitingBosses.delete(boss);w.x[boss]=w.x[b]+6;w.y[boss]=w.y[b];w.setTarget(boss,b);w.hp[boss]=w.maxHp[boss]=50000;w.dmg[boss]=500;
+ const add=g.spawnEnemyAt('catapult',w.x[b]+5,w.y[b]);w.setTarget(add,b);w.hp[add]=w.maxHp[add]=500;w.dmg[add]=500;
+ const heroEnemy=g.spawnEnemyAt('raider',w.x[b]+4,w.y[b]);w.setTarget(heroEnemy,h);w.dmg[heroEnemy]=1e8;
+ const waiting=g.finalBossMarkers()[1].id;w.x[waiting]=w.x[b]+2;w.y[waiting]=w.y[b];w.setTarget(waiting,b);
+ g.refreshGrid();const hash=g.stateHash(),rows=finaleWallThreats(g);
+ expect(rows.map(x=>x.id)).toContain(add);expect(rows.map(x=>x.id)).toContain(boss);
+ expect(rows.map(x=>x.id)).not.toContain(heroEnemy);expect(rows.map(x=>x.id)).not.toContain(waiting);
+ expect(rows[0].id).toBe(add);expect(defenseThreat(g)?.id).toBe(add);expect(g.stateHash()).toBe(hash);
+ g.damage(add,1e9,h);expect(finaleWallThreats(g)[0]?.id).toBe(boss);expect(defenseThreat(g)?.id).toBe(boss);
+ w.setTarget(boss,h);expect(finaleWallThreats(g)).toHaveLength(0);
+});

@@ -2,10 +2,31 @@ import {Game,KIND,FLAG} from '@lb/core';
 import {enemyPriority} from './enemyPriority';
 export type DefenseRef={id:number;gen:number};
 export type DefenseThreat=DefenseRef&{reason:'hit'|'siege'|'attacking'|'approaching';enemy:string};
+/** Actual wall attackers during the four-portal finale. A nearby enemy
+ * which is still fighting the hero is not a wall threat. Favor in-range,
+ * quickly removable damage sources before chasing a distant portal boss. */
+export function finaleWallThreats(g:Game,last?:DefenseRef|null):DefenseThreat[]{
+ const w=g.w,b=g.bastionId,h=g.heroId;
+ if(!g.finalBossTotal||g.state!=='playing'||!w.alive[b]||!w.alive[h]||g.academy)return [];
+ const rows:{target:DefenseThreat;priority:number}[]=[];
+ for(let id=0;id<w.n;id++){
+  if(!w.alive[id]||w.kind[id]!==KIND.enemy||w.flags[id]&FLAG.neutral||g.waitingBosses.has(id))continue;
+  const gap=Math.max(0,w.gap(b,id)),range=w.range[id],aimed=w.validTarget(id)===b,recent=last?.id===id&&last.gen===w.gen[id];
+  if(!aimed||gap>Math.max(range+10,8))continue;
+  const inRange=gap<=range+.75,def=g.c.enemies[g.enemyTypes[w.type[id]]],siege=enemyPriority(def,g.enemyRegenAura(id))==='siege';
+  const dps=w.dmg[id]/Math.max(.3,w.atkInt[id]),hp=Math.max(1,w.hp[id]),reach=Math.max(0,w.gap(h,id)-w.range[h]);
+  // Priority is deterministic and read-only: immediate DPS, killability,
+  // distance to hero and recent damage all matter, not portal index.
+  const priority=(inRange?1000:0)+(recent?25:0)+(siege?15:0)+Math.min(300,dps/Math.sqrt(hp)*20)-reach*.5-gap*.2;
+  rows.push({target:{id,gen:w.gen[id],reason:recent?'hit':siege?'siege':inRange?'attacking':'approaching',enemy:g.enemyTypes[w.type[id]]},priority});
+ }
+ return rows.sort((a,b)=>b.priority-a.priority||a.target.id-b.target.id).map(x=>x.target);
+}
 /** Only existing enemies with a live line of attack or imminent approach to the wall. */
 export function defenseThreat(g:Game,last?:DefenseRef|null):DefenseThreat|null{
  const w=g.w,b=g.bastionId,h=g.heroId;
  if(g.state!=='playing'||!w.alive[b]||!w.alive[h]||g.academy)return null;
+ const final=finaleWallThreats(g,last);if(final.length)return final[0];
  let best:DefenseThreat|null=null,score=Infinity;
  for(let id=0;id<w.n;id++){
   if(!w.alive[id]||w.kind[id]!==KIND.enemy||w.flags[id]&FLAG.neutral||g.waitingBosses.has(id))continue;
