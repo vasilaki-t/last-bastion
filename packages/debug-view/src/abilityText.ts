@@ -1,6 +1,6 @@
 // Human-readable ability description built from content data (for long-press tips on touch screens).
 import type { Ability } from '@lb/content';
-import { DRAGON_DEPLOY_RANGE } from '@lb/core';
+import { DRAGON_DEPLOY_RANGE,type Game,type SkillKey } from '@lb/core';
 import {getLocale,t} from './localization';
 
 type Any = Record<string, unknown>;
@@ -70,4 +70,16 @@ export function localizedAbility(a:Ability,level:number):string{
  .replace(/молния по ([\d.]+) целям/g,'lightning hits $1 targets')
  .replace(/регенерация маны/g,'mana regen').replace(/сила заклинаний/g,'spell power').replace(/speed движения/g,'movement speed')
  .replace(/ на ([\d.]+) sec/g,' for $1 sec');
+}
+
+/** Base values are distinct from the hero's live resource/cooldown status. */
+export function combatAbility(g:Game,key:SkillKey):string{
+ const a=g.ability(key)!,rank=g.hero.skills[key]??0,ru=getLocale()==='ru';
+ const base=localizedAbility(a,rank||1);
+ if(!rank||!a.effects)return base;
+ const cd=Number(g.skillCooldown(key).toFixed(1)),remaining=Math.ceil(g.cds[key]),cost=g.manaCost(key);
+ return (ru?'Базовые значения: ':'Base values: ')+base+' '+(ru?'С учётом экипировки и талантов: ':'With gear and talents: ')+
+ (ru?`перезарядка ${cd} с`:`cooldown ${cd}s`)+
+ (remaining>0?(ru?` (осталось ${remaining} с)`:` (${remaining}s remaining)`):'')+
+ (ru?`, мана ${cost}/${Math.floor(g.mana)}.`:`, mana ${cost}/${Math.floor(g.mana)}.`);
 }

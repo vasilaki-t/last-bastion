@@ -86,7 +86,7 @@ import { LATEST_HERO_ART } from './latestHeroArt';
 const HERO_ART: Record<string,string>={...LEGACY_HERO_ART,...LATEST_HERO_ART};
 import { ABILITY_ART } from './abilityArt';
 import { itemIcon } from './itemIcons';
-import { describeAbility,localizedAbility } from './abilityText';
+import { describeAbility,localizedAbility,combatAbility } from './abilityText';
 import {REVIEW_SKILLS,type SkillUsageReview} from '../../core/src/skillReview';
 import {strongestSkillIssue,blockedSkillSummary,previousSkillRun} from './skillCoach';
 import {parseBuildCode,encodeBuildCode,buildCodeBudget,applyBuildCode} from './buildCode';
@@ -599,7 +599,7 @@ function buildSkills() {
     btn.addEventListener('lostpointercapture',e=>end(e,false));
     btn.addEventListener('pointerleave', e => { if (hold && hold.id === e.pointerId && !btn.hasPointerCapture(e.pointerId)) { end(e,false); } });
     btn.addEventListener('contextmenu', e => e.preventDefault());
-    btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = (names[g.ability(k)!.id] ?? '') + ': ' + describeAbility(g.ability(k)!, g.hero.skills[k] || 1)+partyShieldHint(g,k); });
+    btn.addEventListener('mouseenter', () => { const g = game; if (g) btn.title = t(names[g.ability(k)!.id] ?? '') + ': ' + combatAbility(g,k)+partyShieldHint(g,k); });
   }
 }
 const names: Record<string, string> = {saira_arc:'Лунная дуга',saira_parry:'Парирование',saira_step:'Лунный шаг',saira_moon:'Танец луны',alchemist_flask:'Летучая колба',alchemist_corrode:'Разъедающая печать',alchemist_elixir:'Целебный эликсир',alchemist_reaction:'Цепная реакция', vera_pierce:'Прорыв', vera_crossguard:'Путевой щит', vera_stride:'Лёгкий шаг', vera_wake:'Сквозь строй', sokol_pin:'Меткий выстрел', sokol_roll:'Отскок', sokol_angle:'Угол рикошета', sokol_crossfire:'Перекрёстный обстрел', niva_thorn:'Терновый круг', niva_grove:'Целебная роща', niva_bark:'Живая крепь', niva_seal:'Печать корней', ravna_breaker: 'Раскол щитом', ravna_bulwark: 'Несгибаемая стойка', ravna_oath: 'Клятва дозорной', ravna_last_line: 'Последний рубеж', mirra_sparks: 'Скачущая искра', mirra_field: 'Поле разряда', mirra_coil: 'Медная катушка', mirra_thunderhead: 'Грозовой купол', lera_breath: 'Огненное дыхание', lera_drake: 'Дракончик', lera_scales: 'Драконья чешуя', lera_flight: 'Драконья стая', roma_hook: 'Якорный крюк', roma_slam: 'Удар по палубе', roma_vest: 'Тельняшка', roma_mill: 'Якорная мельница', lancer_lunge: 'Выпад', lancer_whirl: 'Вихрь копья', lancer_stance: 'Боевая стойка', lancer_skyspear: 'Небесное копьё', frost_shards: 'Ледяные осколки', frost_ring: 'Морозное кольцо', frost_armor: 'Ледяной щит', frost_blizzard: 'Вьюга', stone_slam: 'Сотрясение', stone_skin: 'Каменная кожа', stone_golem: 'Каменный голем', stone_quake: 'Землетрясение', warrior_smash: 'Удар щитом', warrior_counter: 'Ответный удар', warrior_charge: 'Рывок', warrior_quake: 'Землетрясение', archer_volley: 'Веер стрел', archer_ricochet: 'Рикошет', archer_leap: 'Отскок', archer_rain: 'Ливень стрел', mage_fireball: 'Огненный шар', mage_nova: 'Ледяная нова', mage_blink: 'Скачок', mage_meteor: 'Метеор', assassin_backstab: 'Удар в спину', assassin_mark: 'Метка смерти', assassin_shadowstep: 'Шаг тени', assassin_clones: 'Клоны', paladin_shield: 'Щит веры', paladin_consecrate: 'Освящённая земля', paladin_aura: 'Аура стойкости', paladin_intervention: 'Вмешательство', necro_raise: 'Поднять мёртвых', necro_curse: 'Проклятие', necro_spear: 'Костяное копьё', necro_army: 'Армия мёртвых', berserk_spin: 'Вихрь секир', berserk_blood: 'Жажда крови', berserk_leap: 'Прыжок', berserk_frenzy: 'Неистовство', shaman_chain: 'Цепная молния', shaman_totem: 'Тотем исцеления', shaman_wolves: 'Духи-волки', shaman_storm: 'Грозовой шторм', engineer_turret: 'Турель', engineer_mines: 'Мины', engineer_repair: 'Ремонт', engineer_golem: 'Голем', druid_roots: 'Корни', druid_swarm: 'Рой ос', druid_bear: 'Облик медведя', druid_treant: 'Древесные стражи', huntress_beast: 'Ручной зверь', huntress_net: 'Ловчая сеть', huntress_mark: 'Метка добычи', huntress_pack: 'Стая', chrono_slow: 'Замедление', chrono_rewind: 'Откат', chrono_haste: 'Ускорение', chrono_stop: 'Остановка времени' };
@@ -632,7 +632,7 @@ function showAbilityInfo(k:SkillKey){
     a.effects.some(e=>e.type==='dash')?F(' Нажатие — рывок к выбранному врагу без перелёта.',' Tap closes on your selected enemy without overshooting.'):
     F(' Нажатие выбирает указанную активную цель.',' Tap prefers your selected active target.'):'';
   const landingHint=g.raidAim&&(a.id==='berserk_leap'||a.id==='vera_wake')?F(' Эффект срабатывает в точке приземления.',' Impact occurs at the landing point.'):'';
-  const text=`${names[a.id]??a.id}${lv?` (ур. ${lv})`:' (не изучено)'}: ${describeAbility(a,lv||1)}`+quickHint+landingHint+partyShieldHint(g,k)+
+  const text=`${t(names[a.id]??a.id)}${lv?F(' (ур. '+lv+')',' (rank '+lv+')'):F(' (не изучено)',' (not learned)')}: ${combatAbility(g,k)}`+quickHint+landingHint+partyShieldHint(g,k)+
     (aimed?F(' Перетащи кнопку на поле для прицеливания.',' Drag the button onto the field to aim.'):'');
   if(ABILITY_ART[a.id])tipHtml(`<img class="tai" src="${ABILITY_ART[a.id]}" alt="">${escapeHtml(text)}`,4.5);
   else tip(text,4.5);

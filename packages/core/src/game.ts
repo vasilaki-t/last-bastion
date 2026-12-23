@@ -1813,6 +1813,8 @@ export class Game {
   // ---------- abilities (spec 04 §4: abilities are data + an effect library) ----------
   ability(key: SkillKey): Ability | undefined { return this.hero.def.abilities.find(a => a.key === key); }
   manaCost(key: SkillKey): number { const a = this.ability(key), l = this.hero.skills[key] ?? 0; return a?.mana && l ? a.mana[l - 1] : 0; }
+  /** Cooldown of the next cast, with the current gear and talent bonuses. */
+  skillCooldown(key: SkillKey): number { const a=this.ability(key),level=this.hero.skills[key]??0;return a?.cooldown && level ? a.cooldown[level-1] * (1-this.stats.cdr) * Math.max(0.2,1+talentAbilityMods(this.hero,key).cooldown) : 0; }
   canCast(key: SkillKey): boolean {
     const a = this.ability(key), l = this.hero.skills[key] ?? 0;
     return !!a?.effects && l > 0 && this.cds[key] <= 0 && this.mana >= this.manaCost(key) && this.w.alive[this.heroId] === 1 && this.w.stun[this.heroId] <= 0 && !this.dash;
@@ -1884,7 +1886,7 @@ export class Game {
     if(escape){this.focus=-1;this.focusGen=0;this.heroMoveTo=null;this.bridgeRoute=[];this.anchor=null;w.setTarget(h,-1);this.escapeHoldUntil=this.tick+Math.ceil(1.1/this.dt);}
     this.skillReport.cast(this.cur,key,this.manaCost(key));
     this.mana -= this.manaCost(key);
-    this.cds[key] = a.cooldown![level - 1] * (1 - this.stats.cdr) * Math.max(0.2, 1 + talentAbilityMods(this.hero, key).cooldown);
+    this.cds[key] = this.skillCooldown(key);
     this.facing = { x: dx, y: dy };
     this.events.push({ t: 'cast', key, x, y });if(this.wave>this.chapter.waveOffset)this.feats[this.cur].casts[key]++;
     this.runEffects(a.effects, { a, level, x, y, dx, dy,...(quickTarget!==undefined?{quickTarget}:{}) });

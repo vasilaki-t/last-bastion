@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {expeditionHeroesV5,expeditionHeroesV8} from '@lb/content';
-import {describeAbility,localizedAbility} from '../../debug-view/src/abilityText';
+import {Game} from '../src/index';
+import {describeAbility,localizedAbility,combatAbility} from '../../debug-view/src/abilityText';
 describe('hero skill book',()=>{
  it('shows valid base and maximum descriptions for every skill and every hero in both modes',()=>{
   for(const roster of [expeditionHeroesV5,expeditionHeroesV8])for(const hero of Object.values(roster)){
@@ -15,4 +16,11 @@ describe('hero skill book',()=>{
   expect(describeAbility(a,1)).not.toBe(describeAbility(a,a.maxLevel));
   expect(describeAbility(a,1)).toContain(String(a.mana![0]));
  });
+});
+
+it('shows the same effective cooldown as the next real cast, not the base skillbook value',()=>{
+ const g=new Game(1,'warrior');g.hero.level=60;g.hero.skills.Q=1;g.hero.talents[5]=1;g.syncHero(true);g.mana=g.maxMana();
+ const cd=g.skillCooldown('Q');expect(cd).toBeCloseTo(6.3);expect(combatAbility(g,'Q')).toContain('6.3');
+ expect(g.cast('Q')).toBe(true);expect(g.cds.Q).toBeCloseTo(cd);
+ expect(combatAbility(g,'Q')).toMatch(/remaining|осталось/);
 });
