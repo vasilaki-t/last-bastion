@@ -828,6 +828,7 @@ function handle(ev: GameEvent[]) {
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;
       $('endS').innerHTML = [['Волна', e.wave], ['Уровень', g.hero.level], ['Убито врагов', g.kills], ['Урон героя', Math.round(run.dmg).toLocaleString(displayLocale())], ['Золото', Math.round(run.gold).toLocaleString(displayLocale())], ['Смертей', run.deaths], ['Время', mins + ' мин'], ['Рекорд героя', best], ...(g.partyBond?[[F('Защита союзников','Ally protection'),g.partyProtected(me).toLocaleString(displayLocale())]]:[]), ...(masteryGain ? [['Мастерство героя', '+' + masteryGain]] : []), ...(realmGain ? [['Опыт походов', '+' + realmGain]] : [])].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+      renderBattleReview(g,e.won);
       const next = e.won && !g.expedition && !g.endless && chapters.some(c => c.id === g.chapter.id + 1);
       const nextCh = chapters.find(c => c.id === g.chapter.id + 1), guest = !!net && transport?.me !== hostId();
       $('nextMap').hidden = !next; ($('nextMap') as HTMLButtonElement).disabled = guest;
@@ -866,6 +867,15 @@ function waveHoldText(hold:NonNullable<ReturnType<Game['waveHold']>>){
   return hold.reason==='deploying'?F(`Выход врагов: ещё ${hold.remaining}`,`Deploying: ${hold.remaining} left`):
     hold.reason==='boss'?F(`Зачистить волну босса: ${hold.remaining}`,`Clear boss wave: ${hold.remaining}`):
     F(`Добить ещё ${hold.remaining} врагов`,`Defeat ${hold.remaining} more foes`);
+}
+function renderBattleReview(g:Game,won:boolean){
+ const el=$('endReview'),r=g.battleReview();el.hidden=r.wallDamage<=0&&r.repairCount===0&&r.falls===0;if(el.hidden)return;
+ const num=(x:number)=>Math.round(x).toLocaleString(displayLocale());
+ const def=r.topEnemy?g.c.enemies[r.topEnemy.id]:undefined;
+ const worst=r.worstWave&&r.worstWave>0?String(r.worstWave):F('до первой','before the first');
+ const top=def&&r.topEnemy?F(`Главная угроза: ${t(def.name)} · ${Math.round(100*r.topEnemy.damage/Math.max(1,r.wallDamage))}% урона стенам`,`Main threat: ${t(def.name)} · ${Math.round(100*r.topEnemy.damage/Math.max(1,r.wallDamage))}% of wall damage`):'';
+ const advice=won?F('Сохрани удачную тактику для следующего похода.','Keep the successful tactics for your next expedition.'):def?.siege||def?.buildingsOnly?F('Перехватывай осадных врагов до ворот: открой линии на мини-карте.','Intercept siege enemies before the gate: open lanes on the minimap.'):def?.boss?(g.expedition&&g.finalStage?F('Пробуждай боссов по одному, отходи от красных зон и атакуй в окно уязвимости.','Awaken bosses one at a time, dodge red zones, and attack during openings.'):F('Сосредоточь удары на боссе, избегай его опасных зон.','Focus the boss and avoid its danger zones.')):r.repairCount===0?F('Оставляй золото на ремонт и включи авторемонт в лавке Бастиона.','Reserve gold for repairs and enable auto-repair in the Bastion shop.'):F('Перехватывай следующую волну до ворот и сохраняй запас золота на ремонт.','Intercept the next wave before the gate and keep a repair reserve.');
+ el.innerHTML='<b>'+F('Разбор боя','Battle review')+'</b>'+ (r.wallDamage>0?'<p>'+escapeHtml(F(`Урон по Бастиону: ${num(r.wallDamage)} · самая тяжёлая волна: ${worst} (${num(r.worstWaveDamage)})`,`Bastion damage: ${num(r.wallDamage)} · toughest wave: ${worst} (${num(r.worstWaveDamage)})`))+'</p>':'')+(top?'<p>'+escapeHtml(top)+'</p>':'')+'<p>'+escapeHtml(F(`Ремонтов: ${r.repairCount} (авто: ${r.autoRepairs}) · ${num(r.repairGold)} золота · ${g.playerCount>1?'падений отряда':'падений'}: ${r.falls}`,`Repairs: ${r.repairCount} (auto: ${r.autoRepairs}) · ${num(r.repairGold)} gold · ${g.playerCount>1?'party falls':'falls'}: ${r.falls}`))+'</p><small>'+escapeHtml(advice)+'</small>';
 }
 function targetHeldWave(){
   const g=game;if(!g||paused||shopOpen||g.state!=='playing'||!g.w.alive[g.heroId]||!g.waveHold()||g.nextWaveIn>g.dt*2)return;

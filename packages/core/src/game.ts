@@ -15,6 +15,7 @@ import type { EnemyAbility } from '@lb/content';
 import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
 import {evaluateContract,contractTier,partyContract,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
+import {BattleReview} from './battleReview';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean; autoGear?:AutoGearConfig }
@@ -142,6 +143,8 @@ type BroodState={children:{id:number;gen:number}[];rewarded:number;until:number;
 interface Spawn { at: number; type: number; gate: number; elite: boolean; af?: number; /** a chapter's own boss standing in for this boss slot (its strength) */ bossAs?: number }
 
 export class Game {
+  private readonly review=new BattleReview();
+  battleReview(){return this.review.snapshot();}
   readonly c: Content;
   readonly dt: number;
   readonly w = new World();
@@ -1342,6 +1345,7 @@ export class Game {
     const ward=this.storyWard;
     if(ward?.id===t&&ward.gen===w.gen[t])dealt=Math.min(dealt,Math.max(0,w.hp[t]-ward.hpFloor));
     const lost = Math.min(w.hp[t], dealt);
+    if(t===this.bastionId)this.review.damage(this.wave,source>=0&&w.kind[source]===KIND.enemy?this.enemyTypes[w.type[source]]??null:null,lost);
     w.hp[t] -= dealt;
     this.partyDamage(t,source,lost);
     if(w.hp[t]>0&&lost>0&&source>=0&&w.team[source]===TEAM.defenders&&this.ext[t]?.brood){
@@ -1420,7 +1424,7 @@ export class Game {
       if(this.raidAim){this.delayed=this.delayed.filter(d=>!d.landing);this.escapeHoldUntil=0;}
       if(this.raidRoles){this.skillBuffs={};this.mergeSkillBuffs();}
       this.respawnIn = Math.min(c.combat.respawnCap, c.combat.respawnBase + c.combat.respawnPerLevel * this.hero.level) * 0.6 ** this.boonN('phoenix');
-      this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;
+      this.events.push({ t: 'heroDied', respawnIn: this.respawnIn }); this.waveDeaths++;this.review.fall();
     } else if (w.kind[id] === KIND.bastion) {
       w.alive[id] = 0;
       this.state = 'lost';
@@ -2671,7 +2675,7 @@ export class Game {
     if (price == null) return this.failBuy(what, 'maxed');
     if (u === 'repair' && w.hp[b] >= w.maxHp[b]) return this.failBuy(what, 'full');
     if (!this.pay(what, price)) return false;
-    if (u === 'repair') { this.repairBastion(); return true; }
+    if (u === 'repair') { this.repairBastion(price,false); return true; }
     this.bastionLevels[u]++;
     if (u === 'hp') { const add = cb.hp * cb.upgrades.hp; w.maxHp[b] += add; w.hp[b] += add; }
     if (u === 'armor') w.armor[b] = cb.armor + this.bastionLevels.armor * cb.upgrades.armor;
@@ -2680,7 +2684,7 @@ export class Game {
   }
 
   get repairsThisWave(){return this.repairWave===this.wave?this.repairUses:0;}
-  private repairBastion() {
+  private repairBastion(cost:number,automatic:boolean) {
     if(this.campaignDifficultyRevision){
       if(this.repairWave!==this.wave){this.repairWave=this.wave;this.repairUses=0;}
       this.repairUses++;
@@ -2688,6 +2692,7 @@ export class Game {
     const b = this.bastionId, { w } = this;
     const before=w.hp[b];w.hp[b] = Math.min(w.maxHp[b], w.hp[b] + w.maxHp[b] * this.c.economy.shops.bastion.repairShare);
     this.partyCredit(this.cur,(w.hp[b]-before)*2.5);
+    this.review.repair(cost,w.hp[b]-before,automatic);
   }
   /** Read-only status of the shared repair timer and the active player's buying power. */
   autoRepairStatus() {
@@ -2702,7 +2707,7 @@ export class Game {
       this.view(p);
       if (!this.autoRepair || this.gold < cost) continue;
       this.gold -= cost;
-      this.repairBastion();
+      this.repairBastion(cost,true);
       this.autoRepairAt = this.tick + Math.ceil(AUTO_REPAIR_COOLDOWN / this.dt);
       this.events.push({ t: 'autoRepaired', cost, hp: Math.ceil(100 * w.hp[b] / w.maxHp[b]) });
       break;
