@@ -1,8 +1,8 @@
-import {Game,KIND,FLAG,landAt} from '@lb/core';
+import {Game,KIND,FLAG,landAt,type FrontierFormation} from '@lb/core';
 import {type MapDef} from '@lb/content';
 import {enemyPriority} from './enemyPriority';
 export type LanePoint={x:number;y:number};
-export type LaneRow={index:number;id:string;next:boolean;queued:number;alive:number;bosses:number;siege:number;healers:number;target?:{id:number;gen:number;name:string};intercept?:LanePoint};
+export type LaneRow={index:number;id:string;next:boolean;queued:number;alive:number;bosses:number;siege:number;healers:number;target?:{id:number;gen:number;name:string};intercept?:LanePoint;order?:{formation:FrontierFormation;count:number}};
 /** A dry defensive position around 24 world units from the end of the road.
  * The same authored road is drawn on the map and used by enemy pathing.
  * Selection is read-only; the usual move-to handler handles collision/path. */
@@ -18,8 +18,8 @@ export function laneIntercept(map:MapDef,index:number):LanePoint|undefined{
  return;
 }
 export function laneSnapshot(g:Game):LaneRow[]{
- const forecasts=g.laneForecast(),w=g.w,h=g.heroId,b=g.bastionId;
- const rows=forecasts.map((r,i):LaneRow=>({...r,index:i,alive:0,bosses:0,siege:0,healers:0,intercept:laneIntercept(g.c.map,i)})),scores=rows.map(()=>Infinity);
+ const forecasts=g.laneForecast(),order=g.frontierWaveOrder(),w=g.w,h=g.heroId,b=g.bastionId;
+ const rows=forecasts.map((r,i):LaneRow=>({...r,index:i,alive:0,bosses:0,siege:0,healers:0,intercept:laneIntercept(g.c.map,i),...(order?.gate===i?{order:{formation:order.formation,count:order.count}}:{})})),scores=rows.map(()=>Infinity);
  for(let i=0;i<w.n;i++){
   if(!w.alive[i]||w.kind[i]!==KIND.enemy||w.flags[i]&FLAG.neutral||g.waitingBosses.has(i))continue;
   const lane=w.gate[i],row=rows[lane];if(!row)continue;row.alive++;

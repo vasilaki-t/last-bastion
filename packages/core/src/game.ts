@@ -16,6 +16,7 @@ import {EXPEDITION_WAVES,readExpedition,type ExpeditionRun} from './expedition';
 import {evaluateContract,contractTier,partyContract,PARTY_WAVE_CREDIT,PARTY_BOSS_SHARE,type PartyFacts,type ContractProgress} from './expeditionContracts';
 import {expeditionRouteChapter} from './expeditionRoutes';
 import {BattleReview} from './battleReview';
+import {frontierOrder,frontierGate,type WaveObjective} from './frontierOrders';
 
 /** p: the co-op player who issued it (0 = the first/only player). */
 export interface Carry { heroClass: string; hero: Omit<HeroState, 'def'>; gold: number; bastionDamage?: number; bastion?: Record<string, number>; autoRepair?: boolean; autoGear?:AutoGearConfig }
@@ -67,7 +68,7 @@ export type GameEvent = GameEventBody & { p?: number };
 type GameEventBody =
   | { t: 'boonOffer'; options: string[] } | { t: 'boonPicked'; id: string } | { t: 'thunder'; x: number; y: number; r: number }
   | { t: 'waveCleared'; wave: number }
-  | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string; objective?: 'rush' | 'siege' }
+  | { t: 'waveStarted'; wave: number; gates: string[]; boss?: string; affix?: string; objective?: WaveObjective; frontierGate?:string }
   | { t: 'speed'; v: number }
   | { t: 'attack'; source: number; target: number; ranged: boolean }
   | { t: 'damage'; target: number; amount: number; crit: boolean; source: number }
@@ -854,7 +855,7 @@ export class Game {
       for(const [p,id] of this.heroIds().entries())if(!this.w.alive[id]){mix(p);put(this.w.x[id]);put(this.w.y[id]);put(this.downTime(p));}
       for(const [p,c] of [...this.rescueChannels].sort((a,b)=>a[0]-b[0])){mix(p);mix(c.target);mix(c.end);}
     }
-    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);
+    if(this.raidGear)mix(22122606);if(this.expedition?.soloBalance===1)mix(22122611);if(this.expedition?.soloBalance===2)mix(23122601);if(this.regionalHell)mix(23122602);if(this.expedition?.friendChallenge===1)mix(23122603);if(this.expedition?.frontierOrders===1)mix(23122604);
     if(this.raidRoles){mix(22122605);const states=this.slots.length>1?this.slots.map(o=>o.skillBuffs as Game['skillBuffs']):[this.skillBuffs];for(const buffs of states)for(const k of ['Q','W','E','R'] as SkillKey[]){const b=buffs[k];mix(b?1:0);if(b)for(const v of Object.values(b))put(v);}}
     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
@@ -987,9 +988,15 @@ export class Game {
     return slot === (late ? 4 : 3) && available('hound') ? 'rush'
       : slot === (late ? 2 : 1) && available('catapult') ? 'siege' : undefined;
   }
-  nextWaveObjective(): 'rush' | 'siege' | undefined {
+  frontierWaveOrder(wave=this.wave+1){
+    if(this.state!=='playing'||this.expedition?.frontierOrders!==1||E.isBossWave(wave,this.c.economy)||wave>this.lastWave)return;
+    const order=frontierOrder(this.expedition.route,wave);if(!order||!this.c.enemies[order.enemy]||this.c.enemies[order.enemy].fromWave>wave)return;
+    const gate=frontierGate(this.seed,wave,this.waveOpenGateIndices(wave));if(gate===undefined)return;
+    return {...order,gate,gateId:this.c.map.gates[gate].id};
+  }
+  nextWaveObjective(): WaveObjective | undefined {
     return this.state === 'playing' && (this.endless || this.wave < this.lastWave)
-      ? this.waveObjective(this.wave + 1) : undefined;
+      ? this.frontierWaveOrder()?.formation??this.waveObjective(this.wave + 1) : undefined;
   }
   private waveOpenGateIndices(wave:number):number[]{
     const dirs=[...this.c.waves.directions].reverse().find(d=>wave>=d.fromWave);
@@ -1030,12 +1037,12 @@ export class Game {
     // Keep bosses, unit unlocks and size budgets intact. Stagger the objectives across maps.
     const available = (id: string) => pool.find(e => this.enemyTypes[e.i] === id);
     const hound = available('hound'), siege = available('catapult'), raider = available('raider');
-    const objective = this.waveObjective(w);
+    const order=this.frontierWaveOrder(w),objective = order?.formation??this.waveObjective(w);
     if (!objective && affs.length && w >= ((c.combat as { waveAffixFrom?: number }).waveAffixFrom ?? 5) && !E.isBossWave(w, ec) && this.rng() < ((c.combat as { waveAffixChance?: number }).waveAffixChance ?? 0.4)) af = Math.floor(this.rng() * affs.length);
     const A = af >= 0 ? affs[af] : null;
     const elite = E.isElite(w, ec) || (!!ee && w % ee === 0 && !E.isBossWave(w, ec)) || !!A?.elite, perGate = new Map<number, number>();
-    const pushSpawn = (type: number) => {
-      const gate = open[Math.floor(this.rng() * open.length)];
+    const pushSpawn = (type: number,preferred?:number) => {
+      const drawn = open[Math.floor(this.rng() * open.length)],gate=preferred??drawn;
       const k = perGate.get(gate) ?? 0; perGate.set(gate, k + 1);
       this.queue.push({ at: k * c.combat.spawnStagger, type, gate, elite, af });
     };
@@ -1044,16 +1051,17 @@ export class Game {
       let r = this.rng() * total, pick = pool[0];
       for (const e of pool) { r -= e.d.weight; if (r <= 0) { pick = e; break; } }
       // Replace, never append. The existing cap also applies to the guaranteed siege engine.
-      if (objective === 'rush' && hound && k % 3 === 0) pick = hound;
-      if (objective === 'siege') {
+      if (!order&&objective === 'rush' && hound && k % 3 === 0) pick = hound;
+      if (!order&&objective === 'siege') {
         if (k === 0 && siege) pick = siege;
         else if (k % 4 === 1 && raider) pick = raider;
       }
+      const forced=order&&k<order.count?available(order.enemy):undefined;if(forced)pick=forced;
       if (pick.d.maxPerWave !== undefined) {
         const cap = pick.d.maxPerWave + Math.floor(Math.max(0, w - pick.d.fromWave) / (pick.d.maxGrowEvery ?? 1e9)), had = capped.get(pick.i) ?? 0;
         if (had >= cap) pick = pool[0]; else capped.set(pick.i, had + 1);
       }
-      pushSpawn(pick.i);
+      pushSpawn(pick.i,forced?order?.gate:undefined);
     }
     // Boss waves; in endless mode bosses repeat in a cycle after the last campaign boss.
     const bossWaves = Object.keys(c.waves.bosses).map(Number).sort((a, b) => a - b), last = bossWaves[bossWaves.length - 1];
@@ -1070,7 +1078,7 @@ export class Game {
       if (c.enemies[chosen].boss !== bw) this.queue[this.queue.length - 1].bossAs = bw;
     }
     this.queue.sort((a, b) => a.at - b.at); this.waveSize = this.queue.length; this.refreshTowers();
-    this.events.push({ t: 'waveStarted', wave: w, objective, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id });
+    this.events.push({ t: 'waveStarted', wave: w, objective, gates: open.map(g => c.map.gates[g].id), boss: bossType >= 0 ? this.enemyTypes[bossType] : undefined, affix: A?.id,...(order?{frontierGate:order.gateId}:{}) });
   }
   private spawnEnemy(s: Spawn, home?: { x: number; y: number }) {
     const c = this.c, ec = c.economy, w = this.w, wave = this.wave;

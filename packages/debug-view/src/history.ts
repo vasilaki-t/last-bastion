@@ -11,8 +11,9 @@ export type RunReview={wallDamage:number;worstWave:number|null;worstWaveDamage:n
 export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview };
 type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
-export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false)=>(id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
+export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false)=>(frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
 export function rankDifficultyName(key:string):string {
+  if(key.startsWith('exp16-'))return Object.hasOwn(content.difficulty,key.slice(6))?content.difficulty[key.slice(6)].name+' (тактика v16)':'';
   if(key==='exp15-hell')return content.difficulty.hell.name+' (регион v15)';
   if(key.startsWith('exp14-'))return Object.hasOwn(content.difficulty,key.slice(6))?content.difficulty[key.slice(6)].name+' (соло v14)':'';
   if(key.startsWith('exp12-'))return Object.hasOwn(content.difficulty,key.slice(6))?content.difficulty[key.slice(6)].name+' (соло v12)':'';
@@ -59,9 +60,9 @@ function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
       : (chapters.some(c=>c.id===r.chapter)||(r.chapter===6&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
-    && (!/^exp(?:[2-9]|10|11|12|13|14|15)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
+    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
     && (!/^exp(?:8|9|10|13)-/.test(r.difficulty)||r.mode==='expedition-coop')
-    && (!/^exp(?:11|12|14|15)-/.test(r.difficulty)||r.mode==='expedition')
+    && (!/^exp(?:11|12|14|15|16)-/.test(r.difficulty)||r.mode==='expedition')
     && (r.difficulty!=='exp15-hell'||r.chapter===1||r.chapter===4)
     && (r.protected===undefined||(r.mode==='expedition-coop'&&/^exp(?:9|10|13)-/.test(r.difficulty)&&validInt(r.protected,1e8)))
     && (/^exp(?:10|13)-/.test(r.difficulty)?[2,3,4].includes(r.partySize??0):r.partySize===undefined)
