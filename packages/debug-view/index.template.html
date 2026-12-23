@@ -970,3 +970,15 @@ body:not(.fifthActive) #bossBar{top:max(calc(114px + var(--hud-extra,0px)),var(-
 body:not(.fifthActive):not(.mapExpanded):has(#bossBar:not([hidden])) #mm{inset:var(--boss-hud-bottom,220px) auto auto calc(var(--left,6px) + 52px)!important;translate:none!important}
 body:not(.fifthActive):has(#bossBar:not([hidden])) #tip{top:calc(var(--boss-hud-bottom,250px) + 5px)!important;left:calc(var(--left,6px) + 168px);right:8px;transform:none;max-width:none;width:auto}
 }</style>
+<style>
+/* The guide must never cover Hold/Dodge or let their buttons cover its actions.
+   Reserve the full control stack on portrait phones, and a separate column
+   beside those controls on short landscape screens. */
+@media(pointer:coarse){body:not(.fifthActive) #tut{z-index:7;background:linear-gradient(180deg,#202229,#0e2114)}}
+@media(pointer:coarse) and (min-height:501px){
+ body:not(.fifthActive).noInv :is(#tut,#grow){bottom:calc(var(--row) + 115px)!important;max-height:35dvh;overflow:auto}
+}
+@media(pointer:coarse) and (max-height:500px) and (min-aspect-ratio:4/3){
+ body:not(.fifthActive) :is(#tut,#grow){right:calc(var(--compact-edge) + 84px)!important;width:min(310px,40vw)!important;max-height:38dvh;overflow:auto}
+}
+</style>
