@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { ARENA_HEROES, ARENA_ENEMIES, ARENA_CUPS, arenaCupXp, beginCup, combatStats, MASTERY_UNLOCK, allowed, beginDuel, canAim, duelTurn, freshArena, incoming, purchaseGear, readArena,
-  arenaOwns, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
+  arenaOwns, ARENA_TURN_LIMIT, type ArenaAction, type ArenaHero, type ArenaCupId, type ArenaProgress, type GearId } from '../../debug-view/src/arena';
 
 it('does not spend or change state for illegal moves, and previews the actual enemy turn', () => {
   const p = beginDuel('warrior',freshArena().heroes.warrior);
@@ -237,4 +237,25 @@ for(const id of Object.keys(ARENA_HEROES) as ArenaHero[])it(`${id}: all three sk
   expect(result!.cups?.[cup.id]?.rounds).toBeLessThanOrEqual(cup.limit);
   expect(result!.wins).toBe(p.wins);expect(result!.coins).toBe(p.coins);expect(arenaCupXp(result!)).toBe(cup.xp);
  }
+});
+
+it('records actual ordered turns, retains a bounded history through save and ignores bad optional history',()=>{
+ const state=freshArena();let p=beginDuel('warrior',state.heroes.warrior);
+ const first=p.fight!,a=duelTurn('warrior',p,'advance');
+ expect(first.turns).toBeUndefined();expect(a.fight!.turns).toEqual([{round:1,action:'advance',intent:'advance',before:{hp:first.hp,enemyHp:first.enemyHp,stamina:first.stamina,enemyStamina:first.enemyStamina,gap:4},after:{hp:a.fight!.hp,enemyHp:a.fight!.enemyHp,stamina:a.fight!.stamina,enemyStamina:a.fight!.enemyStamina,gap:2},log:a.fight!.log}]);
+ p=a;for(let i=0;i<20&&p.fight?.status==='active';i++)p=duelTurn('warrior',p,'guard');
+ state.heroes.warrior=p;expect(p.fight!.turns!.length).toBeLessThanOrEqual(ARENA_TURN_LIMIT);
+ expect(readArena(JSON.stringify(state)).heroes.warrior.fight).toEqual(p.fight);
+ const bad=JSON.parse(JSON.stringify(state));bad.heroes.warrior.fight.turns.at(-1).after.hp=999;
+ const read=readArena(JSON.stringify(bad)).heroes.warrior;expect(read.fight?.turns).toBeUndefined();
+ expect(read.fight?.hp).toBe(p.fight?.hp);expect(read.coins).toBe(p.coins);
+ const legacy=freshArena();legacy.heroes.warrior=beginDuel('warrior',legacy.heroes.warrior);
+ const restored=readArena(JSON.stringify(legacy));expect(restored.heroes.warrior.fight?.turns).toBeUndefined();
+ expect(duelTurn('warrior',restored.heroes.warrior,'advance').fight?.turns).toHaveLength(1);
+});
+it('records a real aimed cell only after a legal Lera skill, no reward or invalid turn changes',()=>{
+ const state=freshArena(),p=beginDuel('lera',state.heroes.lera);
+ expect(duelTurn('lera',p,'skill',99)).toBe(p);
+ const a=duelTurn('lera',p,'skill',3);expect(a.fight?.turns?.[0]).toMatchObject({action:'skill',cell:3,round:1});expect(a.coins).toBe(p.coins);
+ state.heroes.lera=a;expect(readArena(JSON.stringify(state)).heroes.lera.fight).toEqual(a.fight);
 });

@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {content} from '@lb/content';
 import {BACKUP_FORMAT,BACKUP_KEYS,applyBackup,exportBackup,planBackup,readBackup,type BackupStore} from '../../debug-view/src/profileBackup';
 import {PROFILE_KEY,freshProfile,awardCampaign,awardStory,readProfile,journeyProgress} from '../../debug-view/src/mastery';
-import {ARENA_KEY,freshArena,beginDuel,readArena} from '../../debug-view/src/arena';
+import {ARENA_KEY,freshArena,beginDuel,duelTurn,readArena} from '../../debug-view/src/arena';
 import {EXPEDITION_KEY,emptyExpedition,awardExpedition,heroBuild,parseExpedition,changeStat} from '../../debug-view/src/expeditionProfile';
 import {ACADEMY_KEY,ACADEMY_V2_KEY,ACADEMY_OLD_KEY,academyCheckpoint} from '../../debug-view/src/academy';
 import {FIFTH_KEY,FifthBattle} from '../../debug-view/src/fifthStrike';
@@ -165,4 +165,15 @@ describe('portable friendly and practice history',()=>{
   const source=new Mem(),target=new Mem();source.put(FRIENDLY_HISTORY_KEY,[friend]);source.put(PRACTICE_HISTORY_KEY,[practice]);target.fail=PRACTICE_HISTORY_KEY;
   const plan=planBackup(target,exportBackup(source,1).backup);expect(applyBackup(target,plan)).toBe('failed');expect(target.getItem(FRIENDLY_HISTORY_KEY)).toBeNull();expect(target.getItem(PRACTICE_HISTORY_KEY)).toBeNull();
  });
+});
+
+it('preserves a real arena turn history on another device without duplicating currency or overwriting an active local duel',()=>{
+ const a=new Mem(),b=new Mem(),remote=freshArena();
+ remote.heroes.warrior=duelTurn('warrior',beginDuel('warrior',remote.heroes.warrior),'advance');a.put(ARENA_KEY,remote);
+ const backup=readBackup(JSON.stringify(exportBackup(a,5).backup))!;
+ expect(applyBackup(b,planBackup(b,backup))).toBe('ok');
+ const restored=readArena(b.getItem(ARENA_KEY));expect(restored.heroes.warrior.fight?.turns).toEqual(remote.heroes.warrior.fight?.turns);
+ expect(restored.heroes.warrior.coins).toBe(150);expect(planBackup(b,backup).changes).toEqual([]);
+ const local=freshArena();local.heroes.warrior=duelTurn('warrior',beginDuel('warrior',local.heroes.warrior),'guard');b.put(ARENA_KEY,local);
+ expect(applyBackup(b,planBackup(b,backup))).toBe('ok');expect(readArena(b.getItem(ARENA_KEY)).heroes.warrior.fight?.turns?.[0].action).toBe('guard');
 });
