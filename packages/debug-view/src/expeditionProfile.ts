@@ -12,17 +12,27 @@ export type HeroFeatMedals=Partial<Record<'signature'|'counter',ContractTier>>;
 export const featMedals=(raw:unknown):HeroFeatMedals=>{const out:HeroFeatMedals={};if(raw&&typeof raw==='object')for(const k of ['signature','counter'] as const){const v=(raw as Record<string,unknown>)[k];if(v===1||v===2||v===3||v===4)out[k]=v;}return out;};
 export const heroFeatMastery=(h:ExpeditionHero)=>20*((h.feats?.signature??0)+(h.feats?.counter??0));
 export type ExpeditionHero={xp:number; bonus:ExpeditionBonus; claims:Record<string,number>; medals?:ContractMedals; routes?:RouteRecords; style?:EquipmentStyle;feats?:HeroFeatMedals};
-export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>};
+export type ExpeditionProfile={version:1; heroes:Partial<Record<string,ExpeditionHero>>; codex?:string[]};
 export const emptyExpedition=():ExpeditionProfile=>({version:1,heroes:{}});
 export const heroBuild=(p:ExpeditionProfile,id:string):ExpeditionHero=>Object.prototype.hasOwnProperty.call(p.heroes,id)?p.heroes[id]!:{xp:0,bonus:emptyBonus(),claims:{}};
 export const points=(xp:number)=>ASCENT.filter(n=>n<=xp).length;
 export const freePoints=(h:ExpeditionHero)=>points(h.xp)-STAT_KEYS.reduce((n,k)=>n+h.bonus[k],0);
 
+// Global enemy encyclopedia is monotonic, independent of any hero's combat stats.
+export function readCodex(raw:unknown):string[]{
+ if(!Array.isArray(raw))return [];
+ const ids=new Set(raw.slice(0,500).filter(x=>typeof x==='string'&&Object.hasOwn(content.enemies,x)));
+ return Object.keys(content.enemies).filter(id=>ids.has(id));
+}
+export function awardCodex(p:ExpeditionProfile,defeated:readonly string[]):ExpeditionProfile{
+ const ids=readCodex([...(p.codex??[]),...defeated]);if(ids.length===(p.codex?.length??0))return p;
+ return {...p,codex:ids};
+}
 export function parseExpedition(text:string|null):ExpeditionProfile|null {
   if(!text||text.length>800_000)return null;
   try{
     const x=JSON.parse(text);if(x?.version!==1||!x.heroes||typeof x.heroes!=='object'||Array.isArray(x.heroes))return null;
-    const p=emptyExpedition();
+    const p=emptyExpedition();const discoveries=readCodex(x.codex);if(discoveries.length)p.codex=discoveries;
     for(const id of names) {
       const h=x.heroes[id];if(!h||!Number.isInteger(h.xp)||h.xp<0||h.xp>MAX_XP)continue;
       const claims:Record<string,number>={};
@@ -37,7 +47,7 @@ export function parseExpedition(text:string|null):ExpeditionProfile|null {
 }
 
 function withHero(p:ExpeditionProfile,id:string,h:ExpeditionHero):ExpeditionProfile {
-  return {version:1,heroes:{...p.heroes,[id]:h}};
+  return {...p,heroes:{...p.heroes,[id]:h}};
 }
 export function changeEquipmentStyle(p:ExpeditionProfile,id:string,style:EquipmentStyle){
  if(!names.includes(id)||!readEquipmentStyle(style))return p;
@@ -76,7 +86,7 @@ export function mergeExpedition(a:ExpeditionProfile,b:ExpeditionProfile):Expedit
     const feats:HeroFeatMedals={};for(const key of ['signature','counter'] as const){const n=Math.max(src.feats?.[key]??0,own.feats?.[key]??0);if(n)feats[key]=n as ContractTier;}
     out=withHero(out,id,{...(src.xp>own.xp?src:own),claims:Object.fromEntries(Object.entries(claims).slice(-MAX_RUNS)),...(contractSeals(medals)?{medals}:{}),...(Object.keys(routes).length?{routes}:{}),...((own.style??src.style)?{style:own.style??src.style}:{}),...(Object.keys(feats).length?{feats}:{})});
   }
-  return out;
+  return awardCodex(out,b.codex??[]);
 }
 
 // A contract earns permanent seals only when beating a hero's existing best tier.

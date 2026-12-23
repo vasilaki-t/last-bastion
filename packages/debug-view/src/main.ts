@@ -31,7 +31,8 @@ import { installTacticSchool } from './tacticSchoolView';
 import { installFriendlyDuel } from './friendlyDuelView';
 import { installArena } from './arenaView';
 import { fitsStoryRole, pickQuickBuy, pickStoryCrossShop, pickStoryWornUpgrade, nextQuickBuy, pickLoadoutBuy, type QuickBuyChoice } from './quickBuy';
-import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery } from './expeditionProfile';
+import { EXPEDITION_KEY, ASCENT, emptyExpedition, heroBuild, points, freePoints, parseExpedition, changeStat, changeEquipmentStyle, awardExpedition, awardContract, awardRouteVictory,realmWorldProgress,mergeExpedition,awardHeroFeats,heroFeatMastery,awardCodex } from './expeditionProfile';
+import {codexEntries,codexRole,codexAdvice} from './enemyCodex';
 import { ARENA_KEY, ARENA_HEROES, ARENA_CUPS, MASTERY_UNLOCK, readArena } from './arena';
 import { PROFILE_KEY, CHAPTER_XP, MILESTONES, STORY_CHAPTER_ENDS, STORY_CHAPTER_XP, ACADEMY_BOSS_XP, awardStory, awardCampaign, readProfile, mastery,journeyProgress,type JourneySources } from './mastery';
 import { chapters, content, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, expeditionCurvePressure, regionalHellCurve, expeditionGroupFactors, expeditionDifficulty, story, farm, academyCourtPalette, legacyDifficulty, WIN_TARGET, DIFFICULTY_IDS, type MapDef } from '@lb/content';
@@ -714,6 +715,7 @@ let bastionAlarm: { game: Game; until: number; from: number | null } | null = nu
 const recentBastionHit = (g: Game) => g.state === 'playing' && bastionAlarm?.game === g && performance.now() < bastionAlarm.until ? bastionAlarm : null;
 function handle(ev: GameEvent[]) {
   const g = game!;
+  noteCodexDefeats(g,ev);
   let raised = 0;
   const income=waveCash(ev),started=ev.some(e=>e.t==='waveStarted');
   for (const e of ev) {
@@ -2855,6 +2857,23 @@ menuAction('cfg2','gear','Настройки','Графика, звук и иг�
 
 // ---------- persistent heroes, separate from ordinary campaigns ----------
 function loadExpedition(){return parseExpedition(store().getItem(EXPEDITION_KEY))??emptyExpedition();}
+let codexKnown=new Set<string>(),codexFilter='boss';
+function noteCodexDefeats(g:Game,ev:GameEvent[]){
+ if(!g.expedition||g.expedition.friendChallenge===1)return;
+ const ids=ev.filter((e):e is Extract<GameEvent,{t:'death'}>=>e.t==='death'&&e.kind===KIND.enemy&&Object.hasOwn(content.enemies,e.type)&&!codexKnown.has(e.type)).map(e=>e.type);
+ if(!ids.length)return;const p=loadExpedition(),next=awardCodex(p,ids);if(next===p||writeExpedition(next)){for(const id of next.codex??[])codexKnown.add(id);}
+}
+function renderEnemyCodex(p=loadExpedition()){
+ const entries=codexEntries(),known=new Set(p.codex??[]),local=(c:{ru:string;en:string})=>F(c.ru,c.en);codexKnown=known;
+ T('realmCodexTitle',F('Бестиарий','Bestiary')+' · '+known.size+'/'+entries.length);
+ const filters=[['boss',F('Боссы','Bosses')],['all',F('Все','All')],['missing',F('Не побеждены','Not defeated')]];
+ T('realmCodexIntro',F('Тактические подсказки доступны заранее. Победив новый вид врагов в походе, ты навсегда отмечаешь его в бестиарии. Без усиления характеристик.','Tactical notes are available up front. Defeat a new enemy type in an expedition to permanently mark it. No combat stat boosts.'));
+ Hh('realmCodexFilter',filters.map(([k,v])=>'<button type="button" data-codex="'+k+'" aria-pressed="'+(k===codexFilter)+'">'+v+'</button>').join(''));
+ if(!($('realmCodex') as HTMLDetailsElement).open)return;
+ Hh('realmCodexList',entries.filter(([id,d])=>codexFilter==='all'||codexFilter==='boss'&&!!d.boss||codexFilter==='missing'&&!known.has(id)).map(([id,d])=>'<article data-known="'+known.has(id)+'"><h4>'+escapeHtml(t(d.name))+' · '+(known.has(id)?F('✓ Побеждён','✓ Defeated'):F('Не побеждён','Not defeated'))+'</h4><small>'+escapeHtml(local(codexRole(d))+F(' · базовая броня ',' · base armor ')+d.armor+(d.boss?'':F(' · с волны ',' · from wave ')+d.fromWave))+'</small>'+codexAdvice(d).map(a=>'<p>'+escapeHtml(local(a))+'</p>').join('')+'</article>').join('')||'<p>'+F('Все враги побеждены!','All enemy types defeated!')+'</p>');
+}
+$('realmCodex').addEventListener('toggle',()=>{if(($('realmCodex') as HTMLDetailsElement).open)renderEnemyCodex();});
+$('realmCodexFilter').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-codex]');if(b){codexFilter=b.dataset.codex!;renderEnemyCodex();}});
 function writeExpedition(p:ReturnType<typeof loadExpedition>){
   try{store().setItem(EXPEDITION_KEY,JSON.stringify(p));if(!$('start').hidden)renderMastery();return true;}catch{return false;}
 }
@@ -3104,7 +3123,7 @@ function renderRealm(){
   previewStats.push([F('ОЗ','HP'),Math.round(estimate.hp).toString()],[F('Броня','Armor'),Math.round(estimate.armor).toString()]);
   const metrics='<small>'+(paths.length?F('Базовый комплект, уровень 1:','Starter set, level 1:'):F('Полный комплект, уровень 1:','Full set, level 1:'))+' '+previewStats.map(([label,value])=>label+' '+value).join(' · ')+'</small>';
   $('realmLoadouts').innerHTML=`<b>${F('Сборка героя','Hero loadout')}</b><div role="group">${EQUIPMENT_STYLES.map(s=>`<button type="button" data-profile-style="${s}" aria-pressed="${style===s}">${equipmentStyleName(s)}</button>`).join('')}</div><small>${equipmentStyleDetail(style,hero.primary)}</small>${metrics}<details><summary>${(paths.length?F('Стартовые предметы','Starter gear'):F('Предметы первого региона','First region gear'))} · ${gear.length}/9${paths.length?' · '+gear.reduce((n,i)=>n+(i.price??0),0)+' '+F('з.','g'):''}</summary><div class="profileGear">${gear.map(i=>`<span title="${escapeHtml(t(i.name))}">${itemIcon(i.id,i.tier)}<small>${escapeHtml(t(i.name))}</small></span>`).join('')}</div>${paths.length?'<small>'+F('Каждый предмет превращается в следующий ранг без потери остальных слотов.','Each item upgrades to the next tier without consuming the other slots.')+'</small>':''}</details><small>${F('Выбор меняет план покупок, а не характеристики сам по себе. Можно сменить в магазине.','This changes purchase goals, not stats by itself. Change it at the shop.')}</small>`;
-  renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderRealmWorld();renderGrandJourney();
+  renderEnemyCodex(p);renderHeroFeatPreview(realmHero.value);renderRealmContracts();renderRealmWorld();renderGrandJourney();
 }
 // A local, linked campaign of actual expedition victories. Normal runs never
 // advance a journey unless their exact saved run id was bound to its next stage.
