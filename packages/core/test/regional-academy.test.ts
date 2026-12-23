@@ -1,0 +1,21 @@
+import {expect,it} from 'vitest';
+import {content,expeditionHeroesV6} from '@lb/content';
+import {ACADEMY_HEROES,ACADEMY_LIMIT} from '../../debug-view/src/academy';
+import {FifthBattle} from '../../debug-view/src/fifthStrike';
+import {REGIONAL_BOSSES,regionalCheckpoint,regionalId,regionalWin,regionalRecords,REGIONAL_ACADEMY_KEY,REGIONAL_TRIAL_STATS} from '../../debug-view/src/regionalAcademy';
+it('all 176 regional trials use the exact eight bosses, legal gear and current heroes, independent of old academy',()=>{
+ for(const hero of ACADEMY_HEROES)for(const boss of REGIONAL_BOSSES){const b=new FifthBattle(regionalCheckpoint(hero,boss),true,true,undefined,boss),g=b.g,id=b.boss!.id;expect(g.enemyTypes[g.w.type[id]]).toBe(boss);expect(g.hero.def).toEqual(expeditionHeroesV6[hero]);expect(g.raidTactics).toBe(true);expect(g.hero.level).toBe(12);expect(g.hero.items.length).toBe(5);expect(g.c.map.shops).toHaveLength(0);expect(g.w.gold[id]).toBe(0);expect(g.w.xp[id]).toBe(0);expect(g.w.maxHp[id]).toBe(REGIONAL_TRIAL_STATS[boss].hp);expect(content.enemies[boss].boss).toBeTruthy();g.damage(id,1e9,g.heroId);expect(b.update()).toBe('won');expect(b.nextCheckpoint()).toBeNull();}
+});
+it('uses actual marked strike, one life, and separate record, no story rewards',()=>{
+ const b=new FifthBattle(regionalCheckpoint('druid','storm_regent'),true,true,undefined,'storm_regent'),g=b.g,w=g.w,h=g.heroId,id=b.boss!.id;w.hp[h]=w.maxHp[h]=1e6;w.dmg[h]=0;w.speed[id]=0;w.range[id]=.01;g.refreshGrid();
+ let mark;for(let n=0;n<650&&!mark;n++){g.step();mark=g.raidBossStatus(id)?.warnings.find(a=>a.type==='marked_strike');}expect(mark).toBeTruthy();
+ g.damage(h,1e9,id);expect(b.update()).toBe('lost');
+ const records=regionalWin({},'druid','storm_regent',1000)!;expect(regionalWin(records,'druid','storm_regent',1001)).toBeNull();expect(regionalRecords(JSON.stringify({version:1,best:{...records,'nope:storm_regent':1,'druid:fake':1}}))).toEqual(records);expect(records[regionalId('druid','storm_regent')]).toBe(1000);
+});
+it('portable scores merge faster results without affecting titan or classic trials',async()=>{
+ const {exportBackup,readBackup,planBackup,applyBackup}=await import('../../debug-view/src/profileBackup');
+ class Mem{m=new Map<string,string>();getItem(k:string){return this.m.get(k)??null;}setItem(k:string,v:string){this.m.set(k,v);}removeItem(k:string){this.m.delete(k);}}
+ const a=new Mem(),b=new Mem(),id=regionalId('druid','storm_regent'),other=regionalId('warrior','guardian');
+ a.setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:{[id]:1000,[other]:3000}}));b.setItem(REGIONAL_ACADEMY_KEY,JSON.stringify({version:1,best:{[id]:800}}));
+ const backup=readBackup(JSON.stringify(exportBackup(a,1).backup))!;expect(applyBackup(b,planBackup(b,backup))).toBe('ok');expect(regionalRecords(b.getItem(REGIONAL_ACADEMY_KEY))).toEqual({[id]:800,[other]:3000});
+});
