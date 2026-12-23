@@ -2313,6 +2313,7 @@ $('returnScroll').onclick = ()=>{
  quickReturn();
 };
 $('farmTP').onclick = quickReturn;
+$('farmExpand').onclick=()=>{if(game&&!$('farmStatus').hidden&&settings.inv){settings.inv=false;saveSettings();applyPanels();}};
 function quickDefenseReturn(fromFarm:boolean){
  const g=game;
  if(!g||net||g.onFarm()!==fromFarm||!emergencyEnabled(g)||!$('settings').hidden||!$('storyOv').hidden||!defenseCanReturn(g,recentBastionHit(g)?.source))return;
@@ -3261,6 +3262,8 @@ function hud() {
   const repair=g.autoRepairStatus(),charges=g.returnScrolls(),cd=Math.max(0,Math.ceil(g.itemCds[RETURN_SCROLL]??0));
   const returning=!!g.returnAt,channel=Math.max(0,(g.returnAt-g.tick)*g.dt).toFixed(1);
   const farmStatus = $('farmStatus');
+  const compactFarm=matchMedia('(max-width:360px) and (min-height:501px) and (max-height:650px)').matches&&settings.inv;
+  $('farmExpand').hidden=!compactFarm;T('farmExpand',F('Управление фермой','Farm controls'));
   farmStatus.hidden = !farmVisible || !farming;
   const defendTP=$('farmDefendTP') as HTMLButtonElement;
   const returnThreat=!net&&!farmStatus.hidden&&g.canReturnScroll()&&emergencyEnabled(g)?defenseThreat(g,recentBastionHit(g)?.source):null;
