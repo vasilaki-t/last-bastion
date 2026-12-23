@@ -4200,7 +4200,7 @@ let fifthLastReplay:FifthCheckpoint|null=null;
 let fifthPrimarySaved=false,fifthCampaignRecorded=false,fifthCampaignBest=false;
 let fifthPracticeRetry:FifthCheckpoint|null=null;
 let fifthPracticeFell=false;
-let fifthMemory=readFifth(store().getItem(FIFTH_KEY)), fifthNotice='',fifthStorageLimited=!canPersistRun();
+let fifthExpectedActive=store().getItem(FIFTH_KEY),fifthMemory=readFifth(fifthExpectedActive), fifthNotice='',fifthStorageLimited=!canPersistRun(),fifthStorageConflict=false;
 const profileFile=$('profileImport') as HTMLInputElement;
 const profileStatus=(ru:string,en:string)=>$('profileBackupStatus').textContent=F(ru,en);
 $('profileExport').onclick=()=>{
@@ -4242,7 +4242,7 @@ profileFile.onchange=async()=>{
       else profileStatus('Не удалось сохранить копию. Старые данные восстановлены.','Could not save the backup. Previous data restored.');
       return;
     }
-    if(plan.story==='restored'){fifthMemory=readFifth(storage.getItem(FIFTH_KEY));refreshStoryLaunch();}
+    if(plan.story==='restored'){fifthExpectedActive=storage.getItem(FIFTH_KEY);fifthMemory=readFifth(fifthExpectedActive);fifthStorageConflict=false;refreshStoryLaunch();}
     historyMemory=readHistory(storage.getItem(HISTORY_KEY));reloadLocalRecords();renderRecords();renderMastery();showResume();refreshStoryLaunch();
     if(transport&&lobbyExpedition){lobbyReady=false;lobbyPublish();}
     profileStatus(`Профиль восстановлен: ${plan.changes.length} разделов. Старые результаты не потеряны.`,`Profile restored: ${plan.changes.length} sections. Past results preserved.`);
@@ -4277,7 +4277,7 @@ function renderQuickStart(){
     const name=document.createElement('b');name.textContent=t(content.heroes[hero].name);const role=document.createElement('small');role.textContent=F(ru,en);
     b.append(img,name,role);b.onclick=()=>{
       const previous=fifthMemory??readFifth(store().getItem(FIFTH_KEY));
-      if(previous){fifthMemory=previous;refreshStoryLaunch();openFifth();return;}
+      if(previous){if(!fifthMemory)fifthExpectedActive=store().getItem(FIFTH_KEY);fifthMemory=previous;refreshStoryLaunch();openFifth();return;}
       const p:FifthCheckpoint={version:1,guided:true,hero,stage:0,seed:Math.floor(Math.random()*1e9),smith:false,healer:false};
       fifthReplayReturn=null;rememberFifth(p);runFifth(p);
     };
@@ -4310,7 +4310,10 @@ function refreshStoryLaunch(){
 refreshStoryLaunch();
 function rememberFifth(p:FifthCheckpoint|null){
   const previous=fifthMemory;
-  const saved=persistStorySelection(store(),previous,p);
+  const storage=store();
+  fifthStorageConflict=storage.getItem(FIFTH_KEY)!==fifthExpectedActive;
+  const saved=persistStorySelection(storage,previous,p,fifthExpectedActive);
+  if(saved)fifthExpectedActive=p?JSON.stringify(p):null;
   if(!saved&&!p){fifthNotice=F('Не удалось сбросить историю. Сохранение оставлено.','Could not reset the story. Save kept.');return false;}
   fifthMemory=p;
   fifthStorageLimited=!canPersistRun()||!saved;
@@ -4323,11 +4326,13 @@ function selectStoryHero(hero:string){
   if(fifthMemory?.hero===hero){openFifth();return;}
   const next=storyForHero(store(),hero)??{version:1,guided:true,hero,seed:Math.floor(Math.random()*1e9),stage:0,smith:false,healer:false} satisfies FifthCheckpoint;
   // A failed switch must not leave the old hero's only in-memory checkpoint behind.
-  if(!persistStorySelection(store(),fifthMemory,next)){
+  const storage=store();
+  fifthStorageConflict=storage.getItem(FIFTH_KEY)!==fifthExpectedActive;
+  if(!persistStorySelection(storage,fifthMemory,next,fifthExpectedActive)){
     fifthNotice=F('Не удалось сохранить смену героя. Текущий герой не изменён.','Could not save hero switch. Current hero is unchanged.');
     openFifth();return;
   }
-  fifthMemory=next;fifthStorageLimited=!canPersistRun();fifthNotice='';fifthLastReplay=null;fifthPracticeRetry=null;
+  fifthExpectedActive=JSON.stringify(next);fifthMemory=next;fifthStorageConflict=false;fifthStorageLimited=!canPersistRun();fifthNotice='';fifthLastReplay=null;fifthPracticeRetry=null;
   storyMastery(next,true);refreshStoryLaunch();openFifth();
 }
 function renderStoryRoster(p:FifthCheckpoint|null){
@@ -4713,7 +4718,7 @@ function openFifth(){
     $('fifthJournalList').before(replayHint);
   }
   renderReplayFollowups();
-  $('fifthStatus').textContent=(fifthNotice||(!fifthStorageLimited?F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.'):'') )+(fifthStorageLimited?F(' Прогресс только в этой вкладке. Не закрывайте её.',' Progress lasts only in this tab. Do not close it.'):'');
+  $('fifthStatus').textContent=(fifthNotice||(!fifthStorageLimited?F('Контрольная точка сохраняется между этапами.','A checkpoint is saved between stages.'):'') )+(fifthStorageLimited?(fifthStorageConflict?F(' Другая вкладка изменила сохранение. Её прогресс не перезаписан. Перезагрузите игру, чтобы открыть сохранённую версию.',' Another tab changed the save. Its progress is safe. Reload to open the saved version.'):F(' Прогресс только в этой вкладке. Не закрывайте её.',' Progress lasts only in this tab. Do not close it.')):'');
   $('fifthPick').hidden=!!p;
   $('fifthRouteLabel').hidden=!!p?.sunken||!(pickRoute||choice);
   $('fifthRoutePrompt').textContent=choice?fifthText(choice.prompt):F('Маршрут каравана','Caravan route');
@@ -4945,7 +4950,7 @@ prepButton.addEventListener('click',e=>{
 });
 function renderFifthHud(b:FifthBattle){
   $('fifthStorageWarning').hidden=!fifthStorageLimited||b.practice||detachedStoryStage!==null;
-  T('fifthStorageWarning',F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
+  T('fifthStorageWarning',fifthStorageConflict?F('Сохранение в другой вкладке. Перезагрузите игру.','Save changed in another tab. Reload the game.'):F('Прогресс только в этой вкладке.','Progress lasts only in this tab.'));
   const stage=b.checkpoint.stage;
   const m=b.mission;
   T('fifthStage',detachedStoryStage!==null?F('Повтор · ','Replay · ')+fifthName(detachedStoryStage):b.practice?(b.regionalBoss?F('Региональный босс: ','Regional boss: ')+F(regionalName(b.regionalBoss).ru,regionalName(b.regionalBoss).en)+' · '+regionalTierLabel(b.regionalTier):b.titanBoss?(activeGauntletFight?F(`Марафон ${activeGauntletFight.cleared+1}/5: `,`Gauntlet ${activeGauntletFight.cleared+1}/5: `):F('Испытание титана: ','Titan trial: '))+t(HUNT_BOSS_NAMES[b.titanBoss].ru):b.practiceBoss==='siege_breaker'?F('Тренировка: Осадный сокрушитель','Practice: Siege Breaker'):b.practiceBoss==='rift_lord'?F('Тренировка: Владыка разлома','Practice: Rift Lord'):F('Тренировка: Ледяной титан','Practice: Frost Titan')):b.checkpoint.sunken?fifthText(SUNKEN_NAME):fifthName(stage));

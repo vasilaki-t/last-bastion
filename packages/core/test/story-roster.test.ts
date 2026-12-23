@@ -42,3 +42,21 @@ it('does not shadow an inactive local campaign with an imported same-hero active
   expect(planBackup(local,backup).changes).toEqual([]);
  }
 });
+
+it('rejects a stale campaign advance or reset after another tab saves a new stage',()=>{
+ const s=new Mem(),old=academyCheckpoint('mage',3),advance={...old,seed:old.seed+1},stale={...old,seed:old.seed+2};
+ expect(persistStorySelection(s,null,old,null)).toBe(true);
+ const expected=s.getItem(FIFTH_KEY);
+ expect(persistStorySelection(s,old,advance,expected)).toBe(true);
+ const roster=s.getItem(STORY_ROSTER_KEY),active=s.getItem(FIFTH_KEY);
+ expect(persistStorySelection(s,old,stale,expected)).toBe(false);
+ expect(persistStorySelection(s,old,null,expected)).toBe(false);
+ expect(s.getItem(FIFTH_KEY)).toBe(active);expect(s.getItem(STORY_ROSTER_KEY)).toBe(roster);
+ expect(storyForHero(s,'mage')).toEqual(advance);
+});
+it('never poisons the campaign archive with invalid stage data',()=>{
+ const s=new Mem(),old=academyCheckpoint('warrior',3);expect(persistStorySelection(s,null,old)).toBe(true);
+ const active=s.getItem(FIFTH_KEY),roster=s.getItem(STORY_ROSTER_KEY);
+ expect(persistStorySelection(s,old,{...old,carry:undefined},active)).toBe(false);
+ expect(s.getItem(FIFTH_KEY)).toBe(active);expect(s.getItem(STORY_ROSTER_KEY)).toBe(roster);
+});

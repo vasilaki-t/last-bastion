@@ -23,9 +23,13 @@ export function rosterWithActive(roster:StoryRoster,active:FifthCheckpoint|null)
  return active?{version:1,heroes:{...roster.heroes,[active.hero]:active}}:roster;
 }
 /** Write both keys together, without discarding a hero on a failed second write. */
-export function persistStorySelection(s:Store,previous:FifthCheckpoint|null,next:FifthCheckpoint|null):boolean{
+export function persistStorySelection(s:Store,previous:FifthCheckpoint|null,next:FifthCheckpoint|null,expectedActive?:string|null):boolean{
  let oldRoster:string|null,oldActive:string|null;
  try{oldRoster=s.getItem(STORY_ROSTER_KEY);oldActive=s.getItem(FIFTH_KEY);}catch{return false;}
+ // A stale tab must never overwrite an entry written by another tab.
+ if(expectedActive!==undefined&&oldActive!==expectedActive)return false;
+ if(next&&!readFifth(JSON.stringify(next)))return false;
+ if(previous&&!readFifth(JSON.stringify(previous)))return false;
  const parsed=readStoryRoster(oldRoster);if(!parsed)return false;
  const roster=rosterWithActive(parsed,previous);
  if(next)roster.heroes[next.hero]=next;else if(previous)delete roster.heroes[previous.hero];
