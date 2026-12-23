@@ -88,3 +88,11 @@ export function expeditionGroupPressure(base:DifficultyDef,difficulty:string,wav
  * equally over-scaled bosses. The order is chosen by the player, not the hero. */
 export const EXPEDITION_FINAL_STAGES=[{hp:.62,damage:.68},{hp:.83,damage:.85},{hp:1,damage:1},{hp:1.18,damage:1.13}] as const;
 export const EXPEDITION_FINAL_BASTION_DAMAGE=.72;
+
+// Alchemist-specific fixed late-wave pressure for new solo records only.
+// The first 3 waves and Hell remain identical to the previous version.
+export function alchemistSoloPressure(p:{enemyHp:number;enemyDmg:number},difficulty:string,wave:number){
+ const peak=(difficulty==='easy'||difficulty==='hard') ? .025 : difficulty==='normal' ? .06 : 0;
+ const k=1+peak*Math.min(1,Math.max(0,(wave-3)/7));
+ return {enemyHp:p.enemyHp*k,enemyDmg:p.enemyDmg*k};
+}
