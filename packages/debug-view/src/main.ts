@@ -20,6 +20,7 @@ import {GUILD_PATROL_KEY,GUILD_PATROL_LEGS,readGuildPatrol,startGuildPatrol,bind
 import {recommendGuildTeam,guildHeroReadiness} from './guildPatrolPlan';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
+import {HeroTempo} from './heroTempo';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
@@ -542,7 +543,7 @@ function showAbilityInfo(k:SkillKey){
   else tip(text,4.5);
 }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
-$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } bastionTempo.dismiss();speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
+$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } bastionTempo.dismiss();heroTempo.dismiss();speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
@@ -630,7 +631,7 @@ $('settings').addEventListener('click', e => {
   if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
   if (grp === 'setV') settings.vib = v === '1';
   if (grp === 'setStory') settings.story = v === '1';
-  if(grp==='setTempo'){settings.smartSpeed=v==='1';bastionTempo.reset();}
+  if(grp==='setTempo'){settings.smartSpeed=v==='1';bastionTempo.reset();heroTempo.reset();}
   if (grp === 'setN') settings.nums = v === '1';
   if (grp === 'setP') { settings.perf = v === '1'; perfReset(); }
   saveSettings(); renderSettings();
@@ -780,12 +781,13 @@ const ENEMY_AB_TIP: Record<string, string> = {
   leap: 'Гончая прыгает на героя издалека', harden: 'Латник поднял стену щитов: броня выше на 3 с', enrage: 'Раненый налётчик в ярости: бьёт быстрее',
   spit: 'Болт арбалетчика замедляет героя', heal_allies: 'Знахарь лечит врагов — бейте его первым', fireball: 'Колдун бросает огонь в героя или Бастион', explode: 'Подрывник взрывается у Бастиона — перехватывайте',
 };
-const bastionDamageWindow=new BastionDamageWindow(),bastionTempo=new BastionTempo();
+const bastionDamageWindow=new BastionDamageWindow(),bastionTempo=new BastionTempo(),heroTempo=new HeroTempo();
 function protectTempo(g:Game){
  const w=g.w,b=g.bastionId,solo=!net&&g.playerCount===1&&!g.c.map.trainingArena&&fifth?.g!==g;
  const danger=bastionTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,health:w.hp[b],maxHealth:w.maxHp[b],damage:solo&&(bastionTempo.watching||w.hp[b]<=w.maxHp[b]*.55)?bastionDamageWindow.total(g,g.tick,g.dt):0,speed});
- if(!danger)return false;
- speed=1;$('spd').textContent='×1';tip(F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'),5);
+ const h=g.heroId,heroDanger=heroTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,alive:!!w.alive[h],health:w.hp[h],maxHealth:w.maxHp[h],speed:danger?1:speed});
+ if(!danger&&!heroDanger)return false;
+ speed=1;$('spd').textContent='×1';tip(danger?F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'):F('Скорость снижена до ×1: герой ранен. Можно отступить к фонтану.','Speed reduced to ×1: hero wounded. Retreat to fountain if needed.'),5);
  return true;
 }
 let bastionAlarm: { game: Game; until: number; from: number | null } | null = null;
@@ -2881,6 +2883,8 @@ function hud() {
   T('lvl', String(g.hero.level));
   Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);
   const retreat=heroRetreatState(g),retreatButton=$('heroRetreat') as HTMLButtonElement;
+  const heroSlowed=heroTempo.active&&speed===1&&!net&&settings.smartSpeed===true;
+  $('spd').classList.toggle('hero-tempo',heroSlowed);const tempoLabel=heroSlowed?F('Скорость снижена: герой ранен. Нажми, чтобы ускорить.','Speed reduced: hero wounded. Select to accelerate.'):F('Скорость игры','Game speed');if($('spd').title!==tempoLabel){$('spd').title=tempoLabel;$('spd').setAttribute('aria-label',tempoLabel);}
   $('heroHpBar').classList.toggle('critical',!!w.alive[h]&&retreat.ratio<=.40);
   retreatButton.hidden=!retreat.show;retreatButton.disabled=retreat.at;retreatButton.classList.toggle('healing',retreat.at);
   if(retreat.show){T('heroRetreat',retreat.at?F('Лечение','Healing'):F('К фонтану','To fountain'));const label=retreat.at?F('Фонтан восстанавливает здоровье и ману','Fountain restores health and mana'):F('Отступить пешком к фонтану. Не тратит свиток, не гарантирует безопасность.','Retreat on foot to the fountain. No scroll used; not guaranteed safe.');if(retreatButton.title!==label){retreatButton.title=label;retreatButton.setAttribute('aria-label',label);}}
