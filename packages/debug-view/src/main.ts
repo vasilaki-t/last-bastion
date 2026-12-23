@@ -36,6 +36,7 @@ import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {HeroTempo} from './heroTempo';
 import {AttackTempo,overlappingWarning} from './attackTempo';
+import {OpeningTempo} from './openingTempo';
 import {restoreCombatFocus,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
@@ -592,12 +593,12 @@ function showAbilityInfo(k:SkillKey){
   else tip(text,4.5);
 }
 $('wave').onclick = () => sendCmd({ t: 'callWave' });
-$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } bastionTempo.dismiss();heroTempo.dismiss();attackTempo.dismiss();speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
+$('spd').onclick = () => { if (net && game) { sendCmd({ t: 'speed', v: game.speed >= 3 ? 1 : game.speed + 1 }); return; } bastionTempo.dismiss();heroTempo.dismiss();attackTempo.dismiss();openingTempo.dismiss();speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('spd').textContent = '×' + speed; };
 function setZoom(z: number) { zoom = Math.max(0.3, Math.min(2.5, z)); if (r3d) { r3d.zoom = zoom; r3d.resize(); } }
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25);
 $('view').onclick = () => setView(!view3d);
 // ---------- settings (remembered on this device) ----------
-const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false, smartSpeed:true };
+const settings = { q: 'auto' as 'auto' | 'low' | 'mid' | 'high', vib: true, nums: true, story: true, inv: !matchMedia('(pointer:coarse)').matches, mm: true, perf: false, smartSpeed:true,slowOpening:false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lb_settings') ?? '{}')); } catch { /* defaults */ }
 let autoTrainPreference=false,autoTrainGame:Game|null=null,autoTrainTick=-1;
 try{autoTrainPreference=store().getItem(AUTO_TRAIN_KEY)==='1';}catch{}
@@ -635,7 +636,7 @@ function renderSettings() {
   $('sgMana').hidden=!autoManaAllowed(game);$('sgMana').textContent=autoManaPreference?F('Автозелья: вкл','Auto potions: on'):F('Автозелья: выкл','Auto potions: off');$('sgMana').setAttribute('aria-pressed',String(autoManaPreference));
   $('sgBoon').hidden=!autoBoonAllowed(game);$('sgBoon').textContent=autoBoonPreference?F('Автовыбор даров: вкл','Auto boons: on'):F('Автовыбор даров: выкл','Auto boons: off');$('sgBoon').setAttribute('aria-pressed',String(autoBoonPreference));
   $('sgTrain').hidden=!autoTrainAllowed(game);$('sgTrain').textContent=autoTrainPreference?F('Автоумения: вкл','Auto skills: on'):F('Автоумения: выкл','Auto skills: off');$('sgTrain').setAttribute('aria-pressed',String(autoTrainPreference));
-  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0');mark('setTempo',settings.smartSpeed===true?'1':'0'); renderStoryLog();
+  mark('setQ', settings.q); mark('setS', isMuted() ? '0' : '1'); mark('setV', settings.vib ? '1' : '0'); mark('setN', settings.nums ? '1' : '0'); mark('setP', settings.perf ? '1' : '0'); mark('setStory', settings.story ? '1' : '0');mark('setTempo',settings.smartSpeed===true?'1':'0');mark('setOpeningTempo',settings.slowOpening===true?'1':'0'); renderStoryLog();
 }
 let pausedBySettings = false;
 $('cfg').onclick = () => { renderSettings(); $('settings').hidden = false; if (game && !paused) { pausedBySettings = true; paused = true; setAudioPaused(true); } };
@@ -703,6 +704,7 @@ $('settings').addEventListener('click', e => {
   if (grp === 'setS') { unlockAudio(); setMuted(v === '0'); }
   if (grp === 'setV') settings.vib = v === '1';
   if (grp === 'setStory') settings.story = v === '1';
+  if(grp==='setOpeningTempo')settings.slowOpening=v==='1';
   if(grp==='setTempo'){settings.smartSpeed=v==='1';bastionTempo.reset();heroTempo.reset();attackTempo.reset();}
   if (grp === 'setN') settings.nums = v === '1';
   if (grp === 'setP') { settings.perf = v === '1'; perfReset(); }
@@ -874,13 +876,23 @@ const ENEMY_AB_TIP: Record<string, string> = {
   leap: 'Гончая прыгает на героя издалека', harden: 'Латник поднял стену щитов: броня выше на 3 с', enrage: 'Раненый налётчик в ярости: бьёт быстрее',
   spit: 'Болт арбалетчика замедляет героя', heal_allies: 'Знахарь лечит врагов — бейте его первым', fireball: 'Колдун бросает огонь в героя или Бастион', explode: 'Подрывник взрывается у Бастиона — перехватывайте',
 };
-const bastionDamageWindow=new BastionDamageWindow(),bastionTempo=new BastionTempo(),heroTempo=new HeroTempo(),attackTempo=new AttackTempo();
+const bastionDamageWindow=new BastionDamageWindow(),bastionTempo=new BastionTempo(),heroTempo=new HeroTempo(),attackTempo=new AttackTempo(),openingTempo=new OpeningTempo();
 function protectTempo(g:Game){
  const w=g.w,b=g.bastionId,solo=!net&&g.playerCount===1&&!g.c.map.trainingArena&&fifth?.g!==g;
  const danger=bastionTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,health:w.hp[b],maxHealth:w.maxHp[b],damage:solo&&(bastionTempo.watching||w.hp[b]<=w.maxHp[b]*.55)?bastionDamageWindow.total(g,g.tick,g.dt):0,speed});
  const h=g.heroId,heroDanger=heroTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,alive:!!w.alive[h],health:w.hp[h],maxHealth:w.maxHp[h],speed:danger?1:speed});
- const attackDanger=attackTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,alive:!!w.alive[h],danger:solo&&settings.smartSpeed===true&&!!w.alive[h]&&dodgeWarning(g),tick:g.tick,dt:g.dt,speed:danger||heroDanger?1:speed});
- if(!danger&&!heroDanger&&!attackDanger)return false;
+ const threat=solo&&settings.smartSpeed===true&&!!w.alive[h]&&dodgeWarning(g);
+ const attackDanger=attackTempo.sample(g,{enabled:settings.smartSpeed===true,playing:g.state==='playing',solo,alive:!!w.alive[h],danger:threat,tick:g.tick,dt:g.dt,speed:danger||heroDanger?1:speed});
+ const openingEnabled=settings.slowOpening===true&&solo&&!!g.expedition&&!g.expedition.friendChallenge;
+ let currentOpening=false;
+ if(openingEnabled&&w.alive[h])for(let id=0;id<w.n;id++)if(w.alive[id]&&(w.flags[id]&FLAG.boss)&&!g.waitingBosses.has(id)&&w.gap(h,id)<=12&&(g.raidBossStatus(id)?.opening??0)>0){currentOpening=true;break;}
+ const unsafe=!!(danger||heroDanger||attackDanger||settings.smartSpeed===true&&(threat||w.hp[h]<=w.maxHp[h]*.4||w.hp[b]<=w.maxHp[b]*.4||bastionTempo.active||heroTempo.active||attackTempo.active));
+ const choice=openingTempo.sample(g,{enabled:openingEnabled,playing:g.state==='playing',solo,alive:!!w.alive[h],opening:currentOpening,danger:unsafe,speed});
+ if(!danger&&!heroDanger&&!attackDanger){
+  if(!choice)return false;speed=choice.speed;$('spd').textContent='×'+speed;
+  if(choice.kind==='slow')tip(F('Окно уязвимости: ×1, атакуй сейчас. Затем скорость восстановится.','Vulnerability window: ×1, attack now. Speed restores afterward.'),2.3);
+  return true;
+ }
  speed=1;$('spd').textContent='×1';tip(danger?F('Скорость снижена до ×1: Бастион под угрозой. Нажмите его здоровье, чтобы перейти к ремонту.','Speed reduced to ×1: Bastion is in danger. Select its health to approach repairs.'):heroDanger?F('Скорость снижена до ×1: герой ранен. Можно отступить к фонтану.','Speed reduced to ×1: hero wounded. Retreat to fountain if needed.'):F('Скорость ×1: герой в зоне удара! Выйди из круга или сделай уворот.','Speed ×1: hero in attack zone! Move out of the circle or dodge.'),5);
  return true;
 }
@@ -2857,7 +2869,7 @@ function bossHud() {
   const baseHealth=Math.floor(100*w.hp[g.bastionId]/Math.max(1,w.maxHp[g.bastionId]));
   const repairPrice=g.bastionPrice('repair')??0,repairClose=g.atShop('bastion',true),canPrep=prep&&canTarget;
   const quickPending=finaleQuickPending?.game===g&&g.tick<=finaleQuickPending.until,prepSupply=prep&&g.raidGear&&g.raidSupplyWindow(),gearSignature=prepSupply?[g.equipmentStyle,g.autoGear,g.autoRepair,g.autoBuilderReserve(),g.hero.items,g.hero.backpack,g.hero.itemLevels,g.hero.reforges]:null;
-  const k=JSON.stringify([wallThreats.length,wallTarget?.id,wallTarget?.gen,wallTarget?.reason,wallTP,g.returnScrolls(),showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,shownRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,paused,!!shopOpen]);
+  const k=JSON.stringify([wallThreats.length,wallTarget?.id,wallTarget?.gen,wallTarget?.reason,wallTP,g.returnScrolls(),showSupport,heal&&Math.ceil(heal.remaining),heal?.sources.map(s=>[s.id,s.gen,s.aura]),heal?.regenPerSecond,prep,heroHealth,manaHealth,baseHealth,repairPrice,repairClose,canPrep,prepSupply,quickPending,gearSignature,g.gold,nextRank,shownRank,finale?.cleanupCount,finale?.rows.map(r=>[r.id,r.gen,r.alive,r.waiting,Math.ceil(r.distance),r.id===focus]),canTarget,b,w.gen[b],name,max,Math.ceil(hp),waiting,ward,focus===b,role,number,displayLocale(),brood?.alive,brood?.cap,broodSeconds,brood?.needed,warning?.type,warningSeconds,exposed,shield?.rear,shieldSeconds,openingTempo.active,paused,!!shopOpen]);
   if (k === bossKey) return; bossKey = k;
   el.dataset.ward=String(ward);
   el.dataset.brood=String(tactic||showSupport);
@@ -2922,7 +2934,7 @@ function bossHud() {
     $('bossTactic').dataset.raid=warning?'danger':exposed?'open':shield?'shield':'';
     const text=warning?F(`УДАР ${warningSeconds.toFixed(1)} с · выйдите из красной зоны`,`STRIKE ${warningSeconds.toFixed(1)}s · leave the red area`):
       broodSeconds>0?F(`ПРИЗЫВ ${broodSeconds.toFixed(1)} с · нанеси ${brood!.needed} урона`,`SUMMON ${broodSeconds.toFixed(1)}s · deal ${brood!.needed} damage`):
-      exposed?F(`БОСС ОТКРЫТ ${exposed.toFixed(1)} с · +25% урона героев`,`BOSS EXPOSED ${exposed.toFixed(1)}s · +25% hero damage`):
+      exposed?F(`БОСС ОТКРЫТ ${exposed.toFixed(1)} с · +25% урона героев`,`BOSS EXPOSED ${exposed.toFixed(1)}s · +25% hero damage`)+(openingTempo.active?F(' · ×1 временно',' · ×1 temporary'):''):
       shield?shield.rear?F('За щитом: атакуй, броня не защищает с тыла.','Behind the shield: attack from the rear.'):F(`Щит ${shieldSeconds.toFixed(1)} с · обойди в зелёный сектор`,`Shield ${shieldSeconds.toFixed(1)}s · flank into the green sector`):
       brood?F(`Свита ${brood.alive}/${brood.cap} · прерывай призыв ударами или оглушением`,`Brood ${brood.alive}/${brood.cap} · interrupt with attacks or stun`):
       finale?.cleanupCount?(finale.betweenCleanup?F(`Сначала свита: ${finale.cleanupCount}`,`Clear adds first: ${finale.cleanupCount}`):F(`Боссы побеждены · осталось врагов: ${finale.cleanupCount}`,`Bosses defeated · remaining enemies: ${finale.cleanupCount}`)):
@@ -3240,7 +3252,7 @@ function hud() {
   Wd('hpb', w.hp[h] / w.maxHp[h]); T('hpt', w.alive[h] ? `${Math.ceil(w.hp[h])} / ${Math.ceil(w.maxHp[h])}` : `Возрождение ${Math.ceil(g.respawnIn)} с`);
   const retreat=heroRetreatState(g),retreatButton=$('heroRetreat') as HTMLButtonElement;
   const attackSlowed=attackTempo.active&&speed===1&&!net&&settings.smartSpeed===true,heroSlowed=(heroTempo.active||attackSlowed)&&speed===1&&!net&&settings.smartSpeed===true;
-  $('spd').classList.toggle('hero-tempo',heroSlowed);const tempoLabel=attackSlowed?F('Скорость снижена: опасная зона. Нажми, чтобы ускорить.','Speed reduced: attack zone. Select to accelerate.'):heroSlowed?F('Скорость снижена: герой ранен. Нажми, чтобы ускорить.','Speed reduced: hero wounded. Select to accelerate.'):F('Скорость игры','Game speed');if($('spd').title!==tempoLabel){$('spd').title=tempoLabel;$('spd').setAttribute('aria-label',tempoLabel);}
+  $('spd').classList.toggle('hero-tempo',heroSlowed);const tempoLabel=openingTempo.active?F('Окно уязвимости: временно ×1','Vulnerability window: temporarily ×1'):attackSlowed?F('Скорость снижена: опасная зона. Нажми, чтобы ускорить.','Speed reduced: attack zone. Select to accelerate.'):heroSlowed?F('Скорость снижена: герой ранен. Нажми, чтобы ускорить.','Speed reduced: hero wounded. Select to accelerate.'):F('Скорость игры','Game speed');if($('spd').title!==tempoLabel){$('spd').title=tempoLabel;$('spd').setAttribute('aria-label',tempoLabel);}
   $('heroHpBar').classList.toggle('critical',!!w.alive[h]&&retreat.ratio<=.40);
   retreatHintGame=retreat.show?g:null;if(retreat.show)retreatLastVisible=performance.now();
   retreatButton.hidden=!retreat.show;retreatButton.disabled=retreat.at;retreatButton.classList.toggle('healing',retreat.at);
