@@ -1,3 +1,4 @@
+import {bossPracticeTarget,type BossPracticeTarget} from './bossPractice';
 import {REGIONAL_ACADEMY_KEY,REGIONAL_BOSSES,regionalBoss,regionalId,regionalName,regionalCheckpoint,regionalRecords,regionalWin,type RegionalBoss,type RegionalRecords} from './regionalAcademy';
 import {PREP_KEY,manualPrep,recommendedPrep,readPrep,prepStyle,prepCommands,type ExpeditionPrep} from './expeditionPrep';
 import {GRAND_KEY,GRAND_LEGS,emptyGrand,grandHero,grandChoices,grandContract,grandDifficulty,readGrand,startGrand,bindGrand,advanceGrand,grandRecord,grandResultFromGame,preferredGrand} from './grandJourney';
@@ -335,9 +336,11 @@ function renderJournal(){
     const contract=r.contract?' <small class="journalContract">'+escapeHtml(contractName(r.contract.id)+' · '+(r.contract.completed?F('выполнен','completed'):F('не выполнен','not completed')))+ '</small>':'';
     const review=r.review,fmt=(v:number)=>v.toLocaleString(displayLocale());
     const threat=review?.topEnemy?codexRoster[review.topEnemy.id]:undefined;
+    const soloRow=r.mode==='solo'||r.mode==='endless'||r.mode==='expedition';
+    const nextPractice=soloRow&&review?.lastFall?.player===0?bossPracticeTarget(r.hero,review.lastFall.enemy):null;
     const lastFall=review?.lastFall?fallReviewText(review.lastFall,!!r.partySize||r.mode==='coop'||r.mode==='coop-endless'||r.mode==='expedition-coop'):'';
     const waveText=review?.worstWave===0?F('до первой','before the first'):String(review?.worstWave??'—');
-    const reviewHtml=review?'<details class="journalReview"><summary>'+escapeHtml(F('Разбор боя','Battle review')+(review.wallDamage>0?F(' · урон по стенам '+fmt(review.wallDamage),' · wall damage '+fmt(review.wallDamage)):''))+'</summary>'+(review.wallDamage>0?'<small>'+escapeHtml(F('Самая тяжёлая волна: ','Toughest wave: ')+waveText+' · '+fmt(review.worstWaveDamage))+'</small>':'')+(threat&&review.topEnemy?'<small>'+escapeHtml(F('Главная угроза: ','Main threat: ')+t(threat.name)+' · '+fmt(review.topEnemy.damage))+'</small>':'')+'<small>'+escapeHtml(F(`Ремонтов: ${review.repairCount} (авто: ${review.autoRepairs}) · ${fmt(review.repairGold)} золота`,`Repairs: ${review.repairCount} (auto: ${review.autoRepairs}) · ${fmt(review.repairGold)} gold`))+'</small><small>'+escapeHtml(F(`Восстановлено: ${fmt(review.repairHp)} HP · падений: ${review.falls}`,`Restored: ${fmt(review.repairHp)} HP · falls: ${review.falls}`))+'</small>'+(lastFall?'<small>'+escapeHtml(lastFall)+'</small>':'')+'</details>':'';
+    const reviewHtml=review?'<details class="journalReview"><summary>'+escapeHtml(F('Разбор боя','Battle review')+(review.wallDamage>0?F(' · урон по стенам '+fmt(review.wallDamage),' · wall damage '+fmt(review.wallDamage)):''))+'</summary>'+(review.wallDamage>0?'<small>'+escapeHtml(F('Самая тяжёлая волна: ','Toughest wave: ')+waveText+' · '+fmt(review.worstWaveDamage))+'</small>':'')+(threat&&review.topEnemy?'<small>'+escapeHtml(F('Главная угроза: ','Main threat: ')+t(threat.name)+' · '+fmt(review.topEnemy.damage))+'</small>':'')+'<small>'+escapeHtml(F(`Ремонтов: ${review.repairCount} (авто: ${review.autoRepairs}) · ${fmt(review.repairGold)} золота`,`Repairs: ${review.repairCount} (auto: ${review.autoRepairs}) · ${fmt(review.repairGold)} gold`))+'</small><small>'+escapeHtml(F(`Восстановлено: ${fmt(review.repairHp)} HP · падений: ${review.falls}`,`Restored: ${fmt(review.repairHp)} HP · falls: ${review.falls}`))+'</small>'+(lastFall?'<small>'+escapeHtml(lastFall)+'</small>':'')+practicePrompt(nextPractice)+'</details>':'';
     return '<div class="journalRow '+(r.won?'won':'')+'"><b>'+(rankMode?(i+1)+'. ':'')+name+'</b><span class="journalScore">'+score+(r.won?' ★':'')+'</span><small>'+modeNames[r.mode]+' · '+location+(difficulty?' · '+difficulty:'')+(r.partySize?F(' · Отряд ',' · Party ')+r.partySize:'')+'</small><small class="journalScore">'+new Date(r.at).toLocaleDateString(displayLocale())+'</small>'+contract+defense+reviewHtml+'</div>';
   }).join(''):'<p class="legend">Здесь пока нет завершённых боёв в этой категории. Первый результат появится после игры.</p>';
 }
@@ -1000,14 +1003,34 @@ function fallReviewText(f:{wave:number;player:number;enemy:string|null},party:bo
  const source=enemy?t(enemy.name):F('источник не определён','source unknown');
  return F('Последнее падение: ','Last fall: ')+who+F('волна ','wave ')+f.wave+' · '+source;
 }
+function practicePrompt(target:BossPracticeTarget|null){
+ if(!target)return '';
+ const def=codexRoster[target.boss],advice=codexAdvice(def)[1]??codexAdvice(def)[0];
+ const hint=F(advice.ru,advice.en);
+ return '<div class="practicePrompt"><small>'+escapeHtml(hint)+'</small><button type="button" data-boss-training="'+target.boss+'" data-training-hero="'+target.hero+'">'+escapeHtml(F('Тренировка: ','Practice: ')+t(def.name))+'</button><small>'+escapeHtml(F('Отдельная арена; сохранения похода не меняются.','Separate arena; expedition saves are unchanged.'))+'</small></div>';
+}
+function launchReviewPractice(target:BossPracticeTarget){
+ academyNotice='';renderAcademy();academyPicker.value=target.hero;
+ $('academyOv').hidden=true;$('start').inert=false;
+ if(target.kind==='regional')runFifth(regionalCheckpoint(target.hero,target.boss),true,null,true,undefined,undefined,target.boss);
+ else runFifth(titanCheckpoint(target.hero,target.boss),true,null,true,target.boss);
+}
+for(const id of ['endReview','journalRows'])$(id).addEventListener('click',e=>{
+ const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-boss-training]');if(!button)return;
+ const target=bossPracticeTarget(button.dataset.trainingHero,button.dataset.bossTraining);if(!target)return;
+ if(id==='journalRows'){if($('journal').hidden)return;journalClose();}
+ else if(!game||game.state==='playing'||$('end').hidden||net)return;
+ launchReviewPractice(target);
+});
 function renderBattleReview(g:Game,won:boolean){
  const el=$('endReview'),r=g.battleReview();el.hidden=r.wallDamage<=0&&r.repairCount===0&&r.falls===0;if(el.hidden)return;
  const num=(x:number)=>Math.round(x).toLocaleString(displayLocale());
+ const practice=!net&&!won&&r.lastFall&&r.lastFall.player<g.playerCount?bossPracticeTarget(g.heroClassOf(r.lastFall.player),r.lastFall.enemy):null;
  const def=r.topEnemy?g.c.enemies[r.topEnemy.id]:undefined;
  const worst=r.worstWave&&r.worstWave>0?String(r.worstWave):F('до первой','before the first');
  const top=def&&r.topEnemy?F(`Главная угроза: ${t(def.name)} · ${Math.round(100*r.topEnemy.damage/Math.max(1,r.wallDamage))}% урона стенам`,`Main threat: ${t(def.name)} · ${Math.round(100*r.topEnemy.damage/Math.max(1,r.wallDamage))}% of wall damage`):'';
  const advice=won?F('Сохрани удачную тактику для следующего похода.','Keep the successful tactics for your next expedition.'):def?.siege||def?.buildingsOnly?F('Перехватывай осадных врагов до ворот: открой линии на мини-карте.','Intercept siege enemies before the gate: open lanes on the minimap.'):def?.boss?(g.expedition&&g.finalStage?F('Пробуждай боссов по одному, отходи от красных зон и атакуй в окно уязвимости.','Awaken bosses one at a time, dodge red zones, and attack during openings.'):F('Сосредоточь удары на боссе, избегай его опасных зон.','Focus the boss and avoid its danger zones.')):r.repairCount===0?F('Оставляй золото на ремонт и включи авторемонт в лавке Бастиона.','Reserve gold for repairs and enable auto-repair in the Bastion shop.'):F('Перехватывай следующую волну до ворот и сохраняй запас золота на ремонт.','Intercept the next wave before the gate and keep a repair reserve.');
- el.innerHTML='<b>'+F('Разбор боя','Battle review')+'</b>'+ (r.wallDamage>0?'<p>'+escapeHtml(F(`Урон по Бастиону: ${num(r.wallDamage)} · самая тяжёлая волна: ${worst} (${num(r.worstWaveDamage)})`,`Bastion damage: ${num(r.wallDamage)} · toughest wave: ${worst} (${num(r.worstWaveDamage)})`))+'</p>':'')+(top?'<p>'+escapeHtml(top)+'</p>':'')+'<p>'+escapeHtml(F(`Ремонтов: ${r.repairCount} (авто: ${r.autoRepairs}) · ${num(r.repairGold)} золота · ${g.playerCount>1?'падений отряда':'падений'}: ${r.falls}`,`Repairs: ${r.repairCount} (auto: ${r.autoRepairs}) · ${num(r.repairGold)} gold · ${g.playerCount>1?'party falls':'falls'}: ${r.falls}`))+'</p>'+(r.lastFall?'<p class="lastFallReview">'+escapeHtml(fallReviewText(r.lastFall,g.playerCount>1))+'</p>':'')+'<small>'+escapeHtml(advice)+'</small>';
+ el.innerHTML='<b>'+F('Разбор боя','Battle review')+'</b>'+ (r.wallDamage>0?'<p>'+escapeHtml(F(`Урон по Бастиону: ${num(r.wallDamage)} · самая тяжёлая волна: ${worst} (${num(r.worstWaveDamage)})`,`Bastion damage: ${num(r.wallDamage)} · toughest wave: ${worst} (${num(r.worstWaveDamage)})`))+'</p>':'')+(top?'<p>'+escapeHtml(top)+'</p>':'')+'<p>'+escapeHtml(F(`Ремонтов: ${r.repairCount} (авто: ${r.autoRepairs}) · ${num(r.repairGold)} золота · ${g.playerCount>1?'падений отряда':'падений'}: ${r.falls}`,`Repairs: ${r.repairCount} (auto: ${r.autoRepairs}) · ${num(r.repairGold)} gold · ${g.playerCount>1?'party falls':'falls'}: ${r.falls}`))+'</p>'+(r.lastFall?'<p class="lastFallReview">'+escapeHtml(fallReviewText(r.lastFall,g.playerCount>1))+'</p>':'')+'<small>'+escapeHtml(advice)+'</small>'+practicePrompt(practice);
 }
 function targetHeldWave(){
   const g=game;if(!g||paused||shopOpen||g.state!=='playing'||!g.w.alive[g.heroId]||!g.waveHold()||g.nextWaveIn>g.dt*2)return;
