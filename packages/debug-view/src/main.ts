@@ -10,6 +10,7 @@ import {adventureGuide,type AdventureGoal} from './adventureGuide';
 import {AUTO_BOON_KEY,chooseBoon,type BoonReason,type BoonRecommendation} from './boonGuide';
 import {trophyMastery} from './titanTrophies';
 import {titanHuntPlan,huntPotential,bestHuntRoute,nextTitanEncounter} from './titanHuntPlan';
+import {guildJourney} from './guildJourney';
 import {expeditionMapArt} from './expeditionMap';
 import {BastionTempo} from './bastionTempo';
 import {BastionDamageWindow} from './bastionDamage';
@@ -142,6 +143,21 @@ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
   `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<br><small class="${h.primary}">${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i><i class="masteryBadge" data-mastery="${id}"></i></span></button>`).join('');
 const masterySelect=$('masteryHero') as HTMLSelectElement;
 masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
+function renderGuildJourney(data:ReturnType<typeof guildJourney>){
+ const panel=$('guildJourney'),next=data.goals.find(g=>!g.complete),text=(id:string,value:string)=>{$(id).textContent=value;};
+ text('guildTitle',F('Гильдия героев','Hero guild')+' · '+data.completed+'/'+data.goals.length);
+ text('guildStats',F(`Героев с достижениями: ${data.active}/${data.roster.length} · всего ${data.total} ОМ`,`Heroes with achievements: ${data.active}/${data.roster.length} · total ${data.total} MP`));
+ const rule=(g:typeof data.goals[number])=>g.id==='schools'?F('Сила, ловкость, интеллект: по герою с 100 ОМ','Strength, agility, intellect: one hero at 100 MP each'):F(`${g.target} героев с ${g.threshold} ОМ`,`${g.target} heroes at ${g.threshold} MP`);
+ $('guildGoals').innerHTML=data.goals.map(g=>`<article data-guild-goal="${g.id}" data-complete="${g.complete}"><b>${g.complete?'✓ ':''}${F(g.ru,g.en)} · ${g.count}/${g.target}</b><small>${rule(g)}</small><progress max="${g.target}" value="${g.count}"></progress></article>`).join('');
+ const candidate=(id:string,detail:string)=>`<button type="button" data-guild-hero="${id}"><img alt="" src="${previews[id]}"><span><b>${escapeHtml(t(content.heroes[id].name))}</b><small>${escapeHtml(detail)}</small></span></button>`;
+ text('guildNextTitle',next?F('Ближайшие герои для цели: ','Closest heroes for: ')+F(next.ru,next.en):F('Все знаки гильдии получены!','All guild badges earned!'));
+ $('guildNext').innerHTML=(next?.candidates??[]).map(c=>candidate(c.id,F(`Осталось ${c.remaining} ОМ`,`${c.remaining} MP left`))).join('');
+ text('guildRosterTitle',F('Все герои','All heroes')+' · '+data.roster.length);
+ const ranks=[F('Новобранец','Recruit'),F('Дозорный','Warden'),F('Защитник','Defender'),F('Ветеран','Veteran'),F('Хранитель','Guardian'),F('Легенда','Legend')];
+ $('guildRoster').innerHTML=data.roster.slice().sort((a,b)=>b.xp-a.xp||a.id.localeCompare(b.id)).map(h=>candidate(h.id,ranks[h.level-1]+' · '+h.xp+F(' ОМ',' MP'))).join('');
+ text('guildInfo',F('Знаки гильдии открываются за достижения разных героев. Это постоянная коллекция, а не боевой бонус.','Guild badges unlock through achievements across different heroes. These are permanent milestones, not combat bonuses.'));
+ panel.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-hero]');if(!b?.dataset.guildHero)return;masterySelect.value=b.dataset.guildHero;renderMastery();$('masteryDetail').scrollIntoView({block:'nearest'});};
+}
 function renderMastery() {
   dispatchEvent(new Event('lb-adventure-refresh'));
   refreshGrandLaunch();refreshTacticLaunch();
@@ -150,6 +166,7 @@ function renderMastery() {
   $('profileExport').textContent=F('Скачать профиль','Download profile');
   $('profileImportBtn').textContent=F('Восстановить профиль','Restore profile');
   const profile=readMastery(),sources=readJourneySources(),arena=readArena(store().getItem(ARENA_KEY),id=>journeyProgress(profile,id,sources).shared),id=masterySelect.value,m=mastery(profile,arena,id,sources);
+  renderGuildJourney(guildJourney(profile,arena,sources));
   let trained=0;
   for(const badge of Array.from(document.querySelectorAll<HTMLElement>('#heroes [data-mastery]'))) {
     const x=mastery(profile,arena,badge.dataset.mastery!,sources);
