@@ -14,7 +14,7 @@ export type HeroFeatMedals=Partial<Record<'signature'|'counter',ContractTier>>;
 export const featMedals=(raw:unknown):HeroFeatMedals=>{const out:HeroFeatMedals={};if(raw&&typeof raw==='object')for(const k of ['signature','counter'] as const){const v=(raw as Record<string,unknown>)[k];if(v===1||v===2||v===3||v===4)out[k]=v;}return out;};
 export const heroFeatMastery=(h:ExpeditionHero)=>20*((h.feats?.signature??0)+(h.feats?.counter??0));
 export type RegionalContractMedals=Partial<Record<ExpeditionRouteId,ContractMedals>>;
-export const regionalContractEligible=(route:ExpeditionRouteId,id:ContractId)=>!partyContract(id)&&!(route==='sunken'&&(id==='scout'||id==='champion'));
+export const regionalContractEligible=(route:ExpeditionRouteId,id:ContractId)=>!partyContract(id)&&!(route==='sunken'&&(id==='scout'||id==='champion'||id==='siegeEconomy'));
 export const regionalContractCount=(h:ExpeditionHero,route?:ExpeditionRouteId)=>EXPEDITION_ROUTES.filter(r=>!route||r.id===route).reduce((n,r)=>n+CONTRACT_IDS.filter(id=>regionalContractEligible(r.id,id)&&!!h.regionalMedals?.[r.id]?.[id]).length,0);
 export const regionalContractTotal=(route?:ExpeditionRouteId)=>EXPEDITION_ROUTES.filter(r=>!route||r.id===route).reduce((n,r)=>n+CONTRACT_IDS.filter(id=>regionalContractEligible(r.id,id)).length,0);
 export function readRegionalContractMedals(raw:unknown,global:ContractMedals):RegionalContractMedals{

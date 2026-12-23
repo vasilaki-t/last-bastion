@@ -1,10 +1,11 @@
-import {type ContractProgress,WARDEN_HEALTH,FORTIFIER_KINDS,ARSENAL_ITEMS} from '@lb/core';
+import {type ContractProgress,WARDEN_HEALTH,SIEGE_ECONOMY_HEALTH,FORTIFIER_KINDS,ARSENAL_ITEMS} from '@lb/core';
 export type ContractNext='failed'|'completed'|'win'|'maintain'|'repair'|'survey'|'camp'|'build'|'upgrade'|'gear'|'reforge'|'party'|'intercept';
 /** An explanation of the next unmet real condition; never awards progress or buys anything. */
 export function contractNext(p:ContractProgress):ContractNext{
  if(p.completed)return 'completed';
  if(p.failed)return 'failed';
- if(p.met)return ['warden','undying','champion','watch'].includes(p.id)?'maintain':'win';
+ if(p.id==='siegeEconomy'&&p.bastionHealth<SIEGE_ECONOMY_HEALTH)return 'repair';
+ if(p.met)return ['warden','undying','champion','watch','siegeEconomy'].includes(p.id)?'maintain':'win';
  if((p.id==='warden'||p.id==='champion'||p.id==='watch')&&p.bastionHealth<WARDEN_HEALTH)return 'repair';
  if(p.id==='recon')return 'survey';
  if(p.id==='interceptor')return 'intercept';

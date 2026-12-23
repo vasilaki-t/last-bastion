@@ -275,7 +275,7 @@ export class Game {
     const id=this.expedition?.contract,tier=contractTier(this.difficultyId);
     if(!id||!tier)return;
     const b=this.bastionId;
-    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{}),...(id==='interceptor'?{interceptor:{waves:[...this.interceptorWaves].sort((a,b)=>a-b)}}:{})});
+    return evaluateContract(id,tier,{cleared:this.state==='won'?Math.max(this.clearedWave,this.wave-this.chapter.waveOffset):this.clearedWave,won:this.state==='won',lost:this.state==='lost',deaths:this.contractDeaths,camps:this.contractCamps,bastionHealth:Math.max(0,Math.min(1,this.w.hp[b]/this.w.maxHp[b])),...(partyContract(id)?{party:this.partyFacts()}: {}),...(id==='fortifier'||id==='arsenal'?{build:this.contractBuildFacts()}: {}),...(id==='recon'?{recon:{captured:this.reconStatus().filter(p=>p.captured).length,total:reconPoints(this.c.map).length,closed:this.reconClosed}}:{}),...(id==='interceptor'?{interceptor:{waves:[...this.interceptorWaves].sort((a,b)=>a-b)}}:{}),...(id==='siegeEconomy'?{siegeEconomy:{farmClosed:this.farmLocked,eligible:!this.c.map.islands}}:{})});
   }
 
   private partyBarriers=new Map<number,{source:number;amount:number;end:number}>();
@@ -603,7 +603,7 @@ export class Game {
   farmClears = 0;
   farmThroughTick = -1;
   private farmClosed = false;
-  get farmLocked() { return this.academy || !!this.c.map.islands || this.finalStage > 0 && this.tick > this.farmThroughTick; }
+  get farmLocked() { return this.expedition?.contract==='siegeEconomy'||this.academy || !!this.c.map.islands || this.finalStage > 0 && this.tick > this.farmThroughTick; }
   previousThroughTick = -1;
   // Replay commands from pre-objective saves with their original gold and spawn rules.
   classicThroughTick = -1;
