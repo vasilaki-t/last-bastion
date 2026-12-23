@@ -16,6 +16,19 @@ export const EXPEDITION_ROUTE_PRESSURE:Record<string,number>={meadow:1,winter:1.
  * Only the sixth route with the current equipment revision uses these calibrated coefficients. Older peak tables retain the generic route factor. */
 export const EXPEDITION_SUNKEN_SOLO_PRESSURE:Record<string,number>={easy:1.12,normal:1.04,hard:1.08,hell:1.00};
 export const EXPEDITION_SUNKEN_GROUP_PRESSURE:Record<string,number>={easy:.92,normal:.94,hard:.96,hell:1.04};
+/** Fixed authored late-wave regional pressure for new ordinary solo expeditions.
+ * Calibrated on two independent full-roster seeds; no dependence on player wins.
+ * Hell keeps its separately versioned table and the first three waves are unchanged. */
+export const EXPEDITION_REGIONAL_SOLO_FACTORS:Record<string,Readonly<Record<string,number>>>={
+ easy:{swamp:1.27,desert:1.13,winter:1.07},
+ normal:{swamp:1.14,desert:1.10,winter:1.08,sunken:1.05},
+ hard:{swamp:1.14,winter:1.08},
+};
+export function regionalSoloFactor(route:string|undefined,difficulty:string):number|undefined{
+ const key=route??'meadow',factor=EXPEDITION_REGIONAL_SOLO_FACTORS[difficulty]?.[key];if(!factor)return;
+ const base=key==='sunken'?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[key];
+ return (base??1)*factor;
+}
 export function expeditionCurvePressure(base:DifficultyDef,difficulty:string,wave:number,route?:string,support=false,roles=false,gear=false,override?:number,regionalHell=false){
  const peak=regionalHell&&gear&&regionalHellCurve(route,difficulty)?EXPEDITION_HELL_REGIONAL_PEAK[route??'meadow']:(gear?EXPEDITION_GEAR_PEAK:roles?EXPEDITION_ROLES_PEAK:support?EXPEDITION_SUPPORT_PEAK:EXPEDITION_CURVE_PEAK)[difficulty];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
  const factor=override??(route==='sunken'&&gear?EXPEDITION_SUNKEN_SOLO_PRESSURE[difficulty]:EXPEDITION_ROUTE_PRESSURE[route??'meadow'])??1,k=Math.min(1,Math.max(0,(wave-3)/7));

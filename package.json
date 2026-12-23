@@ -6,6 +6,7 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/debug-view/tsconfig.json --noEmit",
     "sim": "tsx packages/sim/src/cli.ts",
+    "sim:expedition": "tsx packages/sim/src/expedition-audit.ts",
     "battle": "tsx packages/sim/src/battle-cli.ts",
     "debug-view": "node tools/build-debug.mjs"
   },
