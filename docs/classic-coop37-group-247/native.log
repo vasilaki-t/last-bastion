@@ -1,0 +1,7 @@
+3 ready tick100 97cc7019
+3 purchased max aura at tick400 c0368a46
+3 peers rule37 order=['warrior', 'mage', 'archer']: tick100=97cc7019, post-buy tick400=c0368a46, after movement tick600=27f14b2e; aura10→8→5 (max nearby, no stack), actual guest purchases and wire movement; no desync
+4 ready tick100 d8385f14
+4 purchased max aura at tick400 8f18b018
+4 peers rule37 order=['shaman', 'druid', 'stoneguard', 'saira']: tick100=d8385f14, post-buy tick400=8f18b018, after movement tick600=80fa9a34; aura10→8→5 (max nearby, no stack), actual guest purchases and wire movement; no desync
+4 peers with actual old36 client: new37 consent mismatch refused before game start
