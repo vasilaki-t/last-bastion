@@ -87,3 +87,20 @@ it('zones with per-pulse damage distinguish it from damage per second in both la
   expect(calls.some(([id,dmg,source,,skill])=>id===enemy&&source===h&&skill===true&&Math.abs(dmg-expected)<1e-7)).toBe(true);
  }
 });
+
+
+it('projectile tooltips report real range and distinguish piercing from explosive hits',()=>{
+ for(const [hero,key,range,pierce] of [['sokol','Q',10,true],['archer','Q',11,true],['necromancer','E',13,true],['mage','Q',12,false],['alchemist','Q',12,false]] as const){
+  const g=new Game(47,hero);g.hero.skills[key]=1;g.hero.level=18;g.syncHero(true);g.mana=g.maxMana();g.nextWaveIn=1e6;
+  const a=g.ability(key)!,h=g.heroId;g.w.x[h]=15;g.w.y[h]=15;
+  expect(describeAbility(a,1)).toContain('дальность '+range+' м');
+  expect(localizedAbility(a,1)).toContain('range '+range+' m');
+  expect(describeAbility(a,1).includes('пронзает врагов')).toBe(pierce);
+  expect(localizedAbility(a,1).includes('pierces enemies')).toBe(pierce);
+  const first=g.spawnEnemyAt('raider',17.5,15),second=g.spawnEnemyAt('raider',24,15);
+  for(const id of [first,second]){g.w.speed[id]=0;g.w.hp[id]=g.w.maxHp[id]=10000;}g.refreshGrid();
+  const hits=new Set<number>(),original=g.damage.bind(g);
+  g.damage=(...args)=>{if(args[2]===h&&args[4]===true&&[first,second].includes(args[0]))hits.add(args[0]);return original(...args);};
+  expect(g.cast(key,27,15)).toBe(true);g.run(45);expect(hits.has(first)).toBe(true);expect(hits.has(second)).toBe(pierce);
+ }
+});

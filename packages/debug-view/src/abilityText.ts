@@ -35,7 +35,7 @@ export function describeAbility(a: Ability, level: number): string {
         case 'hook': parts.push(`крюк на ${num(v('distance'))} м: первого врага на линии — урон ${num(v('amount'))}, подтянуть к себе и оглушить на ${num(v('duration'))} с (босса не тянет)`); break;
         case 'dash': parts.push(`рывок на ${num(v('distance'))} м${v('amount') ? `, урон ${num(v('amount'))}` : ''}`); break;
         case 'blink': parts.push(`телепорт на ${num(v('distance'))} м`); break;
-        case 'projectiles': parts.push(`${e.count && v('count') > 1 ? v('count') + ' снарядов, ' : 'снаряд, '}урон ${num(v('amount'))}${e.explodeRadius ? `, взрыв r${num(v('explodeRadius'))}` : ''}`); break;
+        case 'projectiles': parts.push(`${e.count && v('count') > 1 ? v('count') + ' снарядов, ' : 'снаряд, '}урон ${num(v('amount'))}${e.explodeRadius ? `, взрыв r${num(v('explodeRadius'))}` : ''}${e.range ? `, дальность ${num(v('range'))} м` : ''}${e.pierce && !e.explodeRadius ? ', пронзает врагов' : ''}`); break;
         case 'zone': parts.push(`${e.heal ? 'лечащая' : 'опасная'} зона r${num(v('radius'))} на ${num(v('duration'))} с${e.amount !== undefined && v('amount') ? `, урон ${num(v('amount'))}${e.perSecond ? '/с' : '/импульс'}` : ''}${e.heal ? `, лечение ${num(v('heal'))}/с` : ''}${e.slow ? `, замедление ${pct(v('slow'))}` : ''}${e.healAllies ? ', союзники получают 60% лечения' : ''}${e.followCaster ? ', движется за героем' : ''}`); break;
         case 'delayed': { const before = parts.length; walk(e.effects as Any[]); if (parts.length > before) parts[before] = `через ${num(v('delay'))} с — ${parts[before]}`; break; }
         case 'empower_attack': parts.push(`следующая атака ×${num(v('amount'))} урона`); break;
@@ -62,7 +62,7 @@ export function describeAbility(a: Ability, level: number): string {
 // numeric descriptions, avoiding mixed-language paragraphs in the skill book.
 export function localizedAbility(a:Ability,level:number):string{
  const raw=describeAbility(a,level);if(getLocale()==='ru')return raw;
- return t(raw.replace(/\/импульс/g,' per pulse').replace(/, движется за героем/g,', follows hero').replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
+ return t(raw.replace(/, дальность ([\d.]+) м/g,', range $1 m').replace(/, пронзает врагов/g,', pierces enemies').replace(/\/импульс/g,' per pulse').replace(/, движется за героем/g,', follows hero').replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
  .replace(/перетащите кнопку, чтобы выбрать точку до ([\d.]+) м; нажатие призывает дракончика рядом с Лерой/g,'Drag the button to choose a point up to $1 m away; tap to summon a drake near Lera'))
  .replace(/Перезарядка/g,'Cooldown').replace(/взрыв r/g,'blast r')
  .replace(/щит/g,'shield').replace(/рывок на/g,'dash').replace(/телепорт на/g,'teleport')
