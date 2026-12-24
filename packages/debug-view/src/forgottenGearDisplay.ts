@@ -1,8 +1,9 @@
 import {flWeaponPreview,flGearPreview} from '../../core/src/forgottenGearPreview';
 import {FL_LEGENDARY_GEAR,flIsStandardGear,type FlStandardGear} from '../../core/src/forgottenLegendaryGear';
-import type {FlState,FlWeaponId} from '../../core/src/forgottenLands';
+import {flEffective,type FlState,type FlWeaponId} from '../../core/src/forgottenLands';
+import {flRebirthCombatFactors} from '../../core/src/forgottenRebirthCombat';
 type F=(ru:string,en:string)=>string;
-type ShopHero=Pick<FlState,'gear'|'stats'|'xp'|'weaponLevels'|'slots'|'owned'>;
+type ShopHero=Pick<FlState,'gear'|'stats'|'xp'|'weaponLevels'|'slots'|'owned'>&Partial<Pick<FlState,'weaponCrit'|'weaponCd'>>;
 const roles:Record<FlWeaponId,[string,string]>={
  sword:['Быстрая атака одной цели','Fast single-target attack'],
  axe:['65% урона соседям цели','65% damage to adjacent targets'],
@@ -11,11 +12,21 @@ const roles:Record<FlWeaponId,[string,string]>={
  hook:['Подтягивает выжившую цель на 1 клетку, если есть путь','Pulls surviving target 1 tile if path exists'],
 };
 const tickMs=135,fmt=(n:number)=>n.toFixed(2);
-export function flWeaponDisplay(s:ShopHero,id:FlWeaponId,F:F){
- const p=flWeaponPreview(s,id);
+ /** The phase belongs to the weapon, not the slot; read absent legacy counters as zero without creating them. */
+export function flWeaponProgress(s:ShopHero,id:FlWeaponId,F:F){
+ const raw=s.weaponCrit?.[id],phase=typeof raw==='number'&&Number.isInteger(raw)&&raw>=0&&raw<=4?raw:0;
+ const slot=s.slots.indexOf(id),owned=s.owned.includes(id),bonus=flEffective(s,'critDamage')>0;
+ const cd=slot>=0?Math.max(0,s.weaponCd?.[slot]??0):null;
+ const charged=owned&&bonus&&phase===4;
+ const text=owned?(slot>=0?F('Слот ','Slot ')+(slot+1)+' · ':F('Не экипировано · ','Not equipped · '))+F('Серия ','Series ')+phase+'/5 · '+(bonus?(charged?F('Следующий удар усилен','Next hit empowered'):F('До усиленного удара: ','Hits until empowered: ')+(5-phase)):F('Бонус крит. урона: 0','Crit damage bonus: 0'))+(cd===null?'':cd?(' · '+F('КД ','Cooldown ')+fmt(cd*tickMs/1000)+F(' с',' s')):' · '+F('КД готов','Cooldown ready')):'';
+ return {phase,slot,cd,charged,owned,text};
+}
+export function flWeaponDisplay(s:ShopHero,id:FlWeaponId,F:F,cycle='0'){
+ const p=flWeaponPreview(s,id),factor=flRebirthCombatFactors(cycle).hero,progress=flWeaponProgress(s,id,F);
+ const progressHtml=progress.owned?'<small data-weapon-progress="'+id+'" data-crit-charged="'+progress.charged+'" data-weapon-phase="'+progress.phase+'">'+progress.text+'</small>':'';
  return {status:s.slots.includes(id)?F('Активно','Equipped'):s.owned.includes(id)?F('Куплено','Owned'):F('Не куплено','Not owned'),
- detail:F('Урон за удар: ','Damage per hit: ')+fmt(p.normal)+(p.fifth!==p.normal?' · '+F('каждый 5-й удар: ','on every fifth hit: ')+fmt(p.fifth):'')+' · '+F('радиус ','range ')+p.range+' · '+F('интервал ','interval ')+fmt(p.interval*tickMs/1000)+'s',
- role:F(...roles[id]),upgrade:p.nextNormal===null?F('Макс. уровень','Max level'):F('Урон: ','Damage: ')+fmt(p.normal)+' → '+fmt(p.nextNormal)};
+ detail:F('Урон за удар до защиты цели: ','Damage per hit before target defenses: ')+fmt(p.normal*factor)+(p.fifth!==p.normal?' · '+F('каждый 5-й удар: ','on every fifth hit: ')+fmt(p.fifth*factor):'')+' · '+F('радиус ','range ')+p.range+' · '+F('интервал ','interval ')+fmt(p.interval*tickMs/1000)+'s',
+ progressHtml,role:F(...roles[id]),upgrade:p.nextNormal===null?F('Макс. уровень','Max level'):F('Урон: ','Damage: ')+fmt(p.normal*factor)+' → '+fmt(p.nextNormal*factor)};
 }
 export function flGearDisplay(s:ShopHero,id:FlStandardGear,F:F){
  if(!flIsStandardGear(id))return F('Награда не продаётся','Reward not sold');
