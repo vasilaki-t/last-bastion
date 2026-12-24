@@ -100,3 +100,9 @@ function codec<D extends object,C extends object,M extends object,W extends obje
 }
 export function flOpenRebirthStorage<D extends object,C extends object,M extends object,W extends object,F extends object,K extends object>(storage:FlStorage,...a:Adapters<D,C,M,W,F,K>){return flOpenStorageUsing(storage,codec(...a));}
 export function flCommitRebirthStorage<D extends object,C extends object,M extends object,W extends object,F extends object,K extends object>(storage:FlStorage,session:NoInfer<FlStorageSession<FlRebirthWorld<D,C,M,W,F,K>>>,revision:number,capture:NoInfer<Capture<D,C,M,W,F,K>>,destination:FlChaosRegion|undefined,...a:Adapters<D,C,M,W,F,K>){return flCommitStorageUsing(storage,session,revision,capture,codec(...a),destination);}
+/** Preserve exact lease on Green travel. An initial legacy save is accepted only if exact just-written bytes match. */
+export function flRebirthGreenTravelSession<D extends object,C extends object,M extends object,W extends object,F extends object,K extends object>(storage:FlStorage,session:NoInfer<FlStorageSession<FlRebirthWorld<D,C,M,W,F,K>>>|null,legacySaved:string|null,...a:Adapters<D,C,M,W,F,K>):FlStorageSession<FlRebirthWorld<D,C,M,W,F,K>>|null{
+ if(session&&(session.source==='v2-primary'||session.source==='v2-backup'))return session;
+ if(legacySaved===null)return null;
+ const opened=flOpenRebirthStorage(storage,...a);return opened.ok&&opened.session.source==='v1-primary'&&opened.session.legacyRaw===legacySaved?opened.session:null;
+}
