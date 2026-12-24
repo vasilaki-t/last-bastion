@@ -1,0 +1,31 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -2517,5 +2517,5 @@
+ }
+ $('farmDefendTP').onclick=()=>quickDefenseReturn(true);
+-$('defendTP').onclick=()=>quickDefenseReturn(false);
++$('defendTP').onclick=()=>{const g=game;if(!g||g.onFarm()&&!compactFarmControls())return;quickDefenseReturn(g.onFarm());};
+ function executeFarmWatch(g:Game,p:FarmReturnPlan){
+  if(game!==g||net||g.state!=='playing')return;
+@@ -3374,9 +3374,13 @@
+ let emergencyTarget:{game:Game;target:DefenseThreat}|null=null,emergencyPressed:{game:Game;target:DefenseThreat}|null=null;
+ function emergencyEnabled(g:Game){return g.state==='playing'&&!!g.w.alive[g.heroId]&&!g.academy&&fifth?.g!==g&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&!dodgeWarning(g);}
++function compactFarmControls(){return matchMedia('(max-width:360px) and (min-height:501px) and (max-height:650px)').matches&&settings.inv;}
+ function renderEmergencyDefense(g:Game){
+  const el=$('defendNow') as HTMLButtonElement,target=emergencyEnabled(g)?defenseThreat(g,recentBastionHit(g)?.source):null;
+  emergencyTarget=target?{game:g,target}:null;el.hidden=!target;el.disabled=!target;
+  const teleport=$('defendTP') as HTMLButtonElement;
+- const channel=!net&&!g.onFarm()&&g.returnAt>0&&defenseReturn.active(g),canTeleport=!!target&&!net&&!g.onFarm()&&g.playerCount===1&&g.canReturnScroll();
++ // The compact farm hides its own return actions while inventory is visible.
++ // Keep the same validated emergency teleport accessible in the top HUD.
++ const topReturn=!g.onFarm()||compactFarmControls();
++ const channel=!net&&topReturn&&g.returnAt>0&&defenseReturn.active(g),canTeleport=!!target&&!net&&topReturn&&g.playerCount===1&&g.canReturnScroll();
+  teleport.hidden=!canTeleport&&!channel;teleport.disabled=!canTeleport;
+  if(channel){
+@@ -3476,5 +3480,5 @@
+   const returning=!!g.returnAt,channel=Math.max(0,(g.returnAt-g.tick)*g.dt).toFixed(1);
+   const farmStatus = $('farmStatus');
+-  const compactFarm=matchMedia('(max-width:360px) and (min-height:501px) and (max-height:650px)').matches&&settings.inv;
++  const compactFarm=compactFarmControls();
+   $('farmExpand').hidden=!compactFarm;T('farmExpand',F('Управление фермой','Farm controls'));
+   farmStatus.hidden = !farmVisible || !farming;
