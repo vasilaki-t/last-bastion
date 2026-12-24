@@ -1,3 +1,4 @@
+import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {FL_FROST_COMBAT_ADAPTER,type FlFrostMountainsCombatSnapshot,type FlFrostHero} from '../../core/src/forgottenFrostMountainsCombat';
 import {createFrostMountainsView} from './forgottenFrostMountainsView';
 import {flLegacyStart,flCommitLegacyGreen,type FlLegacyLease} from '../../core/src/forgottenLegacyStorage';
@@ -38,7 +39,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  const fieldTouches=new Map<number,{x:number;y:number}>();let fieldPinch:{d0:number;zoom:number}|null=null;
  let state:FlState|null=null,intent:Intent|null=null,loop:number|undefined,active=false,panel:Panel='',tickTime=0,paused=false,storageError=false,uiKey='',lastNote='',mapView=false;
  const root=document.createElement('section');root.id='flWorld';root.hidden=true;root.setAttribute('aria-label',F('Забытые земли','Forgotten Lands'));
- root.innerHTML=`<div id="flHead"><button id="flBack" type="button">‹</button><div><b id="flTitle"></b><small id="flSubtitle"></small></div><button id="flPause" type="button">Ⅱ</button></div>
+ root.innerHTML=`<div id="flHead"><button id="flBack" type="button">‹</button><div><b id="flTitle"></b><small id="flSubtitle"></small></div><button id="flPause" type="button" data-pause-icon aria-pressed="false"></button></div>
  <div id="flHud"><div id="flHp"></div><div id="flMoney"></div><div id="flWeaponsHud"></div><div id="flAlert" role="status"></div></div>
  <div id="flStage"><canvas id="flCanvas" tabindex="0" aria-label="World map"></canvas><canvas id="flFx" aria-hidden="true"></canvas><canvas id="flMini" tabindex="0" role="button" aria-controls="flPanel" aria-label="Minimap"></canvas><div id="flMarker"></div><div id="flFloatingJoy" hidden aria-hidden="true"><i></i></div></div>
  <div id="flQuest"><div><b id="flQuestTitle"></b><small id="flQuestText"></small></div><button id="flGuide" type="button"></button></div>
@@ -51,6 +52,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  #flWorld{position:fixed;inset:0;z-index:450;display:grid;grid-template-rows:auto auto minmax(105px,1fr) auto auto auto;overflow:hidden;background:radial-gradient(at 50% 0,#394a32,#14231c);color:#ffecd0;font:13px/1.3 system-ui;touch-action:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
  #flWorld[hidden],#flPanel[hidden]{display:none} #flWorld button{color:#fff0d0;background:linear-gradient(#4b5a42,#2a3c2f);border:1px solid #a99b69;border-radius:8px;padding:6px 8px;min-height:38px;min-width:36px;margin:0;cursor:pointer;font:600 12px/1.15 system-ui}#flWorld button:disabled{opacity:.4;cursor:default}#flWorld button:focus-visible{outline:2px solid #ffd76c;outline-offset:1px}
  #flHead{display:flex;gap:8px;align-items:center;padding:5px 8px;border-bottom:1px solid #82714e;background:#1d2d23}#flHead>div{flex:1}#flHead b{font-size:16px}#flHead small,#flQuest small{display:block;color:#c2d5b7;font-size:11px}#flHud{padding:4px 8px;display:grid;grid-template-columns:1fr auto;gap:3px 9px;background:#1a2a20}#flHp{font-weight:700;color:#c0eeb6}#flMoney{font-size:12px;color:#f6d69b;text-align:right}#flWeaponsHud{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}#flWeaponsHud button{min-height:25px;min-width:0;font-size:10px;padding:3px 2px;position:relative;overflow:hidden;white-space:nowrap}#flWeaponsHud button[data-locked=true]{opacity:.5;background:#273429}#flWeaponsHud button[data-cd=true]{border-color:#607452;color:#c0b28e}#flAlert{grid-column:1/-1;color:#ffe2a5;font-size:11px}#flAlert:empty{display:none}
+ #flWorld [data-pause-icon]{display:grid;place-items:center}#flWorld [data-pause-icon]::before{content:'';display:block;width:12px;height:14px;background:linear-gradient(to right,currentColor 0 34%,transparent 34% 66%,currentColor 66% 100%)}#flWorld [data-pause-icon][aria-pressed=true]::before{width:0;height:0;background:none;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:12px solid currentColor;margin-left:2px}
+ #flWorld [data-health-track]{height:7px;background:#18231c;border:1px solid #87917c;border-radius:5px;box-sizing:border-box;overflow:hidden}#flWorld [data-health-fill]{height:100%;border-radius:3px;background:#52dc83}#flWorld [data-health-fill][data-health-tone=warning]{background:#eeb94e}#flWorld [data-health-fill][data-health-tone=critical]{background:#ef685e}
  #flStage{position:relative;min-height:0;overflow:hidden;isolation:isolate;background:#203b29}#flCanvas{position:relative;inset:auto;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}#flFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#flMini{position:absolute;inset:auto 6px auto auto;right:6px;top:6px;width:92px;height:92px;border:1px solid #dabd78;border-radius:50%;aspect-ratio:1;background:#132519;cursor:zoom-in;box-shadow:0 2px 8px #0008}#flMarker{position:absolute;bottom:6px;left:6px;padding:4px 7px;background:#14291de5;border:1px solid #c2a970;border-radius:5px;color:#f4e3b8;pointer-events:none;font-size:11px}
  #flQuest{display:flex;gap:6px;align-items:center;background:#24352a;padding:6px 8px;border-top:1px solid #917c53}#flQuest>div{flex:1;min-width:0}#flQuest b{color:#f6ce85}#flQuest button{flex:none}
  #flControls{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;background:#263b2d;border-top:1px solid #536d4f}#flDpad{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,36px);gap:2px}#flDpad button{min-height:34px;padding:0;font-size:17px;touch-action:none;border-radius:50%;background:radial-gradient(#607e58,#243e2d);border:1px solid #b2cb89}#flDpad button:nth-child(1){grid-area:1/2}#flDpad button:nth-child(2){grid-area:2/1}#flDpad button:nth-child(3){grid-area:2/3}#flDpad button:nth-child(4){grid-area:2/2}#flActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-width:430px;flex:1}#flActions button{min-height:34px;padding:5px;border-radius:18px;background:radial-gradient(#5b6c49,#263b2d)}
@@ -96,12 +99,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    if(e.getAttribute('aria-label')!==text)e.setAttribute('aria-label',text);
    if(tooltip&&e.title!==text)e.title=text;
  };
- function updatePauseLabel(){
-   const b=el('flPause'),mark=paused?'▶':'Ⅱ';
-   if(b.textContent!==mark)b.textContent=mark;
-   named(b,paused?F('Продолжить игру','Resume game'):F('Пауза','Pause game'));
-   if(b.getAttribute('aria-pressed')!==String(paused))b.setAttribute('aria-pressed',String(paused));
- }
+ function updatePauseLabel(){renderPauseButton(el('flPause'),paused,paused?F('Продолжить игру','Resume game'):F('Пауза','Pause game'));}
  function updatePanelAccessibility(){
    root.querySelectorAll<HTMLButtonElement>('#flNav [data-panel]').forEach(b=>{
      const on=b.dataset.panel===panel;
@@ -375,7 +373,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  function render(snapMotion=false){if(!state||!active)return;const stage=el('flStage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const s=state,{w,h}=fit(canvas);lastMotionPaint=performance.now();syncHeroMotion(s,lastMotionPaint,snapMotion);renderWorld(ctx,w,h,s);paintCombatFx(lastMotionPaint);const mi=fit(mini,1);renderWorld(mctx,mi.w,mi.h,s,true,true);
   if(trackContract&&!currentContract(s))trackContract=false;if(trackWatch&&!flWatchActive(s))trackWatch=false;const contract=trackContract?currentContract(s):undefined,watch=trackWatch?flWatchActive(s):undefined;const quest=FL_QUESTS[s.quest],ready=contract?contractReady(s):watch?flWatchSatisfied(s,s.watchQuest):flQuestReady(s),target=questTarget(s),point=targetPoint(target,s);
   updatePauseLabel();el('flTitle').textContent=F('Забытые земли','Forgotten Lands');el('flSubtitle').textContent=F('Зелёные земли · Ур. ','Green Lands · Lv. ')+flLevel(s)+(paused?F(' · пауза',' · paused'):'');
-  el('flHp').textContent='♥ '+Math.ceil(s.hp)+'/'+flMaxHp(s)+' · ▣ '+Math.ceil(s.bastionHp)+'/'+s.bastionMax;
+  renderHealthHud(el('flHp'),s.hp,flMaxHp(s),F('Здоровье героя','Hero health'),'▣ '+Math.ceil(s.bastionHp)+'/'+s.bastionMax);
   el('flMoney').textContent='◉ '+s.gold+' ◆ '+s.crystals+' ✦ '+s.souls+' ◇ '+s.shards;
   const weaponHud=el('flWeaponsHud');if(!weaponHud.children.length){for(let i=0;i<5;i++){const b=document.createElement('button');b.type='button';b.onclick=()=>openPanel('gear');weaponHud.append(b);}}
   const marks:Record<FlWeaponId,string>={sword:'⚔',axe:'🪓',hammer:'⚒',staff:'✦',hook:'⚓'};

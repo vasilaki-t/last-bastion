@@ -1,3 +1,4 @@
+import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {FL_FROST_LANDMARKS,FL_FROST_PASS_SEAL,flFrostPassSeal} from '../../core/src/forgottenFrostMountainsLandmarks';
 import {FROST_CATALOG_READY,FROST_CONTRACTS,FROST_CONTRACT_BY_ID,frostContractAccept,frostContractBoard,frostContractCancel,frostContractClaim,frostContractProgress,frostContractObjectiveText} from '../../core/src/forgottenFrostMountainsContracts';
 import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
@@ -98,20 +99,22 @@ export function createFrostMountainsView(template:HTMLElement,css:string,F:(ru:s
   }
   g.putImageData(im,0,0);ground=cv;return cv;
  }
- function sprite(c:CanvasRenderingContext2D,id:string,fallback:string,x:number,y:number,z:number,size:number,alpha=1,hit?:Intent){const im=images.get(id)?.complete&&images.get(id)?.naturalWidth?images.get(id):images.get(fallback);if(!im?.complete||!im.naturalWidth)return;
-  const width=z*size,height=width*im.naturalHeight/im.naturalWidth;c.save();c.globalAlpha=alpha;c.fillStyle='#0b11157a';c.beginPath();c.ellipse(x,y,z*size*.30,z*.11,0,0,Math.PI*2);c.fill();const top=y-height+z*.12;c.drawImage(im,x-width/2,top,width,height);c.restore();if(hit)hits.push({x:x-width/2,y:top,w:width,h:height,foot:y,intent:hit});return top;
+ function sprite(c:CanvasRenderingContext2D,id:string,fallback:string,x:number,y:number,z:number,size:number,alpha=1,hit?:Intent,flip=false){const im=images.get(id)?.complete&&images.get(id)?.naturalWidth?images.get(id):images.get(fallback);if(!im?.complete||!im.naturalWidth)return;
+  const width=z*size,height=width*im.naturalHeight/im.naturalWidth;c.save();c.globalAlpha=alpha;c.fillStyle='#0b11157a';c.beginPath();c.ellipse(x,y,z*size*.30,z*.11,0,0,Math.PI*2);c.fill();const top=y-height+z*.12;if(flip){c.translate(x,0);c.scale(-1,1);c.drawImage(im,-width/2,top,width,height);}else c.drawImage(im,x-width/2,top,width,height);c.restore();if(hit)hits.push({x:x-width/2,y:top,w:width,h:height,foot:y,intent:hit});return top;
  }
  function renderScene(c:CanvasRenderingContext2D,w:number,height:number,mode:MapProjection['mode']){if(!s||!h)return;
   const large=mode==='world',small=mode==='mini',v=regionProjection(map,w,height,mode,large?heroMotion.point:s.hero,zoom*(w>800?.80:1)),z=v.sx,zh=v.sy,project=(p:FlPoint)=>regionTileCenter(v,p),gates=flFrostGates(s),vis=regionVisibleTiles(v,3);
   if(large){projection=v;hits=[];}c.fillStyle='#152124';c.fillRect(0,0,w,height);c.imageSmoothingEnabled=large;const texture=terrainTexture();c.drawImage(texture,0,0,texture.width,texture.height,v.dx-v.camX*z,v.dy-v.camY*zh,map.width*z,map.height*zh);
-  const scene:{y:number;draw:()=>void}[]=[],badges:(()=>void)[]=[];
+  const scene:{y:number;draw:()=>void}[]=[],badges:(()=>void)[]=[];c.beginPath();
   for(let y=vis.y0;y<vis.y1;y++)for(let x=vis.x0;x<vis.x1;x++){
    const p={x,y},d=frostRegionTileDecor(p,gates),r=regionTileRect(v,p),at=project(p);
    if(d.bridge.length)paintFrostDeck(c,r,d.bridge,!large);
-   if(d.locked){c.fillStyle='#121328ad';c.fillRect(r.x,r.y,r.w,r.h);}
-   if(large){const art=frostTerrainSprite(p);if(art){scene.push({y:at.y,draw:()=>sprite(c,art.art,art.fallback,at.x,at.y+zh*.3,z,art.size,d.trunk&&dist(p,s!.hero)<=2?.66:art.alpha??1)});}}
+   if(d.locked)c.rect(r.x,r.y,r.w,r.h);
+   if(large){const art=frostTerrainSprite(p);if(art){scene.push({y:at.y,draw:()=>sprite(c,art.art,art.fallback,at.x,at.y+zh*.3,z,art.size,d.trunk&&dist(p,s!.hero)<=2?.66:art.alpha??1,undefined,art.flip)});}}
 
   }
+  // Draw the exact locked-cell union once rather than overlapping translucent tile edges.
+  c.fillStyle='#121328ad';c.fill();
   const tr=intent??mission(),path=route(tr);
   c.fillStyle='#e1b65f';if(!small)for(const p of path.slice(0,large?15:100)){const a=project(p);c.beginPath();c.arc(a.x,a.y,Math.max(1,z*.085),0,Math.PI*2);c.fill();}
   const goal=intentId(mission());
@@ -135,14 +138,14 @@ export function createFrostMountainsView(template:HTMLElement,css:string,F:(ru:s
  function render(snap=false){if(!s||!h||!current)return;const stage=el('Stage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const now=performance.now();heroMotion.sync(s.hero,now,snap||paused||!!panel||reduced.matches);mobMotion.sync(flFrostAvailable(s),now,snap||paused||!!panel||reduced.matches);const {w,height}=size(canvas);renderScene(ctx,w,height,'world');const ms=size(mini);renderScene(mctx,ms.w,ms.height,'mini');
   const max=flMaxHp(h),quest=FROST_STORY[s.stage],contract=trackContract?activeContract():undefined,side=trackSide?flFrostOptionalGoal(s,trackSide):null,ent=s.mobs.find(m=>m.kind==='frostDragon');
   el('Title').textContent=F('Ледяные горы','Frost Mountains')+' · '+F('Ур. ','Lv. ')+flLevel(h);el('Subtitle').textContent=F('Забытые земли · V глава','Forgotten Lands · Chapter V');
-  el('Hp').innerHTML='<b>♥ '+Math.ceil(h.hp)+' / '+max+'</b><div style="height:7px;background:#481f24;border-radius:5px"><div style="width:'+100*Math.max(0,h.hp)/max+'%;height:100%;background:#d85d58;border-radius:5px"></div></div>';
+  renderHealthHud(el('Hp'),h.hp,max,F('Здоровье героя','Hero health'));
   el('Money').textContent='◉ '+h.gold+' · ◆ '+h.crystals+' · ✦ '+h.souls+' · '+F('Руда ','Ore ')+h.ore+' / '+F('Дерево ','Wood ')+h.wood;
   el('WeaponsHud').textContent=h.slots.slice(0,h.unlockedSlots).map(x=>x?label(FL_WEAPONS[x]):'—').join(' · ')+(h.pet?' · '+F('Питомец','Pet'):'');
   el('Alert').textContent=saveFailed?F('Сохранение не записано. Проверь вкладку.','Save not written. Check other tab.'):ent?.pending?F(DRAGON_PATTERNS[ent.pending.id].ru,DRAGON_PATTERNS[ent.pending.id].en)+' · '+(ent.cycle!%2===1?F('Можно прервать','Interruptible'):F('Под защитой','Armored'))+' · '+(ent.pending.left*TICK/1000).toFixed(1)+'s':s.raidActive?F('Нападение · ','Raid · ')+Math.ceil(s.bastionHp)+'/'+s.bastionMax:'';
   const hud=frostHudModel(s,{active:true,completed:s.completed,side:trackSide},F);
   el('QuestTitle').textContent=contract?F(contract.titleRu,contract.titleEn):hud.title;const detail=contract?frostContractProgress(s,h,s.contracts).map(p=>F(frostContractObjectiveText(p.goal,'ru'),frostContractObjectiveText(p.goal,'en'))+' '+p.done+'/'+p.need).join(' · '):hud.detail;const qt=el('QuestText');if(qt.textContent!==detail)qt.textContent=detail;
   el('Guide').textContent=contract?F('К цели','Guide'):hud.guide;el('Guide').setAttribute('aria-label',contract?F('К цели контракта','Track contract'):hud.aria);el<HTMLButtonElement>('Guide').disabled=!contract&&!hud.enabled;el('Marker').textContent=holding?F('Стоять','Hold'):intent?F('Маршрут','Route')+' · '+route(intent).length:F('Коснись цели','Tap a target');
-  el('Pause').textContent=paused?'▶':'Ⅱ';el('Pause').setAttribute('aria-label',paused?F('Продолжить','Resume'):F('Пауза','Pause'));el('Pause').setAttribute('aria-pressed',String(paused));
+  renderPauseButton(el('Pause'),paused,paused?F('Продолжить','Resume'):F('Пауза','Pause'));
   const texts:Record<string,[string,string]>={Attack:['Атака','Attack'],Dodge:['Рывок','Dash'],Hold:['Стоять','Hold'],Interact:['Действие','Interact'],Potion:['Зелье','Potion'],Ability:['Круг','Circle'],Return:['Возврат','Return']};for(const [k,t] of Object.entries(texts)){const e=el<HTMLButtonElement>(k);e.textContent=(k==='Interact'?F('Действ.','Interact'):F(...t))+(k==='Potion'?' '+h.pots:k==='Dodge'&&h.dodgeCd?' '+Math.ceil(h.dodgeCd*TICK/1000):'');e.setAttribute('aria-label',F(...t));e.title=F(...t);}
   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(frostId('portal'));const near=nearest(),interactBtn=el<HTMLButtonElement>('Interact');interactBtn.disabled=!near;if(near){const text='kind' in near?near.kind==='npc'?F('Диалог','Talk'):near.kind==='merchant'?F('Лавка','Shop'):near.kind==='fountain'?F('Лечить','Heal'):near.kind==='bastion'?F('Дозор','Watch'):near.kind==='rescue'?F('Спасти','Rescue'):near.kind==='gate'?F('Вход','Gate'):near.kind==='teleport'?F('Камень','Stone'):F('Взять','Take'):F('Осмотр','Inspect');interactBtn.textContent=text;interactBtn.setAttribute('aria-label',text+' · '+label(near));interactBtn.title=label(near);}el('Hold').setAttribute('aria-pressed',String(holding));
   if(performance.now()>messageUntil)el('Toast').textContent='';const newStage=el('Stage').getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,root.getBoundingClientRect().bottom-newStage.bottom)+'px');
