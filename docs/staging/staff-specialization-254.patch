@@ -1,0 +1,849 @@
+--- a/packages/core/src/forgottenChaosContractGuide.ts
++++ b/packages/core/src/forgottenChaosContractGuide.ts
+@@ -1,3 +1,4 @@
++import {flEquippedRange} from './forgottenLands';
+ import {CHAOS_LANDS_MAP as map,type ChaosLandsObjectId} from './forgottenChaosLandsMap';
+ import {flChaosAvailable,flChaosGates,flChaosGrid,flChaosPath,type FlChaosLandsCombatSnapshot,type FlChaosHero} from './forgottenChaosLandsCombat';
+ import {CHAOS_CONTRACT_BY_ID,chaosContractProgress} from './forgottenChaosLandsContracts';
+@@ -24,7 +25,7 @@
+  if(!p)return {kind:'object',id:'chaos:keeper'};
+  const g=p.goal,gates=flChaosGates(s);
+  if(g.kind==='hunt'){
+-  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
++  const range=flEquippedRange(h);
+   const mob=chaosClosestContractTarget(s,flChaosAvailable(s).filter(m=>!m.raid&&m.kind===g.species),range,true);
+   if(mob)return {kind:'mob',id:mob.id};
+   const spawn=chaosClosestContractTarget(s,map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),0);
+@@ -45,7 +46,7 @@
+  if(!p)return JSON.stringify([...base,'keeper']);
+  const g=p.goal;
+  if(g.kind==='hunt'){
+-  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
++  const range=flEquippedRange(h);
+   const targets=flChaosAvailable(s).filter(m=>!m.raid&&m.kind===g.species).map(m=>[m.id,m.p.x,m.p.y]);
+   return JSON.stringify([...base,g.kind,g.species,range,targets]);
+  }
+--- a/packages/core/src/forgottenChaosLandsCombat.ts
++++ b/packages/core/src/forgottenChaosLandsCombat.ts
+@@ -1,3 +1,4 @@
++import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
+ import {flChaosArmsInteract,flChaosArmsRecord,flChaosArmsValid,type ChaosArmsStage} from './forgottenChaosArmsTrial';
+ import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
+ import {flChaosDiscover,flChaosValidateLandmarks,type FlChaosLandmarkId} from './forgottenChaosLandsLandmarks';
+@@ -149,6 +150,7 @@
+  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
+ }
++export function flChaosSpecializeStaff(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,chaosNear(s,chaosId('merchant'),2),s.raidActive);}
+ export function flChaosUpgrade(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!chaosNear(s,chaosId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
+ export function flChaosSpendSoul(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+ export function flChaosReturn(s:FlChaosLandsCombatSnapshot,h:FlChaosHero){if(!s.claimed.includes(chaosId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}
+--- a/packages/core/src/forgottenCmContractGuide.ts
++++ b/packages/core/src/forgottenCmContractGuide.ts
+@@ -1,3 +1,4 @@
++import {flEquippedRange} from './forgottenLands';
+ import {CRYSTAL_MINES_MAP as map,type CrystalMinesObjectId} from './forgottenCrystalMinesMap';
+ import {flCmAvailable,flCmGates,flCmGrid,flCmPath,type FlCrystalMinesCombatSnapshot,type FlCmHero} from './forgottenCrystalMinesCombat';
+ import {CM_CONTRACT_BY_ID,cmContractProgress} from './forgottenCrystalMinesContracts';
+@@ -7,6 +8,6 @@
+  const active=s.contracts.active;if(!s.completed||!active||!CM_CONTRACT_BY_ID.has(active.id))return null;
+  const p=cmContractProgress(s,h,s.contracts).find(v=>v.done<v.need);if(!p)return {kind:'object',id:'crystal:keeper'};
+  const g=p.goal,gates=flCmGates(s),r={grid:flCmGrid(s),hero:s.hero,path:(p:typeof s.hero,range:number,combat:boolean)=>flCmPath(s,p,range,combat)};
+- if(g.kind==='hunt')return flRegionalHuntGuide(r,flCmAvailable(s).filter(m=>!m.raid&&m.kind===g.species),map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)));
++ if(g.kind==='hunt')return flRegionalHuntGuide(r,flCmAvailable(s).filter(m=>!m.raid&&m.kind===g.species),map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),flEquippedRange(h));
+  const nodes=map.objects.filter(o=>o.kind==='ore'&&(!o.gate||gates.has(o.gate)));return flRegionalSupplyGuide(r,nodes.filter(o=>(s.nodes[o.id]??0)<=s.tick),nodes);
+ }
+--- a/packages/core/src/forgottenCombatRules.ts
++++ b/packages/core/src/forgottenCombatRules.ts
+@@ -1,7 +1,8 @@
++import {flStaffPowerFactor,flStaffRange,type FlStaffSpecialization} from './forgottenStaffSpecialization';
+ import {flGridCombatReach,flGridDistance,flGridPath,type FlCombatGrid,type FlGridPoint} from './forgottenRegionalCombat';
+ export type FlFightActor={id:string;p:FlGridPoint;home:FlGridPoint;hp:number;cd:number;stun?:number;heroCredit?:true};
+ type WDef<S extends string>={stat:S;power:number;range:number;interval:number;kind:'fast'|'area'|'stun'|'magic'|'pull'};
+-export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[];weaponCrit?:Record<K,number>};
++export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[];weaponCrit?:Record<K,number>;staffSpecialization?:FlStaffSpecialization};
+ /** Shared per-weapon phase: old saves start uncharged and only real attacks advance.
+  * It belongs to the travelling hero, never a slot or the local region clock. */
+ export function flAdvanceWeaponCrit<K extends string>(user:{weaponCrit?:Record<K,number>},id:K,defs:Record<K,unknown>):1|5{
+@@ -14,8 +15,8 @@
+  const r=raw as Record<string,unknown>,ids=Object.keys(defs);return Object.keys(r).length===ids.length&&ids.every(id=>Object.hasOwn(r,id)&&Number.isInteger(r[id])&&Number(r[id])>=0&&Number(r[id])<=4);
+ }
+ /** Shared arithmetic for regional combat and truthful shop previews. */
+-export function flWeaponHitPower(power:number,weaponLevel:number,effective:number,heroLevel:number,crit:number,hitPhase:number){
+- return power+(weaponLevel-1)*4+effective*1.25+heroLevel+(hitPhase%5===0?crit*.75:0);
++export function flWeaponHitPower(power:number,weaponLevel:number,effective:number,heroLevel:number,crit:number,hitPhase:number,powerFactor=1){
++ return (power+(weaponLevel-1)*4+effective*1.25+heroLevel)*powerFactor+(hitPhase%5===0?crit*.75:0);
+ }
+ export function flWeaponCooldownTicks(interval:number,speed:number){
+  return Math.max(1,interval-Math.min(interval-1,Math.floor(speed/(speed+14)*interval)));
+@@ -23,8 +24,8 @@
+ export function flWeaponPhase<K extends string,S extends string,M extends FlFightActor>(grid:FlCombatGrid,hero:FlGridPoint,user:FlWeaponUser<K>,live:M[],defs:Record<K,WDef<S>>,tick:number,level:()=>number,effective:(stat:S)=>number,crit:()=>number,speed:()=>number,kill:(m:M)=>void,target?:string,attackGrid?:(m:M)=>FlCombatGrid,canStun?:(m:M)=>boolean,onDamage?:(m:M,actualDamage:number)=>void,heroFactor=1){
+  const ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flGridDistance(hero,a.p)-flGridDistance(hero,b.p));
+  for(let i=0;i<user.unlockedSlots;i++){
+-  const id=user.slots[i];if(!id||user.weaponCd[i])continue;const w=defs[id],m=ordered.find(x=>x.hp>0&&flGridCombatReach(attackGrid?.(x)??grid,hero,x.p,w.range));if(!m)continue;
+-  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),crit(),flAdvanceWeaponCrit(user,id,defs))*heroFactor;
++  const id=user.slots[i];if(!id||user.weaponCd[i])continue;const w=defs[id],m=ordered.find(x=>x.hp>0&&flGridCombatReach(attackGrid?.(x)??grid,hero,x.p,flStaffRange(id,user.weaponLevels[id],user.staffSpecialization,w.range)));if(!m)continue;
++  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),crit(),flAdvanceWeaponCrit(user,id,defs),flStaffPowerFactor(id,user.weaponLevels[id],user.staffSpecialization))*heroFactor;
+   const hit=(x:M,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);onDamage?.(x,before-x.hp);if(!x.hp)kill(x);};
+   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flGridDistance(x.p,m.p)<=1&&(!attackGrid||attackGrid(x).walkable(hero)))hit(x,damage*.65);
+   if(w.kind==='stun'&&m.hp>0&&(!canStun||canStun(m)))m.stun=3;
+--- a/packages/core/src/forgottenCrystalMinesCombat.ts
++++ b/packages/core/src/forgottenCrystalMinesCombat.ts
+@@ -1,3 +1,4 @@
++import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
+ import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
+ import {flCmRelaySurveyValid,flCmRelaySurveyInteract,type CmRelaySurveyStage} from './forgottenCrystalRelaySurvey';
+ import {flCmDiscover,flCmValidateLandmarks,type FlCmLandmarkId} from './forgottenCrystalMinesLandmarks';
+@@ -145,6 +146,7 @@
+  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
+ }
++export function flCmSpecializeStaff(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,cmNear(s,cmId('merchant'),2),s.raidActive);}
+ export function flCmUpgrade(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!cmNear(s,cmId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
+ export function flCmSpendSoul(h:FlCmHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+ export function flCmReturn(s:FlCrystalMinesCombatSnapshot,h:FlCmHero){if(!s.claimed.includes(cmId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}
+--- a/packages/core/src/forgottenCrystalTacticalDefense.ts
++++ b/packages/core/src/forgottenCrystalTacticalDefense.ts
+@@ -2,7 +2,7 @@
+ // ordinary patrol counters, contracts, or world-state write APIs are exposed.
+ import {CM_MOBS,cmId,flReadCrystalMines,FL_CM_COMBAT_ADAPTER,flCmGrid,type FlCmHero,type FlCrystalMinesCombatSnapshot} from './forgottenCrystalMinesCombat';
+ import {CRYSTAL_MINES_MAP as map,type CrystalMinesSpecies} from './forgottenCrystalMinesMap';
+-import {FL_WEAPONS,flEffective,flLevel,flMaxHp,flMoveInterval,type FlStat,type FlPoint,type FlWeaponId} from './forgottenLands';
++import {FL_WEAPONS,flEquippedRange,flEffective,flLevel,flMaxHp,flMoveInterval,type FlStat,type FlPoint,type FlWeaponId} from './forgottenLands';
+ import {flHeroAbility,flWeaponPhase,flLifestealHeal,type FlFightActor} from './forgottenCombatRules';
+ import {flGridCombatReach,flGridDistance as dist,flGridPath,type FlCombatGrid} from './forgottenRegionalCombat';
+ export const CRYSTAL_DEFENSE_TICK=135;
+@@ -35,7 +35,7 @@
+  const walkable:FlPoint[]=[];for(let y=z.y0;y<=z.y1;y++)for(let x=z.x0;x<=z.x1;x++)if(grid.walkable({x,y}))walkable.push({x,y});
+  for(const phase of phases)for(const r of phase)if(!grid.walkable(r.p)||!flGridPath(grid,r.p,targetPoint(r.target),1).length)return null;
+  for(const k of Object.keys(CAPS) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAPS[k]);
+- for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);
++ for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);delete h.staffSpecialization;
+  h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
+  h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
+  const objectives=[objective('bastion',420),objective('relay',480)],hero={...map.home},mobs:Raider[]=[];
+@@ -44,7 +44,7 @@
+  function updateRoute(){
+   const target=focus?mobs.find(m=>m.id===focus&&m.hp>0):null;
+   if(focus&&!target)focus=null;
+-  if(target){const range=Math.max(...h.slots.filter((k):k is FlWeaponId=>!!k).map(k=>FL_WEAPONS[k].range));route=flGridCombatReach(grid,hero,target.p,range)?[]:flGridPath(grid,hero,target.p,range,true);return;}
++  if(target){const range=flEquippedRange(h);route=flGridCombatReach(grid,hero,target.p,range)?[]:flGridPath(grid,hero,target.p,range,true);return;}
+   route=destination?flGridPath(grid,hero,destination.p,destination.range):[];
+   if(destination&&dist(hero,destination.p)<=destination.range)destination=null;
+  }
+--- a/packages/core/src/forgottenCursedMarshCombat.ts
++++ b/packages/core/src/forgottenCursedMarshCombat.ts
+@@ -1,3 +1,4 @@
++import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
+ import {flMarshFerrymanInteract,flMarshFerrymanValid,type MarshFerrymanStage} from './forgottenMarshFerryman';
+ import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
+ import {flMarshRemedyInteract,flMarshRemedyValid,type MarshRemedyStage} from './forgottenMarshRemedy';
+@@ -148,6 +149,7 @@
+  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
+ }
++export function flMarshSpecializeStaff(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,marshNear(s,marshId('merchant'),2),s.raidActive);}
+ export function flMarshUpgrade(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!marshNear(s,marshId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
+ export function flMarshSpendSoul(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,stat:FlStat){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&(!s.completed||s.stage!==5||!flMarshMissionValid(s)||!flReadCursedMarsh(s)||!flCanSpendLifesteal(h.stats.lifesteal,true))||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+ export function flMarshReturn(s:FlCursedMarshCombatSnapshot,h:FlMarshHero){if(!s.claimed.includes(marshId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}
+--- a/packages/core/src/forgottenDeadForestCombat.ts
++++ b/packages/core/src/forgottenDeadForestCombat.ts
+@@ -1,3 +1,4 @@
++import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
+ import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
+ import {flDfRemembranceInteract,flDfRemembranceValid,type DfRemembranceStage} from './forgottenDeadForestRemembrance';
+ import {flRebirthCombatFactors} from './forgottenRebirthCombat';
+@@ -146,6 +147,7 @@
+  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
+ }
++export function flDfSpecializeStaff(s:FlDeadForestCombatSnapshot,h:FlDfHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,dfNear(s,dfId('merchant'),2),s.raidActive);}
+ export function flDfUpgrade(s:FlDeadForestCombatSnapshot,h:FlDfHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!dfNear(s,dfId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
+ export function flDfSpendSoul(h:FlDfHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+ export function flDfReturn(s:FlDeadForestCombatSnapshot,h:FlDfHero){if(!s.claimed.includes(dfId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}
+--- a/packages/core/src/forgottenFireContractGuide.ts
++++ b/packages/core/src/forgottenFireContractGuide.ts
+@@ -1,3 +1,4 @@
++import {flEquippedRange} from './forgottenLands';
+ import {FIRE_LANDS_MAP as map,type FireLandsObjectId} from './forgottenFireLandsMap';
+ import {flFireAvailable,flFireGates,flFireGrid,flFirePath,type FlFireLandsCombatSnapshot,type FlFireHero} from './forgottenFireLandsCombat';
+ import {FIRE_CONTRACT_BY_ID,fireContractProgress} from './forgottenFireLandsContracts';
+@@ -7,6 +8,6 @@
+  const active=s.contracts.active;if(!s.completed||!active||!FIRE_CONTRACT_BY_ID.has(active.id))return null;
+  const p=fireContractProgress(s,h,s.contracts).find(v=>v.done<v.need);if(!p)return {kind:'object',id:'fire:keeper'};
+  const g=p.goal,gates=flFireGates(s),r={grid:flFireGrid(s),hero:s.hero,path:(p:typeof s.hero,range:number,combat:boolean)=>flFirePath(s,p,range,combat)};
+- if(g.kind==='hunt')return flRegionalHuntGuide(r,flFireAvailable(s).filter(m=>!m.raid&&m.kind===g.species),map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)));
++ if(g.kind==='hunt')return flRegionalHuntGuide(r,flFireAvailable(s).filter(m=>!m.raid&&m.kind===g.species),map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),flEquippedRange(h));
+  const nodes=map.objects.filter(o=>o.kind===g.resource&&(!o.gate||gates.has(o.gate)));return flRegionalSupplyGuide(r,nodes.filter(o=>(s.nodes[o.id]??0)<=s.tick),nodes);
+ }
+--- a/packages/core/src/forgottenFireLandsCombat.ts
++++ b/packages/core/src/forgottenFireLandsCombat.ts
+@@ -1,3 +1,4 @@
++import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
+ import {flFireBridgeInteract,flFireBridgeMoved,flFireBridgeDisplaced,flFireBridgeValid,type FireBridgeSurveyStage} from './forgottenFireBridgeSurvey';
+ import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
+ import {flRebirthCombatFactors} from './forgottenRebirthCombat';
+@@ -147,6 +148,7 @@
+  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
+ }
++export function flFireSpecializeStaff(s:FlFireLandsCombatSnapshot,h:FlFireHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,fireNear(s,fireId('merchant'),2),s.raidActive);}
+ export function flFireUpgrade(s:FlFireLandsCombatSnapshot,h:FlFireHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!fireNear(s,fireId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
+ export function flFireSpendSoul(s:FlFireLandsCombatSnapshot,h:FlFireHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+ export function flFireReturn(s:FlFireLandsCombatSnapshot,h:FlFireHero){if(!s.claimed.includes(fireId('portal'))||h.returnCd>0)return false;s.hero={...map.home};flFireBridgeDisplaced(s);h.returnCd=45;return true;}
+--- a/packages/core/src/forgottenFrostContractGuide.ts
++++ b/packages/core/src/forgottenFrostContractGuide.ts
+@@ -1,3 +1,4 @@
++import {flEquippedRange} from './forgottenLands';
+ import {FROST_MOUNTAINS_MAP as map,type FrostMountainsObjectId} from './forgottenFrostMountainsMap';
+ import {flFrostAvailable,flFrostGates,flFrostGrid,flFrostPath,type FlFrostMountainsCombatSnapshot,type FlFrostHero} from './forgottenFrostMountainsCombat';
+ import {FROST_CONTRACT_BY_ID,frostContractProgress} from './forgottenFrostMountainsContracts';
+@@ -24,7 +25,7 @@
+  if(!p)return {kind:'object',id:'frost:keeper'};
+  const g=p.goal,gates=flFrostGates(s);
+  if(g.kind==='hunt'){
+-  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
++  const range=flEquippedRange(h);
+   const mob=frostClosestContractTarget(s,flFrostAvailable(s).filter(m=>!m.raid&&m.kind===g.species),range,true);
+   if(mob)return {kind:'mob',id:mob.id};
+   const spawn=frostClosestContractTarget(s,map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),0);
+--- a/packages/core/src/forgottenFrostMountainsCombat.ts
++++ b/packages/core/src/forgottenFrostMountainsCombat.ts
+@@ -1,3 +1,4 @@
++import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
+ import {flFrostRecallInteract,flFrostRecallReady,flFrostRecallReward,flFrostRecallValid,type FrostRecallStage} from './forgottenFrostRecallTrial';
+ import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
+ import {flRebirthCombatFactors} from './forgottenRebirthCombat';
+@@ -146,6 +147,7 @@
+  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
+ }
++export function flFrostSpecializeStaff(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,frostNear(s,frostId('merchant'),2),s.raidActive);}
+ export function flFrostUpgrade(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!frostNear(s,frostId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
+ export function flFrostSpendSoul(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+ export function flFrostReturn(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero){if(!s.claimed.includes(frostId('portal'))||h.returnCd>0)return false;const trial=flFrostRecallReady(s,flFrostGates(s));s.hero={...map.home};h.returnCd=45;if(trial)flFrostRecallReward(s,h);return true;}
+--- a/packages/core/src/forgottenFrostPractice.ts
++++ b/packages/core/src/forgottenFrostPractice.ts
+@@ -28,7 +28,7 @@
+  // cooldowns; consumables are a separate fixed training allowance.
+  for(const k of Object.keys(CAPS) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAPS[k]);
+  for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);
+- h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
++ h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;delete h.staffSpecialization;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
+  h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
+  const fixed=structuredClone(h),initialDeaths=h.deaths;
+  let status:Status='playing',moveAt=0;
+--- a/packages/core/src/forgottenGearPreview.ts
++++ b/packages/core/src/forgottenGearPreview.ts
+@@ -1,10 +1,12 @@
++import {flStaffPowerFactor,flStaffRange} from './forgottenStaffSpecialization';
+ import {flWeaponHitPower,flWeaponCooldownTicks} from './forgottenCombatRules';
+ import {FL_WEAPONS,flEffective,flLevel,flMoveInterval,type FlState,type FlGear,type FlWeaponId} from './forgottenLands';
+-type GearHero=Pick<FlState,'gear'|'stats'|'xp'|'weaponLevels'>;
++type GearHero=Pick<FlState,'gear'|'stats'|'xp'|'weaponLevels'|'staffSpecialization'>;
+ /** Current per-hit damage (not promised DPS): actual cooldown is recomputed after a kill. */
+ export function flWeaponPreview(s:GearHero,id:FlWeaponId){
+  const w=FL_WEAPONS[id],level=s.weaponLevels[id],effective=flEffective(s,w.stat),heroLevel=flLevel(s),crit=flEffective(s,'critDamage');
+- return {normal:flWeaponHitPower(w.power,level,effective,heroLevel,crit,1),fifth:flWeaponHitPower(w.power,level,effective,heroLevel,crit,5),interval:flWeaponCooldownTicks(w.interval,flEffective(s,'attackSpeed')),range:w.range,nextNormal:level<5?flWeaponHitPower(w.power,level+1,effective,heroLevel,crit,1):null};
++ const mult=flStaffPowerFactor(id,level,s.staffSpecialization);
++ return {normal:flWeaponHitPower(w.power,level,effective,heroLevel,crit,1,mult),fifth:flWeaponHitPower(w.power,level,effective,heroLevel,crit,5,mult),interval:flWeaponCooldownTicks(w.interval,flEffective(s,'attackSpeed')),range:flStaffRange(id,level,s.staffSpecialization,w.range),nextNormal:level<5?flWeaponHitPower(w.power,level+1,effective,heroLevel,crit,1):null};
+ }
+ export function flGearPreview(s:GearHero,id:FlGear){
+  const next=s.gear.includes(id)?s:{...s,gear:[...s.gear,id]};
+--- a/packages/core/src/forgottenLands.ts
++++ b/packages/core/src/forgottenLands.ts
+@@ -1,3 +1,4 @@
++import {flStaffPowerFactor,flStaffRange,flStaffSpecializationValid,flChooseStaffSpecialization,type FlStaffChoice,type FlStaffSpecialization} from './forgottenStaffSpecialization';
+ import {flRebirthCombatFactors} from './forgottenRebirthCombat';
+ import {flIsStandardGear,flLegendaryGearValid,flLegendaryGearBonus,type FlStandardGear,type FlLegendaryGear} from './forgottenLegendaryGear';
+ export type {FlStandardGear,FlLegendaryGear} from './forgottenLegendaryGear';
+@@ -88,7 +89,9 @@
+ export type FlMob={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;raid?:true;heroCredit?:true;windup?:{p:FlPoint;left:number}};
+ export const FL_BOSS_STRIKES:Partial<Record<FlMobKind,{windup:number;radius:number;recovery:number;scale:number;ru:string;en:string}>>={king:{windup:6,radius:1,recovery:2,scale:1.5,ru:"Рассекающий удар",en:"Heavy cleave"},hidden:{windup:5,radius:0,recovery:2,scale:1.35,ru:"Удар корнями",en:"Root strike"}};
+ export type FlPeriodicRaid={dueAt:number;active:boolean};
+-export type FlState={v:1;periodicRaid?:FlPeriodicRaid;rewardAttribution?:1;contracts:FlContractBook;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];weaponCrit?:Record<FlWeaponId,number>;mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
++export type FlState={v:1;periodicRaid?:FlPeriodicRaid;rewardAttribution?:1;contracts:FlContractBook;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];weaponCrit?:Record<FlWeaponId,number>;staffSpecialization?:FlStaffSpecialization;mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
++export const flWeaponReach=(s:Pick<FlState,'weaponLevels'|'staffSpecialization'>,id:FlWeaponId)=>flStaffRange(id,s.weaponLevels[id],s.staffSpecialization,FL_WEAPONS[id].range);
++export const flEquippedRange=(s:Pick<FlState,'slots'|'weaponLevels'|'staffSpecialization'>)=>Math.max(1,...s.slots.filter((id):id is FlWeaponId=>!!id).map(id=>flWeaponReach(s,id)));
+ export const FL_QUESTS=[
+  {name:'Опасные волки',en:'Dangerous wolves',npc:'elder',description:'Убей 3 волков и вернись к старейшине.',descEn:'Defeat 3 wolves and return to the elder.'},
+  {name:'Помощь кузнецу',en:'Smith supplies',npc:'smith',description:'Собери 3 руды и 2 древесины, вернись к кузнецу.',descEn:'Gather 3 ore and 2 wood and return to the smith.'},
+@@ -225,8 +228,8 @@
+  s.tick++;flAdvancePeriodicRaid(s);s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
+  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
+  let weaponDamage=0;const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
+- for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,w.range));if(!m)continue;
+-  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),flEffective(s,'critDamage'),flAdvanceWeaponCrit(s,id,FL_WEAPONS))*scale.hero;
++ for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,flStaffRange(id,s.weaponLevels[id],s.staffSpecialization,w.range)));if(!m)continue;
++  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),flEffective(s,'critDamage'),flAdvanceWeaponCrit(s,id,FL_WEAPONS),flStaffPowerFactor(id,s.weaponLevels[id],s.staffSpecialization))*scale.hero;
+   const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);weaponDamage+=before-x.hp;if(!x.hp)kill(s,x);};
+   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flDistance(x.p,m.p)<=1)hit(x,damage*.65);
+   if(w.kind==='stun'&&m.hp>0)m.stun=3;
+@@ -251,6 +254,7 @@
+  flVisitLandmarks(s);
+ }
+ export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
++export function flSpecializeStaff(s:FlState,mode:FlStaffChoice){return flChooseStaffSpecialization(s,mode,near(s,'smith'),s.raidActive);}
+ export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
+ export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
+ export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);flFinishGreenRaidVictory(s);return true;}
+@@ -263,13 +267,14 @@
+ /** Shared hero milestone permits only globally earned slots and lifesteal. Do not derive
+  * these from hero fields; callers must obtain them from canonical regional achievements. */
+ export type FlHeroMilestones={unlockedSlots:1|2|3|4|5;lifestealUnlocked:boolean;legendaryUnlocked?:boolean};
+-export function flValidateSharedHero(s:Pick<FlState,'stats'|'xp'|'gold'|'ore'|'wood'|'crystals'|'souls'|'shards'|'deaths'|'abilityCd'|'returnCd'|'dodgeCd'|'pots'|'hp'|'owned'|'slots'|'unlockedSlots'|'weaponCd'|'weaponCrit'|'gear'|'weaponLevels'|'abilityUnlocked'>,milestones:FlHeroMilestones):boolean{
++export function flValidateSharedHero(s:Pick<FlState,'stats'|'xp'|'gold'|'ore'|'wood'|'crystals'|'souls'|'shards'|'deaths'|'abilityCd'|'returnCd'|'dodgeCd'|'pots'|'hp'|'owned'|'slots'|'unlockedSlots'|'weaponCd'|'weaponCrit'|'staffSpecialization'|'gear'|'weaponLevels'|'abilityUnlocked'>,milestones:FlHeroMilestones):boolean{
+  const integer=(v:unknown,min=0,max=1e9)=>Number.isInteger(v)&&Number(v)>=min&&Number(v)<=max;
+  try{
+   if(!integer(milestones.unlockedSlots,1,5)||typeof milestones.lifestealUnlocked!=='boolean'||milestones.legendaryUnlocked!==undefined&&typeof milestones.legendaryUnlocked!=='boolean'||s.unlockedSlots!==milestones.unlockedSlots||typeof s.abilityUnlocked!=='boolean')return false;
+   if(!s.stats||!Object.keys(FL_STATS).every(k=>integer(s.stats[k as FlStat],0,1e6))||!milestones.lifestealUnlocked&&s.stats.lifesteal!==0||![s.xp,s.gold,s.ore,s.wood,s.crystals,s.souls,s.shards,s.deaths,s.abilityCd,s.returnCd].every(v=>integer(v))||!integer(s.dodgeCd,0,12)||!integer(s.pots,0,9)||!Number.isFinite(s.hp)||s.hp<=0||s.hp>flMaxHp(s))return false;
+   if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5))||!flWeaponCritValid(s.weaponCrit,FL_WEAPONS))return false;
+   if(!flLegendaryGearValid(s.gear,milestones.legendaryUnlocked===true)||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5)))return false;
++  if(!flStaffSpecializationValid(s.staffSpecialization,s.weaponLevels.staff,s.owned.includes('staff')))return false;
+   return true;
+  }catch{return false;}
+ }
+--- a/packages/core/src/forgottenMarshContractGuide.ts
++++ b/packages/core/src/forgottenMarshContractGuide.ts
+@@ -1,3 +1,4 @@
++import {flEquippedRange} from './forgottenLands';
+ import {CURSED_MARSH_MAP as map,type CursedMarshObjectId} from './forgottenCursedMarshMap';
+ import {flMarshAvailable,flMarshGates,flMarshGrid,flMarshPath,type FlCursedMarshCombatSnapshot,type FlMarshHero} from './forgottenCursedMarshCombat';
+ import {MARSH_CONTRACT_BY_ID,marshContractProgress} from './forgottenCursedMarshContracts';
+@@ -7,6 +8,6 @@
+  const active=s.contracts.active;if(!s.completed||!active||!MARSH_CONTRACT_BY_ID.has(active.id))return null;
+  const p=marshContractProgress(s,h,s.contracts).find(v=>v.done<v.need);if(!p)return {kind:'object',id:'marsh:keeper'};
+  const g=p.goal,gates=flMarshGates(s),r={grid:flMarshGrid(s),hero:s.hero,path:(p:typeof s.hero,range:number,combat:boolean)=>flMarshPath(s,p,range,combat)};
+- if(g.kind==='hunt')return flRegionalHuntGuide(r,flMarshAvailable(s).filter(m=>!m.raid&&m.kind===g.species),map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)));
++ if(g.kind==='hunt')return flRegionalHuntGuide(r,flMarshAvailable(s).filter(m=>!m.raid&&m.kind===g.species),map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),flEquippedRange(h));
+  const nodes=map.objects.filter(o=>o.kind===g.resource&&(!o.gate||gates.has(o.gate)));return flRegionalSupplyGuide(r,nodes.filter(o=>(s.nodes[o.id]??0)<=s.tick),nodes);
+ }
+--- /dev/null
++++ b/packages/core/src/forgottenStaffSpecialization.ts
+@@ -0,0 +1,23 @@
++/** Experimental earned rank-five staff choice; absent means neutral legacy. */
++export type FlStaffSpecialization='focus'|'reach';
++export type FlStaffChoice='neutral'|FlStaffSpecialization;
++export function flStaffChoice(id:string,level:number,raw:unknown):FlStaffChoice{
++ return id==='staff'&&level===5&&(raw==='focus'||raw==='reach')?raw:'neutral';
++}
++export function flStaffPowerFactor(id:string,level:number,raw:unknown){
++ const mode=flStaffChoice(id,level,raw);return mode==='focus'?1.2:mode==='reach'?.85:1;
++}
++export function flStaffRange(id:string,level:number,raw:unknown,base:number){
++ const mode=flStaffChoice(id,level,raw);return mode==='focus'?3:mode==='reach'?5:base;
++}
++export function flStaffSpecializationValid(raw:unknown,level:number,owned:boolean){
++ return raw===undefined||owned&&level===5&&(raw==='focus'||raw==='reach');
++}
++export type FlStaffOwner={owned:readonly string[];weaponLevels:Partial<Record<'staff',number>>;staffSpecialization?:FlStaffSpecialization};
++export function flChooseStaffSpecialization(h:FlStaffOwner,choice:FlStaffChoice,atSmith:boolean,raidActive:boolean){
++ if(atSmith!==true||raidActive!==false||!h.owned.includes('staff')||h.weaponLevels.staff!==5||!['neutral','focus','reach'].includes(choice))return false;
++ const value=choice==='neutral'?undefined:choice;
++ if(h.staffSpecialization===value)return false;
++ if(value===undefined)delete h.staffSpecialization;else h.staffSpecialization=value;
++ return true;
++}
+--- a/packages/core/src/forgottenWorldSave.ts
++++ b/packages/core/src/forgottenWorldSave.ts
+@@ -6,7 +6,7 @@
+  * The travelling hero/cooldowns/currencies exist exactly once, not per region.
+  */
+ export const FORGOTTEN_WORLD_SAVE_KEY='lb_forgotten_world_v2';
+-export const FL_WORLD_HERO_KEYS=['hp','stats','xp','gold','ore','wood','crystals','souls','shards','pots','weaponLevels','gear','abilityUnlocked','abilityCd','returnCd','dodgeCd','owned','slots','unlockedSlots','weaponCd','weaponCrit','deaths'] as const satisfies readonly (keyof FlState)[];
++export const FL_WORLD_HERO_KEYS=['hp','stats','xp','gold','ore','wood','crystals','souls','shards','pots','weaponLevels','gear','abilityUnlocked','abilityCd','returnCd','dodgeCd','owned','slots','unlockedSlots','weaponCd','weaponCrit','staffSpecialization','deaths'] as const satisfies readonly (keyof FlState)[];
+ type WorldHeroKey=(typeof FL_WORLD_HERO_KEYS)[number];
+ export type FlWorldHero=Pick<FlState,WorldHeroKey>;
+ export type FlGreenSnapshot=Omit<FlState,WorldHeroKey|'v'>;
+@@ -23,15 +23,15 @@
+ }
+ function splitGreenState(state:FlState|null):FlWorldGreenSave|null{
+  if(!state)return null;
+- const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,weaponCrit,deaths,...green}=state;
+- return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,...(weaponCrit===undefined?{}:{weaponCrit}),deaths},regions:{green}};
++ const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,weaponCrit,staffSpecialization,deaths,...green}=state;
++ return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,...(weaponCrit===undefined?{}:{weaponCrit}),...(staffSpecialization===undefined?{}:{staffSpecialization}),deaths},regions:{green}};
+ }
+ const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
+ const hasKeys=(obj:Record<string,unknown>,keys:readonly string[])=>Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+ 
+ /** Only the earned weapon phase may be absent in legacy heroes. Extra keys remain invalid. */
+ export function flWorldHeroKeysValid(obj:Record<string,unknown>,keys:readonly string[]){
+- return hasKeys(obj,Object.hasOwn(obj,'weaponCrit')?keys:keys.filter(k=>k!=='weaponCrit'));
++ return hasKeys(obj,keys.filter(k=>k!=='weaponCrit'&&k!=='staffSpecialization'||Object.hasOwn(obj,k)));
+ }
+ /** Verify current Green-only envelope. Do not accept an unimplemented region or future hero upgrades yet. */
+ export function flReadGreenWorldSave(raw:string|null):FlWorldGreenSave|null{
+--- /dev/null
++++ b/packages/core/test/forgotten-staff-specialization.test.ts
+@@ -0,0 +1,160 @@
++import {readFileSync} from 'node:fs';
++import {it,expect} from 'vitest';
++import * as G from '../src/forgottenLands';
++import * as DF from '../src/forgottenDeadForestCombat';
++import * as CM from '../src/forgottenCrystalMinesCombat';
++import * as M from '../src/forgottenCursedMarshCombat';
++import * as W from '../src/forgottenFrostMountainsCombat';
++import * as F from '../src/forgottenFireLandsCombat';
++import * as K from '../src/forgottenChaosLandsCombat';
++import {DEAD_FOREST_MAP} from '../src/forgottenDeadForestMap';
++import {CRYSTAL_MINES_MAP} from '../src/forgottenCrystalMinesMap';
++import {CURSED_MARSH_MAP} from '../src/forgottenCursedMarshMap';
++import {FROST_MOUNTAINS_MAP} from '../src/forgottenFrostMountainsMap';
++import {FIRE_LANDS_MAP} from '../src/forgottenFireLandsMap';
++import {CHAOS_LANDS_MAP} from '../src/forgottenChaosLandsMap';
++import {flReadChaosWorld,flRestoreChaosWorldGreen} from '../src/forgottenChaosWorld';
++import {flWeaponPreview} from '../src/forgottenGearPreview';
++import {flChooseStaffSpecialization,type FlStaffChoice} from '../src/forgottenStaffSpecialization';
++import {flLifestealHeal} from '../src/forgottenCombatRules';
++import {flGridCombatReach,flGridPath} from '../src/forgottenRegionalCombat';
++const adapters=[DF.FL_DF_COMBAT_ADAPTER,CM.FL_CM_COMBAT_ADAPTER,M.FL_MARSH_COMBAT_ADAPTER,W.FL_FROST_COMBAT_ADAPTER,F.FL_FIRE_COMBAT_ADAPTER,K.FL_CHAOS_COMBAT_ADAPTER] as const;
++const raw=readFileSync(new URL('fixtures/natural-chaos-complete-v3.json',import.meta.url),'utf8'),world=flReadChaosWorld(raw,...adapters)!;
++if(!world)throw Error('actual natural save invalid');
++const green=flRestoreChaosWorldGreen(world,...adapters)!;if(!green)throw Error('green restore');
++const region=(id:string,s:any,h:any,grid:any,move:any,step:any,upgrade:any,defs:any,smith:G.FlPoint)=>({id,s,h,grid,move,step,upgrade,defs,smith});
++const rs=[
++ region('green',green,green,(s:G.FlState)=>({width:G.FL_WIDTH,height:G.FL_HEIGHT,walkable:(p:G.FlPoint)=>G.flWalkable(p,s)}),G.flMove,(s:any,h:any,id:string)=>G.flStep(s,id,undefined,true), (s:any,h:any)=>G.flUpgradeWeapon(s,'staff'),G.FL_MOBS,G.FL_OBJECTS.find(o=>o.id==='smith')!.p),
++ region('deadforest',world.regions.deadforest,world.hero,DF.flDfGrid,DF.flDfMove,(s:any,h:any,id:string)=>DF.flDfStep(s,h,id,true),(s:any,h:any)=>DF.flDfUpgrade(s,h,'staff'),DF.DF_MOBS,DEAD_FOREST_MAP.objects.find(o=>o.id==='deadforest:merchant')!.p),
++ region('crystal',world.regions.crystal,world.hero,CM.flCmGrid,CM.flCmMove,(s:any,h:any,id:string)=>CM.flCmStep(s,h,id,true),(s:any,h:any)=>CM.flCmUpgrade(s,h,'staff'),CM.CM_MOBS,CRYSTAL_MINES_MAP.objects.find(o=>o.id==='crystal:merchant')!.p),
++ region('marsh',world.regions.marsh,world.hero,M.flMarshGrid,M.flMarshMove,(s:any,h:any,id:string)=>M.flMarshStep(s,h,id,'0'),(s:any,h:any)=>M.flMarshUpgrade(s,h,'staff'),M.MARSH_MOBS,CURSED_MARSH_MAP.objects.find(o=>o.id==='marsh:merchant')!.p),
++ region('winter',world.regions.winter,world.hero,W.flFrostGrid,W.flFrostMove,(s:any,h:any,id:string)=>W.flFrostStep(s,h,id,true),(s:any,h:any)=>W.flFrostUpgrade(s,h,'staff'),W.FROST_MOBS,FROST_MOUNTAINS_MAP.objects.find(o=>o.id==='frost:merchant')!.p),
++ region('fire',world.regions.fire,world.hero,F.flFireGrid,F.flFireMove,(s:any,h:any,id:string)=>F.flFireStep(s,h,id,true),(s:any,h:any)=>F.flFireUpgrade(s,h,'staff'),F.FIRE_MOBS,FIRE_LANDS_MAP.objects.find(o=>o.id==='fire:merchant')!.p),
++ region('chaos',world.regions.chaos,world.hero,K.flChaosGrid,K.flChaosMove,(s:any,h:any,id:string)=>K.flChaosStep(s,h,id,true),(s:any,h:any)=>K.flChaosUpgrade(s,h,'staff'),K.CHAOS_MOBS,CHAOS_LANDS_MAP.objects.find(o=>o.id==='chaos:merchant')!.p)
++];
++const check=(b:boolean,msg:string)=>{if(!b)throw Error(msg)};
++const close=(a:number,b:number)=>Math.abs(a-b)<1e-7;
++for(const r of rs)it('actual '+r.id+' rank5 staff range, real attack, fifth phase, cooldown, lifesteal and paid upgrades',()=>{
++ const s=structuredClone(r.s),h=r.id==='green'?s:structuredClone(r.h);
++ // Actual legal smith/merchant route and four real upgrade purchases from
++ // previously earned natural wallet; controlled clone, no save writes.
++ for(const p of flGridPath(r.grid(s),s.hero,r.smith,r.id==='green'?1:2))check(r.move(s,p),'route failed '+r.id);
++ const earnedCrystals=h.crystals;let purchases=0;while(h.weaponLevels.staff<5){check(r.upgrade(s,h),'upgrade failed '+r.id);purchases++;}
++ check(earnedCrystals-h.crystals===40&&purchases===4,'bad actual cost');
++ h.slots=['staff',null,null,null,null];h.pet=null;
++ const g=r.grid(s);let hero:G.FlPoint|undefined;
++ for(let y=1;y<g.height-1&&!hero;y++)for(let x=1;x<g.width-6;x++)if([0,1,2,3,4,5].every(d=>g.walkable({x:x+d,y}))&&[3,4,5].every(d=>flGridCombatReach(g,{x,y},{x:x+d,y},d))){hero={x,y};break;}
++ check(!!hero,'no actual straight path '+r.id);
++ const m=s.mobs.filter((m:any)=>!m.raid&&r.defs[m.kind].range===1&&r.defs[m.kind].respawn>0).sort((a:any,b:any)=>r.defs[b.kind].hp-r.defs[a.kind].hp)[0];
++ check(!!m,'no actor fixture');const initial=JSON.stringify({s,...(r.id==='green'?{}:{h})});
++ const results:any[]=[];
++ for(const mode of ['neutral','focus','reach'] as FlStaffChoice[])for(const distance of [3,4,5])for(const phase of [0,4]){
++  const clone=JSON.parse(initial),a=clone.s,b=r.id==='green'?a:clone.h;
++  if(mode!=='neutral')check(flChooseStaffSpecialization(b,mode,true,false),'choose '+mode);
++  a.hero={...hero};a.mobs=[{...m,p:{x:hero!.x+distance,y:hero!.y},hp:r.defs[m.kind].hp,cd:0,respawnAt:0}];a.raidActive=false;a.tick=3;delete a.periodicRaid;
++  b.weaponCd=[0,0,0,0,0];b.weaponCrit={sword:0,axe:0,hammer:0,staff:phase,hook:0};b.hp=G.flMaxHp(b)-50;
++  const hp=a.mobs[0].hp,heroHp=b.hp,preview=flWeaponPreview(b,'staff'),expected=distance<=preview.range?(phase===4?preview.fifth:preview.normal):0;
++  expect(G.flEquippedRange(b)).toBe(preview.range);expect(flGridPath(r.grid(a),a.hero,a.mobs[0].p,G.flEquippedRange(b),true).length).toBe(Math.max(0,distance-preview.range));
++  r.step(a,b,m.id);
++  const delta=hp-a.mobs[0].hp;check(close(delta,expected),r.id+' '+mode+' distance'+distance+' phase'+phase+' '+delta+' != '+expected);
++  check(b.weaponCrit.staff===(expected?(phase+1)%5:phase),'phase');
++  check(b.weaponCd[0]===(expected?preview.interval:0),'cooldown');
++  check(close(b.hp-heroHp,flLifestealHeal(delta,b.stats.lifesteal,G.flMaxHp(b))),'lifesteal '+r.id+' '+(b.hp-heroHp));
++  results.push({mode,distance,phase,damage:delta,cd:b.weaponCd[0],range:preview.range});
++ }
++ expect(results).toHaveLength(18);
++});
++
++import {flReadRebirthWorld,flRebirthActive,flPrepareRebirthCandidate,flPreviewRebirth} from '../src/forgottenRebirthWorld';
++import {flReadGreenWorldSave,flMigrateGreenSave} from '../src/forgottenWorldSave';
++import {chaosContractBoard,chaosContractAccept} from '../src/forgottenChaosLandsContracts';
++import {chaosContractRouteKey} from '../src/forgottenChaosContractGuide';
++import type {FlChaosRegion} from '../src/forgottenChaosWorld';
++import {flStaffSpecializationCard} from '../../debug-view/src/forgottenStaffSpecializationView';
++const methods:Record<string,{home:G.FlPoint;choose:(s:any,h:any,mode:FlStaffChoice)=>boolean}>={
++ green:{home:G.FL_HOME,choose:(s,h,mode)=>G.flSpecializeStaff(s,mode)},
++ deadforest:{home:DEAD_FOREST_MAP.home,choose:DF.flDfSpecializeStaff},
++ crystal:{home:CRYSTAL_MINES_MAP.home,choose:CM.flCmSpecializeStaff},
++ marsh:{home:CURSED_MARSH_MAP.home,choose:M.flMarshSpecializeStaff},
++ winter:{home:FROST_MOUNTAINS_MAP.home,choose:W.flFrostSpecializeStaff},
++ fire:{home:FIRE_LANDS_MAP.home,choose:F.flFireSpecializeStaff},
++ chaos:{home:CHAOS_LANDS_MAP.home,choose:K.flChaosSpecializeStaff},
++};
++it('legacy v1 neutral saves byte-compatible and canonical optional rank5 ownership',()=>{
++ const s=G.newForgottenLands(),old=G.serializeForgottenLands(s);
++ expect(G.serializeForgottenLands(G.readForgottenLands(old)!)).toBe(old);
++ const w=flMigrateGreenSave(old)!;expect(w.hero).not.toHaveProperty('staffSpecialization');expect(w.regions.green).not.toHaveProperty('staffSpecialization');
++ expect(G.readForgottenLands(JSON.stringify({...s,staffSpecialization:'focus'}))).toBeNull();
++ const hero=structuredClone(s);hero.owned.push('staff');hero.weaponLevels.staff=5;hero.staffSpecialization='focus';
++ const valid=flMigrateGreenSave(JSON.stringify(hero))!;expect(valid.hero.staffSpecialization).toBe('focus');expect(valid.regions.green).not.toHaveProperty('staffSpecialization');
++ expect(flReadGreenWorldSave(JSON.stringify(valid))).toEqual(valid);
++ expect(flReadGreenWorldSave(JSON.stringify({...valid,regions:{green:{...valid.regions.green,staffSpecialization:'focus'}}}))).toBeNull();
++ for(const bad of ['neutral','wrong',1,null])expect(G.readForgottenLands(JSON.stringify({...hero,staffSpecialization:bad}))).toBeNull();
++});
++it.each(['natural-chaos-complete-v3.json','natural-chaos-complete-v4-old.json'])('actual %s travels seven regions, reverses at each merchant, retains data and resets on voluntary rebirth',file=>{
++ let w=flReadRebirthWorld(readFileSync(new URL('fixtures/'+file,import.meta.url),'utf8'),...adapters)!;
++ expect(w).not.toBeNull();expect(flRebirthActive(w).hero).not.toHaveProperty('staffSpecialization');
++ expect(flReadRebirthWorld(JSON.stringify(w),...adapters)).toEqual(w);
++ const route=['chaos','fire','winter','marsh','crystal','deadforest','green','deadforest','crystal','marsh','winter','fire','chaos'] as FlChaosRegion[];
++ for(let i=0;i<route.length;i++){
++  const regionId=route[i],r=rs.find(r=>r.id===regionId)!,m=methods[regionId],active=flRebirthActive(w);
++  expect(active.activeRegion).toBe(regionId);
++  const s:any=regionId==='green'?flRestoreChaosWorldGreen(active,...adapters)!:structuredClone(active.regions[regionId]);
++  const h:any=regionId==='green'?s:structuredClone(active.hero);
++  const before=JSON.stringify(h);const bad=structuredClone(s);bad.hero={...m.home};if(regionId!=='green')expect(m.choose(bad,h,'reach')).toBe(false);
++  expect(JSON.stringify(h)).toBe(before);
++  // Actual path to smith, paid upgrades only once (natural earned crystals).
++  for(const p of flGridPath(r.grid(s),s.hero,r.smith,regionId==='green'?1:2))expect(r.move(s,p)).toBe(true);
++  const crystal=h.crystals;while(h.weaponLevels.staff<5)expect(r.upgrade(s,h)).toBe(true);
++  expect(crystal-h.crystals).toBe(i===0?40:0);
++  const protectedState=()=>{const {staffSpecialization:_ignore,...rest}=h;return JSON.stringify(rest)};
++  const stable=protectedState();const raid=structuredClone(s);raid.raidActive=true;
++  // Region-local switch must refuse while any actual raid is active.
++  if(regionId==='green'){const old=raid.staffSpecialization;expect(m.choose(raid,raid,'reach')).toBe(false);expect(raid.staffSpecialization).toBe(old);}
++  else expect(m.choose(raid,h,'reach')).toBe(false);
++  for(const mode of ['focus','reach','neutral'] as const){
++   if(h.staffSpecialization!==(mode==='neutral'?undefined:mode))expect(m.choose(s,h,mode)).toBe(true);
++   expect(protectedState()).toBe(stable);
++   expect(h.staffSpecialization).toBe(mode==='neutral'?undefined:mode);
++  }
++  expect(m.choose(s,h,i%2?'reach':'focus')).toBe(true);
++  const mode=h.staffSpecialization!;
++  for(const p of flGridPath(r.grid(s),s.hero,m.home,1))expect(r.move(s,p)).toBe(true);
++  const cap=regionId==='green'?{region:'green',state:s,pet:active.hero.pet}:{region:regionId,local:s,hero:h};
++  const result=flPrepareRebirthCandidate(w,w.revision,cap as any,route[i+1],...adapters);
++  expect(result.ok,JSON.stringify(result)).toBe(true);if(!result.ok)throw Error(result.reason);
++  w=result.world;expect(flRebirthActive(w).hero.staffSpecialization).toBe(mode);
++  expect(flRebirthActive(w).hero.weaponLevels.staff).toBe(5);
++  expect(flReadRebirthWorld(JSON.stringify(w),...adapters)).toEqual(w);
++ }
++ const p=flPreviewRebirth(w,'vigor',...adapters)!;expect(p).not.toBeNull();expect(JSON.parse(p.backupRaw).v).toBe(w.v);
++ const done=flPrepareRebirthCandidate(w,w.revision,{region:'rebirth',confirm:true,revision:w.revision,boon:'vigor',backupRaw:p.backupRaw},undefined,...adapters);
++ expect(done.ok).toBe(true);if(!done.ok)throw Error(done.reason);
++ expect(flRebirthActive(done.world).hero).not.toHaveProperty('staffSpecialization');expect(flRebirthActive(done.world).hero.weaponLevels.staff).toBe(1);expect(flRebirthActive(done.world).hero.owned).toEqual(['sword']);
++});
++it('actual Chaos path cache and exact mode cards respond to changed staff reach without slot change',()=>{
++ const s=structuredClone(world.regions.chaos!),h=structuredClone(world.hero);h.slots=['staff',null,null,null,null];h.weaponLevels.staff=5;
++ if(!s.contracts.active){const c=chaosContractBoard(s,s.contracts).find(q=>q.goals[0].kind==='hunt')!;expect(chaosContractAccept(s,s.contracts,c.id)).toBe(true);}
++ const before=chaosContractRouteKey(s,h);h.staffSpecialization='focus';const focus=chaosContractRouteKey(s,h);h.staffSpecialization='reach';const reach=chaosContractRouteKey(s,h);
++ expect(new Set([before,focus,reach]).size).toBe(3);
++ const card=flStaffSpecializationCard(h,(_r,e)=>e,'0',true,false);expect(card).toContain('data-staff-specialization="reach"');expect(card).toContain('range 3');expect(card).toContain('range 4');expect(card).toContain('range 5');
++ expect(flStaffSpecializationCard(h,(_r,e)=>e,'0',true,true)).toContain('Wait until the raid ends');
++});
++
++import {createCrystalTacticalDefense} from '../src/forgottenCrystalTacticalDefense';
++import {createFrostPractice} from '../src/forgottenFrostPractice';
++it('private capped Crystal and Frost runs remain exactly neutral for actual earned rank5 staff modes, no hero save change',()=>{
++ for(const r of [rs.find(x=>x.id==='crystal')!,rs.find(x=>x.id==='winter')!]){
++  const s=structuredClone(r.s),h=structuredClone(r.h);
++  for(const p of flGridPath(r.grid(s),s.hero,r.smith,2))expect(r.move(s,p)).toBe(true);
++  let spent=h.crystals;while(h.weaponLevels.staff<5)expect(r.upgrade(s,h)).toBe(true);expect(spent-h.crystals).toBe(40);
++  if(r.id==='crystal')for(const p of flGridPath(r.grid(s),s.hero,{x:21,y:17},1))expect(r.move(s,p)).toBe(true);
++  const factory=r.id==='crystal'?createCrystalTacticalDefense:createFrostPractice;
++  const runs=['neutral','focus','reach'].map(mode=>{
++   const a=structuredClone(h);if(mode!=='neutral')expect(flChooseStaffSpecialization(a,mode as FlStaffChoice,true,false)).toBe(true);
++   const before=JSON.stringify({s,a});const run=(factory as any)(s,a);expect(run).not.toBeNull();return {run,a,before};
++  });
++  for(let i=0;i<180;i++){const snapshots=runs.map(({run})=>run.step());expect(snapshots[1]).toEqual(snapshots[0]);expect(snapshots[2]).toEqual(snapshots[0]);}
++  for(const {a,before} of runs)expect(JSON.stringify({s,a})).toBe(before);
++ }
++});
+--- a/packages/debug-view/src/forgottenChaosLandsView.ts
++++ b/packages/debug-view/src/forgottenChaosLandsView.ts
+@@ -1,3 +1,7 @@
++import {flEquippedRange} from '../../core/src/forgottenLands';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flChaosSpecializeStaff} from '../../core/src/forgottenChaosLandsCombat';
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
+ import {CHAOS_ARMS_IDS,CHAOS_ARMS_REWARD,flChaosArmsMissing} from '../../core/src/forgottenChaosArmsTrial';
+ import {regionMapDestination} from './forgottenMapDestination';
+ import {regionalShopStatus} from './forgottenRegionalShop';
+@@ -68,13 +72,13 @@
+   if(!s||!h||!activeContract())return null;
+   // Several HUD and paint paths ask for the same route every frame. Cache within a simulation tick,
+   // invalidating on save/goal changes and resource/weapon state changes even while paused.
+-  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
++  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(','),h.staffSpecialization??'neutral'].join(':');
+   if(key!==contractGuideKey){contractGuideKey=key;const routeKey=chaosContractRouteKey(s,h);if(routeKey!==contractRouteKey){contractRouteKey=routeKey;contractGuideMemo=chaosContractGuide(s,h);}}
+   return contractGuideMemo;
+  }
+  function armsGoal():Intent|null{if(!s||!h||!s.completed||s.armsTrial===2)return null;if(s.armsTrial===0||s.armsProof.length===5)return {kind:'armsTrial',id:chaosId('keeper')};const missing=flChaosArmsMissing(s);if(!h.slots.some(id=>id!=null&&missing.includes(id)))return {kind:'object',id:chaosId('merchant')};const m=flChaosAvailable(s).filter(m=>!m.raid).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p))[0];return m?{kind:'mob',id:m.id}:null;}
+  const mission=():Intent|null=>{const g=goals();return (trackArms?armsGoal():null)??(trackContract?contractGoal():null)??(trackSide?g.shrine:null)??g.main;};
+- const range=(i:Intent)=>i.kind==='mob'?(trackArms?1:Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range))):i.kind==='ground'?0:1;
++ const range=(i:Intent)=>i.kind==='mob'?(trackArms?1:flEquippedRange(h!)):i.kind==='ground'?0:1;
+  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flChaosPath(s,p,range(i),i.kind==='mob');}return preview;}
+  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
+  function nearby(id:ChaosLandsObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
+@@ -188,6 +192,7 @@
+    const shop=nearby(chaosId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(chaosId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+b('buy:repair',F('Ремонт рубежа · 40 золота','Refuge repair · 40 gold'),s.bastionHp===s.bastionMax?F('Прочность полная','Full health'):status.reason({gold:40}),!shop||h.gold<40||s.bastionHp===s.bastionMax)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join('')+(h!.slots.indexOf(wid)>0?b('unequip:'+h!.slots.indexOf(wid),F('Снять оружие','Unequip weapon')):''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+    body.innerHTML+=flEarnedLegendaryCard(h,F);
+    if(h.pet){body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join(''));}
++   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
+   }
+   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&callbacks.lifestealUnlocked()?F('Вампиризм','Lifesteal')+' · '+h!.stats.lifesteal+' · '+Math.min(20,h!.stats.lifesteal*2)+'%':F(...t)+' · '+flEffective(h!,k as FlStat)),k==='lifesteal'&&!callbacks.lifestealUnlocked()?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Макс. · 20%','Max · 20%'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,callbacks.lifestealUnlocked())||h!.souls<5)).join(''));
+   if(panel==='stats'&&callbacks.lifestealUnlocked())body.innerHTML+='<article><small>'+F('Лечит только за нанесённый оружием урон, до 20% урона и 6% макс. здоровья за тик.','Heals from actual weapon damage only, up to 20% of damage and 6% of max HP per tick.')+'</small></article>';
+@@ -215,6 +220,7 @@
+   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:chaosId(a==='merchant'?'merchant':'bastion')});return;}
+   if(a==='travel'){if(callbacks.leave(s,h)){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
+   if(a==='buy')ok=flChaosBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
++  if(a==='staffspecialize')ok=flChaosSpecializeStaff(s,h,v as FlStaffChoice);
+   if(a==='upgrade')ok=flChaosUpgrade(s,h,v as FlWeaponId);
+   if(a==='equip')ok=flChaosEquip(h,Number(v),n as FlWeaponId);
+   if(a==='unequip')ok=flChaosEquip(h,Number(v),null);
+--- a/packages/debug-view/src/forgottenCrystalMinesView.ts
++++ b/packages/debug-view/src/forgottenCrystalMinesView.ts
+@@ -1,3 +1,7 @@
++import {flEquippedRange} from '../../core/src/forgottenLands';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flCmSpecializeStaff} from '../../core/src/forgottenCrystalMinesCombat';
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
+ import {createCrystalTacticalDefense} from '../../core/src/forgottenCrystalTacticalDefense';
+ import {mountCrystalTacticalDefense} from './forgottenCrystalTacticalView';
+ import {cmContractGuide} from '../../core/src/forgottenCmContractGuide';
+@@ -61,12 +65,12 @@
+  let contractGuideKey='',contractGuideMemo:Intent|null=null;
+  function contractGoal():Intent|null{
+   if(!s||!h||!activeContract())return null;
+-  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
++  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(','),h.staffSpecialization??'neutral'].join(':');
+   if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=cmContractGuide(s,h);}
+   return contractGuideMemo;
+  }
+  const mission=():Intent|null=>s?(trackContract?contractGoal():null)??(trackGrotto?flCmGrottoGoal(s):null)??flCmMissionGoal(s):null;
+- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'?0:1;
++ const range=(i:Intent)=>i.kind==='mob'?flEquippedRange(h!):i.kind==='ground'?0:1;
+  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flCmPath(s,p,range(i),i.kind==='mob');}return preview;}
+  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
+  function nearby(id:CrystalMinesObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
+@@ -184,6 +188,7 @@
+    const shop=nearby(cmId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(cmId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+    body.innerHTML+=flEarnedLegendaryCard(h,F);
+    if(h.pet){body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join(''));}
++   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
+   }
+   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&callbacks.lifestealUnlocked?.()?F('Вампиризм','Lifesteal'):F(...t))+' · '+flEffective(h!,k as FlStat),k==='lifesteal'&&!callbacks.lifestealUnlocked?.()?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Максимум','Max rank'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,callbacks.lifestealUnlocked?.()===true)||h!.souls<5)).join(''));
+   if(panel==='base'){const near=nearby(cmId('bastion'));body.innerHTML='<article><b>'+F('Шахтёрский дозор','Mine Watch')+' · '+Math.ceil(s.bastionHp)+'/'+s.bastionMax+'</b><small>'+F('Дозорные нападения доступны после победы над Титаном.','Patrol raids unlock after defeating the Titan.')+'</small></article>'+rows(b('basego',F('К дозору','Go to watch'))+(['hp','armor','towers','guards'] as const).map((k,i)=>b('fort:'+k,F(['Здоровье','Броня','Башни','Стражи'][i],['Health','Armor','Towers','Guards'][i])+' · '+s!.fort[k],(70+s!.fort[k]*35)+' ◉ / 1 '+F('руда','ore'),!near||s!.fort[k]>=3||h!.gold<70+s!.fort[k]*35||h!.ore<1)).join('')+b('fort:autoRepair',F('Авторемонт','Auto repair'),s.fort.autoRepair?'✓':'',!near)+b('patrol',F('Начать дозор','Start patrol'),F('Побед: ','Wins: ')+s.patrolRaids,!near||!s.completed||s.raidActive));}
+@@ -209,6 +214,7 @@
+   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:cmId(a==='merchant'?'merchant':'bastion')});return;}
+   if(a==='travel'||a==='marshtravel'){if(callbacks.leave(s,h,a==='marshtravel'?'marsh':'deadforest')){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
+   if(a==='buy')ok=flCmBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
++  if(a==='staffspecialize')ok=flCmSpecializeStaff(s,h,v as FlStaffChoice);
+   if(a==='upgrade')ok=flCmUpgrade(s,h,v as FlWeaponId);
+   if(a==='equip')ok=flCmEquip(h,Number(v),n as FlWeaponId);
+   if(a==='stat')ok=flCmSpendSoul(h,v as FlStat,callbacks.lifestealUnlocked?.()===true);
+--- a/packages/debug-view/src/forgottenCursedMarshView.ts
++++ b/packages/debug-view/src/forgottenCursedMarshView.ts
+@@ -1,3 +1,7 @@
++import {flEquippedRange} from '../../core/src/forgottenLands';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flMarshSpecializeStaff} from '../../core/src/forgottenCursedMarshCombat';
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
+ import {MARSH_FERRY_STEPS,MARSH_FERRY_REWARD,flMarshFerrymanGoal,flMarshFerrymanNear,flMarshFerrySite} from '../../core/src/forgottenMarshFerryman';
+ import {flMarshFerryman} from '../../core/src/forgottenCursedMarshCombat';
+ import {marshContractGuide} from '../../core/src/forgottenMarshContractGuide';
+@@ -64,12 +68,12 @@
+  let contractGuideKey='',contractGuideMemo:Intent|null=null;
+  function contractGoal():Intent|null{
+   if(!s||!h||!activeContract())return null;
+-  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
++  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(','),h.staffSpecialization??'neutral'].join(':');
+   if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=marshContractGuide(s,h);}
+   return contractGuideMemo;
+  }
+  const mission=():Intent|null=>{const g=goals();return (trackContract?contractGoal():null)??(trackSide?g[trackSide]:null)??g.main;};
+- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'||i.kind==='ferry'&&s?.ferryman!==0?0:1;
++ const range=(i:Intent)=>i.kind==='mob'?flEquippedRange(h!):i.kind==='ground'||i.kind==='ferry'&&s?.ferryman!==0?0:1;
+  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flMarshPath(s,p,range(i),i.kind==='mob');}return preview;}
+  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
+  function nearby(id:CursedMarshObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
+@@ -187,6 +191,7 @@
+    const shop=nearby(marshId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(marshId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+b('buy:repair',F('Ремонт дозора · 40 золота','Watch repair · 40 gold'),s.bastionHp===s.bastionMax?F('Прочность полная','Full health'):status.reason({gold:40}),!shop||h.gold<40||s.bastionHp===s.bastionMax)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+    body.innerHTML+=flEarnedLegendaryCard(h,F);
+    if(h.pet){body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join(''));}
++   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
+   }
+   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&s!.completed?F('Вампиризм','Lifesteal')+' · '+h!.stats.lifesteal+' · '+Math.min(20,h!.stats.lifesteal*2)+'%':F(...t)+' · '+flEffective(h!,k as FlStat)),k==='lifesteal'&&!s!.completed?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Макс. · 20%','Max · 20%'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,s!.completed)||h!.souls<5)).join(''));
+   if(panel==='stats'&&s.completed)body.innerHTML+='<article><small>'+F('Лечит только за нанесённый оружием урон, до 20% урона и 6% макс. здоровья за тик.','Heals from actual weapon damage only, up to 20% of damage and 6% of max HP per tick.')+'</small></article>';
+@@ -213,6 +218,7 @@
+   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:marshId(a==='merchant'?'merchant':'bastion')});return;}
+   if(a==='travel'||a==='frosttravel'){if(callbacks.leave(s,h,a==='frosttravel'?'winter':'crystal')){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
+   if(a==='buy')ok=flMarshBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
++  if(a==='staffspecialize')ok=flMarshSpecializeStaff(s,h,v as FlStaffChoice);
+   if(a==='upgrade')ok=flMarshUpgrade(s,h,v as FlWeaponId);
+   if(a==='equip')ok=flMarshEquip(h,Number(v),n as FlWeaponId);
+   if(a==='stat')ok=flMarshSpendSoul(s,h,v as FlStat);
+--- a/packages/debug-view/src/forgottenDeadForestView.ts
++++ b/packages/debug-view/src/forgottenDeadForestView.ts
+@@ -1,3 +1,7 @@
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
++import {flDfSpecializeStaff} from '../../core/src/forgottenDeadForestCombat';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flEquippedRange} from '../../core/src/forgottenLands';
+ import {regionMapDestination} from './forgottenMapDestination';
+ import {regionalShopStatus} from './forgottenRegionalShop';
+ import {installRegionalTouchControls} from './forgottenRegionalTouch';
+@@ -54,7 +58,7 @@
+  }
+  const intentId=(i:Intent|null)=>i&&i.kind!=='ground'?i.id:undefined;
+  const mission=()=>s?(trackContract?contractGoal():null)??flDfMissionGoal(s):null;
+- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'?0:1;
++ const range=(i:Intent)=>i.kind==='mob'?flEquippedRange(h!):i.kind==='ground'?0:1;
+  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flDfPath(s,p,range(i),i.kind==='mob');}return preview;}
+  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
+  function nearby(id:DeadForestObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
+@@ -163,6 +167,7 @@
+    const shop=nearby(dfId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(dfId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+    body.innerHTML+=flEarnedLegendaryCard(h,F);
+    if(h.pet){const known=FL_DF_LANDMARKS.filter(o=>s!.landmarks.includes(o.id));const routes=flPetRouteOptions(h.pet,known.map(o=>({id:o.id,known:true,unlocked:map.walkable(o.p,flDfGates(s!)),steps:dist(s!.hero,o.p)<=1?0:flDfPath(s!,o.p,1).length||null})));body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join('')+routes.map(id=>b('petroute:'+id,F('Следопыт: ','Trail bell: ')+label(FL_DF_LANDMARKS.find(l=>l.id===id)!))).join(''));}
++   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
+   }
+   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&callbacks.lifestealUnlocked?.()?F('Вампиризм','Lifesteal'):F(...t))+' · '+flEffective(h!,k as FlStat),k==='lifesteal'&&!callbacks.lifestealUnlocked?.()?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Максимум','Max rank'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,callbacks.lifestealUnlocked?.()===true)||h!.souls<5)).join(''));
+   if(panel==='base'){const near=nearby(dfId('bastion'));body.innerHTML='<article><b>'+F('Лесной дозор','Forest Watch')+' · '+Math.ceil(s.bastionHp)+'/'+s.bastionMax+'</b><small>'+F('Дозорные нападения доступны после победы над Энтом.','Patrol raids unlock after defeating the Ent.')+'</small></article>'+rows(b('basego',F('К дозору','Go to watch'))+(['hp','armor','towers','guards'] as const).map((k,i)=>b('fort:'+k,F(['Здоровье','Броня','Башни','Стражи'][i],['Health','Armor','Towers','Guards'][i])+' · '+s!.fort[k],(70+s!.fort[k]*35)+' ◉ / 1 ▧',!near||s!.fort[k]>=3||h!.gold<70+s!.fort[k]*35||h!.wood<1)).join('')+b('fort:autoRepair',F('Авторемонт','Auto repair'),s.fort.autoRepair?'✓':'',!near)+b('patrol',F('Начать дозор','Start patrol'),F('Побед: ','Wins: ')+s.patrolRaids,!near||!s.completed||s.raidActive));}
+@@ -191,6 +196,7 @@
+   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:dfId(a==='merchant'?'merchant':'bastion')});return;}
+   if(a==='travel'||a==='crystaltravel'){if(callbacks.leave(s,h,a==='crystaltravel'?'crystal':'green')){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
+   if(a==='buy')ok=flDfBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
++  if(a==='staffspecialize')ok=flDfSpecializeStaff(s,h,v as FlStaffChoice);
+   if(a==='upgrade')ok=flDfUpgrade(s,h,v as FlWeaponId);
+   if(a==='equip')ok=flDfEquip(h,Number(v),n as FlWeaponId);
+   if(a==='stat')ok=flDfSpendSoul(h,v as FlStat,callbacks.lifestealUnlocked?.()===true);
+--- a/packages/debug-view/src/forgottenFireLandsView.ts
++++ b/packages/debug-view/src/forgottenFireLandsView.ts
+@@ -1,3 +1,7 @@
++import {flEquippedRange} from '../../core/src/forgottenLands';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flFireSpecializeStaff} from '../../core/src/forgottenFireLandsCombat';
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
+ import {FIRE_BRIDGE_STEPS,FIRE_BRIDGE_REWARD,flFireBridgeGoal,flFireBridgeTarget} from '../../core/src/forgottenFireBridgeSurvey';
+ import {fireContractGuide} from '../../core/src/forgottenFireContractGuide';
+ import {regionMapDestination} from './forgottenMapDestination';
+@@ -62,12 +66,12 @@
+  let contractGuideKey='',contractGuideMemo:Intent|null=null;
+  function contractGoal():Intent|null{
+   if(!s||!h||!activeContract())return null;
+-  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
++  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(','),h.staffSpecialization??'neutral'].join(':');
+   if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=fireContractGuide(s,h);}
+   return contractGuideMemo;
+  }
+  const mission=():Intent|null=>{const g=goals();return (trackContract?contractGoal():null)??(trackSide?g.vault:null)??g.main;};
+- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'||i.kind==='bridgeSurvey'&&(s?.bridgeSurvey===1||s?.bridgeSurvey===2)?0:1;
++ const range=(i:Intent)=>i.kind==='mob'?flEquippedRange(h!):i.kind==='ground'||i.kind==='bridgeSurvey'&&(s?.bridgeSurvey===1||s?.bridgeSurvey===2)?0:1;
+  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flFirePath(s,p,range(i),i.kind==='mob');}return preview;}
+  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
+  function nearby(id:FireLandsObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
+@@ -176,6 +180,7 @@
+    const shop=nearby(fireId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(fireId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+b('buy:repair',F('Ремонт дозора · 40 золота','Watch repair · 40 gold'),s.bastionHp===s.bastionMax?F('Прочность полная','Full health'):status.reason({gold:40}),!shop||h.gold<40||s.bastionHp===s.bastionMax)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+    const mantle=fireLegendaryDisplay(h.gear,s.completed,F);body.innerHTML+='<article data-legendary-gear="emberMantle" data-earned="'+mantle.owned+'"><b>✦ '+mantle.name+'</b><small>'+mantle.bonus+'</small><small>'+mantle.status+'</small></article>';
+    if(h.pet){body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join(''));}
++   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
+   }
+   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&callbacks.lifestealUnlocked()?F('Вампиризм','Lifesteal')+' · '+h!.stats.lifesteal+' · '+Math.min(20,h!.stats.lifesteal*2)+'%':F(...t)+' · '+flEffective(h!,k as FlStat)),k==='lifesteal'&&!callbacks.lifestealUnlocked()?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Макс. · 20%','Max · 20%'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,callbacks.lifestealUnlocked())||h!.souls<5)).join(''));
+   if(panel==='stats'&&callbacks.lifestealUnlocked())body.innerHTML+='<article><small>'+F('Лечит только за нанесённый оружием урон, до 20% урона и 6% макс. здоровья за тик.','Heals from actual weapon damage only, up to 20% of damage and 6% of max HP per tick.')+'</small></article>';
+@@ -208,6 +213,7 @@
+   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:fireId(a==='merchant'?'merchant':'bastion')});return;}
+   if(a==='travel'||a==='chaostravel'){if(callbacks.leave(s,h,a==='chaostravel'?'chaos':'winter')){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
+   if(a==='buy')ok=flFireBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
++  if(a==='staffspecialize')ok=flFireSpecializeStaff(s,h,v as FlStaffChoice);
+   if(a==='upgrade')ok=flFireUpgrade(s,h,v as FlWeaponId);
+   if(a==='equip')ok=flFireEquip(h,Number(v),n as FlWeaponId);
+   if(a==='stat')ok=flFireSpendSoul(s,h,v as FlStat,callbacks.lifestealUnlocked());
+--- a/packages/debug-view/src/forgottenFrostMountainsView.ts
++++ b/packages/debug-view/src/forgottenFrostMountainsView.ts
+@@ -1,3 +1,7 @@
++import {flEquippedRange} from '../../core/src/forgottenLands';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flFrostSpecializeStaff} from '../../core/src/forgottenFrostMountainsCombat';
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
+ import {FROST_RECALL_STEPS,FROST_RECALL_REWARD,flFrostRecallGoal,flFrostRecallReady} from '../../core/src/forgottenFrostRecallTrial';
+ import {frostContractGuide} from '../../core/src/forgottenFrostContractGuide';
+ import {createFrostPractice} from "../../core/src/forgottenFrostPractice";
+@@ -66,12 +70,12 @@
+  let contractGuideKey='',contractGuideMemo:Intent|null=null;
+  function contractGoal():Intent|null{
+   if(!s||!h||!activeContract())return null;
+-  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
++  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(','),h.staffSpecialization??'neutral'].join(':');
+   if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=frostContractGuide(s,h);}
+   return contractGuideMemo;
+  }
+  const mission=():Intent|null=>{const g=goals();return (trackContract?contractGoal():null)??(trackSide?g[trackSide]:null)??g.main;};
+- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'?0:1;
++ const range=(i:Intent)=>i.kind==='mob'?flEquippedRange(h!):i.kind==='ground'?0:1;
+  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flFrostPath(s,p,range(i),i.kind==='mob');}return preview;}
+  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
+  function nearby(id:FrostMountainsObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
+@@ -171,6 +175,7 @@
+    const shop=nearby(frostId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(frostId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+b('buy:repair',F('Ремонт дозора · 40 золота','Watch repair · 40 gold'),s.bastionHp===s.bastionMax?F('Прочность полная','Full health'):status.reason({gold:40}),!shop||h.gold<40||s.bastionHp===s.bastionMax)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+    body.innerHTML+=flEarnedLegendaryCard(h,F);
+    if(h.pet){body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join(''));}
++   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
+   }
+   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&callbacks.lifestealUnlocked()?F('Вампиризм','Lifesteal')+' · '+h!.stats.lifesteal+' · '+Math.min(20,h!.stats.lifesteal*2)+'%':F(...t)+' · '+flEffective(h!,k as FlStat)),k==='lifesteal'&&!callbacks.lifestealUnlocked()?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Макс. · 20%','Max · 20%'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,callbacks.lifestealUnlocked())||h!.souls<5)).join(''));
+   if(panel==='stats'&&callbacks.lifestealUnlocked())body.innerHTML+='<article><small>'+F('Лечит только за нанесённый оружием урон, до 20% урона и 6% макс. здоровья за тик.','Heals from actual weapon damage only, up to 20% of damage and 6% of max HP per tick.')+'</small></article>';
+@@ -205,6 +210,7 @@
+   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:frostId(a==='merchant'?'merchant':'bastion')});return;}
+   if(a==='travel'||a==='firetravel'){if(callbacks.leave(s,h,a==='firetravel'?'fire':'marsh')){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
+   if(a==='buy')ok=flFrostBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
++  if(a==='staffspecialize')ok=flFrostSpecializeStaff(s,h,v as FlStaffChoice);
+   if(a==='upgrade')ok=flFrostUpgrade(s,h,v as FlWeaponId);
+   if(a==='equip')ok=flFrostEquip(h,Number(v),n as FlWeaponId);
+   if(a==='stat')ok=flFrostSpendSoul(s,h,v as FlStat,callbacks.lifestealUnlocked());
+--- a/packages/debug-view/src/forgottenLandsView.ts
++++ b/packages/debug-view/src/forgottenLandsView.ts
+@@ -1,3 +1,7 @@
++import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
++import {flSpecializeStaff} from '../../core/src/forgottenLands';
++import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import {flEquippedRange} from '../../core/src/forgottenLands';
+ import {regionMapDestination} from './forgottenMapDestination';
+ import {greenContactShadowPlan,makeGreenContactShadowStamp,paintGreenContactShadows,type GreenContactShadow} from './forgottenGreenContactShadow';
+ import {GreenWaterClock,paintGreenWaterSurface} from './forgottenGreenWaterMotion';
+@@ -266,7 +270,7 @@
+   let target:string|undefined=holding&&holdTarget?holdTarget:undefined;const axis=manualAxis();if(axis.x||axis.y){stepDir(axis.x,axis.y);}
+   if(intent){
+    const p=targetPoint(intent,s);if(!p)intent=null;else{
+-    let range=0;if(intent.kind==='mob'){target=intent.id;range=Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));}else if(intent.kind==='object')range=1;
++    let range=0;if(intent.kind==='mob'){target=intent.id;range=flEquippedRange(s);}else if(intent.kind==='object')range=1;
+     if(intent.kind==='mob'?flCombatReach(s,s.hero,p,range):flDistance(s.hero,p)<=range){if(intent.kind==='object'){const o=byId(intent.id);intent=null;interaction(o);}else if(intent.kind==='ground')intent=null;}
+     else if(s.tick%flMoveInterval(s)===0){const step=flPath(s,s.hero,p,range,intent.kind==='mob')[0];if(step){lastDir={x:step.x-s.hero.x,y:step.y-s.hero.y};flMove(s,step);}else{intent=null;toast(F('Проход закрыт. Найди другой путь.','Path blocked. Find another route.'));}}
+    }
+@@ -509,7 +513,7 @@
+   const weaponBuyReason=(w:typeof FL_WEAPONS[FlWeaponId])=>!shop?F('Покупки у торговца','Buy at the merchant'):s.gold<w.price?F('Не хватает золота','Not enough gold'):s.ore<w.ore?F('Не хватает руды','Not enough ore'):'';
+   const weaponUpgradeReason=(id:FlWeaponId)=>s.weaponLevels[id]>=5?'':!smith?F('Улучшение у кузнеца','Upgrade at the smith'):s.crystals<s.weaponLevels[id]*4?F('Не хватает кристаллов','Not enough crystals'):'';
+   const serviceCard='<article data-gear-services><b>'+F('Торговля и улучшения','Shops and upgrades')+'</b><div class="flGrid flRows">'+b('merchant',F('К торговцу','To merchant')+' · '+serviceDistance(shop,merchantDistance),F('Оружие, вещи, зелья','Weapons, gear, potions'))+b('smith',F('К кузнецу','To smith')+' · '+serviceDistance(smith,smithDistance),F('Улучшения оружия','Weapon upgrades'))+'</div></article>';
+-  body.innerHTML=serviceCard+'<article><b>'+F('Слоты оружия','Weapon slots')+' '+s.unlockedSlots+'/5</b><small>'+F('Активное оружие атакует одновременно, каждое со своим радиусом, скоростью и уровнем.','All equipped weapons attack independently, each with its own range, speed and level.')+'</small><div class="flGrid">'+s.slots.map((id,i)=>'<article><b>'+F('Слот ','Slot ')+(i+1)+'</b>'+(i>=s.unlockedSlots?'<small>🔒</small>':'<select data-slot="'+i+'">'+(i>0?'<option value="">—</option>':'')+s.owned.map(w=>'<option value="'+w+'" '+(w===id?'selected':'')+' '+(s.slots.some((k,j)=>k===w&&j!==i)?'disabled':'')+'>'+label(FL_WEAPONS[w])+'</option>').join('')+'</select>')+'</article>').join('')+'</div></article><div class="flRows">'+(Object.entries(FL_WEAPONS) as [FlWeaponId,typeof FL_WEAPONS[FlWeaponId]][]).map(([id,w])=>{const d=flWeaponDisplay(s,id,F,currentCycle());return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+s.weaponLevels[id]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+ (s.owned.includes(id)?b('weapon:'+id,s.weaponLevels[id]>=5?F('Макс. уровень','Max level'):F('Улучшить за ','Upgrade for ')+s.weaponLevels[id]*4+' ◆',d.upgrade+(weaponUpgradeReason(id)?' · '+weaponUpgradeReason(id):''),!smith||s.weaponLevels[id]>=5||s.crystals<s.weaponLevels[id]*4):b('buy:'+id,F('Купить ','Buy ')+w.price+' ◉'+(w.ore?' + '+w.ore+F(' руды',' ore'):''),weaponBuyReason(w),!shop||s.gold<w.price||s.ore<w.ore))+'</article>';}).join('')+(Object.entries(FL_GEAR) as [keyof typeof FL_GEAR,typeof FL_GEAR[keyof typeof FL_GEAR]][]).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat]),s.gear.includes(id)?F('Надето','Equipped'):g.price+' ◉',!shop||s.gear.includes(id)||s.gold<g.price)+'<small>'+flGearDisplay(s,id,F)+'</small></article>').join('')+b('buy:potion',F('Зелье лечения','Healing potion'),'18 ◉',!shop||s.gold<18||s.pots>=9)+b('buy:repair',F('Ремонт Бастиона','Repair Bastion'),'40 ◉',!shop||s.gold<40||s.bastionHp===s.bastionMax)+'</div>';
++  body.innerHTML=serviceCard+flStaffSpecializationCard(s,F,currentCycle(),smith,s.raidActive)+'<article><b>'+F('Слоты оружия','Weapon slots')+' '+s.unlockedSlots+'/5</b><small>'+F('Активное оружие атакует одновременно, каждое со своим радиусом, скоростью и уровнем.','All equipped weapons attack independently, each with its own range, speed and level.')+'</small><div class="flGrid">'+s.slots.map((id,i)=>'<article><b>'+F('Слот ','Slot ')+(i+1)+'</b>'+(i>=s.unlockedSlots?'<small>🔒</small>':'<select data-slot="'+i+'">'+(i>0?'<option value="">—</option>':'')+s.owned.map(w=>'<option value="'+w+'" '+(w===id?'selected':'')+' '+(s.slots.some((k,j)=>k===w&&j!==i)?'disabled':'')+'>'+label(FL_WEAPONS[w])+'</option>').join('')+'</select>')+'</article>').join('')+'</div></article><div class="flRows">'+(Object.entries(FL_WEAPONS) as [FlWeaponId,typeof FL_WEAPONS[FlWeaponId]][]).map(([id,w])=>{const d=flWeaponDisplay(s,id,F,currentCycle());return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+s.weaponLevels[id]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+ (s.owned.includes(id)?b('weapon:'+id,s.weaponLevels[id]>=5?F('Макс. уровень','Max level'):F('Улучшить за ','Upgrade for ')+s.weaponLevels[id]*4+' ◆',d.upgrade+(weaponUpgradeReason(id)?' · '+weaponUpgradeReason(id):''),!smith||s.weaponLevels[id]>=5||s.crystals<s.weaponLevels[id]*4):b('buy:'+id,F('Купить ','Buy ')+w.price+' ◉'+(w.ore?' + '+w.ore+F(' руды',' ore'):''),weaponBuyReason(w),!shop||s.gold<w.price||s.ore<w.ore))+'</article>';}).join('')+(Object.entries(FL_GEAR) as [keyof typeof FL_GEAR,typeof FL_GEAR[keyof typeof FL_GEAR]][]).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat]),s.gear.includes(id)?F('Надето','Equipped'):g.price+' ◉',!shop||s.gear.includes(id)||s.gold<g.price)+'<small>'+flGearDisplay(s,id,F)+'</small></article>').join('')+b('buy:potion',F('Зелье лечения','Healing potion'),'18 ◉',!shop||s.gold<18||s.pots>=9)+b('buy:repair',F('Ремонт Бастиона','Repair Bastion'),'40 ◉',!shop||s.gold<40||s.bastionHp===s.bastionMax)+'</div>';
+   body.innerHTML+=flEarnedLegendaryCard(s,F);
+   if(pet)body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение у кузнеца.','Pet equipment at smith.')+'</small><div class="flRows">'+Object.entries(FL_PET_GEAR).map(([k,g])=>b('pet:'+k,F(g.ru,g.en),pet!.gear===k?'✓':'',!smith||pet!.gear===k)+b('petup:'+k,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),'',!smith||pet!.gear!==k||pet!.upgrades.includes(k as FlPetGear)||s.crystals<8)).join('')+'</div></article>';
+ 
+@@ -529,7 +533,7 @@
+   if(a==='eastwood'){if(s.completed&&flWalkable({x:50,y:7},s)){openPanel('');setIntent({kind:'ground',p:{x:50,y:7}});}return;}
+   if(a==='landmark'){const l=FL_LANDMARKS.find(l=>l.id===v);if(l&&s.landmarks.includes(l.id)&&flWalkable(l.p,s)){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+   if(a==='periodicraid'){if((v==='on'||v==='off')&&flSetPeriodicRaids(s,v==='on')){save();renderPanel();render();}else toast(F('Изменить режим можно у Бастиона вне нападения.','Change raid mode at Bastion when no raid is active.'));return;}
+-  if(a==='buy')ok=flBuy(s,v as FlWeaponId|FlGear|'potion'|'repair');else if(a==='weapon')ok=flUpgradeWeapon(s,v as FlWeaponId);else if(a==='soul')ok=flSpendSoul(s,v as FlStat,lifestealUnlocked());else if(a==='fort')ok=flFortify(s,v as 'hp'|'armor'|'towers'|'guards'|'autoRepair');else if(a==='raid'){ok=flStartRaid(s);if(ok)openPanel('');}
++  if(a==='staffspecialize')ok=flSpecializeStaff(s,v as FlStaffChoice);else if(a==='buy')ok=flBuy(s,v as FlWeaponId|FlGear|'potion'|'repair');else if(a==='weapon')ok=flUpgradeWeapon(s,v as FlWeaponId);else if(a==='soul')ok=flSpendSoul(s,v as FlStat,lifestealUnlocked());else if(a==='fort')ok=flFortify(s,v as 'hp'|'armor'|'towers'|'guards'|'autoRepair');else if(a==='raid'){ok=flStartRaid(s);if(ok)openPanel('');}
+   if(ok){save();renderPanel();}else toast(F('Условие не выполнено.','Requirements not met.'));
+  }
+  root.querySelectorAll<HTMLButtonElement>('#flNav [data-panel]').forEach(b=>{b.onclick=()=>openPanel(panel===b.dataset.panel?'':b.dataset.panel as Panel);});
+@@ -622,7 +626,7 @@
+   },true);
+  });
+  function clearMovement(){keys.clear();stopDpad();stopStick();hideFloating();fieldTouches.clear();fieldPinch=null;secondActions.clear();}
+- function nearestAttackable(s:FlState){const range=holding?Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):8;return flAvailableMobs(s).filter(m=>holding?flCombatReach(s,s.hero,m.p,range):flDistance(s.hero,m.p)<=range).sort((a,b)=>flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];}
++ function nearestAttackable(s:FlState){const range=holding?flEquippedRange(s):8;return flAvailableMobs(s).filter(m=>holding?flCombatReach(s,s.hero,m.p,range):flDistance(s.hero,m.p)<=range).sort((a,b)=>flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];}
+  function attack(){if(!state||panel)return;const m=nearestAttackable(state);if(!m){toast(F('Рядом нет врага.','No enemy nearby.'));return;}if(holding){holdTarget=m.id;render();}else setIntent({kind:'mob',id:m.id});}
+  function hold(){holding=!holding;holdTarget=null;intent=null;clearMovement();render();}
+  function dodge(){if(!state||panel)return;const axis=manualAxis(),d=axis.x||axis.y?axis:lastDir;if(flDash(state,d.x,d.y)){intent=null;holding=false;paused=false;lastDir=d;manualNext=state.tick+flMoveInterval(state);save();render();}else toast(F('Рывок недоступен.','Dash unavailable.'));}
+--- /dev/null
++++ b/packages/debug-view/src/forgottenStaffSpecializationView.ts
+@@ -0,0 +1,20 @@
++import {flWeaponPreview} from '../../core/src/forgottenGearPreview';
++import {flRebirthCombatFactors} from '../../core/src/forgottenRebirthCombat';
++import {flStaffChoice,type FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
++import type {FlState} from '../../core/src/forgottenLands';
++type Hero=Pick<FlState,'gear'|'stats'|'xp'|'weaponLevels'|'owned'|'staffSpecialization'>;
++type F=(ru:string,en:string)=>string;
++const choices:FlStaffChoice[]=['neutral','focus','reach'];
++export function flStaffSpecializationCard(s:Hero,F:F,cycle:string,atSmith:boolean,raidActive:boolean){
++ if(!s.owned.includes('staff'))return '';
++ const header=F('Специализация посоха','Staff specialization');
++ if(s.weaponLevels.staff!==5)return '<article data-staff-specialization><b>'+header+'</b><small>'+F('На 5-м уровне: выбор дальности и урона. Бесплатная смена у кузнеца.','At rank 5: choose between reach and damage. Change freely at the smith.')+'</small></article>';
++ const active=flStaffChoice('staff',s.weaponLevels.staff,s.staffSpecialization),factor=flRebirthCombatFactors(cycle).hero;
++ const reason=raidActive?F('Дождитесь завершения нападения','Wait until the raid ends'):!atSmith?F('Подойдите к кузнецу или торговцу','Approach the smith or merchant'):F('Бесплатно · можно отменить','Free · reversible');
++ const names:Record<FlStaffChoice,[string,string]>={neutral:['Обычный','Neutral'],focus:['Фокус','Focus'],reach:['Дальность','Reach']};
++ return '<article data-staff-specialization="'+active+'"><b>'+header+'</b><small>'+F('Фокус усиливает обычный удар на 20%, дальность снижает его на 15%. Бонус каждого пятого удара и интервал не меняются.','Focus adds 20% to the ordinary hit; Reach reduces it by 15%. Every fifth hit bonus and attack interval are unchanged.')+'</small><small>'+reason+'</small><div class="flRows">'+choices.map(mode=>{
++  const q=flWeaponPreview({...s,staffSpecialization:mode==='neutral'?undefined:mode},'staff');
++  const detail=F('Удар ','Hit ')+(q.normal*factor).toFixed(2)+' · '+F('5-й ','5th ')+(q.fifth*factor).toFixed(2)+' · '+F('радиус ','range ')+q.range;
++  return '<button type="button" data-act="staffspecialize:'+mode+'" data-staff-choice="'+mode+'" aria-pressed="'+(mode===active)+'" '+(mode===active||!atSmith||raidActive?'disabled':'')+'><span>'+F(...names[mode])+'<small>'+detail+'</small></span><span>'+(mode===active?'✓':'›')+'</span></button>';
++ }).join('')+'</div></article>';
++}
