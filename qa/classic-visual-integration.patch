@@ -1,0 +1,369 @@
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -844,5 +844,5 @@
+ @media(max-height:340px){body.mapExpanded{--big-map-size:min(calc(100vw - 20px),calc(100dvh - 84px),540px)}}
+ body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{width:var(--big-map-size)!important;height:var(--big-map-size)!important}
+-#bigMapLegend{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 57px);left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;color:#e6dec8;font:600 11px/1.15 system-ui}
++#bigMapLegend{position:relative;margin:4px 12px 0;display:flex;justify-content:space-between;pointer-events:none;color:#e6dec8;font:600 11px/1.15 system-ui}
+ .mapLegendGroup{width:min(150px,calc((100vw - var(--big-map-size))/2 - 18px));display:grid;gap:6px;align-content:start}
+ .mapLegendGroup span{display:flex;align-items:center;gap:5px;min-width:0;min-height:15px}
+@@ -853,10 +853,10 @@
+ .mapLegendGroup .gold{background:#f2c14e}.mapLegendGroup .forge{background:#ffb16e}.mapLegendGroup .arcane{background:#c69dff}.mapLegendGroup .training{background:#8ddd98}.mapLegendGroup .xp{background:#ffe087}.mapLegendGroup .fountain{background:#69bffd}.mapLegendGroup .farm{background:#ffda54}.mapLegendGroup .hero{background:#fff}.mapLegendGroup .enemy{background:#ff5a3a}.mapLegendGroup .healer{color:#aaffb6;background:#173a29;border-radius:50%;border:1px solid #aaffb6}.mapLegendGroup .siege{color:#ffd291}.mapLegendGroup .boss{color:#ff3aff}.mapLegendGroup .objective{color:#ffcc69}.mapLegendGroup .water{background:#244b60;border:1px solid #69bffd}
+ @media(max-aspect-ratio:4/3){
+- body.mapExpanded{--big-map-size:min(calc(100vw - 24px),calc(100dvh - 200px),540px)}
+- body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{inset:calc(50% + 50px) auto auto 50%!important}
++ body.mapExpanded{--big-map-size:max(48px,min(calc(100vw - 24px),calc(100dvh - var(--big-map-content-top,200px) - 8px),540px))}
++ body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{inset:max(calc(50% + 50px),calc(var(--big-map-content-top,200px) + var(--big-map-size)/2)) auto auto 50%!important}
+  #bigMapLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .mapLegendGroup{display:contents}
+ }
+-@media(max-height:340px) and (min-aspect-ratio:4/3){#bigMapLegend{top:58px;font-size:10px}.mapLegendGroup{gap:5px}}
++@media(max-height:340px) and (min-aspect-ratio:4/3){#bigMapLegend{font-size:10px}.mapLegendGroup{gap:5px}}
+ </style>
+ <style>.mapLegendGroup .campMark{border:2px solid #ffb04a;border-radius:50%;box-sizing:border-box}.mapLegendGroup .cameraMark{border:1px solid #d6efff;box-sizing:border-box}.mapLegendGroup .routeMark{border-top:2px dashed #a4ebff;height:0}</style>
+@@ -1005,4 +1005,6 @@
+ body:not(.fifthActive):not(.mapExpanded):has(#bossBar:not([hidden])) #mm{inset:var(--boss-hud-bottom,220px) auto auto calc(var(--left,6px) + 52px)!important;translate:none!important}
+ body:not(.fifthActive):has(#bossBar:not([hidden])) #tip{top:calc(var(--boss-hud-bottom,250px) + 5px)!important;left:calc(var(--left,6px) + 168px);right:8px;transform:none;max-width:none;width:auto}
++/* On narrow portrait combat prioritize the real danger ring and dodge cue over transient generic hints. */
++@media(max-width:600px) and (min-height:501px){body:not(.fifthActive):has(#bossBar:not([hidden])):has(#dodge.danger) #tip{visibility:hidden!important}}
+ }</style>
+ <style>
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -1,3 +1,3 @@
+-import {drawClassicFarm2d} from './classicFarmArt';
++import {drawClassicFarm2d,classicFarmCaption} from './classicFarmArt';
+ import {forgottenMenuPreview} from './forgottenMenuPreview';
+ import {FORGOTTEN_WORLD_SAVE_KEY} from '../../core/src/forgottenWorldSave';
+@@ -58,5 +58,5 @@
+ // Browser game entry point; WebGL with an illustrated tactical fallback.
+ import { ui } from './uiIcons';
+-import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
++import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize, localHeroPaintIndex } from './battleArt2d';
+ import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
+ import {laneSnapshot,laneActionKey,laneActionMatches,canReturnToLane,LaneReturnIntent} from './laneDispatch';
+@@ -1800,5 +1800,5 @@
+   if(!m.islands){drawClassicFarm2d(c,g.farm.x,g.farm.y,farm.radius,g.farmLocked);c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
+   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
+-  c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
++  const caption=classicFarmCaption(farm.radius,s,W,H,!$('farmStatus').hidden),text=t(farmLabel(g));c.save();c.font='bold '+caption.font+'px sans-serif';c.textAlign='center';c.strokeStyle='#201b16';c.lineJoin='round';c.lineWidth=caption.stroke;c.strokeText(text,g.farm.x,g.farm.y+caption.offset);c.fillStyle='#ffe98a';c.fillText(text,g.farm.x,g.farm.y+caption.offset);c.restore();}
+   for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
+   for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
+@@ -1857,5 +1857,6 @@
+   }
+   const focused=g.focusedEnemy();
+-  for (let i = 0; i < w.n; i++) {
++  for (let order = 0; order < w.n; order++) {
++    const i=localHeroPaintIndex(order,w.n,g.heroId);
+     if (!w.alive[i]) continue;
+     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
+@@ -2648,4 +2649,13 @@
+   tip(message,seconds);if(mapExpanded){mapRejectText=message;mapRejectUntil=performance.now()+seconds*1000;}
+ }
++// Fit the portrait map below actual localized header/legend height, not an
++// assumed one-line title. This is layout only; the existing canvas projection remains.
++function fitPortraitBigMap(){
++ if(!mapExpanded)return;
++ const edge=Math.ceil($('bigMapLegend').getBoundingClientRect().bottom)+8,value=edge+'px';
++ if(document.body.style.getPropertyValue('--big-map-content-top')!==value)document.body.style.setProperty('--big-map-content-top',value);
++}
++if(typeof ResizeObserver!=='undefined'){const mapLayout=new ResizeObserver(fitPortraitBigMap);mapLayout.observe($('bigMapLegend'));mapLayout.observe($('bigMapShade').querySelector('header')!);}
++window.addEventListener('resize',fitPortraitBigMap);
+ function setBigMap(on:boolean){
+  const g=game;
+@@ -2667,5 +2677,5 @@
+   $('legendObjective').hidden=fifth?.g!==g;
+   $('bigMapLegend').setAttribute('aria-label',F('Обозначения карты','Map legend'));
+-  $('bigMapLanes').hidden=!laneAvailable(g);$('bigMapLanes').textContent=F('Линии','Lanes');minimap();$('bigMapClose').focus({preventScroll:true});
++  $('bigMapLanes').hidden=!laneAvailable(g);$('bigMapLanes').textContent=F('Линии','Lanes');fitPortraitBigMap();minimap();$('bigMapClose').focus({preventScroll:true});
+  }
+  else if(g?.state==='playing'&&!shopOpen)$('bigMapBtn').focus({preventScroll:true});
+--- a/packages/debug-view/src/classicFarmArt.ts
++++ b/packages/debug-view/src/classicFarmArt.ts
+@@ -39,2 +39,8 @@
+  const image=farmTexture(radius);if(!image)return;c.save();c.globalAlpha=locked?.42:1;c.drawImage(image,x-radius,y-radius,2*radius,2*radius);c.restore();
+ }
++
++/** Keep the lightweight map caption readable when the narrow portrait farm HUD covers its usual top edge. */
++export function classicFarmCaption(radius:number,scale:number,viewportWidth:number,viewportHeight:number,panelVisible:boolean){
++ const below=panelVisible&&viewportWidth<=360&&viewportHeight>500;
++ return {offset:below?radius+1.65:-radius-1,font:Math.max(1.2,12/scale),stroke:Math.max(.15,1.8/scale)};
++}
+--- a/packages/debug-view/src/env.ts
++++ b/packages/debug-view/src/env.ts
+@@ -68,19 +68,63 @@
+ }
+ 
+-/** Half-timbered shop house; door faces +Z. Each shop gets its own roof colour and yard prop. */
++/** Compact distinct shop fronts, facing +Z; same footprint and one merged static mesh. */
+ export function shopGeo(id: string): THREE.BufferGeometry {
+-  const roofCol: Record<string, number> = { xp_altar: 0x8a6ad0, training: 0xc8503a, forge: 0x5a5f6a, arcane: 0x3a7ad0 };
+-  const roof = roofCol[id] ?? 0x888888, plaster = 0xf0e6cc;
++  const roofCol: Record<string, number> = { xp_altar: 0x3574b2, training: 0x315989, forge: 0x354764, arcane: 0x5264ae };
++  const roof = roofCol[id] ?? 0x52708a, plaster = id==='forge'?0xb9ad97:0xe6d9be;
+   const p: Part[] = [
+     [T(box(4.6, 0.6, 4.2), 0, 0.3, 0), STONE_D], [T(box(4.2, 2.6, 3.8), 0, 1.9, 0), plaster],
+     ...[-2.05, 2.05].flatMap(x => [-1.85, 1.85].map(z => [T(box(0.22, 2.6, 0.22), x, 1.9, z), WOOD_D] as Part)),
+     [T(box(4.3, 0.2, 3.9), 0, 1.5, 0), WOOD_D], [T(box(4.3, 0.2, 3.9), 0, 3.2, 0), WOOD_D],
+-    [T(S(RX(RZ(cyl(1, 1, 4.9, 3), Math.PI / 2), -Math.PI / 2), 1, 1.3, 2.6), 0, 4.05, 0), roof],
+-    [T(box(0.6, 1.6, 0.6), 1.2, 4.6, -0.8), STONE_D],
+-    [T(box(1.0, 1.6, 0.1), 0, 1.4, 1.92), WOOD], [T(box(0.12, 0.12, 0.1), 0.3, 1.4, 1.98), GOLD],
+-    ...[-1.3, 1.3].map(x => [T(box(0.7, 0.6, 0.08), x, 2.2, 1.92), GLOW] as Part),
+-    ...[-1.3, 1.3].map(x => [T(box(0.8, 0.12, 0.16), x, 1.85, 1.98), WOOD_D] as Part),
+-    [T(box(0.08, 0.08, 0.8), 1.0, 2.9, 2.3), WOOD_D], [T(box(0.7, 0.5, 0.06), 1.0, 2.55, 2.68), roof],
++    [T(box(0.64, 1.6, 0.64), 1.2, 4.6, -0.8), STONE_D], [T(box(.82,.18,.82),1.2,5.43,-.8),STONE],
++    [T(box(1.12, 1.72, 0.1), 0, 1.44, 1.93), WOOD_D], [T(box(.86,1.55,.1),0,1.39,1.99),WOOD],
++    [T(box(0.12, 0.12, 0.1), 0.3, 1.4, 2.07), GOLD],
++    ...[-1.3, 1.3].flatMap(x => [[T(box(.88,.76,.10),x,2.2,1.94),WOOD_D],[T(box(.68,.56,.10),x,2.2,2.01),GLOW],[T(box(.08,.56,.12),x,2.2,2.08),WOOD_D],[T(box(.88,.12,.18),x,1.84,2.03),WOOD_D]] as Part[]),
++    [T(box(0.08, 0.08, 0.8), 1.0, 2.9, 2.3), WOOD_D], [T(box(0.7, 0.5, 0.07), 1.0, 2.55, 2.68), roof],
++    [T(box(.92,.12,.14),1.0,2.82,2.68),GOLD], [T(box(.92,.12,.14),1.0,2.28,2.68),GOLD],
+   ];
++  // Watertight gable with blue slate bands and gold ridge; no textures or extra draw calls.
++  const gable = new THREE.Shape(); gable.moveTo(-2.1,0);gable.lineTo(2.1,0);gable.lineTo(0,1.48);gable.closePath();
++  p.push([T(RY(new THREE.ExtrudeGeometry(gable,{depth:4.35,bevelEnabled:false}),Math.PI/2),-2.175,3.22,0),plaster]);
++  const angle=Math.atan2(1.48,2.3);
++  for(const side of [-1,1]){
++    p.push([T(RX(box(4.8,.15,Math.hypot(2.3,1.48)),side*angle),0,3.96,side*1.15),roof]);
++    for(let row=1;row<=4;row++){
++      const z=side*row*.43,y=4.70-Math.abs(z)*1.48/2.3+.105;
++      p.push([T(RX(box(4.84,.05,.09),side*angle),0,y,z),ROOF_D]);
++    }
++    for(const x of [-2.35,2.35])p.push([T(RX(box(.13,.19,Math.hypot(2.3,1.48)),side*angle),x,4.01,side*1.15),WOOD_D]);
++  }
++  p.push([T(box(4.92,.13,.18),0,4.78,0),GOLD]);
++  // The camera often sees outward/rear walls. Give those silhouettes the same craft identity,
++  // without enlarging the house footprint or adding a second shop entrance.
++  for(const x of [-1.26,1.26]){
++    p.push([T(box(.72,.74,.09),x,2.22,-1.93),WOOD_D],[T(box(.54,.53,.09),x,2.22,-1.99),id==='arcane'?0x8ad8ef:GLOW],
++      [T(box(.07,.53,.1),x,2.22,-2.05),WOOD_D],[T(box(.77,.12,.15),x,1.80,-2.03),WOOD_D]);
++  }
++  for(const side of [-1,1])for(const z of [-.76,.76])p.push([T(box(.08,.68,.70),side*2.13,2.17,z),WOOD_D],
++    [T(box(.09,.49,.53),side*2.19,2.17,z),id==='arcane'?0x8ad8ef:GLOW]);
++  if(id==='forge'){
++    p.push([T(box(.89,2.45,.26),0,1.87,-2.00),STONE_D],[T(box(.50,.40,.12),0,1.58,-2.16),DARK],
++      [T(box(.36,.19,.10),0,1.51,-2.22),0xff913d],[T(box(1.05,.15,.27),0,2.96,-2.04),STONE]);
++  }else{
++    p.push([T(box(.12,2.5,.10),0,1.90,-1.96),WOOD_D],[T(box(.81,.12,.12),0,3.05,-2.00),WOOD_D],
++      [T(new THREE.OctahedronGeometry(.25),0,2.85,-2.10),id==='arcane'?0x9de9ff:id==='xp_altar'?0xd9aeff:GOLD]);
++  }
++  // Role-readable frontage on the same porch. The actual shop action remains the authored marker.
++  if(id==='forge'){
++    p.push([T(box(1.54,1.85,.25),0,1.46,2.00),STONE_D],[T(box(1.18,1.38,.15),0,1.42,2.16),DARK],
++      [T(box(.9,.58,.10),0,1.18,2.25),0xff6b25],[T(box(.66,.24,.08),0,1.04,2.31),0xffcf62],
++      [T(box(1.62,.2,.31),0,2.37,2.03),STONE],[T(box(1.48,.16,.1),0,.72,2.3),0x645244],
++      [T(box(.44,.16,.12),1.0,2.55,2.76),GOLD]);
++  } else if(id==='arcane'){
++    p.push([T(new THREE.TorusGeometry(.47,.075,5,14),0,2.70,2.04),GOLD],[T(new THREE.OctahedronGeometry(.30),0,2.70,2.13),0x87d9ff],
++      [T(cone(.36,.70,6),0,5.04,0),ROOF],[T(ico(.13),0,5.48,0),0xa8e9ff]);
++  } else {
++    // Blue/ivory merchant canopy, shallow enough to stay inside the original sign extent.
++    for(let i=0;i<7;i++)p.push([T(RX(box(.44,.08,.80),.30),-.44*3+i*.44,2.84,2.30),i%2?0xece0be:roof],
++      [T(box(.44,.22,.08),-.44*3+i*.44,2.61,2.68),i%2?0xd7c9a8:roof]);
++    if(id==='training')p.push([T(RX(cyl(.31,.31,.08,12),Math.PI/2),1.0,2.52,2.77),0xc97750],[T(RX(cyl(.14,.14,.09,10),Math.PI/2),1.0,2.52,2.82),GOLD]);
++    else p.push([T(new THREE.OctahedronGeometry(.23),1.0,2.52,2.81),0xc08aff]);
++  }
+   const yard = (parts: Part[]) => parts.map(([g, c]) => [T(g, -2.9, 0, 1.6), c] as Part);
+   switch (id) {
+--- a/packages/debug-view/src/renderer3d.ts
++++ b/packages/debug-view/src/renderer3d.ts
+@@ -1,2 +1,4 @@
++import {markInstancePrefix} from "./classicInstanceUpload";
++import { CLASSIC_PLAZA_STONE_FRAGMENT } from './classicPlazaArt';
+ import {classicFarmArt} from './classicFarmArt';
+ import {RenderTiming} from './renderTiming';
+@@ -438,14 +440,5 @@
+         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+         .replace('#include <color_fragment>', `#include <color_fragment>
+-        if (vW.y > 0.1) {
+-          float W = 2.6, r = length(vW.xz), ring = floor(r / W), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
+-          float n = max(6.0, floor(r * 1.6)), seg = a * n + ring * 0.5, id = floor(seg);
+-          float gr = min(min(fract(r / W), 1.0 - fract(r / W)) * W, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
+-          diffuseColor.rgb *= 0.86 + h21(vec2(id, ring)) * 0.22;
+-          diffuseColor.rgb *= mix(0.86, 1.0, smoothstep(0.04, 0.14, gr));
+-          float trim = 1.0 - smoothstep(0.12, 0.22, min(abs(r - uPlazaR * 0.78), abs(r - uPlazaR * 0.94)));
+-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.38, 0.21), trim * 0.46);
+-          if (uSnow > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), smoothstep(0.55, 0.9, h21(vec2(id * 0.37, ring * 1.7))) * 0.6);
+-        }`);
++        ${CLASSIC_PLAZA_STONE_FRAGMENT}`);
+     };
+     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), pm); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
+@@ -1220,13 +1213,13 @@
+     }
+     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
+-    this.eliteRings.count = ne; this.eliteRings.instanceMatrix.needsUpdate = true;
++    this.eliteRings.count = ne; markInstancePrefix(this.eliteRings.instanceMatrix,ne);
+     const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
+     for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
+     this.heroOutline.visible = ol2;
+     this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
+-    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; this.hpTr.instanceMatrix.needsUpdate = true; this.parts.count = npar;
+-    for (const a of this.walkAttr.values()) a.needsUpdate = true;
++    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; markInstancePrefix(this.hpTr.instanceMatrix,nh); this.parts.count = npar;
++    for (const [im,a] of this.walkAttr) markInstancePrefix(a,im.count);
+     for (const im of [...this.enemyMesh.values(), ...this.summonMeshes, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
+-      if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
++      if (!im) continue; markInstancePrefix(im.instanceMatrix,im.count); markInstancePrefix(im.instanceColor,im.count);
+     }
+     this.renderer.render(this.scene, this.camera);
+--- a/packages/debug-view/src/battleArt2d.ts
++++ b/packages/debug-view/src/battleArt2d.ts
+@@ -215,4 +215,10 @@
+ }
+ export const heroArtSize=(r:number)=>Math.max(r,1.42);
++/** The local hero and its HP bar remain legible over crowded later-spawned actors. */
++export function localHeroPaintIndex(order:number,count:number,heroId:number){
++  if(heroId<0||heroId>=count)return order;
++  return order===count-1?heroId:order<heroId?order:order+1;
++}
++
+ export function drawUnit2d(c:Ctx,g:Game,i:number){
+   const w=g.w,k=w.kind[i],x=w.x[i],y=w.y[i],r=w.r[i],boss=!!(w.flags[i]&FLAG.boss);
+--- /dev/null
++++ b/packages/debug-view/src/classicPlazaArt.ts
+@@ -0,0 +1,31 @@
++/** One static material for the actual circular plaza. Stable integer stone counts per annulus. */
++export const CLASSIC_PLAZA_STONE_FRAGMENT = `
++if (vW.y > 0.1) {
++  float W = 2.6, r = length(vW.xz), ring = floor(r / W);
++  float midR = (ring + 0.5) * W;
++  float n = max(8.0, 2.0 * floor(midR * 0.83));
++  float a = atan(vW.z, vW.x) / 6.2831853 + 0.5;
++  float seg = a * n + ring * 0.5, id = mod(floor(seg), n);
++  float radial = fract(r / W), across = fract(seg);
++  float gr = min(min(radial, 1.0-radial)*W, min(across,1.0-across)*6.2831853*max(r,0.4)/n);
++  float stone = h21(vec2(id,ring));
++  float grain = h21(floor(vW.xz*3.2));
++  // Fine surface variation, deep mortar and a restrained raised stone edge.
++  diffuseColor.rgb *= 0.77 + stone * 0.27 + grain * 0.045;
++  diffuseColor.rgb *= mix(0.62,1.0,smoothstep(0.035,0.12,gr));
++  float bevel = smoothstep(0.085,0.15,gr)*(1.0-smoothstep(0.19,0.29,gr));
++  diffuseColor.rgb *= 1.0 + bevel * 0.10;
++  // Two bronze inlays and a segmented darker outer ring, all flush with existing paving.
++  float trim = 1.0 - smoothstep(0.09,0.19,min(abs(r-uPlazaR*0.77),abs(r-uPlazaR*0.94)));
++  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.45,0.29,0.13),trim*0.64);
++  float edge = smoothstep(uPlazaR*0.955,uPlazaR*0.985,r);
++  diffuseColor.rgb *= 1.0-edge*0.17;
++  if(uSnow>0.5) diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.95,0.97,1.0),smoothstep(0.55,0.9,stone)*0.6);
++}
++`;
++/** CPU equivalent of the shader ring partition, for seam and stable-paver regression. */
++export function classicPlazaStoneAt(x:number,z:number){
++ const r=Math.hypot(x,z),ring=Math.floor(r/2.6),n=Math.max(8,2*Math.floor((ring+.5)*2.6*.83));
++ const seg=(Math.atan2(z,x)/(Math.PI*2)+.5)*n+ring*.5;
++ return {ring,n,id:((Math.floor(seg)%n)+n)%n};
++}
+--- /dev/null
++++ b/packages/debug-view/src/classicInstanceUpload.ts
+@@ -0,0 +1,10 @@
++import type {BufferAttribute} from 'three';
++/** All dynamic instances are packed from zero through mesh.count each frame.
++ * Upload only that prefix; an empty mesh has no current instances to submit. */
++export function markInstancePrefix(attribute:BufferAttribute|null|undefined,count:number){
++ if(!attribute||!Number.isFinite(count)||count<=0)return;
++ const used=Math.min(attribute.count,Math.floor(count))*attribute.itemSize;
++ if(!used)return;
++ // A culled previous frame may have left a range queued. The latest complete prefix supersedes it.
++ attribute.clearUpdateRanges();attribute.addUpdateRange(0,used);attribute.needsUpdate=true;
++}
+--- /dev/null
++++ b/packages/core/test/classic-shop-art.test.ts
+@@ -0,0 +1,26 @@
++import {describe,expect,it} from 'vitest';
++import {maps} from '@lb/content';
++import {shopGeo} from '../../debug-view/src/env';
++
++describe('classic shop landmarks',()=>{
++ it('preserves all authored shops and yields compact single merged role geometry',()=>{
++  const snapshot=JSON.stringify(maps);
++  const ids=['xp_altar','training','forge','arcane'];
++  const signatures=new Set<string>();let totalFaces=0;
++  for(const id of ids){
++   const g=shopGeo(id);g.computeBoundingBox();
++   const {min,max}=g.boundingBox!;
++   expect(min.x).toBeGreaterThanOrEqual(-3.66);expect(max.x).toBeLessThanOrEqual(3.46);
++   expect(min.z).toBeGreaterThanOrEqual(-2.36);expect(max.z).toBeLessThanOrEqual(3.05);
++   expect(min.y).toBeGreaterThan(-.001);expect(max.y).toBeLessThanOrEqual(5.60);
++   expect(g.index).toBeNull();expect(g.groups).toHaveLength(0);
++   expect(Object.keys(g.attributes).sort()).toEqual(['color','normal','position']);
++   for(const k of ['color','normal','position'])expect(Array.from(g.attributes[k].array).every(Number.isFinite)).toBe(true);
++   const faces=g.attributes.position.count/3;expect(faces).toBeLessThan(1500);totalFaces+=faces;
++   signatures.add(faces+':'+Array.from(g.attributes.color.array.slice(0,18)).join(','));
++   g.dispose();
++  }
++  expect(totalFaces).toBeLessThan(4800);expect(signatures.size).toBe(4);
++  expect(JSON.stringify(maps)).toBe(snapshot);
++ });
++});
+--- /dev/null
++++ b/packages/core/test/classic-plaza-art.test.ts
+@@ -0,0 +1,24 @@
++import {describe,expect,it} from 'vitest';
++import {classicPlazaStoneAt,CLASSIC_PLAZA_STONE_FRAGMENT} from '../../debug-view/src/classicPlazaArt';
++import {maps} from '@lb/content';
++
++describe('classic plaza static paving',()=>{
++ it('keeps the angular cuts stable throughout each actual annulus',()=>{
++  const before=JSON.stringify(maps);
++  for(let ring=1;ring<9;ring++){
++   for(let k=0;k<120;k++){
++    const a=k/120*Math.PI*2+.017,r1=(ring+.09)*2.6,r2=(ring+.91)*2.6;
++    const one=classicPlazaStoneAt(Math.cos(a)*r1,Math.sin(a)*r1),two=classicPlazaStoneAt(Math.cos(a)*r2,Math.sin(a)*r2);
++    expect(one).toEqual(two);expect(one.n%2).toBe(0);expect(one.id).toBeGreaterThanOrEqual(0);expect(one.id).toBeLessThan(one.n);
++   }
++  }
++  expect(JSON.stringify(maps)).toBe(before);
++ });
++ it('wraps exact negative-x seam consistently and stays static',()=>{
++  for(let r=1;r<20;r+=.2){
++   const a=classicPlazaStoneAt(-r,0),b=classicPlazaStoneAt(-r,-0);
++   expect(a).toEqual(b);
++  }
++  expect(CLASSIC_PLAZA_STONE_FRAGMENT).not.toMatch(/uTime|texture2D|sampler|for\s*\(/);
++ });
++});
+--- /dev/null
++++ b/packages/core/test/classic-instance-upload.test.ts
+@@ -0,0 +1,15 @@
++import {describe,it,expect} from 'vitest';
++import {markInstancePrefix} from '../../debug-view/src/classicInstanceUpload';
++describe('classic instanced dynamic update ranges',()=>{
++ it('skips empty buffers and marks the exact active prefix on regrowth',()=>{
++  for(const size of [16,3]){
++   const a={count:64,itemSize:size,version:0,updateRanges:[] as {start:number;count:number}[],clearUpdateRanges(){this.updateRanges=[];},addUpdateRange(start:number,count:number){this.updateRanges.push({start,count});},set needsUpdate(v:boolean){if(v)this.version++;}};
++   const upload=(count:number)=>markInstancePrefix(a as unknown as Parameters<typeof markInstancePrefix>[0],count);
++   upload(0);expect(a.version).toBe(0);expect(a.updateRanges).toEqual([]);
++   upload(5);expect(a.version).toBe(1);expect(a.updateRanges).toEqual([{start:0,count:5*size}]);
++   upload(2);expect(a.version).toBe(2);expect(a.updateRanges).toEqual([{start:0,count:2*size}]);
++   upload(0);expect(a.version).toBe(2);
++   upload(100);expect(a.version).toBe(3);expect(a.updateRanges).toEqual([{start:0,count:64*size}]);
++  }
++ });
++});
+--- /dev/null
++++ b/packages/core/test/classic-farm-caption.test.ts
+@@ -0,0 +1,10 @@
++import {describe,it,expect} from 'vitest';
++import {classicFarmCaption} from '../../debug-view/src/classicFarmArt';
++describe('classic 2D farm caption',()=>{
++ it('keeps narrow portrait combat caption clear of the open upper farm panel and legible at low zoom',()=>{
++  const a=classicFarmCaption(5,8,320,768,true);expect(a.offset).toBeGreaterThan(5);expect(a.font*8).toBeGreaterThanOrEqual(12);expect(a.stroke*8).toBeGreaterThanOrEqual(1.8);
++  expect(classicFarmCaption(5,8,320,768,false).offset).toBe(-6);
++  expect(classicFarmCaption(5,8,393,852,true).offset).toBe(-6);
++  expect(classicFarmCaption(5,8,320,420,true).offset).toBe(-6);
++ });
++});
+--- /dev/null
++++ b/packages/core/test/classic-local-hero-paint.test.ts
+@@ -0,0 +1,12 @@
++import {describe,it,expect} from 'vitest';
++import {localHeroPaintIndex} from '../../debug-view/src/battleArt2d';
++describe('classic 2D crowded actor painter',()=>{
++ it('paints each actor exactly once, preserves every other actor order and prioritizes only the local hero',()=>{
++  for(const n of [1,2,5,27,100])for(let h=0;h<n;h++){
++   const a=Array.from({length:n},(_,i)=>localHeroPaintIndex(i,n,h));
++   expect(a.at(-1)).toBe(h);expect(new Set(a).size).toBe(n);
++   expect(a.slice(0,-1)).toEqual(Array.from({length:n},(_,i)=>i).filter(i=>i!==h));
++  }
++  expect(localHeroPaintIndex(3,5,-1)).toBe(3);
++ });
++});
