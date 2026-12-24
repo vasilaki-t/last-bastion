@@ -1,4 +1,4 @@
-"""Standalone actual Chaos combat/controller native acceptance. Fixture seeds only a representative prior hero, not quest progress."""
+"""Standalone actual Chaos combat/controller native acceptance. Fixture uses actual naturally completed Fire hero, not Chaos progression."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import sys,os
@@ -60,6 +60,22 @@ with sync_playwright() as p:
   pg.clock.run_for(1600)
  else:raise RuntimeError(('campaign incomplete',s(),errs))
  z=s();assert z['local']['completed'] and z['local']['kills']['chaosGod']==1 and z['hero']['unlockedSlots']==5 and z['hero']['slots'][4] is None and z['hero']['gear'].count('emberMantle')==1 and side_done;mantle(True)
+ # Real ore collection when the naturally earned hero has only one ore.
+ if 'hook' not in s()['hero']['owned']:
+  if s()['hero']['ore']<2:
+   nav('map');m=pg.locator('#chaosMapCanvas');r=m.bounding_box();dims=m.evaluate('(e)=>({w:e.width,h:e.height,l:parseFloat(getComputedStyle(e).borderLeftWidth)||0,t:parseFloat(getComputedStyle(e).borderTopWidth)||0,r:parseFloat(getComputedStyle(e).borderRightWidth)||0,b:parseFloat(getComputedStyle(e).borderBottomWidth)||0})')
+   z=min(dims['w']/58,dims['h']/42);dx=(dims['w']-58*z)/2;dy=(dims['h']-42*z)/2
+   pg.mouse.click(r['x']+dims['l']+(dx+43.5*z)*(r['width']-dims['l']-dims['r'])/dims['w'],r['y']+dims['t']+(dy+21.5*z)*(r['height']-dims['t']-dims['b'])/dims['h'])
+   for _ in range(120):
+    pg.clock.run_for(1200)
+    if s()['local']['hero']=={'x':43,'y':21}:break
+   assert s()['local']['hero']=={'x':43,'y':21}
+   before=s()['hero']['ore'];pg.locator('#chaosInteract').click();assert s()['hero']['ore']==before+1
+  nav('gear');act('merchant')
+  for _ in range(120):
+   pg.clock.run_for(1200)
+   if pg.locator('#chaosPanel').is_visible():break
+  assert btn('buy:hook').is_enabled();act('buy:hook');close()
  nav('gear');assert btn('equip:4:hook').is_enabled();act('equip:4:hook');assert s()['hero']['slots'][4]=='hook';close()
  nav('regions');assert pg.locator('[data-rebirth-eligible=true]').count()==1 and pg.locator('[data-act^=rebirth]').count()==0;close()
  pg.screenshot(path=f'/tmp/chaos211-{w}-complete.png')
@@ -81,4 +97,4 @@ with sync_playwright() as p:
   pg.clock.run_for(1200)
   if s()['local']['hero']=={'x':27,'y':20}:break
  nav('regions');assert btn('travel').is_enabled();assert ('Огненные земли' if lang=='ru' else 'Fire Lands') in btn('travel').inner_text();act('travel');assert pg.evaluate('fixture.counts().leaves')==1
- assert not errs,errs;print(w,'PASS real portal + guide + shrine + Chaos God + retained Mantle + earned fifth hook + honest rebirth status + patrol + Frost return',flush=True);b.close()
+ assert not errs,errs;print(w,'PASS real portal + guide + shrine + Chaos God + retained Mantle + earned fifth hook + honest rebirth status + patrol + Fire return',flush=True);b.close()
