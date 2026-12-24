@@ -354,9 +354,10 @@ export class Renderer3D {
     // Ground detail without textures: two octaves of value noise, slow cloud shadows, and glints on snow.
     gm.onBeforeCompile = sh => {
       sh.uniforms.uTime = this.uTime; sh.uniforms.uBiome = { value: winter ? 1 : ash ? 2 : swamp ? 3 : desert ? 4 : 0 };
+      sh.uniforms.uMeadow = { value: m === maps.map ? 1 : 0 };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vOffRoad; attribute float aVerge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xz; vOffRoad = aVerge;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vW; varying float vOffRoad; uniform float uTime; uniform float uBiome;
+        varying vec2 vW; varying float vOffRoad; uniform float uTime; uniform float uBiome; uniform float uMeadow;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
@@ -382,6 +383,22 @@ export class Renderer3D {
         } else {
           float tuft = smoothstep(0.65, 0.88, vn(vW * 2.05)) * vn(vW * 0.29);
           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.16, 1.1, 0.78), tuft * vOffRoad);
+          if (uMeadow > 0.5) {
+            // World-space meadow cloth: irregular emerald patches and small, sparse
+            // strokes of bent grass. The real lane/plaza verge attribute masks
+            // them off the dirt; never adds geometry, decoration or collision.
+            float meadowPatch = smoothstep(0.28, 0.70, vn(vW * 0.24));
+            diffuseColor.rgb *= mix(vec3(0.82, 0.86, 0.76), vec3(1.10, 1.08, 0.94), meadowPatch) * vOffRoad + vec3(1.0 - vOffRoad);
+            vec2 cell = floor(vW * 0.56), f = fract(vW * 0.56);
+            float seed = h21(cell);
+            vec2 q = f - vec2(0.28 + fract(seed * 7.31) * 0.44, 0.30 + fract(seed * 13.71) * 0.40);
+            q.x += (seed - 0.5) * q.y * 0.7;
+            float aa = clamp(max(fwidth(q.x), fwidth(q.y)), 0.012, 0.095);
+            float stem = (1.0 - smoothstep(0.022, 0.022 + aa, abs(q.x + q.y * 0.16))) * smoothstep(-0.03, 0.0, q.y) * (1.0 - smoothstep(0.16, 0.19 + aa, q.y));
+            float side = (1.0 - smoothstep(0.021, 0.021 + aa, abs(abs(q.x) - q.y * 0.65))) * smoothstep(0.01, 0.045, q.y) * (1.0 - smoothstep(0.10, 0.14 + aa, q.y));
+            float clump = max(stem, side * 0.85) * step(0.53, seed) * vOffRoad * (1.0 - smoothstep(0.08, 0.15, aa));
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.70, 0.79, 0.61), clump * 0.75);
+          }
         }`);
     };
     // The ground is split into 6x6 tiles that share one vertex buffer, so off-screen tiles are culled.
@@ -1212,12 +1229,14 @@ export class Renderer3D {
       im.setMatrixAt(n, this.m); this.walkAttr.get(im)?.setXYZ(n, 0, 0, 0); im.setColorAt(n, this.col.setRGB(1 - k * 0.5, 1 - k * 0.6, 1 - k * 0.6));
       this.enemyCount.set(c.type, n + 1);
     }
-    for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
+    // Empty preallocated enemy/summon models have no pixels or shadows. Hide
+    // them from Three's render-list traversal until a live instance exists.
+    for (const [type, im] of this.enemyMesh) { im.count = this.enemyCount.get(type) ?? 0; im.visible = im.count > 0; }
     this.eliteRings.count = ne; markInstancePrefix(this.eliteRings.instanceMatrix,ne);
     const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
-    for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
+    for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2 && im.count > 0; }
     this.heroOutline.visible = ol2;
-    this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
+    this.summonMeshes.forEach((m, k) => { if (m) { m.count = sc2[k]; m.visible = m.count > 0; } }); if (this.clones) { this.clones.count = ncl; this.clones.visible = ncl > 0; }
     this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; markInstancePrefix(this.hpTr.instanceMatrix,nh); this.parts.count = npar;
     for (const [im,a] of this.walkAttr) markInstancePrefix(a,im.count);
     for (const im of [...this.enemyMesh.values(), ...this.summonMeshes, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {

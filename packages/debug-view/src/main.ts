@@ -3832,6 +3832,36 @@ function hud() {
 }
 
 $('ver').textContent = 'версия ' + __BUILD__;
+// A standalone app has no browser refresh button. Reload only on explicit menu action.
+const menuUpdateButton=$('menuUpdateBtn') as HTMLButtonElement;
+const menuUpdateStatus=$('menuUpdateStatus');
+let menuUpdateBusy=false;
+function localizeMenuUpdate(){
+ $('menuUpdate').setAttribute('aria-label',F('Обновление игры','Game update'));
+ menuUpdateButton.textContent=menuUpdateBusy?F('Проверяю связь…','Checking connection…'):F('Загрузить свежую версию','Load latest version');
+ $('menuUpdateVersion').textContent=F('Версия ','Version ')+__BUILD__;
+}
+const menuUpdateAllowed=()=>!game&&!$('start').hidden&&!$('start').inert&&
+ !Array.from(document.querySelectorAll<HTMLElement>('.ov:not([hidden])')).some(el=>el.id!=='start'&&el.getClientRects().length>0);
+menuUpdateButton.onclick=async()=>{
+ if(menuUpdateBusy||!menuUpdateAllowed())return;
+ if(navigator.onLine===false){menuUpdateStatus.textContent=F('Нет интернета. Текущая версия останется открытой.','Offline. The current version stays open.');return;}
+ const url=new URL(location.href);if(url.protocol!=='http:'&&url.protocol!=='https:'){menuUpdateStatus.textContent=F('Откройте игру на её сайте, чтобы обновить.','Open the game on its website to update.');return;}
+ // Keep the same origin, path, invite/launch query and fragment; bypass a cached document.
+ url.searchParams.set('refresh',String(Date.now()));
+ menuUpdateBusy=true;menuUpdateButton.disabled=true;menuUpdateStatus.textContent='';localizeMenuUpdate();
+ const abort=new AbortController(),timer=window.setTimeout(()=>abort.abort(),7000);
+ try{
+  const response=await fetch(url.href,{method:'HEAD',cache:'no-store',credentials:'same-origin',signal:abort.signal,redirect:'error'});
+  if(!response.ok)throw new Error('update unavailable');
+  // A player may have started a game or opened another panel while the request was in flight.
+  if(!menuUpdateAllowed())return;
+  location.replace(url.href);
+ }catch{if(menuUpdateAllowed())menuUpdateStatus.textContent=F('Не удалось загрузить обновление. Текущая версия не закрыта.','Could not reach the update. Current version stays open.');}
+ finally{window.clearTimeout(timer);menuUpdateBusy=false;menuUpdateButton.disabled=false;localizeMenuUpdate();}
+};
+addEventListener('lb-language-change',localizeMenuUpdate);localizeMenuUpdate();
+
 // Opened from a friend's room link (outside claude.ai): go straight to that room.
 
 
