@@ -1,0 +1,38 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -2525,5 +2525,34 @@
+ }
+ $('farmDefendTP').onclick=()=>quickDefenseReturn(true);
+-$('defendTP').onclick=()=>{const g=game;if(!g||g.onFarm()&&!compactFarmControls())return;quickDefenseReturn(g.onFarm());};
++const topDefenseTp=$('defendTP') as HTMLButtonElement;
++const topDefenseReturn=()=>{const g=game;if(!g||g.onFarm()&&!compactFarmControls())return;quickDefenseReturn(g.onFarm());};
++// Some touch browsers omit click even after a valid pointerdown/up. Complete
++// only a stationary tap on this same action, keeping keyboard/mouse click.
++let topTpPress:{id:number;game:Game;farm:boolean;x:number;y:number}|null=null;
++let topTpFollowup:{id:number;x:number;y:number;until:number}|null=null;
++topDefenseTp.addEventListener('pointerdown',e=>{
++  topTpFollowup=null;
++  if(e.pointerType!=='touch'||!e.isPrimary||!game||topDefenseTp.disabled||topDefenseTp.hidden)return;
++  topTpPress={id:e.pointerId,game,farm:game.onFarm(),x:e.clientX,y:e.clientY};
++  topDefenseTp.setPointerCapture(e.pointerId);
++});
++const cancelTopTp=(e:PointerEvent)=>{const press=topTpPress;if(press?.id===e.pointerId){topTpPress=null;topTpFollowup={id:e.pointerId,x:press.x,y:press.y,until:performance.now()+500};}};
++topDefenseTp.addEventListener('pointermove',e=>{const press=topTpPress;if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancelTopTp(e);});
++topDefenseTp.addEventListener('pointercancel',cancelTopTp);topDefenseTp.addEventListener('lostpointercapture',cancelTopTp);
++topDefenseTp.addEventListener('pointerup',e=>{
++  const press=topTpPress;if(!press||press.id!==e.pointerId)return;topTpPress=null;
++  topTpFollowup={id:e.pointerId,x:e.clientX,y:e.clientY,until:performance.now()+500};e.preventDefault();
++  const r=topDefenseTp.getBoundingClientRect();
++  if(game!==press.game||game.onFarm()!==press.farm||topDefenseTp.hidden||topDefenseTp.disabled||
++     Math.hypot(e.clientX-press.x,e.clientY-press.y)>12||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
++  topDefenseReturn();
++});
++topDefenseTp.onclick=e=>{
++  const recent=topTpFollowup,fromTouch=e instanceof PointerEvent&&e.pointerType==='touch'||
++    !!(e as MouseEvent&{sourceCapabilities?:{firesTouchEvents?:boolean}}).sourceCapabilities?.firesTouchEvents;
++  if(e.isTrusted&&e.detail>0&&recent&&performance.now()<=recent.until&&
++    (e instanceof PointerEvent&&e.pointerId===recent.id||fromTouch&&Math.hypot(e.clientX-recent.x,e.clientY-recent.y)<=4)){topTpFollowup=null;return;}
++  topDefenseReturn();
++};
+ function executeFarmWatch(g:Game,p:FarmReturnPlan){
+  if(game!==g||net||g.state!=='playing')return;
