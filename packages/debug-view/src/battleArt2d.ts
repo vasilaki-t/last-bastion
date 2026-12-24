@@ -214,6 +214,12 @@ function keep(c:Ctx){
   banner(c,.04,-.80,'#edbb63');
 }
 export const heroArtSize=(r:number)=>Math.max(r,1.42);
+/** The local hero and its HP bar remain legible over crowded later-spawned actors. */
+export function localHeroPaintIndex(order:number,count:number,heroId:number){
+  if(heroId<0||heroId>=count)return order;
+  return order===count-1?heroId:order<heroId?order:order+1;
+}
+
 export function drawUnit2d(c:Ctx,g:Game,i:number){
   const w=g.w,k=w.kind[i],x=w.x[i],y=w.y[i],r=w.r[i],boss=!!(w.flags[i]&FLAG.boss);
   const hero=k===KIND.hero, ally=hero&&i!==g.heroId;

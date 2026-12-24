@@ -57,7 +57,7 @@ import {BastionDamageWindow} from './bastionDamage';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
-import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
+import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize, localHeroPaintIndex } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
 import {laneSnapshot,laneActionKey,laneActionMatches,canReturnToLane,LaneReturnIntent} from './laneDispatch';
 import {FarmWatchIntent,farmWatchEligible,farmDefenseDestination,type FarmReturnPlan} from './farmWatch';
@@ -1856,7 +1856,8 @@ function draw() {
     }
   }
   const focused=g.focusedEnemy();
-  for (let i = 0; i < w.n; i++) {
+  for (let order = 0; order < w.n; order++) {
+    const i=localHeroPaintIndex(order,w.n,g.heroId);
     if (!w.alive[i]) continue;
     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
     if(m.trainingArena&&k===KIND.bastion)continue;
