@@ -7,8 +7,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os,sys,json
 w,h=map(int,sys.argv[1:3]);locale=sys.argv[3];raw=Path(sys.argv[4]).read_text();html=Path(sys.argv[5]).resolve().as_uri()
-seed=json.loads(raw);ru=locale.startswith('ru');legacy='contracts' not in seed['regions']['marsh']
-assert seed['activeRegion']=='marsh' and seed['regions']['marsh']['completed'] and seed['regions']['marsh']['kills']['necromancer']==1 and seed['hero']['unlockedSlots']==3 and seed['hero']['stats']['lifesteal']==4 and 'winter' not in seed['regions']
+seed=json.loads(raw);ru=locale.startswith('ru');legacy='contracts' not in seed['regions']['marsh'];initial_rank=seed['hero']['stats']['lifesteal'];assert 1<=initial_rank<=6
+assert seed['activeRegion']=='marsh' and seed['regions']['marsh']['completed'] and seed['regions']['marsh']['kills']['necromancer']==1 and seed['hero']['unlockedSlots']==3 and seed['hero']['stats']['lifesteal']==initial_rank and 'winter' not in seed['regions']
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE','/tmp/chromium'),args=['--no-sandbox','--disable-webgl','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},locale=locale,is_mobile=w<500,has_touch=w<900,reduced_motion='reduce').new_page()
@@ -51,11 +51,11 @@ with sync_playwright() as p:
   nav('frost','journal')
   for k,yes in [('lowerPermit',low),('highPermit',high)]:assert pg.locator('[data-frost-permit='+k+']').inner_text().startswith('✓' if yes else '🔒')
   close('frost')
- assert local('marsh')['stage']==5 and hero('marsh')['stats']['lifesteal']==4
+ assert local('marsh')['stage']==5 and hero('marsh')['stats']['lifesteal']==initial_rank
  # Old raw book-less worlds must reopen as actual completed Marsh without resetting hero/progress.
  if legacy:assert not local('marsh').get('contracts',{}).get('claimed',[])
  travel('marsh','frosttravel','frost')
- assert local('frost')['stage']==0 and hero('frost')['stats']['lifesteal']==4 and hero('frost')['slots'][3] is None
+ assert local('frost')['stage']==0 and hero('frost')['stats']['lifesteal']==initial_rank and hero('frost')['slots'][3] is None
  assert world()['regions']['winter']['stage']==0 and world('lb_forgotten_world_v2_backup')['regions']['winter']['stage']==0
  assert world()['regions']['marsh']['completed'] and world()['regions']['marsh']['kills']['necromancer']==1
  assert world()['regions']['marsh']['contracts']['claimed']==[]
@@ -81,16 +81,16 @@ with sync_playwright() as p:
  if btn('frost','petup:medicinePouch').is_enabled():act('frost','petup:medicinePouch')
  close('frost')
  for k,n in [('health',8),('regen',10)]:
-  n=min(n,max(0,(hero('frost')['souls']-30)//5))
+  n=min(n,max(0,(hero('frost')['souls']-(10-initial_rank)*5)//5))
   if n:spend('frost',k,n)
  stage=0;side_started=False;side_done=False;reloaded=False
  for i in range(800):
   z=local('frost');h0=hero('frost')
   if z['stage']!=stage:
    stage=z['stage'];print(w,'Frost stage',stage,'hp',round(h0['hp']),'deaths',h0['deaths'],'goal',pg.locator('#frostQuestText').inner_text(),flush=True)
-   permits(stage>=2,stage>=3);pg.screenshot(path=f'/tmp/frost204-{w}-stage{stage}.png')
+   permits(stage>=2,stage>=3);pg.screenshot(path=f'/tmp/frost205-{w}-stage{stage}.png')
   if z['completed']:break
-  assert h0['unlockedSlots']==3 and h0['slots'][3] is None and h0['slots'][4] is None and h0['stats']['lifesteal']==4
+  assert h0['unlockedSlots']==3 and h0['slots'][3] is None and h0['slots'][4] is None and h0['stats']['lifesteal']==initial_rank
   if stage==2 and not side_started:
    nav('frost','journal');assert btn('frost','side:cavern').is_visible() and btn('frost','side:cache').is_visible();act('frost','side:cavern');side_started=True
   if side_started and not side_done and 'frost:secretChest' in z['claimed']:
@@ -104,23 +104,23 @@ with sync_playwright() as p:
   step(1600)
  else:raise AssertionError(('Frost campaign incomplete',local('frost'),hero('frost'),errs))
  z=local('frost');assert z['stage']==5 and z['kills']['frostDragon']==1 and side_done and reloaded
- assert hero('frost')['unlockedSlots']==4 and hero('frost')['slots'][3] is None and hero('frost')['slots'][4] is None and hero('frost')['stats']['lifesteal']==4
+ assert hero('frost')['unlockedSlots']==4 and hero('frost')['slots'][3] is None and hero('frost')['slots'][4] is None and hero('frost')['stats']['lifesteal']==initial_rank
  nav('frost','gear');assert btn('frost','equip:3:axe').is_enabled();assert pg.locator('#frostWorld [data-act^="equip:4:"]').count()==0
  act('frost','equip:3:axe');assert hero('frost')['slots'][3]=='axe' and hero('frost')['slots'][4] is None;close('frost')
  # Positive retained lifesteal remains purchaseable through canonical prior regions.
- travel('frost','travel','marsh',4);assert hero('marsh')['stats']['lifesteal']==4;spend('marsh','lifesteal',1)
- travel('marsh','travel','cm',4);assert hero('cm')['slots'][3]=='axe' and hero('cm')['stats']['lifesteal']==5;spend('cm','lifesteal',1)
- travel('cm','travel','df',4);assert hero('df')['slots'][3]=='axe' and hero('df')['stats']['lifesteal']==6;spend('df','lifesteal',1)
- travel('df','travel','fl',4);assert hero('fl')['slots'][3]=='axe' and hero('fl')['stats']['lifesteal']==7;spend('fl','lifesteal',1)
- travel('fl','foresttravel','df',4);assert hero('df')['stats']['lifesteal']==8
- travel('df','crystaltravel','cm',4);assert hero('cm')['stats']['lifesteal']==8
- travel('cm','marshtravel','marsh',4);assert hero('marsh')['stats']['lifesteal']==8
+ travel('frost','travel','marsh',4);assert hero('marsh')['stats']['lifesteal']==initial_rank;spend('marsh','lifesteal',1)
+ travel('marsh','travel','cm',4);assert hero('cm')['slots'][3]=='axe' and hero('cm')['stats']['lifesteal']==initial_rank+1;spend('cm','lifesteal',1)
+ travel('cm','travel','df',4);assert hero('df')['slots'][3]=='axe' and hero('df')['stats']['lifesteal']==initial_rank+2;spend('df','lifesteal',1)
+ travel('df','travel','fl',4);assert hero('fl')['slots'][3]=='axe' and hero('fl')['stats']['lifesteal']==initial_rank+3;spend('fl','lifesteal',1)
+ travel('fl','foresttravel','df',4);assert hero('df')['stats']['lifesteal']==initial_rank+4
+ travel('df','crystaltravel','cm',4);assert hero('cm')['stats']['lifesteal']==initial_rank+4
+ travel('cm','marshtravel','marsh',4);assert hero('marsh')['stats']['lifesteal']==initial_rank+4
  travel('marsh','frosttravel','frost',4);assert local('frost')['completed'] and local('frost')['kills']['frostDragon']==1 and 'frost:secretChest' in local('frost')['claimed']
- spend('frost','lifesteal',2);assert hero('frost')['stats']['lifesteal']==10
+ spend('frost','lifesteal',10-(initial_rank+4));assert hero('frost')['stats']['lifesteal']==10
  nav('frost','stats');assert btn('frost','stat:lifesteal').is_disabled();close('frost')
  pg.locator('#frostBack').click();assert ('Ледяные горы' if ru else 'Frost Mountains') in pg.locator('#forgottenBtn').inner_text()
  pg.reload();pg.locator('#forgottenBtn').click();pg.locator('#frostWorld').wait_for(state='visible')
  assert hero('frost')['stats']['lifesteal']==10 and hero('frost')['slots'][3]=='axe' and hero('frost')['slots'][4] is None and local('frost')['completed']
  assert all(world()['regions'][r]['completed'] for r in ['green','deadforest','crystal','marsh','winter'])
  assert world()['hero']['unlockedSlots']==4;assert not errs,errs
- pg.screenshot(path=f'/tmp/frost204-{w}-complete.png');print(w,locale,'PASS natural Marsh legacy='+str(legacy)+'→Frost permits/cavern/Dragon/slot4/axe→all previous regions/lifesteal→cap/revisit/reload',flush=True);b.close()
+ pg.screenshot(path=f'/tmp/frost205-{w}-complete.png');print(w,locale,'PASS natural Marsh legacy='+str(legacy)+'→Frost permits/cavern/Dragon/slot4/axe→all previous regions/lifesteal→cap/revisit/reload',flush=True);b.close()
