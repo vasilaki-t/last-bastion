@@ -1,0 +1,366 @@
+--- a/packages/core/src/forgottenLands.ts
++++ b/packages/core/src/forgottenLands.ts
+@@ -1,7 +1,7 @@
+ import {flRebirthCombatFactors} from './forgottenRebirthCombat';
+ import {flIsStandardGear,flLegendaryGearValid,flLegendaryGearBonus,type FlStandardGear,type FlLegendaryGear} from './forgottenLegendaryGear';
+ export type {FlStandardGear,FlLegendaryGear} from './forgottenLegendaryGear';
+-import {flWeaponHitPower,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
++import {flWeaponHitPower,flWeaponCooldownTicks,flAdvanceWeaponCrit,flWeaponCritValid,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
+ import {flGridDistance,flGridPath,flGridCombatReach,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
+ import {newFlContractBook,validateFlContractBook,type FlContractBook} from './forgottenLandsContracts';
+ import {FL_LANDMARKS,flLandmarkAvailable,type FlLandmarkId} from './forgottenLandmarks';
+@@ -88,7 +88,7 @@
+ export type FlMob={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;raid?:true;heroCredit?:true;windup?:{p:FlPoint;left:number}};
+ export const FL_BOSS_STRIKES:Partial<Record<FlMobKind,{windup:number;radius:number;recovery:number;scale:number;ru:string;en:string}>>={king:{windup:6,radius:1,recovery:2,scale:1.5,ru:"Рассекающий удар",en:"Heavy cleave"},hidden:{windup:5,radius:0,recovery:2,scale:1.35,ru:"Удар корнями",en:"Root strike"}};
+ export type FlPeriodicRaid={dueAt:number;active:boolean};
+-export type FlState={v:1;periodicRaid?:FlPeriodicRaid;rewardAttribution?:1;contracts:FlContractBook;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
++export type FlState={v:1;periodicRaid?:FlPeriodicRaid;rewardAttribution?:1;contracts:FlContractBook;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];weaponCrit?:Record<FlWeaponId,number>;mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
+ export const FL_QUESTS=[
+  {name:'Опасные волки',en:'Dangerous wolves',npc:'elder',description:'Убей 3 волков и вернись к старейшине.',descEn:'Defeat 3 wolves and return to the elder.'},
+  {name:'Помощь кузнецу',en:'Smith supplies',npc:'smith',description:'Собери 3 руды и 2 древесины, вернись к кузнецу.',descEn:'Gather 3 ore and 2 wood and return to the smith.'},
+@@ -218,7 +218,7 @@
+  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
+  let weaponDamage=0;const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
+  for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,w.range));if(!m)continue;
+-  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),s.tick%5===0?flEffective(s,'critDamage'):0,s.tick)*scale.hero;
++  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),flEffective(s,'critDamage'),flAdvanceWeaponCrit(s,id,FL_WEAPONS))*scale.hero;
+   const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);weaponDamage+=before-x.hp;if(!x.hp)kill(s,x);};
+   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flDistance(x.p,m.p)<=1)hit(x,damage*.65);
+   if(w.kind==='stun'&&m.hp>0)m.stun=3;
+@@ -255,12 +255,12 @@
+ /** Shared hero milestone permits only globally earned slots and lifesteal. Do not derive
+  * these from hero fields; callers must obtain them from canonical regional achievements. */
+ export type FlHeroMilestones={unlockedSlots:1|2|3|4|5;lifestealUnlocked:boolean;legendaryUnlocked?:boolean};
+-export function flValidateSharedHero(s:Pick<FlState,'stats'|'xp'|'gold'|'ore'|'wood'|'crystals'|'souls'|'shards'|'deaths'|'abilityCd'|'returnCd'|'dodgeCd'|'pots'|'hp'|'owned'|'slots'|'unlockedSlots'|'weaponCd'|'gear'|'weaponLevels'|'abilityUnlocked'>,milestones:FlHeroMilestones):boolean{
++export function flValidateSharedHero(s:Pick<FlState,'stats'|'xp'|'gold'|'ore'|'wood'|'crystals'|'souls'|'shards'|'deaths'|'abilityCd'|'returnCd'|'dodgeCd'|'pots'|'hp'|'owned'|'slots'|'unlockedSlots'|'weaponCd'|'weaponCrit'|'gear'|'weaponLevels'|'abilityUnlocked'>,milestones:FlHeroMilestones):boolean{
+  const integer=(v:unknown,min=0,max=1e9)=>Number.isInteger(v)&&Number(v)>=min&&Number(v)<=max;
+  try{
+   if(!integer(milestones.unlockedSlots,1,5)||typeof milestones.lifestealUnlocked!=='boolean'||milestones.legendaryUnlocked!==undefined&&typeof milestones.legendaryUnlocked!=='boolean'||s.unlockedSlots!==milestones.unlockedSlots||typeof s.abilityUnlocked!=='boolean')return false;
+   if(!s.stats||!Object.keys(FL_STATS).every(k=>integer(s.stats[k as FlStat],0,1e6))||!milestones.lifestealUnlocked&&s.stats.lifesteal!==0||![s.xp,s.gold,s.ore,s.wood,s.crystals,s.souls,s.shards,s.deaths,s.abilityCd,s.returnCd].every(v=>integer(v))||!integer(s.dodgeCd,0,12)||!integer(s.pots,0,9)||!Number.isFinite(s.hp)||s.hp<=0||s.hp>flMaxHp(s))return false;
+-  if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5)))return false;
++  if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5))||!flWeaponCritValid(s.weaponCrit,FL_WEAPONS))return false;
+   if(!flLegendaryGearValid(s.gear,milestones.legendaryUnlocked===true)||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5)))return false;
+   return true;
+  }catch{return false;}
+--- a/packages/core/src/forgottenCombatRules.ts
++++ b/packages/core/src/forgottenCombatRules.ts
+@@ -1,10 +1,21 @@
+ import {flGridCombatReach,flGridDistance,flGridPath,type FlCombatGrid,type FlGridPoint} from './forgottenRegionalCombat';
+ export type FlFightActor={id:string;p:FlGridPoint;home:FlGridPoint;hp:number;cd:number;stun?:number;heroCredit?:true};
+ type WDef<S extends string>={stat:S;power:number;range:number;interval:number;kind:'fast'|'area'|'stun'|'magic'|'pull'};
+-export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[]};
++export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[];weaponCrit?:Record<K,number>};
++/** Shared per-weapon phase: old saves start uncharged and only real attacks advance.
++ * It belongs to the travelling hero, never a slot or the local region clock. */
++export function flAdvanceWeaponCrit<K extends string>(user:{weaponCrit?:Record<K,number>},id:K,defs:Record<K,unknown>):1|5{
++ const counters=user.weaponCrit??(user.weaponCrit=Object.fromEntries(Object.keys(defs).map(k=>[k,0])) as Record<K,number>);
++ const phase=(counters[id]+1)%5;counters[id]=phase;return phase===0?5:1;
++}
++export function flWeaponCritValid<K extends string>(raw:unknown,defs:Record<K,unknown>):boolean{
++ if(raw===undefined)return true;
++ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
++ const r=raw as Record<string,unknown>,ids=Object.keys(defs);return Object.keys(r).length===ids.length&&ids.every(id=>Object.hasOwn(r,id)&&Number.isInteger(r[id])&&Number(r[id])>=0&&Number(r[id])<=4);
++}
+ /** Shared arithmetic for regional combat and truthful shop previews. */
+-export function flWeaponHitPower(power:number,weaponLevel:number,effective:number,heroLevel:number,crit:number,tick:number){
+- return power+(weaponLevel-1)*4+effective*1.25+heroLevel+(tick%5===0?crit*.75:0);
++export function flWeaponHitPower(power:number,weaponLevel:number,effective:number,heroLevel:number,crit:number,hitPhase:number){
++ return power+(weaponLevel-1)*4+effective*1.25+heroLevel+(hitPhase%5===0?crit*.75:0);
+ }
+ export function flWeaponCooldownTicks(interval:number,speed:number){
+  return Math.max(1,interval-Math.min(interval-1,Math.floor(speed/(speed+14)*interval)));
+@@ -13,7 +24,7 @@
+  const ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flGridDistance(hero,a.p)-flGridDistance(hero,b.p));
+  for(let i=0;i<user.unlockedSlots;i++){
+   const id=user.slots[i];if(!id||user.weaponCd[i])continue;const w=defs[id],m=ordered.find(x=>x.hp>0&&flGridCombatReach(attackGrid?.(x)??grid,hero,x.p,w.range));if(!m)continue;
+-  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),tick%5===0?crit():0,tick)*heroFactor;
++  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),crit(),flAdvanceWeaponCrit(user,id,defs))*heroFactor;
+   const hit=(x:M,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);onDamage?.(x,before-x.hp);if(!x.hp)kill(x);};
+   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flGridDistance(x.p,m.p)<=1&&(!attackGrid||attackGrid(x).walkable(hero)))hit(x,damage*.65);
+   if(w.kind==='stun'&&m.hp>0&&(!canStun||canStun(m)))m.stun=3;
+--- a/packages/core/src/forgottenWorldSave.ts
++++ b/packages/core/src/forgottenWorldSave.ts
+@@ -6,7 +6,7 @@
+  * The travelling hero/cooldowns/currencies exist exactly once, not per region.
+  */
+ export const FORGOTTEN_WORLD_SAVE_KEY='lb_forgotten_world_v2';
+-export const FL_WORLD_HERO_KEYS=['hp','stats','xp','gold','ore','wood','crystals','souls','shards','pots','weaponLevels','gear','abilityUnlocked','abilityCd','returnCd','dodgeCd','owned','slots','unlockedSlots','weaponCd','deaths'] as const satisfies readonly (keyof FlState)[];
++export const FL_WORLD_HERO_KEYS=['hp','stats','xp','gold','ore','wood','crystals','souls','shards','pots','weaponLevels','gear','abilityUnlocked','abilityCd','returnCd','dodgeCd','owned','slots','unlockedSlots','weaponCd','weaponCrit','deaths'] as const satisfies readonly (keyof FlState)[];
+ type WorldHeroKey=(typeof FL_WORLD_HERO_KEYS)[number];
+ export type FlWorldHero=Pick<FlState,WorldHeroKey>;
+ export type FlGreenSnapshot=Omit<FlState,WorldHeroKey|'v'>;
+@@ -23,12 +23,16 @@
+ }
+ function splitGreenState(state:FlState|null):FlWorldGreenSave|null{
+  if(!state)return null;
+- const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,deaths,...green}=state;
+- return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,deaths},regions:{green}};
++ const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,weaponCrit,deaths,...green}=state;
++ return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,...(weaponCrit===undefined?{}:{weaponCrit}),deaths},regions:{green}};
+ }
+ const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
+ const hasKeys=(obj:Record<string,unknown>,keys:readonly string[])=>Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+ 
++/** Only the earned weapon phase may be absent in legacy heroes. Extra keys remain invalid. */
++export function flWorldHeroKeysValid(obj:Record<string,unknown>,keys:readonly string[]){
++ return hasKeys(obj,Object.hasOwn(obj,'weaponCrit')?keys:keys.filter(k=>k!=='weaponCrit'));
++}
+ /** Verify current Green-only envelope. Do not accept an unimplemented region or future hero upgrades yet. */
+ export function flReadGreenWorldSave(raw:string|null):FlWorldGreenSave|null{
+  return readGreenEnvelope(raw);
+@@ -40,7 +44,7 @@
+  if(!raw||raw.length>151000)return null;
+  try{
+   const world:unknown=JSON.parse(raw);
+-  if(!record(world)||!hasKeys(world,['v','activeRegion','hero','regions'])||world.v!==2||world.activeRegion!=='green'||!record(world.hero)||!hasKeys(world.hero,FL_WORLD_HERO_KEYS)||!record(world.regions)||!hasKeys(world.regions,['green'])||!record(world.regions.green))return null;
++  if(!record(world)||!hasKeys(world,['v','activeRegion','hero','regions'])||world.v!==2||world.activeRegion!=='green'||!record(world.hero)||!flWorldHeroKeysValid(world.hero,FL_WORLD_HERO_KEYS)||!record(world.regions)||!hasKeys(world.regions,['green'])||!record(world.regions.green))return null;
+   const zone=world.regions.green;
+   if(Object.hasOwn(zone,'v')||FL_WORLD_HERO_KEYS.some(key=>Object.hasOwn(zone,key)))return null;
+   const joined=JSON.stringify({v:1,...zone,...world.hero});
+--- a/packages/core/src/forgottenWorldTransition.ts
++++ b/packages/core/src/forgottenWorldTransition.ts
+@@ -1,6 +1,6 @@
+ import {flPetValid,type FlPet} from './forgottenPetEquipment';
+ import {serializeForgottenLands,type FlState} from './forgottenLands';
+-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState,type FlWorldGreenSave,type FlWorldHero,type FlGreenSnapshot} from './forgottenWorldSave';
++import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState,type FlWorldGreenSave,type FlWorldHero,type FlGreenSnapshot} from './forgottenWorldSave';
+ 
+ /**
+  * Validated two-region envelope used by the runtime storage boundary.
+@@ -53,7 +53,7 @@
+   if(record(v)&&v.v===2&&!Object.hasOwn(v,'revision')){
+    const old=flReadGreenWorldSave(raw);return old?migrate<D>(old):null;
+   }
+-  if(!record(v)||!hasKeys(v,blankKeys)||v.v!==2||!validRevision(v.revision)||(v.activeRegion!=='green'&&v.activeRegion!=='deadforest')||!record(v.hero)||!hasKeys(v.hero,heroKeys)||!record(v.regions))return null;
++  if(!record(v)||!hasKeys(v,blankKeys)||v.v!==2||!validRevision(v.revision)||(v.activeRegion!=='green'&&v.activeRegion!=='deadforest')||!record(v.hero)||!flWorldHeroKeysValid(v.hero,heroKeys)||!record(v.regions))return null;
+   const hasDF=Object.hasOwn(v.regions,'deadforest');
+   if(!hasKeys(v.regions,hasDF?['green','deadforest']:['green'])||!localOnly(v.regions.green)||v.activeRegion==='deadforest'&&!hasDF)return null;
+   const green=greenCheck(v.hero as FlTravellingHero,v.regions.green as FlGreenSnapshot);
+@@ -75,7 +75,7 @@
+ }
+ const retained=<T>(before:readonly T[],after:readonly T[])=>before.every(x=>after.includes(x));
+ export function flWorldHeroPreserved(a:FlTravellingHero,b:FlTravellingHero){
+- return (!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
++ return (!a.weaponCrit||!!b.weaponCrit)&&(!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
+ }
+ function greenContractsPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
+  if(!retained(a.contracts.claimed,b.contracts.claimed))return false;
+@@ -95,7 +95,7 @@
+  }
+  if(!adapter.ready||!localOnly(capture.local))return null;
+  const local=adapter.read(capture.local);
+- if(!local||!localOnly(local)||!world.regions.deadforest||!adapter.preservesProgress(world.regions.deadforest,local)||!record(capture.hero)||!hasKeys(capture.hero,heroKeys)||!flPetValid(capture.hero.pet,adapter.entClaimed?.(local)===true))return null;
++ if(!local||!localOnly(local)||!world.regions.deadforest||!adapter.preservesProgress(world.regions.deadforest,local)||!record(capture.hero)||!flWorldHeroKeysValid(capture.hero,heroKeys)||!flPetValid(capture.hero.pet,adapter.entClaimed?.(local)===true))return null;
+  // Validate shared hero against Green milestone; only two slots and locked lifesteal
+  // are legal in the first two regions. For Crystal and beyond extract a standalone
+  // shared hero validator from the existing Green-only reader before any unlock.
+--- a/packages/core/src/forgottenCrystalWorld.ts
++++ b/packages/core/src/forgottenCrystalWorld.ts
+@@ -2,7 +2,7 @@
+  * until a real map + strict combat/mission adapter + browser gates are integrated. */
+ import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
+ import {flPetValid} from './forgottenPetEquipment';
+-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
++import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+ import {flReadWorld,flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter,type FlActiveCapture} from './forgottenWorldTransition';
+ export interface FlCrystalSaveAdapter<C extends object>{
+  readonly ready:boolean;
+@@ -35,7 +35,7 @@
+   // Existing two-region and old Green v2 use the exact deployed reader/migration.
+   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'crystal'))return flReadWorld(raw,df);
+   if(!df.ready||!crystal.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
+-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal'])||
++   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal'])||
+    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal))return null;
+   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal);
+   if(!forest||!mine||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
+@@ -67,7 +67,7 @@
+    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
+    green=current.regions.green;
+   }else{
+-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
++   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+    if(cap.region==='deadforest'){
+     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
+     regions.deadforest=local;
+--- a/packages/core/src/forgottenMarshWorld.ts
++++ b/packages/core/src/forgottenMarshWorld.ts
+@@ -2,7 +2,7 @@
+ /** Four-region envelope, with canonical quest proof and legacy v2 migration. */
+ import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
+ import {flPetValid} from './forgottenPetEquipment';
+-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
++import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+ import {flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
+ import {flReadCrystalWorld,type FlCrystalSaveAdapter,type FlCrystalCapture} from './forgottenCrystalWorld';
+ export interface FlMarshSaveAdapter<M extends object>{
+@@ -36,7 +36,7 @@
+   // Existing three-region, two-region and old Green v2 use the exact deployed reader/migration.
+   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'marsh'))return flReadCrystalWorld(raw,df,crystal);
+   if(!df.ready||!crystal.ready||!marsh.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
+-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh'])||
++   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh'])||
+    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal)||!localOnly(w.regions.marsh))return null;
+   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal),swamp=marsh.read(w.regions.marsh);
+   if(!forest||!mine||!swamp||!localOnly(swamp)||!crystal.titanClaimed(mine)||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
+@@ -68,7 +68,7 @@
+    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
+    green=current.regions.green;
+   }else{
+-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
++   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+    if(cap.region==='deadforest'){
+     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
+     regions.deadforest=local;
+--- a/packages/core/src/forgottenWinterWorld.ts
++++ b/packages/core/src/forgottenWinterWorld.ts
+@@ -2,7 +2,7 @@
+ /** Inactive fifth-region envelope: canonical Dragon keeper unlock, older readers unchanged. */
+ import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
+ import {flPetValid} from './forgottenPetEquipment';
+-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
++import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+ import {flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
+ import {type FlCrystalSaveAdapter} from './forgottenCrystalWorld';
+ import {flReadMarshWorld,type FlMarshSaveAdapter,type FlMarshCapture} from './forgottenMarshWorld';
+@@ -37,7 +37,7 @@
+   // Existing four-region, three-region, two-region and old Green v2 use the exact deployed reader/migration.
+   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'winter'))return flReadMarshWorld(raw,df,crystal,marsh);
+   if(!df.ready||!crystal.ready||!marsh.ready||!winter.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
+-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter'])||
++   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter'])||
+    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal)||!localOnly(w.regions.marsh)||!localOnly(w.regions.winter))return null;
+   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal),swamp=marsh.read(w.regions.marsh),frost=winter.read(w.regions.winter);
+   if(!forest||!mine||!swamp||!frost||!localOnly(frost)||!marsh.necromancerClaimed(swamp)||!localOnly(swamp)||!crystal.titanClaimed(mine)||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
+@@ -69,7 +69,7 @@
+    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
+    green=current.regions.green;
+   }else{
+-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
++   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+    if(cap.region==='deadforest'){
+     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
+     regions.deadforest=local;
+--- a/packages/core/src/forgottenFireWorld.ts
++++ b/packages/core/src/forgottenFireWorld.ts
+@@ -2,7 +2,7 @@
+ /** Inactive sixth-region envelope: canonical Demon keeper award, no fifth weapon. */
+ import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
+ import {flPetValid} from './forgottenPetEquipment';
+-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
++import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+ import {flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
+ import {type FlCrystalSaveAdapter} from './forgottenCrystalWorld';
+ import {type FlMarshSaveAdapter} from './forgottenMarshWorld';
+@@ -38,7 +38,7 @@
+   // Existing five-region and all older worlds use the exact deployed reader/migration.
+   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'fire'))return flReadWinterWorld(raw,df,crystal,marsh,winter);
+   if(!df.ready||!crystal.ready||!marsh.ready||!winter.ready||!fire.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
+-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter'&&w.activeRegion!=='fire')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter','fire'])||
++   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter'&&w.activeRegion!=='fire')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter','fire'])||
+    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal)||!localOnly(w.regions.marsh)||!localOnly(w.regions.winter)||!localOnly(w.regions.fire))return null;
+   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal),swamp=marsh.read(w.regions.marsh),frost=winter.read(w.regions.winter),lava=fire.read(w.regions.fire);
+   if(!forest||!mine||!swamp||!frost||!lava||!localOnly(lava)||!winter.dragonClaimed(frost)||!localOnly(frost)||!marsh.necromancerClaimed(swamp)||!localOnly(swamp)||!crystal.titanClaimed(mine)||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
+@@ -70,7 +70,7 @@
+    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
+    green=current.regions.green;
+   }else{
+-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
++   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+    if(cap.region==='deadforest'){
+     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
+     regions.deadforest=local;
+--- a/packages/core/src/forgottenChaosWorld.ts
++++ b/packages/core/src/forgottenChaosWorld.ts
+@@ -2,7 +2,7 @@
+ /** Inactive seven-region v3 envelope: canonical Chaos keeper unlock; no rebirth/reset action. */
+ import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
+ import {flPetValid} from './forgottenPetEquipment';
+-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
++import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+ import {flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
+ import {type FlCrystalSaveAdapter} from './forgottenCrystalWorld';
+ import {type FlMarshSaveAdapter} from './forgottenMarshWorld';
+@@ -39,7 +39,7 @@
+   // Existing six-region and all older worlds use the exact deployed reader/migration.
+   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'chaos'))return flReadFireWorld(raw,df,crystal,marsh,winter,fire);
+   if(!df.ready||!crystal.ready||!marsh.ready||!winter.ready||!fire.ready||!chaos.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==3||!revision(w.revision)||
+-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter'&&w.activeRegion!=='fire'&&w.activeRegion!=='chaos')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter','fire','chaos'])||
++   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter'&&w.activeRegion!=='fire'&&w.activeRegion!=='chaos')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter','fire','chaos'])||
+    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal)||!localOnly(w.regions.marsh)||!localOnly(w.regions.winter)||!localOnly(w.regions.fire)||!localOnly(w.regions.chaos))return null;
+   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal),swamp=marsh.read(w.regions.marsh),frost=winter.read(w.regions.winter),lava=fire.read(w.regions.fire),rift=chaos.read(w.regions.chaos);
+   if(!forest||!mine||!swamp||!frost||!lava||!rift||!localOnly(rift)||!fire.demonClaimed(lava)||!localOnly(lava)||!winter.dragonClaimed(frost)||!localOnly(frost)||!marsh.necromancerClaimed(swamp)||!localOnly(swamp)||!crystal.titanClaimed(mine)||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
+@@ -71,7 +71,7 @@
+    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
+    green=current.regions.green;
+   }else{
+-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
++   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+    if(cap.region==='deadforest'){
+     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
+     regions.deadforest=local;
+--- a/packages/core/test/forgotten-gear-preview.test.ts
++++ b/packages/core/test/forgotten-gear-preview.test.ts
+@@ -7,9 +7,9 @@
+ 
+ it('truthful hit and interval previews match Green strikes and the shared regional phase across the full weapon roster',()=>{
+  const grid={width:50,height:50,walkable:({x,y}:{x:number;y:number})=>x>=0&&y>=0&&x<50&&y<50};
+- for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])for(let lv=1;lv<=5;lv++)for(const speed of [0,1,5,10,14,30,100,1000000])for(const stat of [0,7,50,1000000])for(const tick of [0,4,9]){
+-  const s=newForgottenLands();s.mobs=[s.mobs[0]];s.hero={x:27,y:20};s.mobs[0].p={x:28,y:20};s.mobs[0].hp=1e9;s.mobs[0].cd=3;s.owned=['sword',...id==='sword'?[]:[id]];s.slots[0]=id;s.weaponLevels[id]=lv;s.stats.attackSpeed=speed;s.stats[FL_WEAPONS[id].stat]=stat;s.stats.critDamage=13;s.xp=140;s.tick=tick;
+-  const copy=structuredClone(s),p=flWeaponPreview(s,id),expected=(tick+1)%5===0?p.fifth:p.normal;
++ for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])for(let lv=1;lv<=5;lv++)for(const speed of [0,1,5,10,14,30,100,1000000])for(const stat of [0,7,50,1000000])for(const tick of [0,4,9])for(const phase of [0,4]){
++  const s=newForgottenLands();s.mobs=[s.mobs[0]];s.hero={x:27,y:20};s.mobs[0].p={x:28,y:20};s.mobs[0].hp=1e9;s.mobs[0].cd=3;s.owned=['sword',...id==='sword'?[]:[id]];s.slots[0]=id;s.weaponLevels[id]=lv;s.stats.attackSpeed=speed;s.stats[FL_WEAPONS[id].stat]=stat;s.stats.critDamage=13;s.xp=140;s.tick=tick;s.weaponCrit={sword:0,axe:0,hammer:0,staff:0,hook:0};s.weaponCrit[id]=phase;
++  const copy=structuredClone(s),p=flWeaponPreview(s,id),expected=phase===4?p.fifth:p.normal;
+   flStep(s);expect(s.mobs[0].hp).toBe(1e9-expected);expect(s.weaponCd[0]).toBe(p.interval);expect(s.mobs[0].heroCredit).toBe(true);
+   flWeaponPhase(grid,copy.hero,copy,copy.mobs,FL_WEAPONS,tick+1,()=>flLevel(copy),stat=>flEffective(copy,stat),()=>flEffective(copy,'critDamage'),()=>flEffective(copy,'attackSpeed'),()=>{throw Error('unexpected death');});
+   expect(copy.mobs[0].hp).toBe(1e9-expected);expect(copy.weaponCd[0]).toBe(p.interval);expect(copy.mobs[0].heroCredit).toBe(true);
+--- a/packages/debug-view/src/forgottenGearDisplay.ts
++++ b/packages/debug-view/src/forgottenGearDisplay.ts
+@@ -14,7 +14,7 @@
+ export function flWeaponDisplay(s:ShopHero,id:FlWeaponId,F:F){
+  const p=flWeaponPreview(s,id);
+  return {status:s.slots.includes(id)?F('Активно','Equipped'):s.owned.includes(id)?F('Куплено','Owned'):F('Не куплено','Not owned'),
+- detail:F('Урон за удар: ','Damage per hit: ')+fmt(p.normal)+(p.fifth!==p.normal?' · '+F('каждый 5-й такт: ','on every fifth tick: ')+fmt(p.fifth):'')+' · '+F('радиус ','range ')+p.range+' · '+F('интервал ','interval ')+fmt(p.interval*tickMs/1000)+'s',
++ detail:F('Урон за удар: ','Damage per hit: ')+fmt(p.normal)+(p.fifth!==p.normal?' · '+F('каждый 5-й удар: ','on every fifth hit: ')+fmt(p.fifth):'')+' · '+F('радиус ','range ')+p.range+' · '+F('интервал ','interval ')+fmt(p.interval*tickMs/1000)+'s',
+  role:F(...roles[id]),upgrade:p.nextNormal===null?F('Макс. уровень','Max level'):F('Урон: ','Damage: ')+fmt(p.normal)+' → '+fmt(p.nextNormal)};
+ }
+ export function flGearDisplay(s:ShopHero,id:FlStandardGear,F:F){
+--- /dev/null
++++ b/packages/core/test/forgotten-weapon-crit.test.ts
+@@ -0,0 +1,36 @@
++import {expect,it} from 'vitest';
++import {FL_WEAPONS,flAbility,flEquip,flStep,flLevel,newForgottenLands,readForgottenLands,serializeForgottenLands,type FlWeaponId} from '../src/forgottenLands';
++import {flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState} from '../src/forgottenWorldSave';
++import {flWeaponPhase,flWeaponCritValid} from '../src/forgottenCombatRules';
++const ids=Object.keys(FL_WEAPONS) as FlWeaponId[];
++const zero={sword:0,axe:0,hammer:0,staff:0,hook:0};
++it('Green and shared regional phase each crit exactly 20 of 100 actual attacks across all weapons, tick offsets and cooldowns',()=>{
++ for(const id of ids)for(const tick of [0,1,2,3,4,127])for(const speed of [0,7,14,100]){
++  const s=newForgottenLands();s.hero={x:27,y:20};const mob=s.mobs[0];s.mobs=[mob];mob.p={x:28,y:20};mob.home={...mob.p};mob.hp=1e9;s.owned=['sword',...id==='sword'?[]:[id]];s.slots[0]=id;s.stats.critDamage=20;s.stats.regen=100;s.stats.armor=1000;s.stats.attackSpeed=speed;s.tick=tick;
++  const other=structuredClone(s),grid={width:58,height:34,walkable:()=>true};
++  const normal=FL_WEAPONS[id].power+flLevel(s);let hits=0,crits=0;
++  while(hits<100){
++   const before=mob.hp;flStep(s,mob.id);const damage=before-mob.hp;
++   other.weaponCd[0]=Math.max(0,other.weaponCd[0]-1);
++   flWeaponPhase(grid,other.hero,other,other.mobs,FL_WEAPONS,s.tick,()=>1,()=>0,()=>20,()=>speed,()=>{throw Error('unexpected death')},mob.id);
++   expect(other.mobs[0].hp).toBe(mob.hp);expect(other.weaponCrit).toEqual(s.weaponCrit);
++   if(damage>0){hits++;if(damage>normal)crits++;expect(damage).toBe(normal+(hits%5===0?15:0));}
++  }
++  expect(crits).toBe(20);expect(s.weaponCrit).toEqual(zero);
++ }
++});
++it('old absent counters remain valid, first real weapon attack initializes them, misses/ability/equip do not advance',()=>{
++ const s=newForgottenLands();expect(s.weaponCrit).toBeUndefined();expect(readForgottenLands(serializeForgottenLands(s))).toEqual(s);
++ const m=s.mobs[0];s.hero={x:27,y:20};m.p={x:28,y:20};s.mobs.forEach(q=>{if(q!==m)q.hp=0});s.stats.critDamage=20;
++ flStep(s,m.id);expect(s.weaponCrit).toEqual({...zero,sword:1});
++ s.owned.push('axe');expect(flEquip(s,0,'axe')).toBe(true);expect(s.weaponCrit).toEqual({...zero,sword:1});s.shards=1;expect(flAbility(s)).toBe(true);expect(s.weaponCrit).toEqual({...zero,sword:1});
++ flStep(s);expect(s.weaponCrit).toEqual({...zero,sword:1});
++ // An unmodified naturally shaped local save can carry the field without local duplication.
++ const persisted=newForgottenLands();persisted.weaponCrit={...zero,sword:4};const w=flMigrateGreenSave(serializeForgottenLands(persisted))!;
++ expect(w.hero.weaponCrit).toEqual(persisted.weaponCrit);expect(Object.hasOwn(w.regions.green,'weaponCrit')).toBe(false);
++ expect(flReadGreenWorldSave(JSON.stringify(w))).toEqual(w);expect(flRestoreGreenState(w)).toEqual(persisted);
++ for(const malformed of [null,[],{}, {...zero,sword:5},{...zero,hook:-1},{...zero,axe:.5},{...zero,staff:'4'},{...zero,extra:0}]){
++  expect(flWeaponCritValid(malformed,FL_WEAPONS)).toBe(false);expect(readForgottenLands(JSON.stringify({...persisted,weaponCrit:malformed}))).toBeNull();
++ }
++ expect(flReadGreenWorldSave(JSON.stringify({...w,regions:{green:{...w.regions.green,weaponCrit:zero}}}))).toBeNull();
++});
