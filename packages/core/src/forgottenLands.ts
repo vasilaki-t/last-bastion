@@ -133,10 +133,10 @@ export function flCombatReach(s:FlState,from:FlPoint,to:FlPoint,range:number){re
 export function flPath(s:FlState,from:FlPoint,to:FlPoint,range=0,combat=false):FlPoint[]{return flGridPath(greenGrid(s),from,to,range,combat);}
 /** Reveal real, reachable places near the hero. Exploration grants lore only, not power. */
 export function flVisitLandmarks(s:FlState){const visited:FlLandmarkId[]=[];for(const l of FL_LANDMARKS){if(s.landmarks.includes(l.id)||!flLandmarkAvailable(s,l.id)||flDistance(s.hero,l.p)>2||!flWalkable(l.p,s))continue;const d=flDistance(s.hero,l.p);if(d){const path=flPath(s,s.hero,l.p);if(!path.length||path.length>2)continue;}s.landmarks.push(l.id);visited.push(l.id);}return visited;}
-export const flLevel=(s:FlState)=>1+Math.floor(Math.sqrt(s.xp/35));
-export const flEffective=(s:FlState,stat:FlStat)=>s.stats[stat]+s.gear.reduce((n,k)=>n+(FL_GEAR[k].stat===stat?FL_GEAR[k].amount:0),0);
-export const flMaxHp=(s:FlState)=>100+flEffective(s,'health')*5+(flLevel(s)-1)*8;
-export const flMoveInterval=(s:FlState)=>Math.max(1,3-Math.min(2,Math.floor(flEffective(s,'moveSpeed')/(flEffective(s,'moveSpeed')+12)*3)));
+export const flLevel=(s:Pick<FlState,'xp'>)=>1+Math.floor(Math.sqrt(s.xp/35));
+export const flEffective=(s:Pick<FlState,'stats'|'gear'>,stat:FlStat)=>s.stats[stat]+s.gear.reduce((n,k)=>n+(FL_GEAR[k].stat===stat?FL_GEAR[k].amount:0),0);
+export const flMaxHp=(s:Pick<FlState,'xp'|'stats'|'gear'>)=>100+flEffective(s,'health')*5+(flLevel(s)-1)*8;
+export const flMoveInterval=(s:Pick<FlState,'stats'|'gear'>)=>Math.max(1,3-Math.min(2,Math.floor(flEffective(s,'moveSpeed')/(flEffective(s,'moveSpeed')+12)*3)));
 
 const msg=(s:FlState,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 export function flMove(s:FlState,p:FlPoint){if(flDistance(s.hero,p)!==1||!flWalkable(p,s))return false;s.hero={...p};flVisitLandmarks(s);return true;}

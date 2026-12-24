@@ -1,0 +1,115 @@
+import {expect,it} from 'vitest';
+import {FL_HOME,FL_OBJECTS,FL_REGIONS,FL_WEAPONS,FL_MOBS,FL_STATS,flAbility,flBuy,flCombatReach,flDistance,flEquip,flFortify,flInteract,flLevel,flMaxHp,flMove,flDash,flPath,flPotion,flQuestReady,flSpendSoul,flStartRaid,flStep,flTerrain,flUpgradeWeapon,flWalkable,newForgottenLands,readForgottenLands,serializeForgottenLands,type FlState,type FlPoint,type FlObjectId} from '../src/forgottenLands';
+const walk=(s:FlState,to:FlPoint,range=1)=>{
+ for(let n=0;n<180&&flDistance(s.hero,to)>range;n++){const step=flPath(s,s.hero,to,range)[0];expect(step).toBeDefined();expect(flMove(s,step)).toBe(true);flStep(s);}
+ expect(flDistance(s.hero,to)).toBeLessThanOrEqual(range);
+};
+const interact=(s:FlState,id:FlObjectId)=>{const o=FL_OBJECTS.find(x=>x.id===id)!;walk(s,o.p);expect(flInteract(s,id)).toBe(true);};
+function fight(s:FlState,id:string){
+ const m=s.mobs.find(x=>x.id===id)!;for(let n=0;n<200&&m.hp>0;n++){
+  if(s.hp<flMaxHp(s)*.45)flPotion(s);
+  const range=Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
+  if(!flCombatReach(s,s.hero,m.p,range)){const p=flPath(s,s.hero,m.p,range,true)[0];if(p)flMove(s,p);}
+  flStep(s,id);
+ }expect(m.hp).toBe(0);
+}
+import {flMigrateGreenSave} from '../src/forgottenWorldSave';
+import {flCreateDeadForest,flDfAvailable,flDfPath,flDfMove,flDfStep,flDfPotion,flDfDash,flDfInteractResource,flReadDeadForest,flDfGrid,DF_MOBS,FL_DF_COMBAT_ADAPTER,flDfStartRaid,type FlDfHero} from '../src/forgottenDeadForestCombat';
+import {flMigrateWorld,flPrepareWorldCandidate,flRestoreWorldGreen,flReadWorld} from '../src/forgottenWorldTransition';
+import {flPetEquip,flPetValid,flPetUpgrade,flPetWard,flPetTick,flPetPotionRequest,flPetPotionResult,flPetRouteOptions} from '../src/forgottenPetEquipment';
+import {flDfMissionGoal} from '../src/forgottenDeadForestMissions';
+import {DEAD_FOREST_MAP as map} from '../src/forgottenDeadForestMap';
+import {flGridCombatReach,flGridDistance} from '../src/forgottenRegionalCombat';
+import {flMoveInterval} from '../src/forgottenLands';
+
+function naturalGreen(){
+ const s=newForgottenLands();
+ for(const id of ['wolf0','wolf1','wolf2'])fight(s,id);
+ expect(s.stats.moveSpeed).toBeGreaterThanOrEqual(3);expect(flQuestReady(s)).toBe(true);interact(s,'elder');
+ for(const id of ['ore1','ore2','ore3','wood1','wood2'] as const)interact(s,id);
+ interact(s,'smith');expect(s.quest).toBe(2);
+ walk(s,FL_OBJECTS.find(o=>o.id==='merchant')!.p);expect(flBuy(s,'staff')).toBe(true);expect(flEquip(s,0,'staff')).toBe(true);
+ for(const id of ['goblin0','goblin1','goblin2'])fight(s,id);
+ interact(s,'prisoner');interact(s,'crate2');interact(s,'hiddenChest');interact(s,'chest');interact(s,'relic');interact(s,'scout');expect(s.quest).toBe(3);
+ interact(s,'secretGate');fight(s,'hidden');expect(s.kills.hidden).toBe(1);expect(s.stats.regen).toBeGreaterThan(0);
+ fight(s,'guard');interact(s,'scout');expect(s.quest).toBe(4);
+ fight(s,'king');expect(s.unlockedSlots).toBe(2);expect(flEquip(s,1,'sword')).toBe(true);expect(flEquip(s,2,'axe')).toBe(false);expect(flEquip(s,0,'sword')).toBe(false);
+ interact(s,'elder');expect(s.quest).toBe(5);
+ // Collect wood from a respawn and build base defense; resources and gold are earned, not seeded.
+ interact(s,'wood1');interact(s,'wood2');walk(s,FL_OBJECTS.find(o=>o.id==='bastion')!.p);expect(flFortify(s,'towers')).toBe(true);walk(s,FL_OBJECTS.find(o=>o.id==='bastion')!.p);expect(flFortify(s,'guards')).toBe(true);
+ expect(flFortify(s,'autoRepair')).toBe(true);const gold=s.gold;
+ for(let waves=0;waves<3;waves++){walk(s,FL_HOME,1);if(!s.raidActive)expect(flStartRaid(s)).toBe(true);for(let n=0;n<900&&s.raidActive;n++){if(s.hp<flMaxHp(s)*.5)flPotion(s);flStep(s);}expect(s.defense).toBe(waves+1);}
+ expect(s.gold).toBeGreaterThan(gold);interact(s,'elder');expect(s.completed).toBe(true);
+
+return s;}
+function route(g:NonNullable<ReturnType<typeof flMigrateGreenSave>>){
+const h:FlDfHero={...g.hero,pet:null};const s=flCreateDeadForest();
+
+let attempts=0;
+while(!s.completed&&attempts++<6000){
+ const goal=flDfMissionGoal(s)!;
+ const target=goal.kind==='mob'?s.mobs.find(m=>m.id===goal.id): [...map.objects,...map.sites].find(m=>m.id===goal.id);
+ if(!target)throw Error('missing goal '+goal.id);
+ const p=target.p,range=goal.kind==='mob'?Math.max(...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):1;
+ if(h.hp<flMaxHp(h)*.45)flDfPotion(h);
+ const ent=s.mobs.find(m=>m.kind==='ancientEnt')!;
+ if(ent.pending?.cells.some(p=>flGridDistance(p,s.hero)===0)){
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  const safe=dirs.find(([dx,dy])=>flDfGrid(s).walkable({x:s.hero.x+dx,y:s.hero.y+dy})&&!ent.pending!.cells.some(p=>p.x===s.hero.x+dx&&p.y===s.hero.y+dy));
+  if(safe&&s.tick%flMoveInterval(h)===0)flDfMove(s,{x:s.hero.x+safe[0],y:s.hero.y+safe[1]});
+ }else if(goal.kind!=='mob'&&flGridDistance(s.hero,p)<=1){
+  if(!flDfInteractResource(s,h,goal.id))throw Error('interact '+goal.id+' '+s.stage);
+  
+ }else if(s.tick%flMoveInterval(h)===0){
+  const path=flDfPath(s,p,range,goal.kind==='mob');if(path[0])flDfMove(s,path[0]);
+ }
+ flDfStep(s,h,goal.kind==='mob'?goal.id:undefined);
+ if(!flReadDeadForest(s))throw Error('invalid local '+s.tick+' '+JSON.stringify(s));
+}
+
+expect(s.completed).toBe(true);expect(h.pet).toMatchObject({kind:'forestWisp',gear:'trailBell'});expect(h.unlockedSlots).toBe(2);expect(s.kills.ancientEnt).toBe(1);expect(flReadDeadForest(s)).toEqual(s);return {s,h};
+
+}
+it('actual Green campaign then real Dead Forest five quests, all three unique bosses and pet grant',()=>{const green=naturalGreen();const g=flMigrateGreenSave(serializeForgottenLands(green))!;const before=JSON.stringify(g.regions.green);const {s,h}=route(g);expect(JSON.stringify(g.regions.green)).toBe(before);expect(s.stage).toBe(5);expect(s.kills.cryptWarden).toBe(1);expect(s.kills.groveGuardian).toBe(1);const saved=JSON.stringify({s,h});expect(flDfInteractResource(s,h,'deadforest:keeper')).toBe(false);expect(JSON.stringify({s,h})).toBe(saved);});
+
+it('actual world transition roundtrip, earned pet and local clocks survive Green return and revisit',()=>{
+ const green=naturalGreen();walk(green,FL_HOME,1);const world=flMigrateWorld<ReturnType<typeof flCreateDeadForest>>(serializeForgottenLands(green))!;
+ const adapter={...FL_DF_COMBAT_ADAPTER,ready:true}; // fixture only, production remains intentionally locked
+ const enter=flPrepareWorldCandidate(world,world.revision,{region:'green',state:green},adapter,'deadforest');
+ expect(enter.ok).toBe(true);if(!enter.ok)throw Error(enter.reason);
+ const prepared=enter.world;const {s,h}=route(flMigrateGreenSave(serializeForgottenLands(green))!);
+ for(const p of flDfPath(s,map.home,1)){expect(flDfMove(s,p)).toBe(true);flDfStep(s,h);}
+ const back=flPrepareWorldCandidate(prepared,prepared.revision,{region:'deadforest',local:s,hero:h},adapter,'green');
+ expect(back.ok).toBe(true);if(!back.ok)throw Error(back.reason);
+ const restored=flRestoreWorldGreen(back.world)!;expect(restored.hero).toEqual(green.hero);expect(restored.tick).toBe(green.tick);expect(restored.gold).toBe(h.gold);
+ expect(back.world.hero.pet).toEqual(h.pet);
+ const loaded=flReadWorld(JSON.stringify(back.world),adapter)!;expect(loaded).toEqual(back.world);
+ const revisit=flPrepareWorldCandidate(loaded,loaded.revision,{region:'green',state:restored,pet:loaded.hero.pet},adapter,'deadforest');
+ expect(revisit.ok).toBe(true);if(!revisit.ok)throw Error(revisit.reason);
+ expect(revisit.world.regions.deadforest).toEqual(s);expect(revisit.world.hero).toEqual(back.world.hero);
+ expect(flReadWorld(JSON.stringify({...loaded,hero:{...loaded.hero,pet:null}}),adapter)).toBeNull();
+ expect(flReadWorld(JSON.stringify({...prepared,hero:{...prepared.hero,pet:h.pet}}),adapter)).toBeNull();
+ expect(flPrepareWorldCandidate(world,world.revision,{region:'green',state:green},FL_DF_COMBAT_ADAPTER,'deadforest')).toEqual({ok:false,reason:'locked'});
+});
+it('finite autonomous patrol gives no hunt counters, stats or souls and cannot respawn attackers',()=>{
+ const green=naturalGreen(),{s,h}=route(flMigrateGreenSave(serializeForgottenLands(green))!);
+ // Isolated max-fort fixture; actual natural path was used for all story milestones.
+ s.fort={hp:3,armor:3,towers:3,guards:3,autoRepair:true};s.bastionMax=s.bastionHp=580;
+ for(const p of flDfPath(s,map.home,1))flDfMove(s,p);
+ expect(flDfStartRaid(s)).toBe(true);
+ // Move remote to an empty safe tile and disable weapons (test fixture only).
+ s.hero={x:1,y:1};h.weaponCd.fill(100000);
+ const before={kills:{...s.kills},souls:h.souls,stats:{...h.stats}};
+ let n=0;while(s.raidActive&&n++<1000){flDfStep(s,h);expect(s.mobs.filter(m=>m.raid&&!m.hp).every(m=>!m.respawnAt)).toBe(true);expect(flReadDeadForest(s)).not.toBeNull();}
+ expect(s.raidActive).toBe(false);expect(s.patrolRaids).toBe(1);expect(s.raidKills).toBe(9);
+ expect({kills:s.kills,souls:h.souls,stats:h.stats}).toEqual(before);
+});
+it('strict pet equipment purchases, cooldown, ward and real potion gates',()=>{
+ const pet={kind:'forestWisp' as const,gear:'wardCharm' as const,cd:0,upgrades:[]};expect(flPetValid(pet,true)).toBe(true);expect(flPetValid(pet,false)).toBe(false);
+ expect(flPetUpgrade(pet,'wardCharm',7,true).ok).toBe(false);const upgrade=flPetUpgrade(pet,'wardCharm',8,true);expect(upgrade.ok).toBe(true);if(!upgrade.ok)throw Error('upgrade');expect(upgrade.crystals).toBe(0);
+ expect(flPetUpgrade(upgrade.pet,'wardCharm',8,true).ok).toBe(false);
+ const impact=flPetWard(upgrade.pet,'hero',9,58,100);expect(impact.damage).toBe(5);expect(impact.pet?.cd).toBe(60);expect(flPetWard(impact.pet,'hero',9,58,100).damage).toBe(9);expect(flPetWard(upgrade.pet,'fort',9,58,100).damage).toBe(9);
+ let next=impact.pet;for(let i=0;i<60;i++)next=flPetTick(next);expect(next?.cd).toBe(0);
+ next=flPetEquip(next,'medicinePouch',true);expect(flPetPotionRequest(next,29,100,1)).toBe(true);expect(flPetPotionRequest(next,0,100,1)).toBe(false);expect(flPetPotionResult(next,false)).toEqual(next);expect(flPetPotionResult(next,true)?.cd).toBe(60);
+ expect(flPetRouteOptions(flPetEquip(next,'trailBell',true),[{id:'secret',known:false,unlocked:true,steps:1},{id:'locked',known:true,unlocked:false,steps:1},{id:'near',known:true,unlocked:true,steps:2}])).toEqual(['near']);
+});

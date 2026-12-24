@@ -1,3 +1,4 @@
+import {flPetValid,type FlPet} from './forgottenPetEquipment';
 import {serializeForgottenLands,type FlState} from './forgottenLands';
 import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState,type FlWorldGreenSave,type FlWorldHero,type FlGreenSnapshot} from './forgottenWorldSave';
 
@@ -5,9 +6,9 @@ import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSa
  * Inactive two-region envelope. This module is not wired to runtime/storage.
  * A production DF adapter must supply validated local snapshots and report ready only
  * after map, combat, mission and browser playthrough are all integrated and verified.
- * Until the pet system is implemented the only legal pet value is null.
+ * A canonical Dead Forest final claim is required to carry a pet.
  */
-export type FlTravellingHero=FlWorldHero&{pet:null};
+export type FlTravellingHero=FlWorldHero&{pet:FlPet|null};
 export type FlPlayableRegion='green'|'deadforest';
 export type FlWorldV2<D extends object>={v:2;revision:number;activeRegion:FlPlayableRegion;hero:FlTravellingHero;regions:{green:FlGreenSnapshot;deadforest?:D}};
 export interface FlDeadForestSaveAdapter<D extends object>{
@@ -19,8 +20,10 @@ export interface FlDeadForestSaveAdapter<D extends object>{
  leaveStatus(local:D):'ready'|'raid'|'bastion';
  /** Compare validated snapshots: quest/claim/landmark/kill counters and local tick cannot go backwards. */
  preservesProgress(previous:D,next:D):boolean;
+ /** True only for the canonical completed Ent mission, not a mob kill alone. */
+ entClaimed?(local:D):boolean;
 }
-export type FlActiveCapture<D extends object>={region:'green';state:FlState}|{region:'deadforest';local:D;hero:FlTravellingHero};
+export type FlActiveCapture<D extends object>={region:'green';state:FlState;pet?:FlPet|null}|{region:'deadforest';local:D;hero:FlTravellingHero};
 type Failure='invalid'|'stale'|'locked'|'same'|'unfinished'|'raid'|'bastion';
 export type FlWorldCandidate<D extends object>={ok:true;world:FlWorldV2<D>}|{ok:false;reason:Failure};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -38,7 +41,7 @@ export function flMigrateWorld<D extends object>(legacy:string|null):FlWorldV2<D
  return g?migrate<D>(g):null;
 }
 function greenCheck(hero:FlTravellingHero,green:FlGreenSnapshot){
- const {pet,...oldHero}=hero;if(pet!==null)return null;
+ const {pet,...oldHero}=hero;
  return flReadGreenWorldSave(JSON.stringify({v:2,activeRegion:'green',hero:oldHero,regions:{green}}));
 }
 export function flReadWorld<D extends object>(raw:string|null,adapter:FlDeadForestSaveAdapter<D>):FlWorldV2<D>|null{
@@ -50,7 +53,7 @@ export function flReadWorld<D extends object>(raw:string|null,adapter:FlDeadFore
   if(record(v)&&v.v===2&&!Object.hasOwn(v,'revision')){
    const old=flReadGreenWorldSave(raw);return old?migrate<D>(old):null;
   }
-  if(!record(v)||!hasKeys(v,blankKeys)||v.v!==2||!validRevision(v.revision)||(v.activeRegion!=='green'&&v.activeRegion!=='deadforest')||!record(v.hero)||!hasKeys(v.hero,heroKeys)||v.hero.pet!==null||!record(v.regions))return null;
+  if(!record(v)||!hasKeys(v,blankKeys)||v.v!==2||!validRevision(v.revision)||(v.activeRegion!=='green'&&v.activeRegion!=='deadforest')||!record(v.hero)||!hasKeys(v.hero,heroKeys)||!record(v.regions))return null;
   const hasDF=Object.hasOwn(v.regions,'deadforest');
   if(!hasKeys(v.regions,hasDF?['green','deadforest']:['green'])||!localOnly(v.regions.green)||v.activeRegion==='deadforest'&&!hasDF)return null;
   const green=greenCheck(v.hero as FlTravellingHero,v.regions.green as FlGreenSnapshot);
@@ -62,16 +65,17 @@ export function flReadWorld<D extends object>(raw:string|null,adapter:FlDeadFore
    deadforest=adapter.read(v.regions.deadforest);
    if(!deadforest||!localOnly(deadforest))return null;
   }
-  return {v:2,revision:v.revision,activeRegion:v.activeRegion,hero:{...green.hero,pet:null},regions:{green:green.regions.green,...(deadforest?{deadforest}:{})}};
+  const ent=!!deadforest&&adapter.entClaimed?.(deadforest)===true;if(!flPetValid(v.hero.pet,ent))return null;
+  return {v:2,revision:v.revision,activeRegion:v.activeRegion,hero:{...green.hero,pet:v.hero.pet},regions:{green:green.regions.green,...(deadforest?{deadforest}:{})}};
  }catch{return null;}
 }
 export function flRestoreWorldGreen<D extends object>(world:FlWorldV2<D>):FlState|null{
- const {pet,...hero}=world.hero;if(pet!==null)return null;
+ const {pet,...hero}=world.hero;
  return flRestoreGreenState({v:2,activeRegion:'green',hero,regions:{green:world.regions.green}});
 }
 const retained=<T>(before:readonly T[],after:readonly T[])=>before.every(x=>after.includes(x));
 function heroPreserved(a:FlTravellingHero,b:FlTravellingHero){
- return b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
+ return (!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
 }
 function greenPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
  return b.tick>=a.tick&&b.quest>=a.quest&&b.watchQuest>=a.watchQuest&&b.defense>=a.defense&&b.patrolRaids>=a.patrolRaids&&(!a.completed||b.completed)&&retained(a.claimed,b.claimed)&&retained(a.breaks,b.breaks)&&retained(a.landmarks,b.landmarks)&&retained(a.contracts.claimed,b.contracts.claimed)&&Object.entries(a.kills).every(([key,value])=>b.kills[key as keyof typeof b.kills]>=value)&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);
@@ -80,17 +84,17 @@ const invalid=<D extends object>():FlWorldCandidate<D>=>({ok:false,reason:'inval
 function copyCapture<D extends object>(world:FlWorldV2<D>,capture:FlActiveCapture<D>,adapter:FlDeadForestSaveAdapter<D>):FlWorldV2<D>|null{
  if(capture.region!==world.activeRegion)return null;
  if(capture.region==='green'){
-  const g=flMigrateGreenSave(serializeForgottenLands(capture.state));if(!g||!heroPreserved(world.hero,{...g.hero,pet:world.hero.pet})||!greenPreserved(world.regions.green,g.regions.green))return null;
-  return {...world,hero:{...g.hero,pet:world.hero.pet},regions:{...world.regions,green:g.regions.green}};
+  const g=flMigrateGreenSave(serializeForgottenLands(capture.state));const pet=capture.pet===undefined?world.hero.pet:capture.pet;if(!flPetValid(pet,!!world.regions.deadforest&&adapter.entClaimed?.(world.regions.deadforest)===true)||!g||!heroPreserved(world.hero,{...g.hero,pet})||!greenPreserved(world.regions.green,g.regions.green))return null;
+  return {...world,hero:{...g.hero,pet},regions:{...world.regions,green:g.regions.green}};
  }
  if(!adapter.ready||!localOnly(capture.local))return null;
  const local=adapter.read(capture.local);
- if(!local||!localOnly(local)||!world.regions.deadforest||!adapter.preservesProgress(world.regions.deadforest,local)||!record(capture.hero)||!hasKeys(capture.hero,heroKeys)||capture.hero.pet!==null)return null;
+ if(!local||!localOnly(local)||!world.regions.deadforest||!adapter.preservesProgress(world.regions.deadforest,local)||!record(capture.hero)||!hasKeys(capture.hero,heroKeys)||!flPetValid(capture.hero.pet,adapter.entClaimed?.(local)===true))return null;
  // Validate shared hero against Green milestone; only two slots and locked lifesteal
  // are legal in the first two regions. For Crystal and beyond extract a standalone
  // shared hero validator from the existing Green-only reader before any unlock.
- const g=greenCheck(capture.hero,world.regions.green);if(!g||!heroPreserved(world.hero,{...g.hero,pet:null}))return null;
- return {...world,hero:{...g.hero,pet:null},regions:{...world.regions,deadforest:local}};
+ const g=greenCheck(capture.hero,world.regions.green);if(!g||!heroPreserved(world.hero,{...g.hero,pet:capture.hero.pet}))return null;
+ return {...world,hero:{...g.hero,pet:capture.hero.pet},regions:{...world.regions,deadforest:local}};
 }
 
 /** Prepare a save or transition from one exact active region and revision.

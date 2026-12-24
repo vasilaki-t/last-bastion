@@ -1,0 +1,28 @@
+import {flGridCombatReach,flGridDistance,flGridPath,type FlCombatGrid,type FlGridPoint} from './forgottenRegionalCombat';
+export type FlFightActor={id:string;p:FlGridPoint;home:FlGridPoint;hp:number;cd:number;stun?:number;heroCredit?:true};
+type WDef<S extends string>={stat:S;power:number;range:number;interval:number;kind:'fast'|'area'|'stun'|'magic'|'pull'};
+export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[]};
+export function flWeaponPhase<K extends string,S extends string,M extends FlFightActor>(grid:FlCombatGrid,hero:FlGridPoint,user:FlWeaponUser<K>,live:M[],defs:Record<K,WDef<S>>,tick:number,level:()=>number,effective:(stat:S)=>number,crit:()=>number,speed:()=>number,kill:(m:M)=>void,target?:string,attackGrid?:(m:M)=>FlCombatGrid){
+ const ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flGridDistance(hero,a.p)-flGridDistance(hero,b.p));
+ for(let i=0;i<user.unlockedSlots;i++){
+  const id=user.slots[i];if(!id||user.weaponCd[i])continue;const w=defs[id],m=ordered.find(x=>x.hp>0&&flGridCombatReach(attackGrid?.(x)??grid,hero,x.p,w.range));if(!m)continue;
+  const damage=w.power+(user.weaponLevels[id]-1)*4+effective(w.stat)*1.25+level()+(tick%5===0?crit()*.75:0);
+  const hit=(x:M,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;x.hp=Math.max(0,x.hp-power);if(!x.hp)kill(x);};
+  hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flGridDistance(x.p,m.p)<=1&&(!attackGrid||attackGrid(x).walkable(hero)))hit(x,damage*.65);
+  if(w.kind==='stun'&&m.hp>0)m.stun=3;
+  if(w.kind==='pull'&&m.hp>0&&flGridDistance(hero,m.p)>1){const next=flGridPath(attackGrid?.(m)??grid,m.p,hero,1)[0];if(next)m.p=next;}
+  const as=speed();user.weaponCd[i]=Math.max(1,w.interval-Math.min(w.interval-1,Math.floor(as/(as+14)*w.interval)));
+ }
+}
+export function flEnemyPlan(grid:FlCombatGrid,m:FlFightActor,hero:FlGridPoint,range:number,tick:number){
+ const dist=flGridDistance(hero,m.p),inReach=flGridCombatReach(grid,m.p,hero,range);
+ if(!inReach&&dist<=5&&flGridDistance(m.p,m.home)<6&&tick%3===0)return {kind:'move' as const,p:flGridPath(grid,m.p,hero,range,true)[0]};
+ if(inReach&&!m.cd)return {kind:'attack' as const};
+ if(dist>7&&flGridDistance(m.p,m.home)>0&&tick%3===0)return {kind:'move' as const,p:flGridPath(grid,m.p,m.home)[0]};
+ return {kind:'idle' as const};
+}
+export function flHeroAbility<M extends FlFightActor>(grid:FlCombatGrid,p:FlGridPoint,h:{hp:number;abilityCd:number;abilityUnlocked:boolean;shards:number},live:M[],level:()=>number,maxHp:()=>number,kill:(m:M)=>void,attackGrid?:(m:M)=>FlCombatGrid){
+ if(h.abilityCd>0||!h.abilityUnlocked&&h.shards<1)return false;if(!h.abilityUnlocked){h.shards--;h.abilityUnlocked=true;}h.abilityCd=18;
+ for(const m of live)if(flGridCombatReach(attackGrid?.(m)??grid,p,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,m.hp-20-level()*3);if(!m.hp)kill(m);}
+ h.hp=Math.min(maxHp(),h.hp+18);return true;
+}
