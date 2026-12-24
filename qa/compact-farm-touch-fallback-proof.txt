@@ -1,0 +1,21 @@
+farm-tp-integrated-241/diagnose360-1.log [('pointerdown', None, None), ('touchstart', None, None), ('pointerup', None, None), ('touchend', None, None), ('click', None, None), ('push', None, {'t': 'returnScroll'})]
+PASS
+farm-tp-integrated-241/diagnose360-2.log [('pointerdown', None, None), ('touchstart', None, None), ('pointerup', None, None), ('touchend', None, None)]
+FAILED
+farm-tp-integrated-241/diagnose360-3.log [('pointerdown', None, None), ('touchstart', None, None), ('pointerup', None, None), ('touchend', None, None), ('click', None, None), ('push', None, {'t': 'returnScroll'})]
+PASS
+farm-tp-integrated-241/diagnose360.log [('pointerdown', None, None), ('touchstart', None, None), ('pointerup', None, None), ('touchend', None, None), ('click', None, None), ('push', None, {'t': 'returnScroll'})]
+PASS
+farm-tp-integrated-241/fixed320interrupt.log [('pointerdown', 17, None), ('touchstart', None, None), ('pointerup', 17, None), ('push', None, {'t': 'returnScroll'}), ('touchend', None, None), ('click', 17, None)]
+PASS
+farm-tp-integrated-241/fixed320paid2.log [('pointerdown', 17, None), ('touchstart', None, None), ('pointerup', 17, None), ('push', None, {'t': 'returnScroll'}), ('touchend', None, None), ('click', 17, None)]
+PASS
+farm-tp-integrated-241/fixed360-1.log [('pointerdown', 17, None), ('touchstart', None, None), ('pointerup', 17, None), ('push', None, {'t': 'returnScroll'}), ('touchend', None, None), ('click', 17, None)]
+PASS
+farm-tp-integrated-241/fixed360-2.log [('pointerdown', 17, None), ('touchstart', None, None), ('pointerup', 17, None), ('push', None, {'t': 'returnScroll'}), ('touchend', None, None), ('click', 17, None)]
+PASS
+farm-tp-integrated-241/fixed360-3.log [('pointerdown', 17, None), ('touchstart', None, None), ('pointerup', 17, None), ('push', None, {'t': 'returnScroll'}), ('touchend', None, None), ('click', 17, None)]
+PASS
+9d4bd749962fa5c89c22a07fc9c3fd667a0f96f16f028f8152df4fba61f074cd  farm-tp-integrated-241/fixed.html
+3908b5acb0ce14421602565dca7160bb802d63372c698fada16a11f320253dbf  farm-tp-integrated-241/touch-fallback.patch
+f2c36e654bb4acf6a884afb21be60ad5317a7350b35535996d148ebb96137f13  farm-tp-integrated-241/diagnose.py
