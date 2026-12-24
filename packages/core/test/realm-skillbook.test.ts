@@ -56,3 +56,34 @@ it('Paladin intervention truthfully describes both actual invulnerable targets i
  expect(g.damage(h,40,-1)).toBe(0);expect(g.damage(b,40,-1)).toBe(0);
  g.run(Math.ceil(3/g.dt)+2);expect(g.damage(h,40,-1)).toBeGreaterThan(0);expect(g.damage(b,40,-1)).toBeGreaterThan(0);
 });
+
+it('moving zones describe their real caster tracking and static zones remain stationary',()=>{
+ for(const [hero,key,follow] of [['warrior','R',true],['berserk','Q',true],['stoneguard','R',true],['roma','R',true],['saira','R',true],['paladin','W',false]] as const){
+  const g=new Game(47,hero);g.hero.skills[key]=1;g.hero.level=18;g.syncHero(true);g.mana=g.maxMana();g.nextWaveIn=1e6;
+  const h=g.heroId,a=g.ability(key)!;g.w.x[h]=15;g.w.y[h]=15;
+  expect(describeAbility(a,1).includes('движется за героем')).toBe(follow);
+  expect(localizedAbility(a,1).includes('follows hero')).toBe(follow);
+  expect(localizedAbility(a,1)).not.toMatch(/[А-Яа-яЁё]/);
+  expect(g.cast(key)).toBe(true);const z=g.debugShapes().zones.at(-1)!;expect(z).toBeDefined();
+  g.w.x[h]+=3;g.w.y[h]+=2;g.step();const actual=g.debugShapes().zones.at(-1)!;expect(actual).toBeDefined();
+  expect(actual.x).toBeCloseTo(follow?g.w.x[h]:z.x);expect(actual.y).toBeCloseTo(follow?g.w.y[h]:z.y);
+ }
+});
+it('zones with per-pulse damage distinguish it from damage per second in both languages',()=>{
+ const warrior=new Game(23,'warrior'),saira=new Game(23,'saira');
+ for(const [g,perPulse] of [[warrior,true],[saira,false]] as const){
+  const a=g.ability('R')!,z=a.effects!.find(e=>e.type==='zone')!;
+  expect(!z.perSecond).toBe(perPulse);
+  expect(describeAbility(a,1).includes('/импульс')).toBe(perPulse);
+  expect(localizedAbility(a,1).includes('per pulse')).toBe(perPulse);
+  expect(localizedAbility(a,1)).not.toMatch(/[А-Яа-яЁё]/);
+  g.hero.skills.R=1;g.hero.level=18;g.syncHero(true);g.mana=g.maxMana();g.nextWaveIn=1e6;
+  const h=g.heroId;g.w.x[h]=15;g.w.y[h]=15;expect(g.cast('R')).toBe(true);
+  const enemy=g.spawnEnemyAt('raider',19,15);g.refreshGrid();
+  const calls:Parameters<Game['damage']>[]=[];const original=g.damage.bind(g);
+  g.damage=(...args)=>{calls.push(args);return original(...args);};g.step();
+  const raw=z.amount==='damage'?a.damage![0]:Array.isArray(z.amount)?z.amount[0]:z.amount!;
+  const expected=raw*g.stats.spellPower*(z.perSecond?z.tick??.5:1);
+  expect(calls.some(([id,dmg,source,,skill])=>id===enemy&&source===h&&skill===true&&Math.abs(dmg-expected)<1e-7)).toBe(true);
+ }
+});

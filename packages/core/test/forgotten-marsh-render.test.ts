@@ -15,3 +15,17 @@ it('all actual species use distinguishable generated art; no unowned sprite key 
  expect(marshObjectSprite('marsh:secretChest',new Set())).toBeNull();expect(marshObjectSprite('marsh:secretChest',new Set(['crypt']))).not.toBeNull();
  expect(marshObjectSprite('marsh:reed1',new Set(),true)).toBeNull();expect(M.ready).toBe(true);
 });
+it('varies real trunk art deterministically without decorating walkable cells',()=>{
+ const sizes=new Set<number>(),flips=new Set<boolean>();for(let y=0;y<M.height;y++)for(let x=0;x<M.width;x++){const p={x,y},a=marshTerrainSprite(p);
+ expect(a).toEqual(marshTerrainSprite(p));if(a){expect(M.trunk(p)).toBe(true);expect(a.size).toBeGreaterThanOrEqual(1.64);expect(a.size).toBeLessThanOrEqual(1.98);sizes.add(a.size);flips.add(!!a.flip);}}
+ expect(sizes.size).toBe(7);expect(flips.size).toBe(2);
+});
+it('world board details stay entirely inside existing deck union',()=>{
+ for(let y=0;y<M.height;y++)for(let x=0;x<M.width;x++){const links=M.bridgeLinks({x,y});if(!links.length)continue;
+ const calls:number[][]=[];paintMarshDeck({fillStyle:'',fillRect:(...a:number[])=>calls.push(a)},{x:0,y:0,w:100,h:100},links);
+ const base=calls.slice(0,1+links.length);
+ for(const [x,y,w,h] of calls.slice(base.length)){
+  for(const [px,py] of [[x,y],[x+w,y],[x,y+h],[x+w,y+h],[x+w/2,y+h/2]])expect(base.some(([a,b,c,d])=>px>=a-1e-6&&px<=a+c+1e-6&&py>=b-1e-6&&py<=b+d+1e-6)).toBe(true);
+ }
+ }
+});
