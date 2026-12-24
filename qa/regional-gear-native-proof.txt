@@ -1,0 +1,35 @@
+df far {'x': 23, 'y': 18} route bbox {'x': 10, 'y': 114.953125, 'width': 373, 'height': 38} panel {'x': 10, 'y': 48, 'width': 373, 'height': 595} axe Купить · 65 ◉ / 0 ▧
+› upgrade Улучшить · 4 ◆
+Урон: 19.25 → 23.25
+›
+df near {'x': 22, 'y': 19} hook Купить · 110 ◉ / 2 ▧
+› actual axe cost 65, sword upgrade crystals 4
+BASELINE actual shop buy/upgrade and save reopen
+marsh far {'x': 23, 'y': 18} route bbox {'x': 10, 'y': 112.59375, 'width': 300, 'height': 38} panel {'x': 10, 'y': 48, 'width': 300, 'height': 595} axe Buy · 65 ◉ / 0 ▧
+› upgrade Upgrade · 4 ◆
+Damage: 41.25 → 45.25
+›
+marsh near {'x': 22, 'y': 19} hook Buy · 110 ◉ / 2 ▧
+› actual axe cost 65, sword upgrade crystals 4
+BASELINE actual shop buy/upgrade and save reopen
+df far {'x': 23, 'y': 18} route bbox {'x': 10, 'y': 114.953125, 'width': 373, 'height': 38} panel {'x': 10, 'y': 48, 'width': 373, 'height': 595} axe Купить · 65 ◉ / 0 ▧
+Подойдите к торговцу
+› upgrade Улучшить · 4 ◆
+Урон: 19.25 → 23.25 · Подойдите к торговцу
+›
+df near {'x': 22, 'y': 19} hook Купить · 110 ◉ / 2 ▧
+Не хватает руды
+› actual axe cost 65, sword upgrade crystals 4
+PASS actual shop buy/upgrade and save reopen
+marsh far {'x': 23, 'y': 18} route bbox {'x': 10, 'y': 112.59375, 'width': 300, 'height': 38} panel {'x': 10, 'y': 48, 'width': 300, 'height': 595} axe Buy · 65 ◉ / 0 ▧
+Approach merchant
+› upgrade Upgrade · 4 ◆
+Damage: 41.25 → 45.25 · Approach merchant
+›
+marsh near {'x': 22, 'y': 19} hook Buy · 110 ◉ / 2 ▧
+Not enough ore
+› actual axe cost 65, sword upgrade crystals 4
+PASS actual shop buy/upgrade and save reopen
+e7e9caaedccf95a9c9742904fa2a6452ca4659ad651b35f540b9d7f59fa7f478  regional-gear-236/candidate.html
+2ed9a962f45762011b06212966a31656dbee03a2d43c35f04a7f5bd202ebeaaf  regional-gear-236/patch.diff
+1d1357952b48757d91a2d3f138ff59f63f9f0148e75dd0ec1efa696d64c57757  regional-gear-236/native.py
