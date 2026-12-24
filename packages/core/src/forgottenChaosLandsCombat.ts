@@ -1,3 +1,4 @@
+import {flChaosArmsInteract,flChaosArmsRecord,flChaosArmsValid,type ChaosArmsStage} from './forgottenChaosArmsTrial';
 import {flChaosDiscover,flChaosValidateLandmarks,type FlChaosLandmarkId} from './forgottenChaosLandsLandmarks';
 import {newChaosContractBook,chaosContractValidate,chaosContractPreserves,type ChaosContractBook} from './forgottenChaosLandsContracts';
 import {flRebirthCombatFactors} from './forgottenRebirthCombat';
@@ -25,7 +26,7 @@ export const CHAOS_MOBS:Record<ChaosLandsSpecies,Def>={
  chaosGod:{hp:5000,atk:65,stat:'health',xp:620,gold:540,respawn:0,range:3,reward:{crystals:15,souls:10,shards:1}}
 };
 export type ChaosMob={id:ChaosLandsObjectId;kind:ChaosLandsSpecies;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;heroCredit?:true;raid?:true;cycle?:number;pending?:GodPending};
-export type FlChaosLandsCombatSnapshot={schema:1;landmarks:FlChaosLandmarkId[];contracts:ChaosContractBook;tick:number;hero:FlPoint;mobs:ChaosMob[];kills:Record<ChaosLandsSpecies,number>;stage:number;claimed:ChaosLandsObjectId[];nodes:Partial<Record<ChaosLandsObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
+export type FlChaosLandsCombatSnapshot={schema:1;armsTrial:ChaosArmsStage;armsProof:FlWeaponId[];landmarks:FlChaosLandmarkId[];contracts:ChaosContractBook;tick:number;hero:FlPoint;mobs:ChaosMob[];kills:Record<ChaosLandsSpecies,number>;stage:number;claimed:ChaosLandsObjectId[];nodes:Partial<Record<ChaosLandsObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
 const map=CHAOS_LANDS_MAP;
 export const chaosId=(key:string):ChaosLandsObjectId=>('chaos:'+key) as ChaosLandsObjectId;
 const mk=(id:ChaosLandsObjectId,kind:ChaosLandsSpecies,p:FlPoint,raid=false):ChaosMob=>({id,kind,p:{...p},home:{...p},hp:CHAOS_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid:true as const}:{}),...(kind==='chaosGod'?{cycle:0}:{})});
@@ -34,7 +35,7 @@ export const flChaosGrid=(s:FlChaosLandsCombatSnapshot)=>{const gs=flChaosGates(
 const arena=(s:FlChaosLandsCombatSnapshot)=>{const gs=flChaosGates(s);return {width:map.width,height:map.height,walkable:(p:FlPoint)=>map.walkable(p,gs)&&godArena(p)};};
 const msg=(s:FlChaosLandsCombatSnapshot,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 const species=Object.keys(CHAOS_MOBS) as ChaosLandsSpecies[];
-export function flCreateChaosLands():FlChaosLandsCombatSnapshot{return {schema:1,landmarks:[],contracts:newChaosContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<ChaosLandsSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:950,bastionMax:950,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
+export function flCreateChaosLands():FlChaosLandsCombatSnapshot{return {schema:1,armsTrial:0,armsProof:[],landmarks:[],contracts:newChaosContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<ChaosLandsSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:950,bastionMax:950,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
 export const flChaosPath=(s:FlChaosLandsCombatSnapshot,to:FlPoint,range=0,combat=false)=>{const ent=s.mobs.find(m=>m.kind==='chaosGod'&&m.hp>0&&m.p.x===to.x&&m.p.y===to.y);if(combat&&ent&&flChaosGates(s).has('god')){const a=arena(s);if(!a.walkable(s.hero))return flGridPath(flChaosGrid(s),s.hero,{x:45,y:13});return flGridPath(a,s.hero,to,range,true);}return flGridPath(flChaosGrid(s),s.hero,to,range,combat);};
 export function flChaosMove(s:FlChaosLandsCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flChaosGrid(s).walkable(p))return false;s.hero={...p};s.landmarks=flChaosDiscover(s.landmarks,s.hero,flChaosGates(s));return true;}
 export function flChaosDash(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,dx:number,dy:number){if(h.dodgeCd||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;let moved=false;for(let i=0;i<2;i++){if(!flChaosMove(s,{x:s.hero.x+dx,y:s.hero.y+dy}))break;moved=true;}if(moved)h.dodgeCd=12;return moved;}
@@ -56,8 +57,9 @@ export function flChaosStep(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,target?:s
  const max=flMaxHp(h),g=flChaosGrid(s),ag=arena(s);
  if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)h.gold+=s.fort.towers+s.fort.guards;
  for(const m of s.mobs)if(!m.hp&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=CHAOS_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.stun;delete m.heroCredit;delete m.pending;}
- const live=flChaosAvailable(s);let weaponDamage=0;
+ const live=flChaosAvailable(s);let weaponDamage=0;const proofBefore=s.armsTrial===1&&s.armsProof.length<5?{...h.weaponCrit}:null;
  flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='chaosGod'?ag:g,m=>m.kind==='chaosGod'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='riftWarden'||m.kind==='chaosGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage,scale.hero);
+ if(proofBefore)flChaosArmsRecord(s,proofBefore,h);
  if(lifestealUnlocked&&h.stats.lifesteal>0)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(weaponDamage,h.stats.lifesteal,flMaxHp(h)));
  for(const m of live){
   if(!m.hp)continue;if(m.stun){m.stun--;if(m.pending){delete m.pending;m.cd=Math.max(m.cd,3);}continue;}
@@ -84,6 +86,7 @@ export function flChaosStep(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,target?:s
 }
 export function flChaosAbility(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,cycle='0'){const g=flChaosGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flChaosAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='chaosGod'?ag:g,flRebirthCombatFactors(cycle).hero);}
 export function flChaosFortify(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
+export function flChaosArmsTrial(s:FlChaosLandsCombatSnapshot,h:FlChaosHero){return flChaosArmsInteract(s,h,flChaosGates(s));}
 export function flChaosInteractResource(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,key:ChaosLandsObjectId,lifestealUnlocked=false){if(flChaosIsMissionId(key)){const plan=flChaosMissionPlan(s,key);if(!plan)return false;if(plan.slotMilestone===5&&plan.rebirthMilestone===true){if(s.completed||h.unlockedSlots!==4||h.slots[4]!==null||lifestealUnlocked!==true||!Number.isInteger(h.stats.lifesteal)||h.stats.lifesteal<1||h.stats.lifesteal>10||!flPetValid(h.pet,true)||!flChaosMissionValid(s)||!flReadChaosLands(s)||!flLegendaryGearValid(h.gear,true))return false;h.unlockedSlots=5;s.stage=5;s.completed=true;for(const k of ['gold','xp','crystals','souls'] as const)h[k]+=plan.reward[k];return true;}return flChaosApplyMission(s,h,key);}const o=map.objects.find(o=>o.id===key);if(!o||dist(s.hero,o.p)>1||o.gate&&!flChaosGates(s).has(o.gate))return false;
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[key]??0)>s.tick)return false;s.nodes[key]=s.tick+90;if(o.kind==='ore')h.ore++;else h.wood++;return true;}
  if(o.kind==='fountain'||o.kind==='bastion'){h.hp=flMaxHp(h);return true;}
@@ -99,7 +102,7 @@ const allowedClaims=new Set<ChaosLandsObjectId>(['shatteredCamp','lostArchivist'
 export function flReadChaosLands(raw:unknown):FlChaosLandsCombatSnapshot|null{
  try{
   if(!plain(raw))return null;const json=JSON.stringify(raw);if(json.length>150000)return null;
-  const s=JSON.parse(json) as FlChaosLandsCombatSnapshot,init=flCreateChaosLands();if(!Object.hasOwn(s,'landmarks'))s.landmarks=[];if(s.contracts===undefined)s.contracts=newChaosContractBook();
+  const s=JSON.parse(json) as FlChaosLandsCombatSnapshot,init=flCreateChaosLands();if(!Object.hasOwn(s,'landmarks'))s.landmarks=[];if(s.contracts===undefined)s.contracts=newChaosContractBook();if(!Object.hasOwn(s,'armsTrial')&&!Object.hasOwn(s,'armsProof')){s.armsTrial=0;s.armsProof=[];}
   if(Object.keys(s).length!==Object.keys(init).length||Object.keys(init).some(k=>!Object.hasOwn(s,k))||
    s.schema!==1||!int(s.tick)||!int(s.stage,0,5)||!int(s.patrolRaids)||!int(s.raidKills)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.stage===5)||!point(s.hero)||
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
@@ -107,7 +110,7 @@ export function flReadChaosLands(raw:unknown):FlChaosLandsCombatSnapshot|null{
    !plain(s.nodes)||Object.entries(s.nodes).some(([k,v])=>!map.objects.some(o=>o.id===k&&(o.kind==='ore'||o.kind==='wood'))||!int(v,0,s.tick+90))||
    !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==950+80*s.fort.hp||!int(s.bastionHp,1,s.bastionMax)||
    !Array.isArray(s.log)||s.log.length>8||s.log.some(x=>typeof x!=='string'||x.length>80))return null;
-  const gs=flChaosGates(s);if(!flChaosValidateLandmarks(s.landmarks,gs)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
+  const gs=flChaosGates(s);if(!flChaosValidateLandmarks(s.landmarks,gs)||!flChaosArmsValid(s)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
   if(!Array.isArray(s.mobs)||s.mobs.length<map.spawns.length||s.mobs.length>map.spawns.length+15||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length)return null;
   const n=Math.min(15,9+s.patrolRaids);let raids=0;
   const keys=new Set(['id','kind','p','home','hp','cd','respawnAt','stun','heroCredit','raid','cycle','pending']);
@@ -133,7 +136,7 @@ export function flReadChaosLands(raw:unknown):FlChaosLandsCombatSnapshot|null{
   return s;
  }catch{return null;}
 }
-export function flChaosLandsPreservesProgress(a:FlChaosLandsCombatSnapshot,b:FlChaosLandsCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&a.landmarks.every(id=>b.landmarks.includes(id))&&flChaosMissionPreserved(a,b)&&chaosContractPreserves(a,a.contracts,b.contracts)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
+export function flChaosLandsPreservesProgress(a:FlChaosLandsCombatSnapshot,b:FlChaosLandsCombatSnapshot){return b.armsTrial>=a.armsTrial&&a.armsProof.every(id=>b.armsProof.includes(id))&&b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&a.landmarks.every(id=>b.landmarks.includes(id))&&flChaosMissionPreserved(a,b)&&chaosContractPreserves(a,a.contracts,b.contracts)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
 export const FL_CHAOS_COMBAT_ADAPTER={ready:true,create:flCreateChaosLands,read:flReadChaosLands,leaveStatus:flChaosLandsLeaveStatus,preservesProgress:flChaosLandsPreservesProgress,chaosClaimed:(s:FlChaosLandsCombatSnapshot)=>s.completed&&s.stage===5&&s.kills.chaosGod===1&&flChaosMissionValid(s)};
 
 const chaosNear=(s:FlChaosLandsCombatSnapshot,id:ChaosLandsObjectId,range=1)=>{const o=map.objects.find(o=>o.id===id);return !!o&&dist(s.hero,o.p)<=range;};
