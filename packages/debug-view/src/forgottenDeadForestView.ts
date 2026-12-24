@@ -1,10 +1,11 @@
+import {DF_REMEMBRANCE_STEPS,DF_REMEMBRANCE_REWARD,flDfRemembranceGoal} from '../../core/src/forgottenDeadForestRemembrance';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
 import {ForgottenFrameClock} from './forgottenFrameClock';
 import {FL_DF_LANDMARKS,FL_DF_BRIDGE_SEAL,flDfBridgeSeal,flDfWorldContext,flDfReturnActivities} from '../../core/src/forgottenDeadForestLandmarks';
 import {DF_CONTRACTS,DF_CONTRACT_BY_ID,dfContractBoard,dfContractAccept,dfContractCancel,dfContractClaim,dfContractProgress,dfContractObjectiveText} from '../../core/src/forgottenDeadForestContracts';
 import {DEAD_FOREST_MAP as map,type DeadForestObjectId,type DeadForestSpecies,type DeadForestGate} from '../../core/src/forgottenDeadForestMap';
-import {DF_MOBS,dfId,flDfGates,flDfGrid,flDfMove,flDfPath,flDfStep,flDfDash,flDfAvailable,flDfPotion,flDfAbility,flDfInteractResource,flDfEquip,flDfBuy,flDfUpgrade,flDfSpendSoul,flDfReturn,flDfStartRaid,flDfFortify,flDeadForestLeaveStatus,type FlDfHero,type FlDeadForestCombatSnapshot} from '../../core/src/forgottenDeadForestCombat';
+import {DF_MOBS,dfId,flDfGates,flDfGrid,flDfMove,flDfPath,flDfStep,flDfDash,flDfAvailable,flDfPotion,flDfAbility,flDfInteractResource,flDfRemember,flDfEquip,flDfBuy,flDfUpgrade,flDfSpendSoul,flDfReturn,flDfStartRaid,flDfFortify,flDeadForestLeaveStatus,type FlDfHero,type FlDeadForestCombatSnapshot} from '../../core/src/forgottenDeadForestCombat';
 import {DF_STORY,DF_KEEPER_DIALOGUE,flDfMissionObjectives,flDfMissionGoal,flDfMissionMobAllowed,flDfMissionPlan} from '../../core/src/forgottenDeadForestMissions';
 import {ENT_PATTERNS,entArena} from '../../core/src/forgottenDeadForestBoss';
 import {FL_WEAPONS,FL_GEAR,FL_STATS,flLevel,flEffective,flMoveInterval,flMaxHp,type FlPoint,type FlWeaponId,type FlGear,type FlStat} from '../../core/src/forgottenLands';
@@ -17,7 +18,7 @@ import {FORGOTTEN_ART} from './forgottenArt';
 import {DEAD_FOREST_ART} from './forgottenDeadForestArt';
 import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
-type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:DeadForestObjectId};
+type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob'|'remembrance';id:DeadForestObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
 type Callback={passport?:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero,destination?:'green'|'crystal')=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean};
 const TICK=135,ALL=new Set<DeadForestGate>(['crypt','ent']);
@@ -66,7 +67,7 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
   else if(intent&&s.tick>=moveAt&&!holding){const p=target(intent);if(!p)intent=null;else{
    let reached=intent.kind==='mob'?flGridCombatReach(flDfGrid(s),s.hero,p,range(intent)):dist(s.hero,p)<=range(intent);
    if(intent.kind==='mob'&&intent.id===dfId('ent')&&!entArena(s.hero))reached=false;
-   if(reached){if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
+   if(reached){if(intent.kind==='remembrance'){const goal=flDfRemembranceGoal(s);if(goal&&flDfRemember(s,h,intent.id)){save();toast(F(goal.doneRu,goal.doneEn));}intent=null;}else if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
    else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};flDfMove(s,next);moveAt=s.tick+flMoveInterval(h);}else intent=null;}
   }}
   const deaths=h.deaths;flDfStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.lifestealUnlocked?.()===true,callbacks.cycle?.()??'0');if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
@@ -143,6 +144,9 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
   if(panel==='journal'){body.innerHTML=DF_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small>'+flDfMissionObjectives(s!,i).map(o=>'<small>'+(o.done?'✓ ':'○ ')+F(o.ru,o.en)+'</small>').join('')+'</article>').join('')+rows(b('guide',F('К текущей цели','Track objective'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000',!s.completed));}
+  if(panel==='journal'&&s.completed){
+   const goal=flDfRemembranceGoal(s);body.innerHTML+='<article data-df-remembrance="'+s.remembrance+'"><b>'+F('Имена под пеплом','Names beneath the ash')+' · '+s.remembrance+'/4</b><small>'+F('Разовое поручение Хранителя: сохранить память о пропавших лесорубах. Не влияет на сюжет и не требует фарма.','One-time Keeper commission: preserve the memory of missing foresters. No story gate or grinding.')+'</small><small>◉ '+DF_REMEMBRANCE_REWARD.gold+' · XP '+DF_REMEMBRANCE_REWARD.xp+' · ◆ '+DF_REMEMBRANCE_REWARD.crystals+'</small>'+DF_REMEMBRANCE_STEPS.map((q,i)=>'<small>'+(i<s!.remembrance?'✓ ':i===s!.remembrance?'➤ ':'◌ ')+F(q.ru,q.en)+'</small>').join('')+(goal?b('remembrance',F('Отметить поручение','Track commission'),F(goal.ru,goal.en)):'<small>'+F('Запись сохранена. Награда получена один раз.','Record preserved. One-time reward received.')+'</small>')+'</article>';
+  }
   if(panel==='contracts'){const c=activeContract();const reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
    body.innerHTML='<article><b>'+F('Контракты Мёртвого леса','Dead Forest contracts')+' · '+s.contracts.claimed.length+'/'+DF_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Хранителя.','Four offers. One active contract, rewards from the Keeper.')+'</small></article>';
    if(!s.completed){body.innerHTML+='<article>'+F('Откроется после освобождения леса.','Unlocks after liberating the forest.')+'</article>';}
@@ -172,6 +176,7 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
   if(a==='landmark'){const l=FL_DF_LANDMARKS.find(l=>l.id===value);if(l&&s.landmarks.includes(l.id)&&map.walkable(l.p,flDfGates(s))){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+  if(a==='remembrance'){const goal=flDfRemembranceGoal(s);if(goal){openPanel('');setIntent({kind:'remembrance',id:goal.id});}return;}
   if(a==='guide'){trackContract=false;openPanel('');setIntent(mission());return;}
   if(a==='contracts'||a==='journal'){openPanel(a);return;}
   if(a==='contractaccept'){if(dfContractAccept(s,s.contracts,value)){save();renderPanel();toast(F('Контракт принят','Contract accepted'));}return;}
