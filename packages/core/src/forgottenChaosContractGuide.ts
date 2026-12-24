@@ -35,3 +35,20 @@ export function chaosContractGuide(s:FlChaosLandsCombatSnapshot,h:FlChaosHero):C
  if(ready)return {kind:'object',id:ready.id};
  const next=chaosClosestContractTarget(s,nodes,0);return next?{kind:'ground',p:next.p}:null;
 }
+
+/** Route identity excludes ticks and unrelated combat/economy changes. Only state that
+ * can change the actual destination/reachability invalidates a cached path choice. */
+export function chaosContractRouteKey(s:FlChaosLandsCombatSnapshot,h:FlChaosHero):string{
+ const active=s.contracts.active;if(!s.completed||!active||!CHAOS_CONTRACT_BY_ID.has(active.id))return '';
+ const gates=flChaosGates(s),base=[s.hero.x,s.hero.y,[...gates].sort(),active.id];
+ const p=chaosContractProgress(s,h,s.contracts).find(g=>g.done<g.need);
+ if(!p)return JSON.stringify([...base,'keeper']);
+ const g=p.goal;
+ if(g.kind==='hunt'){
+  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
+  const targets=flChaosAvailable(s).filter(m=>!m.raid&&m.kind===g.species).map(m=>[m.id,m.p.x,m.p.y]);
+  return JSON.stringify([...base,g.kind,g.species,range,targets]);
+ }
+ const nodes=map.objects.filter(o=>o.kind===g.resource&&(!o.gate||gates.has(o.gate))).map(o=>[o.id,(s.nodes[o.id]??0)<=s.tick]);
+ return JSON.stringify([...base,g.kind,g.resource,nodes]);
+}
