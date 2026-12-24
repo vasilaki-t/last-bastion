@@ -52,3 +52,11 @@ export function paintChaosDeck(c:DeckPaint,r:Rect,links:readonly ('n'|'s'|'w'|'e
  if(has('e'))c.fillRect(x+w*.81,y+h*.29,w*.028,h*.42);
  c.fillStyle='#c2aedf';c.fillRect(x+w*.46,y+h*.46,w*.08,h*.08);
 }
+
+/** Overview-only marker for real fractured standing stones. The world uses the
+ * actual stone sprite; never invent an obstacle or extend beyond its tile. */
+export function paintChaosMapBlocker(c:Pick<CanvasRenderingContext2D,'fillStyle'|'strokeStyle'|'lineWidth'|'beginPath'|'moveTo'|'lineTo'|'closePath'|'fill'|'stroke'>,r:Rect){
+ const {x,y,w,h}=r;
+ c.fillStyle='#241b37';c.strokeStyle='#d2b8ed';c.lineWidth=Math.max(.5,Math.min(w,h)*.10);
+ c.beginPath();c.moveTo(x+w*.50,y+h*.14);c.lineTo(x+w*.84,y+h*.78);c.lineTo(x+w*.16,y+h*.78);c.closePath();c.fill();c.stroke();
+}
