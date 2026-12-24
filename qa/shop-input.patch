@@ -1,0 +1,64 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -1889,17 +1889,20 @@
+ const TOWER_NAME: Record<TowerKind, [string, string]> = { arrow: ['Стрелковая башня', 'быстрые выстрелы'], fire: ['Огненная башня', 'поджигает врагов'], ice: ['Ледяная башня', 'замедляет врагов'], poison: ['Ядовитая башня', 'отравляет надолго'] };
+ const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
+ let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
+-const storyShopPointers=new Set<number>();
+-let pricedShopPress:{game:Game;shop:string;act:string;price:number}|null=null;
++// At high speed income and cooldown updates rebuild shop rows frequently. Keep the
++// actual pressed action stable through the native click, while simulation continues.
++const shopPointers=new Set<number>();let shopReleaseUntil=0;
++let shopPress:{game:Game;shop:string;act:string;price?:number;pointerId:number}|null=null;
+ $('shop').addEventListener('pointerdown',e=>{
+-  if(game&&fifth?.g===game&&shopOpen)storyShopPointers.add(e.pointerId);
+-  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-price]');
+-  pricedShopPress=game&&shopOpen&&b&&!b.disabled?{game,shop:shopOpen,act:b.dataset.act!,price:Number(b.dataset.price)}:null;
++  if(!game||!shopOpen)return;shopPointers.add(e.pointerId);shopReleaseUntil=0;
++  const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
++  if(e.isPrimary||!shopPress)shopPress=b&&!b.disabled?{game,shop:shopOpen,act:b.dataset.act!,price:b.dataset.price===undefined?undefined:Number(b.dataset.price),pointerId:e.pointerId}:null;
+ });
+-for(const type of ['pointerup','pointercancel'] as const)
+-  addEventListener(type,e=>storyShopPointers.delete(e.pointerId),true);
+-addEventListener('blur',()=>{storyShopPointers.clear();pricedShopPress=null;});
+-$('shop').addEventListener('pointercancel',()=>{pricedShopPress=null;});
++addEventListener('pointerup',e=>{
++  if(shopPointers.delete(e.pointerId)&&shopPress?.pointerId===e.pointerId)shopReleaseUntil=performance.now()+350;
++},true);
++addEventListener('pointercancel',e=>{shopPointers.delete(e.pointerId);if(shopPress?.pointerId===e.pointerId){shopPress=null;shopReleaseUntil=0;}},true);
++addEventListener('blur',()=>{shopPointers.clear();shopPress=null;shopReleaseUntil=0;});
+ const ELEM_NAME: Record<string, string> = { fire: 'огонь: поджог', poison: 'яд: долгий урон', ice: 'лёд: замедление', freeze: 'мороз: шанс заморозить' };
+ const SHOP_ICON: Record<string, string> = { xp_altar: ui('book'), training: ui('fist'), forge: ui('anvil'), arcane: ui('orb'), bastion: ui('castle') };
+ /** Shops open only on a tap: on the building itself or on the button that appears beside it. */
+@@ -1995,13 +1998,13 @@
+   const guardHealth=sh==='bastion'?guardReadiness(g):null;
+   const key = [sh, g.equipmentStyle, settings.inv, g.chapter.id, g.shopChapter, canTrade, Math.floor(g.gold), g.hero.items.join(','), g.hero.backpack.join(','), JSON.stringify(g.hero.itemLevels), JSON.stringify(g.hero.reforges??{}), JSON.stringify(g.hero.statBuys), JSON.stringify(g.hero.pointStats), JSON.stringify(g.hero.bookStats), JSON.stringify(g.hero.skills), JSON.stringify(g.hero.talents), g.hero.boons?.join(','), Object.values(g.itemCds).map(v => Math.ceil(v)).join(','), JSON.stringify(g.hero.stacks), g.tomesThisWave, g.hero.level, g.autoRepair,g.repairsThisWave,g.autoBuilderOwner,g.builderComplete,g.builderEligible(),g.builderPlan()?.kind,g.towerLevel,JSON.stringify(g.autoGear), g.wave, JSON.stringify(g.bastionLevels), Math.round(g.w.hp[g.bastionId] / 100), g.towersAlive(), g.towerLevel, g.guards.size, JSON.stringify(guardHealth?.guards)].join('|');
+   if (key === shopKey) return;
+-  const el = $('shop'), storyShop=!!sh&&fifth?.g===g;
+-  if(storyShop&&storyShopPointers.size&&el.dataset.shopKind===sh&&!el.hidden)return;
++  const el = $('shop');
++  if(sh&&(shopPointers.size||performance.now()<shopReleaseUntil)&&el.dataset.shopKind===sh&&!el.hidden)return;
+   shopKey = key;
+   const active=document.activeElement;
+-  const savedFocus=storyShop&&el.dataset.shopKind===sh&&active instanceof HTMLButtonElement&&el.contains(active)?active.dataset.act:null;
++  const savedFocus=sh&&el.dataset.shopKind===sh&&active instanceof HTMLButtonElement&&el.contains(active)?active.dataset.act:null;
+   const savedFocusY=savedFocus&&active?active.getBoundingClientRect().y-el.getBoundingClientRect().y:null;
+-  el.dataset.shopKind=storyShop?sh:'';
++  el.dataset.shopKind=sh??'';
+ 
+   // inventory: ITEM_SLOTS slots; tap = use a consumable, × = sell (in an open shop)
+   $('inv').innerHTML = `<div class="invh">Надето <b>${g.hero.items.length}/${ITEM_SLOTS}</b></div>` + Array.from({ length: ITEM_SLOTS }, (_, i) => {
+@@ -2181,9 +2184,12 @@
+  return null;
+ }
+ $('shop').addEventListener('click', e => {
+-  const b = (e.target as HTMLElement).closest('button'),press=pricedShopPress;pricedShopPress=null;
++  const b = (e.target as HTMLElement).closest('button'),press=shopPress;shopPress=null;shopReleaseUntil=0;if(press)shopPointers.delete(press.pointerId);
+   if (!b || !game||!shopOpen||b.disabled) return;
+   const [a, v, n] = b.dataset.act!.split(':');
++  if(e.detail>0&&press&&(press.game!==game||press.shop!==shopOpen||press.act!==b.dataset.act)){
++    tip(F('Предложение изменилось. Нажми нужную кнопку ещё раз.','Offer changed. Tap the intended button again.'),2);shopKey='';renderShop();return;
++  }
+   if(b.dataset.price!==undefined){
+     const quoted=Number(b.dataset.price),fresh=currentShopPrice(game,b.dataset.act!);
+     if(fresh!==quoted||e.detail>0&&(!press||press.game!==game||press.shop!==shopOpen||press.act!==b.dataset.act||press.price!==quoted)){
