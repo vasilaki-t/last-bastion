@@ -1,3 +1,4 @@
+import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
 import {flChaosDiscover,flChaosValidateLandmarks,type FlChaosLandmarkId} from './forgottenChaosLandsLandmarks';
 import {newChaosContractBook,chaosContractValidate,chaosContractPreserves,type ChaosContractBook} from './forgottenChaosLandsContracts';
 import {flRebirthCombatFactors} from './forgottenRebirthCombat';
@@ -79,10 +80,10 @@ export function flChaosStep(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,target?:s
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;h.gold=Math.floor(h.gold*.9);msg(s,'raidLost');}
  
  
- if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
+ flCompleteRegionalRaid(s,h,()=>msg(s,'raidWin'));
  s.landmarks=flChaosDiscover(s.landmarks,s.hero,flChaosGates(s));
 }
-export function flChaosAbility(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,cycle='0'){const g=flChaosGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flChaosAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='chaosGod'?ag:g,flRebirthCombatFactors(cycle).hero);}
+export function flChaosAbility(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,cycle='0'){const g=flChaosGrid(s),ag=arena(s);const ok=flHeroAbility(g,s.hero,h,flChaosAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='chaosGod'?ag:g,flRebirthCombatFactors(cycle).hero);if(ok)flCompleteRegionalRaid(s,h,()=>msg(s,'raidWin'));return ok;}
 export function flChaosFortify(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
 export function flChaosInteractResource(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,key:ChaosLandsObjectId,lifestealUnlocked=false){if(flChaosIsMissionId(key)){const plan=flChaosMissionPlan(s,key);if(!plan)return false;if(plan.slotMilestone===5&&plan.rebirthMilestone===true){if(s.completed||h.unlockedSlots!==4||h.slots[4]!==null||lifestealUnlocked!==true||!Number.isInteger(h.stats.lifesteal)||h.stats.lifesteal<1||h.stats.lifesteal>10||!flPetValid(h.pet,true)||!flChaosMissionValid(s)||!flReadChaosLands(s)||!flLegendaryGearValid(h.gear,true))return false;h.unlockedSlots=5;s.stage=5;s.completed=true;for(const k of ['gold','xp','crystals','souls'] as const)h[k]+=plan.reward[k];return true;}return flChaosApplyMission(s,h,key);}const o=map.objects.find(o=>o.id===key);if(!o||dist(s.hero,o.p)>1||o.gate&&!flChaosGates(s).has(o.gate))return false;
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[key]??0)>s.tick)return false;s.nodes[key]=s.tick+90;if(o.kind==='ore')h.ore++;else h.wood++;return true;}
@@ -105,7 +106,7 @@ export function flReadChaosLands(raw:unknown):FlChaosLandsCombatSnapshot|null{
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
    !Array.isArray(s.claimed)||new Set(s.claimed).size!==s.claimed.length||s.claimed.some(k=>!allowedClaims.has(k))||
    !plain(s.nodes)||Object.entries(s.nodes).some(([k,v])=>!map.objects.some(o=>o.id===k&&(o.kind==='ore'||o.kind==='wood'))||!int(v,0,s.tick+90))||
-   !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==950+80*s.fort.hp||!int(s.bastionHp,1,s.bastionMax)||
+   !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==950+80*s.fort.hp||!Number.isFinite(s.bastionHp)||s.bastionHp<=0||s.bastionHp>s.bastionMax||
    !Array.isArray(s.log)||s.log.length>8||s.log.some(x=>typeof x!=='string'||x.length>80))return null;
   const gs=flChaosGates(s);if(!flChaosValidateLandmarks(s.landmarks,gs)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
   if(!Array.isArray(s.mobs)||s.mobs.length<map.spawns.length||s.mobs.length>map.spawns.length+15||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length)return null;
