@@ -1,0 +1,65 @@
+--- a/packages/debug-view/src/forgottenLandsView.ts
++++ b/packages/debug-view/src/forgottenLandsView.ts
+@@ -537,13 +537,59 @@
+  canvas.addEventListener('wheel',e=>{if(!active||panel)return;e.preventDefault();cameraZoom=Math.max(.72,Math.min(1.65,cameraZoom*Math.exp(-e.deltaY*.0015)));render();},{passive:false});
+  const dirKeys:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+  let dpadDir={x:0,y:0},stickDir={x:0,y:0},stickOn=false;
++ let padTouch:{id:number;x:number;y:number;initial:{x:number;y:number}}|null=null;
+  function manualAxis(){if(fieldJoy?.eligible&&fieldJoy.far)return axisFor(fieldJoy.cx-fieldJoy.x,fieldJoy.cy-fieldJoy.y);if(stickOn)return stickDir;if(dpadDir.x||dpadDir.y)return dpadDir;let x=0,y=0;for(const k of keys){const d=dirKeys[k];if(d){x+=d[0];y+=d[1];}}return x||y?Math.abs(x)>Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)}:{x:0,y:0};}
+  function stepDir(dx:number,dy:number){if(!active||panel||!state||state.tick<manualNext||!dx&&!dy)return;intent=null;holding=false;paused=false;lastDir={x:dx,y:dy};if(flMove(state,{x:state.hero.x+dx,y:state.hero.y+dy}))manualNext=state.tick+flMoveInterval(state);}
+  function stopDpad(){dpadDir={x:0,y:0};}
+- root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [dx,dy]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);dpadDir={x:dx,y:dy};stepDir(dx,dy);render();};b.onpointerup=stopDpad;b.onpointercancel=stopDpad;b.onlostpointercapture=stopDpad;b.onclick=e=>{if(e.detail===0){stepDir(dx,dy);render();}};});
++ root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [dx,dy]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{if(e.pointerType==='touch')return;e.preventDefault();b.setPointerCapture(e.pointerId);dpadDir={x:dx,y:dy};stepDir(dx,dy);render();};b.onpointerup=stopDpad;b.onpointercancel=stopDpad;b.onlostpointercapture=stopDpad;b.onclick=e=>{if(e.detail===0){stepDir(dx,dy);render();}};});
+  const stick=el<HTMLButtonElement>('flStick');const steer=(e:PointerEvent)=>{const r=el('flDpad').getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;stickDir=axisFor(dx,dy);stick.style.transform='translate('+Math.max(-16,Math.min(16,dx))+'px,'+Math.max(-14,Math.min(14,dy))+'px)';};
+- const stopStick=()=>{stickOn=false;stickDir={x:0,y:0};stick.style.transform='';};stick.onpointerdown=e=>{e.preventDefault();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);};stick.onpointermove=e=>{if(stickOn)steer(e);};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=stopStick;
+- function clearMovement(){keys.clear();stopDpad();stopStick();hideFloating();fieldTouches.clear();fieldPinch=null;}
++ const stopStick=()=>{stickOn=false;padTouch=null;stickDir={x:0,y:0};stick.style.transform='';};
++ stick.onpointerdown=e=>{if(e.pointerType==='touch')return;e.preventDefault();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);};
++ stick.onpointermove=e=>{if(stickOn&&!padTouch)steer(e);};
++ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(!padTouch&&e.pointerType!=='touch')stopStick();};
++ // A finger can begin anywhere in the pad, including an arrow. Keep that
++ // finger's capture as it slides and update its direction, not the hit arrow.
++ const pad=el('flDpad');
++ const touchSteer=(dir:{x:number;y:number},dx:number,dy:number)=>{
++  stickDir=dir;stick.style.transform='translate('+Math.max(-16,Math.min(16,dx))+'px,'+Math.max(-14,Math.min(14,dy))+'px)';
++ };
++ pad.addEventListener('pointerdown',e=>{
++  if(e.pointerType!=='touch'||!active||panel||!state||padTouch)return;
++  e.preventDefault();const r=pad.getBoundingClientRect(),arrow=(e.target as HTMLElement).closest<HTMLElement>('[data-dir]'),xy=arrow?.dataset.dir?.split(',').map(Number);
++  const initial=xy?{x:xy[0],y:xy[1]}:e.target===stick?{x:0,y:0}:axisFor(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
++  padTouch={id:e.pointerId,x:e.clientX,y:e.clientY,initial};stickOn=true;stopDpad();pad.setPointerCapture(e.pointerId);
++  touchSteer(initial,initial.x*16,initial.y*14);stepDir(initial.x,initial.y);render();
++ });
++ pad.addEventListener('pointermove',e=>{
++  const j=padTouch;if(!j||e.pointerId!==j.id)return;
++  const dx=e.clientX-j.x,dy=e.clientY-j.y,far=Math.hypot(dx,dy)>=9,dir=far?axisFor(dx,dy):j.initial;
++  touchSteer(dir,far?dx:dir.x*16,far?dy:dir.y*14);stepDir(dir.x,dir.y);render();
++ });
++ const endPadTouch=(e:PointerEvent)=>{if(padTouch?.id===e.pointerId)stopStick();};
++ pad.addEventListener('pointerup',endPadTouch);pad.addEventListener('pointercancel',endPadTouch);pad.addEventListener('lostpointercapture',endPadTouch);
++ // Mobile browsers do not synthesize click from a non-primary finger.
++ // While moving, turn a completed second-finger tap into the existing action.
++ const secondActions=new Map<number,HTMLButtonElement>();
++ const secondClick=new WeakMap<HTMLButtonElement,{id:number;until:number}>();
++ el('flActions').querySelectorAll<HTMLButtonElement>('button').forEach(b=>{
++  b.addEventListener('pointerdown',e=>{
++   if(e.pointerType!=='touch'||e.isPrimary||!active||panel||b.disabled||!(padTouch||fieldJoy?.eligible&&fieldJoy.far))return;
++   e.preventDefault();secondActions.set(e.pointerId,b);b.setPointerCapture(e.pointerId);
++  });
++  b.addEventListener('pointerup',e=>{
++   if(secondActions.get(e.pointerId)!==b)return;
++   secondActions.delete(e.pointerId);e.preventDefault();const r=b.getBoundingClientRect();
++   if(!active||panel||b.disabled||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
++   secondClick.set(b,{id:e.pointerId,until:performance.now()+500});b.click();
++  });
++  const cancel=(e:PointerEvent)=>secondActions.delete(e.pointerId);
++  b.addEventListener('pointercancel',cancel);b.addEventListener('lostpointercapture',cancel);
++  b.addEventListener('click',e=>{
++   const recent=secondClick.get(b);
++   if(e.isTrusted&&recent&&performance.now()<=recent.until&&e instanceof PointerEvent&&e.pointerId===recent.id){e.stopImmediatePropagation();e.preventDefault();secondClick.delete(b);}
++  },true);
++ });
++ function clearMovement(){keys.clear();stopDpad();stopStick();hideFloating();fieldTouches.clear();fieldPinch=null;secondActions.clear();}
+  function nearestAttackable(s:FlState){const range=holding?Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):8;return flAvailableMobs(s).filter(m=>holding?flCombatReach(s,s.hero,m.p,range):flDistance(s.hero,m.p)<=range).sort((a,b)=>flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];}
+  function attack(){if(!state||panel)return;const m=nearestAttackable(state);if(!m){toast(F('Рядом нет врага.','No enemy nearby.'));return;}if(holding){holdTarget=m.id;render();}else setIntent({kind:'mob',id:m.id});}
+  function hold(){holding=!holding;holdTarget=null;intent=null;clearMovement();render();}
