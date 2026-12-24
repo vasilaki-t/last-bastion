@@ -1,17 +1,19 @@
+import {FL_CHAOS_COMBAT_ADAPTER} from '../../core/src/forgottenChaosLandsCombat';
 import {FL_FIRE_COMBAT_ADAPTER} from '../../core/src/forgottenFireLandsCombat';
 import {FL_FROST_COMBAT_ADAPTER} from '../../core/src/forgottenFrostMountainsCombat';
 import {FL_DF_COMBAT_ADAPTER} from '../../core/src/forgottenDeadForestCombat';
 import {FL_CM_COMBAT_ADAPTER} from '../../core/src/forgottenCrystalMinesCombat';
-import {flOpenFireStorage} from '../../core/src/forgottenFireStorage';
+import {flOpenChaosStorage} from '../../core/src/forgottenChaosStorage';
 import {FL_MARSH_COMBAT_ADAPTER} from '../../core/src/forgottenCursedMarshCombat';
 import type {FlStorage} from '../../core/src/forgottenWorldStorage';
 import {flLevel,FL_QUESTS} from '../../core/src/forgottenLands';
-/** Menu uses the exact same read-only six-region storage opener as the play button.
+/** Menu uses the exact same read-only seven-region storage opener as the play button.
  * An invalid v2 must never be represented as a stale v1 run. */
 export function forgottenMenuPreview(storage:FlStorage){
- const opened=flOpenFireStorage(storage,FL_DF_COMBAT_ADAPTER,FL_CM_COMBAT_ADAPTER,FL_MARSH_COMBAT_ADAPTER,FL_FROST_COMBAT_ADAPTER,FL_FIRE_COMBAT_ADAPTER);
+ const opened=flOpenChaosStorage(storage,FL_DF_COMBAT_ADAPTER,FL_CM_COMBAT_ADAPTER,FL_MARSH_COMBAT_ADAPTER,FL_FROST_COMBAT_ADAPTER,FL_FIRE_COMBAT_ADAPTER,FL_CHAOS_COMBAT_ADAPTER);
  if(!opened.ok)return {kind:opened.reason} as const;
  const {world:w,source}=opened.session,level=flLevel(w.hero);
+ if(w.activeRegion==='chaos'&&w.regions.chaos)return {kind:'resume',region:'chaos',level,stage:w.regions.chaos.stage,total:5,source} as const;
  if(w.activeRegion==='fire'&&w.regions.fire)return {kind:'resume',region:'fire',level,stage:w.regions.fire.stage,total:5,source} as const;
  if(w.activeRegion==='winter'&&w.regions.winter)return {kind:'resume',region:'winter',level,stage:w.regions.winter.stage,total:5,source} as const;
  if(w.activeRegion==='marsh'&&w.regions.marsh)return {kind:'resume',region:'marsh',level,stage:w.regions.marsh.stage,total:5,source} as const;
