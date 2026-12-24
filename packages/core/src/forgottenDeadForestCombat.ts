@@ -1,3 +1,4 @@
+import {flDfDiscoverLandmarks,validateFlDfLandmarks,type FlDfLandmarkId} from './forgottenDeadForestLandmarks';
 import {newDfContractBook,dfContractValidate,dfContractPreserves,type DfContractBook} from './forgottenDeadForestContracts';
 import {DEAD_FOREST_MAP,type DeadForestSpecies,type DeadForestGate,type DeadForestObjectId} from './forgottenDeadForestMap';
 import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
@@ -22,7 +23,7 @@ export const DF_MOBS:Record<DeadForestSpecies,Def>={
  ancientEnt:{hp:650,atk:22,stat:'health',xp:190,gold:160,respawn:0,range:3,reward:{crystals:5,souls:5,shards:1}}
 };
 export type DfMob={id:DeadForestObjectId;kind:DeadForestSpecies;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;heroCredit?:true;raid?:true;cycle?:number;pending?:EntPending};
-export type FlDeadForestCombatSnapshot={schema:1;contracts:DfContractBook;tick:number;hero:FlPoint;mobs:DfMob[];kills:Record<DeadForestSpecies,number>;stage:number;claimed:DeadForestObjectId[];nodes:Partial<Record<DeadForestObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
+export type FlDeadForestCombatSnapshot={schema:1;contracts:DfContractBook;tick:number;hero:FlPoint;mobs:DfMob[];kills:Record<DeadForestSpecies,number>;stage:number;landmarks:FlDfLandmarkId[];claimed:DeadForestObjectId[];nodes:Partial<Record<DeadForestObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
 const map=DEAD_FOREST_MAP;
 export const dfId=(key:string):DeadForestObjectId=>('deadforest:'+key) as DeadForestObjectId;
 const mk=(id:DeadForestObjectId,kind:DeadForestSpecies,p:FlPoint,raid=false):DfMob=>({id,kind,p:{...p},home:{...p},hp:DF_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid:true as const}:{}),...(kind==='ancientEnt'?{cycle:0}:{})});
@@ -31,9 +32,9 @@ export const flDfGrid=(s:FlDeadForestCombatSnapshot)=>{const gs=flDfGates(s);ret
 const arena=(s:FlDeadForestCombatSnapshot)=>{const gs=flDfGates(s);return {width:map.width,height:map.height,walkable:(p:FlPoint)=>map.walkable(p,gs)&&entArena(p)};};
 const msg=(s:FlDeadForestCombatSnapshot,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 const species=Object.keys(DF_MOBS) as DeadForestSpecies[];
-export function flCreateDeadForest():FlDeadForestCombatSnapshot{return {schema:1,contracts:newDfContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<DeadForestSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:340,bastionMax:340,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
+export function flCreateDeadForest():FlDeadForestCombatSnapshot{return {schema:1,contracts:newDfContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<DeadForestSpecies,number>,stage:0,landmarks:flDfDiscoverLandmarks([],map.home,new Set()),claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:340,bastionMax:340,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
 export const flDfPath=(s:FlDeadForestCombatSnapshot,to:FlPoint,range=0,combat=false)=>{const ent=s.mobs.find(m=>m.kind==='ancientEnt'&&m.hp>0&&m.p.x===to.x&&m.p.y===to.y);if(combat&&ent&&flDfGates(s).has('ent')){const a=arena(s);if(!a.walkable(s.hero))return flGridPath(flDfGrid(s),s.hero,{x:39,y:8});return flGridPath(a,s.hero,to,range,true);}return flGridPath(flDfGrid(s),s.hero,to,range,combat);};
-export function flDfMove(s:FlDeadForestCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flDfGrid(s).walkable(p))return false;s.hero={...p};return true;}
+export function flDfMove(s:FlDeadForestCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flDfGrid(s).walkable(p))return false;s.hero={...p};s.landmarks=flDfDiscoverLandmarks(s.landmarks,s.hero,flDfGates(s));return true;}
 export function flDfDash(s:FlDeadForestCombatSnapshot,h:FlDfHero,dx:number,dy:number){if(h.dodgeCd||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;let moved=false;for(let i=0;i<2;i++){if(!flDfMove(s,{x:s.hero.x+dx,y:s.hero.y+dy}))break;moved=true;}if(moved)h.dodgeCd=12;return moved;}
 export function flDfAvailable(s:FlDeadForestCombatSnapshot){const g=flDfGates(s);return s.mobs.filter(m=>m.hp>0&&flDfMissionMobAllowed(s,m.id)&&(!map.spawns.find(x=>x.id===m.id)?.gate||g.has(map.spawns.find(x=>x.id===m.id)!.gate!)));}
 const kill=(s:FlDeadForestCombatSnapshot,h:FlDfHero,m:DfMob,src:'hero'|'fort'='hero')=>{
@@ -73,6 +74,7 @@ export function flDfStep(s:FlDeadForestCombatSnapshot,h:FlDfHero,target?:string)
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&h.gold>=40){h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;h.gold=Math.floor(h.gold*.9);msg(s,'raidLost');}
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
+ s.landmarks=flDfDiscoverLandmarks(s.landmarks,s.hero,flDfGates(s));
 }
 export function flDfAbility(s:FlDeadForestCombatSnapshot,h:FlDfHero){const g=flDfGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flDfAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='ancientEnt'?ag:g);}
 export function flDfFortify(s:FlDeadForestCombatSnapshot,h:FlDfHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
@@ -91,7 +93,7 @@ const allowedClaims=new Set<DeadForestObjectId>(['camp','rescue','shrine','crypt
 export function flReadDeadForest(raw:unknown):FlDeadForestCombatSnapshot|null{
  try{
   if(!plain(raw))return null;const json=JSON.stringify(raw);if(json.length>150000)return null;
-  const s=JSON.parse(json) as FlDeadForestCombatSnapshot,init=flCreateDeadForest();if(s.contracts===undefined)s.contracts=newDfContractBook();
+  const s=JSON.parse(json) as FlDeadForestCombatSnapshot,init=flCreateDeadForest();if(s.contracts===undefined)s.contracts=newDfContractBook();if(s.landmarks===undefined)s.landmarks=[];
   if(Object.keys(s).length!==Object.keys(init).length||Object.keys(init).some(k=>!Object.hasOwn(s,k))||
    s.schema!==1||!int(s.tick)||!int(s.stage,0,5)||!int(s.patrolRaids)||!int(s.raidKills)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.stage===5)||!point(s.hero)||
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
@@ -99,7 +101,7 @@ export function flReadDeadForest(raw:unknown):FlDeadForestCombatSnapshot|null{
    !plain(s.nodes)||Object.entries(s.nodes).some(([k,v])=>!map.objects.some(o=>o.id===k&&(o.kind==='wood'||o.kind==='ore'))||!int(v,0,s.tick+90))||
    !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==340+80*s.fort.hp||!int(s.bastionHp,1,s.bastionMax)||
    !Array.isArray(s.log)||s.log.length>8||s.log.some(x=>typeof x!=='string'||x.length>80))return null;
-  const gs=flDfGates(s);if(!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
+  const gs=flDfGates(s);if(!validateFlDfLandmarks(s.landmarks,gs)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
   if(!Array.isArray(s.mobs)||s.mobs.length<map.spawns.length||s.mobs.length>map.spawns.length+15||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length)return null;
   const n=Math.min(15,9+s.patrolRaids);let raids=0;
   const keys=new Set(['id','kind','p','home','hp','cd','respawnAt','stun','heroCredit','raid','cycle','pending']);
@@ -125,7 +127,7 @@ export function flReadDeadForest(raw:unknown):FlDeadForestCombatSnapshot|null{
   return s;
  }catch{return null;}
 }
-export function flDeadForestPreservesProgress(a:FlDeadForestCombatSnapshot,b:FlDeadForestCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&flDfMissionPreserved(a,b)&&dfContractPreserves(a,b)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
+export function flDeadForestPreservesProgress(a:FlDeadForestCombatSnapshot,b:FlDeadForestCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&a.landmarks.every(id=>b.landmarks.includes(id))&&flDfMissionPreserved(a,b)&&dfContractPreserves(a,b)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
 export const FL_DF_COMBAT_ADAPTER={ready:map.ready,create:flCreateDeadForest,read:flReadDeadForest,leaveStatus:flDeadForestLeaveStatus,preservesProgress:flDeadForestPreservesProgress,entClaimed:(s:FlDeadForestCombatSnapshot)=>s.completed&&s.stage===5&&s.kills.ancientEnt===1};
 
 const dfNear=(s:FlDeadForestCombatSnapshot,id:DeadForestObjectId,range=1)=>{const o=map.objects.find(o=>o.id===id);return !!o&&dist(s.hero,o.p)<=range;};

@@ -171,3 +171,28 @@ it('contract capture cannot lower acceptance baselines or credit historical kill
  expect(dfContractProgress(s,h,s.contracts).find(p=>p.goal.kind==='hunt')?.done).toBe(0);
  expect(dfContractPreserves(accepted,s)).toBe(true);
 });
+
+import {FL_DF_LANDMARKS,flDfBridgeSeal,flDfWorldContext,flDfReturnActivities} from '../src/forgottenDeadForestLandmarks';
+import {flDfMissionObjectives} from '../src/forgottenDeadForestMissions';
+import {createHash} from 'node:crypto';
+it('three extra renewable resource nodes keep all four exact previous collision masks and routes',()=>{
+ const fixtures:[('crypt'|'ent')[],string][]=[[[],'f5cc82e2007ce85e8f10c97fff62891a416de2b094fb8d36db34fbd206cd5b1a'],[['crypt'],'1c6883389014752e2ec3c5a63cb4bdc4de5ac1a622909d28bb8e950f654d4ede'],[['ent'],'6ecefd54404a3270cde6230861953ec5ceee916c24df16469f582148835d100c'],[['crypt','ent'],'221c2bb5bff0daa304860d3c63170da621a7f985845b70da0e6d91256a0c3cef']];
+ for(const [gates,hash] of fixtures){const a=Array.from({length:map.width*map.height},(_,i)=>Number(map.walkable({x:i%map.width,y:Math.floor(i/map.width)},new Set(gates)))).join('');expect(createHash('sha256').update(a).digest('hex')).toBe(hash);}
+ const s=flCreateDeadForest(),h={...flMigrateGreenSave(serializeForgottenLands(naturalGreen()))!.hero,pet:null};
+ expect(map.objects.filter(o=>o.kind==='ore')).toHaveLength(3);expect(map.objects.filter(o=>o.kind==='wood')).toHaveLength(3);
+ for(const o of map.objects.filter(o=>o.kind==='ore'||o.kind==='wood')){const k=o.kind as 'ore'|'wood',before=h[k];for(const p of flDfPath(s,o.p,1))expect(flDfMove(s,p)).toBe(true);expect(flDfInteractResource(s,h,o.id)).toBe(true);expect(h[k]).toBe(before+1);expect(flDfInteractResource(s,h,o.id)).toBe(false);}
+ expect(flReadDeadForest(s)).toEqual(s);
+});
+it('real visits and three crossings seal, gated discovery, display checklist, no new rewards and migration',()=>{
+ const s=flCreateDeadForest(),h={...flMigrateGreenSave(serializeForgottenLands(naturalGreen()))!.hero,pet:null};
+ const funds=JSON.stringify(h);expect(s.landmarks).toEqual(['deadforest:landmark:watch']);expect(flDfWorldContext(s)).toHaveLength(2);
+ for(const l of FL_DF_LANDMARKS.filter(l=>!l.gate)){for(const p of flDfPath(s,l.p))expect(flDfMove(s,p)).toBe(true);expect(s.landmarks).toContain(l.id);}
+ expect(s.landmarks).toHaveLength(8);expect(flDfBridgeSeal(s.landmarks)).toBe(true);expect(s.claimed).toEqual([]);expect(s.stage).toBe(0);expect(JSON.stringify(h)).toBe(funds);
+ expect(flDfMissionObjectives(s,0)[0].done).toBe(false);expect(flDfReturnActivities(s)).toEqual([]);
+ const old=JSON.parse(JSON.stringify(s));delete old.landmarks;expect(flReadDeadForest(old)?.landmarks).toEqual([]);
+ for(const bad of [null,['green.haven'],['deadforest:landmark:crypt'],['deadforest:landmark:watch','deadforest:landmark:watch']])expect(flReadDeadForest({...s,landmarks:bad})).toBeNull();
+ const finished=route(flMigrateGreenSave(serializeForgottenLands(naturalGreen()))!);expect(finished.s.landmarks).toContain('deadforest:landmark:crypt');
+ expect(flDfMissionObjectives(finished.s,4).every(o=>o.done)).toBe(true);
+ for(const l of FL_DF_LANDMARKS)for(const p of flDfPath(finished.s,l.p))flDfMove(finished.s,p);
+ expect(finished.s.landmarks).toHaveLength(10);expect(flDfReturnActivities(finished.s).some(a=>a.id==='chronicle')).toBe(false);expect(flReadDeadForest(finished.s)).toEqual(finished.s);
+});

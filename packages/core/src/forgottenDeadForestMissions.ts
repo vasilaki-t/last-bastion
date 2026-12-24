@@ -57,3 +57,23 @@ export function flDfMissionValid(s:DfMissionState){
  return true;
 }
 export function flDfMissionPreserved(a:DfMissionState,b:DfMissionState){return b.stage>=a.stage&&a.claimed.every(k=>b.claimed.includes(k))&&(['cryptWarden','groveGuardian','ancientEnt'] as const).every(k=>(b.kills[k]??0)>=(a.kills[k]??0));}
+
+/** Bilingual display-only checklist; derived from the actual serialized goals. */
+export function flDfMissionObjectives(s:DfMissionState,stage=s.stage){
+ const a=(ru:string,en:string,done:boolean)=>({ru,en,done});
+ switch(stage){
+  case 0:return [a('Поговорить с Хранителем','Speak to the Keeper',s.stage>0)];
+  case 1:return [a('Осмотреть лагерь','Search the camp',has(s,'camp')),a('Спасти лесоруба','Rescue the woodcutter',has(s,'rescue')),a('Доложить Хранителю','Report to Keeper',s.stage>1)];
+  case 2:return [a('Осмотреть святилище','Inspect Ash shrine',has(s,'shrine')),a('Открыть склеп','Open crypt',has(s,'cryptGate')),a('Победить Стража склепа','Defeat Crypt Warden',cryptKilled(s)),a('Взять тайник','Retrieve cache',has(s,'secretChest')),a('Доложить Хранителю','Report to Keeper',s.stage>2)];
+  case 3:return [a('Осмотреть руины','Inspect ruins',has(s,'ruin')),a('Найти Сердце рощи','Recover Grove heart',has(s,'relic')),a('Победить Стража рощи','Defeat Grove Guardian',guardianKilled(s)),a('Доложить Хранителю','Report to Keeper',s.stage>3)];
+  case 4:return [a('Открыть Врата энта','Open Ent gate',has(s,'bossGate')),a('Победить Древнего Энта','Defeat Ancient Ent',entKilled(s)),a('Доложить Хранителю','Report to Keeper',s.stage>4)];
+  default:return [];
+ }
+}
+export const DF_KEEPER_DIALOGUE=[
+ ['Разведчики слышали шорох корней. Проверь лагерь лесорубов.','Scouts heard roots moving. Search the woodcutters’ camp.'],
+ ['Пепельное святилище хранит след проклятия. Проверь склеп.','The Ash shrine may hold a clue to the curse. Investigate the crypt.'],
+ ['Склеповой тайник указывает на Сердце рощи. Найди реликвию.','The crypt cache points to the Grove heart. Recover the relic.'],
+ ['Врата доступны. Следи за тремя фазами Энта.','The gate can be opened. Watch the Ent’s three phases.'],
+ ['Чаща освобождена. Первый питомец отправится с тобой.','The forest is free. Your first pet will travel with you.'],
+] as const;
