@@ -1,3 +1,5 @@
+import {adventureWriteText} from './forgottenAdventureAlbum';
+import type {AdventureWrite} from '../../core/src/forgottenAdventureLedger';
 import {FROST_PRACTICE_LIMIT,FROST_PRACTICE_TICK,type FrostPracticeAction,type createFrostPractice} from '../../core/src/forgottenFrostPractice';
 import {FORGOTTEN_ART} from './forgottenArt';
 import {FROST_MOUNTAINS_ART} from './forgottenFrostMountainsArt';
@@ -5,7 +7,7 @@ import {FL_WEAPONS,type FlPoint} from '../../core/src/forgottenLands';
 type Run=NonNullable<ReturnType<typeof createFrostPractice>>;
 type Localize=(ru:string,en:string)=>string;
 const equal=(a:FlPoint,b:FlPoint)=>a.x===b.x&&a.y===b.y;
-export function mountFrostPractice(body:HTMLElement,run:Run,F:Localize,exit:()=>void){
+export function mountFrostPractice(body:HTMLElement,run:Run,F:Localize,exit:()=>void,albumStatus:()=>AdventureWrite|null=()=>null){
  const wrap=document.createElement('section');wrap.className='frostPractice';wrap.tabIndex=0;
  wrap.innerHTML=`<style>
  .frostPractice{display:grid;gap:6px;max-width:550px;margin:auto;outline:none}
@@ -36,11 +38,11 @@ export function mountFrostPractice(body:HTMLElement,run:Run,F:Localize,exit:()=>
  const note=(sel:string,v:string)=>{const el=$(sel);if(el.textContent!==v)el.textContent=v;};
  function draw(){
   const s=run.snapshot();wrap.dataset.status=s.status;wrap.dataset.tick=String(s.tick);
-  note('[data-fp-help]',F('Отдельный бой: уровень до 8, оружие до 2, статы ограничены, без питомца. Два учебных зелья. Автоатаки рядом с боссом; уходи с опасных клеток. Без наград и сохранения.','Practice only: level up to 8, weapons up to 2, capped stats, no pet. Two training potions. Automatic attacks nearby; escape highlighted danger tiles. No rewards or saves.'));
+  note('[data-fp-help]',F('Отдельный бой: уровень до 8, оружие до 2, статы ограничены, без питомца. Два учебных зелья. Автоатаки рядом с боссом; уходи с опасных клеток. Памятная медаль за победу, без бонусов.','Practice only: level up to 8, weapons up to 2, capped stats, no pet. Two training potions. Automatic attacks nearby; escape highlighted danger tiles. Commemorative medal for victory, no power bonus.'));
   note('[data-fp-build]',F('Ур. ','Lv. ')+s.level+' · '+s.slots.map(id=>F(FL_WEAPONS[id].name,FL_WEAPONS[id].en)).join(' · '));
   note('[data-fp-hp]',F('Герой ','Hero ')+Math.ceil(s.hp)+'/'+s.maxHp);
   note('[data-fp-boss]',F('Дракон ','Dragon ')+Math.ceil(s.bossHp)+'/'+s.bossMax);
-  note('[data-fp-status]',s.status==='won'?F('Победа! Прогресс мира не изменён.','Victory! World progress unchanged.'):s.status==='lost'?F('Поражение. Прогресс мира не изменён.','Defeat. World progress unchanged.'):s.status==='time'?F('Время вышло.','Time expired.'):s.pending?F(s.pending.ru,s.pending.en)+' · '+(s.pending.interruptible?F('можно прервать','interruptible'):F('под защитой','armored')):F('Следи за клетками предупреждения','Watch the warning tiles'));
+  note('[data-fp-status]',(s.status==='won'?F('Победа! Прогресс мира не изменён.','Victory! World progress unchanged.'):s.status==='lost'?F('Поражение. Прогресс мира не изменён.','Defeat. World progress unchanged.'):s.status==='time'?F('Время вышло.','Time expired.'):s.pending?F(s.pending.ru,s.pending.en)+' · '+(s.pending.interruptible?F('можно прервать','interruptible'):F('под защитой','armored')):F('Следи за клетками предупреждения','Watch the warning tiles'))+(s.status==='won'?' · '+adventureWriteText(albumStatus(),F,'trial'):''));
   note('[data-fp-time]',F('Осталось: ','Remaining: ')+Math.ceil((FROST_PRACTICE_LIMIT-s.tick)*FROST_PRACTICE_TICK/1000)+'s');
   for(const t of tiles){t.el.dataset.warning=String(!!s.pending?.cells.some(p=>equal(p,t.p)));t.hero.hidden=!equal(t.p,s.hero);t.boss.hidden=!equal(t.p,s.boss);t.el.dataset.hero=String(!t.hero.hidden);t.el.dataset.boss=String(!t.boss.hidden);}
   board.setAttribute('aria-label',F('Арена Ледяного дракона','Ice Dragon arena'));

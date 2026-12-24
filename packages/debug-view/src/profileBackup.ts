@@ -21,7 +21,7 @@ import {GUILD_PATROL_KEY,readGuildPatrol,portableGuildPatrol,mergeGuildPatrol} f
 import {FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,parseDuelHistory,mergeDuelHistory} from './duelHistory';
 import {FRIEND_CHALLENGE_KEY,readChallengeRecords,recordChallenge} from './friendChallenge';
 import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './storyReplayRecords';
-import {FL_ADVENTURE_LEDGER_KEY,FL_CARAVAN_MEDALS,caravanMedals,parseAdventureLedger,type AdventureLedger,type CaravanMedal} from '../../core/src/forgottenAdventureLedger';
+import {FL_ADVENTURE_LEDGER_KEY,FL_CARAVAN_MEDALS,FL_TRIAL_MEDALS,caravanMedals,trialMedals,parseAdventureLedger,type AdventureLedger,type CaravanMedal,type TrialMedal} from '../../core/src/forgottenAdventureLedger';
 import {DF_STEALTH_ROUTES} from '../../core/src/forgottenDeadForestStealth';
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
@@ -157,7 +157,7 @@ const minMerge=(a:Record<string,number|undefined>,b:Record<string,number|undefin
 };
 /** Only cosmetic album records travel. No regional saves, XP, currency or
  * milestone proofs can enter this merge. Canonical order also lets equal/older
- * imports retain the exact bytes of a local v1 or v2 record. */
+ * imports retain the exact bytes of a local v1, v2 or v3 record. */
 function mergeAdventureAlbum(a:AdventureLedger,b:AdventureLedger):AdventureLedger{
   const stealth:AdventureLedger['stealth']={};
   for(const route of DF_STEALTH_ROUTES){
@@ -166,6 +166,9 @@ function mergeAdventureAlbum(a:AdventureLedger,b:AdventureLedger):AdventureLedge
   }
   const caravan:Partial<Record<CaravanMedal,true>>={},old=caravanMedals(a),src=caravanMedals(b);
   for(const id of FL_CARAVAN_MEDALS)if(old[id]||src[id])caravan[id]=true;
+  const trials:Partial<Record<TrialMedal,true>>={},oldTrials=trialMedals(a),srcTrials=trialMedals(b);
+  for(const id of FL_TRIAL_MEDALS)if(oldTrials[id]||srcTrials[id])trials[id]=true;
+  if(Object.keys(trials).length)return {v:3,stealth,caravan,trials};
   return Object.keys(caravan).length?{v:2,stealth,caravan}:{v:1,stealth};
 }
 export function planBackup(s:BackupStore,b:Backup):BackupPlan{

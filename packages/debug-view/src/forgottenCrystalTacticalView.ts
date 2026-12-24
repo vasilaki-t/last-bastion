@@ -1,3 +1,5 @@
+import {adventureWriteText} from './forgottenAdventureAlbum';
+import type {AdventureWrite} from '../../core/src/forgottenAdventureLedger';
 import {CRYSTAL_DEFENSE_BOUNDS as box,CRYSTAL_DEFENSE_TICK,type CrystalDefenseAction,type CrystalDefenseSnapshot,type createCrystalTacticalDefense} from '../../core/src/forgottenCrystalTacticalDefense';
 import {CRYSTAL_MINES_MAP as map,type CrystalMinesSpecies} from '../../core/src/forgottenCrystalMinesMap';
 import {CM_MOB_ART} from './forgottenCrystalRenderData';
@@ -8,7 +10,7 @@ type Run=NonNullable<ReturnType<typeof createCrystalTacticalDefense>>;
 type Fmt=(ru:string,en:string)=>string;
 const labels:Record<CrystalMinesSpecies,[string,string]>={crystalCrawler:['Кристальный ползун','Crystal crawler'],stoneBoar:['Каменный кабан','Stone boar'],prismWisp:['Призменный дух','Prism wisp'],oreBandit:['Рудный разбойник','Ore bandit'],geodeBeast:['Геодовый зверь','Geode beast'],shaftWarden:['Страж штольни','Shaft warden'],titanGuardian:['Страж титана','Titan guardian'],stoneTitan:['Каменный титан','Stone titan']};
 const equal=(a:FlPoint,b:FlPoint)=>a.x===b.x&&a.y===b.y;
-export function mountCrystalTacticalDefense(body:HTMLElement,run:Run,F:Fmt,exit:()=>void){
+export function mountCrystalTacticalDefense(body:HTMLElement,run:Run,F:Fmt,exit:()=>void,albumStatus:()=>AdventureWrite|null=()=>null){
  const wrap=document.createElement('section');wrap.className='crystalTactical';wrap.tabIndex=0;
  wrap.innerHTML=`<style>
  .crystalTactical{display:grid;gap:7px;max-width:630px;margin:auto;outline:none}
@@ -64,8 +66,8 @@ export function mountCrystalTacticalDefense(body:HTMLElement,run:Run,F:Fmt,exit:
   txt('[data-ct-phase]',F('Этап ','Phase ')+s.phase+'/3 · '+F('Врагов ','Threats ')+s.mobs.length);
   for(const o of s.objectives){const el=$('[data-ct-objective='+o.id+']');el.dataset.hp=String(o.hp);el.querySelector('span')!.textContent=targetName(o.id);el.querySelector('b')!.textContent=Math.ceil(o.hp)+'/'+o.max;el.querySelector<HTMLElement>('i')!.style.width=o.hp/o.max*100+'%';}
   txt('[data-ct-hero]',F('Герой ','Hero ')+Math.ceil(s.hp)+'/'+s.maxHp+' · '+F('Ур. ','Lv. ')+s.level+' · '+s.slots.map(id=>F(FL_WEAPONS[id].name,FL_WEAPONS[id].en)).join(' / '));
-  txt('[data-ct-help]',F('Защити оба объекта. Нажми цель или врага на карте; атаки автоматические. Учебные характеристики ограничены, без питомца, два зелья. Без наград и сохранения.','Defend both objectives. Tap a tile or enemy to route; attacks are automatic. Capped training stats, no pet, two potions. No rewards or saves.'));
-  txt('[data-ct-status]',s.status==='won'?F('Оба объекта спасены!','Both objectives survived!'):s.status==='lost'?F('Оборона потеряна. Мир не изменён.','Defense failed. World unchanged.'):s.status==='time'?F('Время вышло.','Time expired.'):F('Синяя цель B · золотая цель R','Blue target B · gold target R'));
+  txt('[data-ct-help]',F('Защити оба объекта. Нажми цель или врага на карте; атаки автоматические. Учебные характеристики ограничены, без питомца, два зелья. Памятная медаль за победу, без бонусов.','Defend both objectives. Tap a tile or enemy to route; attacks are automatic. Capped training stats, no pet, two potions. Commemorative medal for victory, no power bonus.'));
+  txt('[data-ct-status]',(s.status==='won'?F('Оба объекта спасены!','Both objectives survived!'):s.status==='lost'?F('Оборона потеряна. Мир не изменён.','Defense failed. World unchanged.'):s.status==='time'?F('Время вышло.','Time expired.'):F('Синяя цель B · золотая цель R','Blue target B · gold target R'))+(s.status==='won'?' · '+adventureWriteText(albumStatus(),F,'trial'):''));
   const incoming=s.incoming.slice().sort((a,b)=>a.inTicks-b.inTicks);txt('[data-ct-warning]',incoming.length?incoming.slice(0,3).map(q=>targetName(q.target)+' '+Math.ceil(q.inTicks*CRYSTAL_DEFENSE_TICK/1000)+F('с','s')).join(' · '):F('Новых врагов в этапе нет','No more enemies this phase'));
   const running=s.status==='playing';for(const id of ['bastion','relay'] as const){const b=$<HTMLButtonElement>('[data-ct-route='+id+']');b.textContent=F('К цели: ','Route: ')+targetName(id);b.disabled=!running;}
   for(const b of Array.from(wrap.querySelectorAll<HTMLButtonElement>('[data-ct-dir]'))){b.disabled=!running;b.setAttribute('aria-label',F(...({'0,-1':['Вверх','Up'],'0,1':['Вниз','Down'],'-1,0':['Влево','Left'],'1,0':['Вправо','Right']} as Record<string,[string,string]>)[b.dataset.ctDir!]!));}

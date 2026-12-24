@@ -80,4 +80,46 @@ describe('portable cosmetic adventure album only',()=>{
    seedWorld(racing);const rw=preserved(racing);expect(applyBackup(racing,planBackup(racing,b))).toBe('changed');
    expect(racing.getItem(PROFILE_KEY)).toBeNull();expect(racing.getItem(ALBUM)).toBe(concurrent);expect(preserved(racing)).toEqual(rw);
  });
+ it('merges v3 trial medals across v1/v2/v3 and never downgrades on older imports',()=>{
+   const s=new Mem();seedWorld(s);const world=preserved(s);
+   s.put(ALBUM,{v:1,stealth:{west:15}});
+   const first=backup({v:3,stealth:{west:30,center:12},caravan:{},trials:{'frost-dragon':true}})!;
+   expect(first).not.toBeNull();expect(applyBackup(s,planBackup(s,first))).toBe('ok');
+   expect(current(s)).toEqual({v:3,stealth:{west:15,center:12},caravan:{},trials:{'frost-dragon':true}});
+   const olderSchemaNewMedal=backup({v:2,stealth:{east:21,west:9},caravan:{'ore:aid':true}})!;
+   expect(applyBackup(s,planBackup(s,olderSchemaNewMedal))).toBe('ok');
+   expect(current(s)).toEqual({v:3,stealth:{west:9,center:12,east:21},caravan:{'ore:aid':true},trials:{'frost-dragon':true}});
+   const newer=backup({v:3,stealth:{center:20,east:11},caravan:{'refuge:return':true},trials:{'crystal-defense':true}})!;
+   expect(applyBackup(s,planBackup(s,newer))).toBe('ok');
+   const merged={v:3,stealth:{west:9,center:12,east:11},caravan:{'ore:aid':true,'refuge:return':true},trials:{'frost-dragon':true,'crystal-defense':true}};
+   expect(current(s)).toEqual(merged);
+   const raw=' { "v":3,"stealth":{"east":11,"center":12,"west":9},"trials":{"crystal-defense":true,"frost-dragon":true},"caravan":{"refuge:return":true,"ore:aid":true} } ';
+   s.m.set(ALBUM,raw);s.writes=[];
+   for(const old of [first,olderSchemaNewMedal,newer,backup({v:1,stealth:{west:9}})!]){
+     expect(planBackup(s,old).changes).toEqual([]);expect(applyBackup(s,planBackup(s,old))).toBe('ok');
+   }
+   expect(s.getItem(ALBUM)).toBe(raw);expect(s.writes).toEqual([]);expect(preserved(s)).toEqual(world);
+   const exported=exportBackup(s,4);expect(exported.skipped).toEqual([]);expect(exported.backup.sections[ALBUM]).toEqual(merged);
+   const fresh=new Mem();seedWorld(fresh);const fw=preserved(fresh);
+   expect(applyBackup(fresh,planBackup(fresh,readBackup(JSON.stringify(exported.backup))!))).toBe('ok');
+   expect(current(fresh)).toEqual(merged);expect(preserved(fresh)).toEqual(fw);
+ });
+ it('strictly rejects malformed v3 trial medals and skips corrupt local v3',()=>{
+   for(const bad of [
+     {v:3,stealth:{},caravan:{},trials:{}},
+     {v:3,stealth:{},caravan:{},trials:{'crystal-defense':false}},
+     {v:3,stealth:{},caravan:{},trials:{'frost-dragon':1}},
+     {v:3,stealth:{},caravan:{},trials:{'unknown-trial':true}},
+     {v:3,stealth:{},caravan:{'ore:aid':false},trials:{'frost-dragon':true}},
+     {v:3,stealth:{west:1000001},caravan:{},trials:{'frost-dragon':true}},
+     {v:3,stealth:{},trials:{'frost-dragon':true}},
+     {v:3,stealth:{},caravan:{},trials:{'frost-dragon':true},xp:123},
+     {v:2,stealth:{},caravan:{'ore:aid':true},trials:{'frost-dragon':true}}
+   ]){
+     expect(backup(bad)).toBeNull();const s=new Mem();s.put(ALBUM,bad);const raw=s.getItem(ALBUM);
+     expect(exportBackup(s,5).skipped).toEqual([ALBUM]);
+     const p=planBackup(s,backup({v:3,stealth:{},caravan:{},trials:{'crystal-defense':true}})!);
+     expect(p.skipped).toBe(1);expect(p.changes).toEqual([]);expect(s.getItem(ALBUM)).toBe(raw);expect(s.writes).toEqual([]);
+   }
+ });
 });

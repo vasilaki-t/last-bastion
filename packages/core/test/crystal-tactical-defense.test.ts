@@ -1,3 +1,4 @@
+import {recordTrialWin,parseAdventureLedger,FL_ADVENTURE_LEDGER_KEY} from '../src/forgottenAdventureLedger';
 import {expect,it,describe} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {createCrystalTacticalDefense,crystalDefenseAvailable,type CrystalDefenseAction} from '../src/forgottenCrystalTacticalDefense';
@@ -23,7 +24,7 @@ describe('private tactical Crystal relay defense',()=>{
  });
  it.each([0,1,2])('actual natural %i build: idle loses and active routing defends both with no mutation',i=>{
   const a=source(i);if(!a.local.contracts.active){const c=cmContractBoard(a.local,a.local.contracts)[0];if(c)expect(cmContractAccept(a.local,a.local.contracts,c.id)).toBe(true);}
-  const before=JSON.stringify(a),idle=createCrystalTacticalDefense(a.local,a.hero)!;
+  const before=JSON.stringify(a);let raw='{"v":2,"stealth":{"east":156},"caravan":{"ore:return":true}}',writes=0,calls=0;const originalRaw=raw,store={getItem:(k:string)=>k===FL_ADVENTURE_LEDGER_KEY?raw:null,setItem:(k:string,v:string)=>{expect(k).toBe(FL_ADVENTURE_LEDGER_KEY);raw=v;writes++;}},win=()=>{calls++;recordTrialWin(store,'crystal-defense',true);};const idle=createCrystalTacticalDefense(a.local,a.hero,win)!;
   let s=idle.snapshot();expect(s.objectives.map(o=>o.p)).toEqual([{x:24,y:17},{x:34,y:18}]);expect(s.walkable).toHaveLength(221);
   const real=flCmGrid(a.local);const grid={...real,walkable:(p:{x:number;y:number})=>s.walkable.some(q=>dist(p,q)===0)&&real.walkable(p)};
   expect(s.walkable.every(p=>real.walkable(p))).toBe(true);
@@ -33,7 +34,7 @@ describe('private tactical Crystal relay defense',()=>{
   expect(idle.step({kind:'potion'})).toEqual(s);expect(JSON.stringify(a)).toBe(before);
   const campRelay=createCrystalTacticalDefense(a.local,a.hero)!;s=campRelay.step({kind:'route',target:'relay'});while(s.status==='playing')s=campRelay.step();
   expect(s.status).toBe('lost');expect(s.objectives.find(o=>o.id==='bastion')!.hp).toBe(0);expect(s.objectives.find(o=>o.id==='relay')!.hp).toBeGreaterThan(0);expect(JSON.stringify(a)).toBe(before);
-  const run=createCrystalTacticalDefense(a.local,a.hero)!;s=run.snapshot();
+  expect(calls).toBe(0);expect(raw).toBe(originalRaw);const run=createCrystalTacticalDefense(a.local,a.hero,win)!;s=run.snapshot();
   const ids=new Set<string>(),phases=new Set<number>(),targets=new Set<string>();
   let commands=0;
   while(s.status==='playing'){
@@ -50,7 +51,7 @@ describe('private tactical Crystal relay defense',()=>{
   }
   expect(s.status).toBe('won');expect(s.objectives.every(o=>o.hp>0)).toBe(true);expect(s.hp).toBeGreaterThan(0);
   expect(ids.size).toBe(13);expect(phases.size).toBe(3);expect(targets.size).toBe(2);expect(commands).toBeGreaterThan(10);
-  expect(run.step({kind:'hold'})).toEqual(s);expect(JSON.stringify(a)).toBe(before);
+  expect(run.step({kind:'hold'})).toEqual(s);expect(calls).toBe(1);expect(writes).toBe(1);expect(JSON.parse(raw)).toEqual({v:3,stealth:{east:156},caravan:{'ore:return':true},trials:{'crystal-defense':true}});expect(parseAdventureLedger(raw).ok).toBe(true);expect(JSON.stringify(a)).toBe(before);
  });
  it('normal patrol is byte-identical after private training and abandonment',()=>{
   const a=source(2),b=structuredClone(a),run=createCrystalTacticalDefense(a.local,a.hero)!;
