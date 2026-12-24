@@ -1,0 +1,13 @@
+cb2b8c21678c7583837a8b3158c8abcd7181e2724d5a4b0156becc04526d9eef  candidate.html
+a55704c2938df880bab56e2d883eaf077f9db4945a1c85f1fdf7222f7fe2e124  integrated-natural-chaos-v3.json
+9cff4e46efce67ccbbb536a68cc0769674ad94ca338175d297be0730ccb01bfb  test-rebirth-world.py
+00145110abf6adc05bb7cccd3ab5c1ebfd87add501fcb0ff3d0bc4a5064b66ca  integrated320.log
+ab605c9102a1bd7fbae56b9f6fbc07c2358b198268cf530bf4b31750e7b6b59f  integrated1280.log
+5a17ba69ad045a7f48fe7de1004c9be9feb56f00f066f07cad921edfe0549b42  integrated-proof/rebirth213-1280-green-cycle1.png
+57f366c17455b65d2620e992254fbb9e53b80e1f8f41b9e149e90a4ccd668be8  integrated-proof/rebirth213-1280-preview.png
+f1a880882a429f3fa08877feaf9a05ebe7c7488ac2670c15767771c6ebbbd012  integrated-proof/rebirth213-320-green-cycle1.png
+07ae783b850d0bf1a3b71c48e9e329008d65324f2b595d539485f669ee39cebf  integrated-proof/rebirth213-320-preview.png
+320 actual new Green weapon and enemy damage factors observed
+320 ru PASS actual v3 preview/cancel bytes, export exactly, boon change invalidates acknowledgment, explicit confirmation v4 actual Green cycle1, six panels, play and resume/history/reload
+1280 actual new Green weapon and enemy damage factors observed
+1280 en PASS actual v3 preview/cancel bytes, export exactly, boon change invalidates acknowledgment, explicit confirmation v4 actual Green cycle1, six panels, play and resume/history/reload
