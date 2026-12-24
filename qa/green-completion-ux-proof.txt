@@ -1,0 +1,17 @@
+cf005acb1565dad460adcdc7bfc3cd0776934448b2fb4b2a3132d7e8332913ea  final-candidate.html
+3c0a8ec20aceffe5f074c0ea9dca77a6bdb0276365ea65678035fbcf8954aded  natural-green.json
+92955c467bfa07991eefb696f04b9f9e9ecc51319e38763690f1ce691fcc0185  work/packages/debug-view/src/forgottenLandsView.ts
+4b548ce1f9ddad2b97b0dce120685eeb6bf2fa8379452d00846e7a26d1dee339  test-green-ux-native.py
+aaf8916531d6afa657b9ca2a0df646169347c4c22c3fe597f5231a45e260d3d4  final1280.log
+1917d3539664391cd7f5f1d623117c3d192812bc0f55a79d06df8398108f4313  final320.log
+5e3d3a38417e0cb7f013d2673ba64457777f0a6c2fc5e6f2b870571e9d597504  final393.log
+5f5e20166c614bc10f89e31f5c6ff6b989a521fea5ebd62c0f0351c02962704c  final844.log
+7695eac67924b42d23642e2908e56e49592d40fb848fc4c024b674d8352c11cf  proof/green218-1280-800-warning.png
+250aba7461a448d63aabf182317df09d493ed5d1cc51a256c40f75052e5b4f47  proof/green218-320-568-warning.png
+77be61701ffeb68d5c404bede22602a4746ae7c9f685ff53013e8d373b3aed01  proof/green218-393-852-warning.png
+f836b9c7a142377b620f76abb743870de63416ea6424b99d47c86d04fa57a2fb  proof/green218-844-390-warning.png
+320 568 ru-RU PASS actual next region CTA/side contract, warning and active raid, six panels without clip or horizontal overflow
+393 852 ru-RU PASS actual next region CTA/side contract, warning and active raid, six panels without clip or horizontal overflow
+844 390 en-US PASS actual next region CTA/side contract, warning and active raid, six panels without clip or horizontal overflow
+1280 800 en-US PASS actual next region CTA/side contract, warning and active raid, six panels without clip or horizontal overflow
+Each viewport 3 actual world states, 58 button geometry/hit tests, six actual panels; total 232 measured button positions and 24 panels.
