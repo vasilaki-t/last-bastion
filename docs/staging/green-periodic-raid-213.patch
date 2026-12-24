@@ -1,0 +1,95 @@
+--- a/packages/core/src/forgottenLands.ts
++++ b/packages/core/src/forgottenLands.ts
+@@ -87,7 +87,8 @@
+ ];
+ export type FlMob={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;raid?:true;heroCredit?:true;windup?:{p:FlPoint;left:number}};
+ export const FL_BOSS_STRIKES:Partial<Record<FlMobKind,{windup:number;radius:number;recovery:number;scale:number;ru:string;en:string}>>={king:{windup:6,radius:1,recovery:2,scale:1.5,ru:"Рассекающий удар",en:"Heavy cleave"},hidden:{windup:5,radius:0,recovery:2,scale:1.35,ru:"Удар корнями",en:"Root strike"}};
+-export type FlState={v:1;rewardAttribution?:1;contracts:FlContractBook;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
++export type FlPeriodicRaid={dueAt:number;active:boolean};
++export type FlState={v:1;periodicRaid?:FlPeriodicRaid;rewardAttribution?:1;contracts:FlContractBook;tick:number;hero:FlPoint;hp:number;stats:Record<FlStat,number>;xp:number;gold:number;ore:number;wood:number;crystals:number;souls:number;shards:number;pots:number;weaponLevels:Record<FlWeaponId,number>;gear:FlGear[];abilityUnlocked:boolean;abilityCd:number;returnCd:number;dodgeCd:number;owned:FlWeaponId[];slots:(FlWeaponId|null)[];unlockedSlots:number;weaponCd:number[];mobs:FlMob[];kills:Record<FlMobKind,number>;quest:number;watchQuest:number;landmarks:FlLandmarkId[];claimed:FlObjectId[];breaks:FlObjectId[];nodes:Partial<Record<FlObjectId,number>>;bastionHp:number;bastionMax:number;defense:number;patrolRaids:number;raidActive:boolean;nextRaidAt:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;deaths:number;log:string[]};
+ export const FL_QUESTS=[
+  {name:'Опасные волки',en:'Dangerous wolves',npc:'elder',description:'Убей 3 волков и вернись к старейшине.',descEn:'Defeat 3 wolves and return to the elder.'},
+  {name:'Помощь кузнецу',en:'Smith supplies',npc:'smith',description:'Собери 3 руды и 2 древесины, вернись к кузнецу.',descEn:'Gather 3 ore and 2 wood and return to the smith.'},
+@@ -175,16 +176,45 @@
+  if(o.kind==='bastion'){s.hp=flMaxHp(s);return true;}
+  return false;
+ }
+-export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||!automatic&&flDistance(s.hero,FL_HOME)>4||(!s.completed&&(s.quest!==5||s.defense>=3))||s.completed&&automatic)return false;s.raidActive=true;s.nextRaidAt=0;
+- const offsets=[{x:2,y:17},{x:45,y:17},{x:24,y:2},{x:24,y:31}];
++/** An optional post-story raid clock: only actual Green combat ticks advance it. */
++export const FL_PERIODIC_RAID_INTERVAL=900,FL_PERIODIC_RAID_WARNING=300;
++const FL_RAID_OFFSETS=[{x:2,y:17},{x:45,y:17},{x:24,y:2},{x:24,y:31}];
++const periodicKind=(i:number):FlMobKind=>i%3===2?'brute':'raider';
++const periodicId=(i:number)=>'periodicRaid'+i;
++export function flPeriodicRaidStatus(s:FlState):{phase:'disabled'|'waiting'|'warning'|'active';remaining:number}{
++ const c=s.periodicRaid;if(!c)return {phase:'disabled',remaining:0};
++ if(c.active)return {phase:'active',remaining:0};
++ const remaining=Math.max(0,c.dueAt-s.tick);return {phase:remaining<=FL_PERIODIC_RAID_WARNING?'warning':'waiting',remaining};
++}
++export function flSetPeriodicRaids(s:FlState,enabled:boolean){
++ if(typeof enabled!=='boolean'||!s.completed||s.raidActive||!near(s,'bastion')||s.tick>1e9-FL_PERIODIC_RAID_INTERVAL)return false;
++ if(enabled){if(!s.periodicRaid)s.periodicRaid={dueAt:s.tick+FL_PERIODIC_RAID_INTERVAL,active:false};}
++ else delete s.periodicRaid;return true;
++}
++function flAdvancePeriodicRaid(s:FlState){
++ const c=s.periodicRaid;if(!s.completed||!c||c.active)return;
++ if(s.tick===c.dueAt-FL_PERIODIC_RAID_WARNING)msg(s,'periodicWarning');
++ if(s.tick<c.dueAt||s.raidActive)return;
++ c.active=true;s.raidActive=true;s.nextRaidAt=0;
++ for(let i=0;i<6;i++)s.mobs.push(newMob(periodicId(i),periodicKind(i),FL_RAID_OFFSETS[i%4],true));
++ msg(s,'periodicStart');
++}
++function flFinishPeriodicRaid(s:FlState,success:boolean){
++ const c=s.periodicRaid;if(!c?.active)return false;
++ if(s.tick>1e9-FL_PERIODIC_RAID_INTERVAL)delete s.periodicRaid;
++ else s.periodicRaid={dueAt:s.tick+FL_PERIODIC_RAID_INTERVAL,active:false};
++ msg(s,success?'periodicWon':'periodicLost');return true;
++}
++export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||s.periodicRaid&&flPeriodicRaidStatus(s).phase==='warning'||!automatic&&flDistance(s.hero,FL_HOME)>4||(!s.completed&&(s.quest!==5||s.defense>=3))||s.completed&&automatic)return false;s.raidActive=true;s.nextRaidAt=0;
++ const offsets=FL_RAID_OFFSETS;
+  const n=s.completed?Math.min(15,9+s.patrolRaids):3+s.defense*2;for(let i=0;i<n;i++){const p=offsets[i%4];s.mobs.push(newMob('raid'+s.defense+'-'+i,i%3===2&&s.defense>0?'brute':'raider',p,true));}return true;
+ }
+ const standardKill:FlMobRewardPolicy={crystals:1,souls:1,shards:0};
+ export const FL_GREEN_KILL_REWARDS:Record<FlMobKind,FlMobRewardPolicy>={wolf:standardKill,boar:standardKill,sprite:standardKill,goblin:standardKill,raider:standardKill,brute:standardKill,rare:{crystals:4,souls:1,shards:0},guard:{crystals:8,souls:1,shards:1},hidden:{crystals:8,souls:4,shards:1},king:{crystals:8,souls:8,shards:1,unlockSlots:2}};
+-const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const d=FL_MOBS[m.kind],r=flResolveKillReward(d,FL_GREEN_KILL_REWARDS[m.kind],source==='hero'||m.heroCredit===true);m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=r.xp;s.gold+=r.gold;s.crystals+=r.crystals;s.souls+=r.souls;s.shards+=r.shards;if(r.stat!==null){s.stats[r.stat]++;if(r.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}if(r.unlockSlots!==undefined){s.unlockedSlots=Math.max(s.unlockedSlots,r.unlockSlots);msg(s,'slot:'+r.unlockSlots);}msg(s,'kill:'+m.kind);};
++const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const d=FL_MOBS[m.kind],r=flResolveKillReward(d,FL_GREEN_KILL_REWARDS[m.kind],source==='hero'||m.heroCredit===true);m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;if(m.raid&&s.periodicRaid?.active)return;s.kills[m.kind]++;s.xp+=r.xp;s.gold+=r.gold;s.crystals+=r.crystals;s.souls+=r.souls;s.shards+=r.shards;if(r.stat!==null){s.stats[r.stat]++;if(r.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}if(r.unlockSlots!==undefined){s.unlockedSlots=Math.max(s.unlockedSlots,r.unlockSlots);msg(s,'slot:'+r.unlockSlots);}msg(s,'kill:'+m.kind);};
+ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,lifestealUnlocked=false,cycle='0'){
+  const scale=flRebirthCombatFactors(cycle);
+- s.tick++;s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
++ s.tick++;flAdvancePeriodicRaid(s);s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
+  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
+  let weaponDamage=0;const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
+  for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,w.range));if(!m)continue;
+@@ -207,14 +237,15 @@
+  if(s.hp<=0){s.deaths++;s.hero={...FL_HOME};s.hp=max;s.gold=Math.floor(s.gold*.9);msg(s,'death');}
+  if(s.tick%3===0)s.hp=Math.min(lifestealUnlocked?flMaxHp(s):max,s.hp+flEffective(s,'regen')*.35+(flDistance(s.hero,FL_HOME)<=3?3:0));
+  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&s.gold>=40){s.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
+- if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;s.nextRaidAt=s.completed?0:s.tick+100;s.gold=Math.floor(s.gold*.9);msg(s,'raidLost');}
+- if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);if(s.completed){s.patrolRaids++;s.nextRaidAt=0;s.gold+=85+Math.min(15,s.patrolRaids)*5;msg(s,'patrol:'+s.patrolRaids);}else{s.defense++;s.nextRaidAt=s.defense<3?s.tick+150:0;s.gold+=50+s.defense*25;msg(s,'raid:'+s.defense);}}
++ if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;s.nextRaidAt=s.completed?0:s.tick+100;s.gold=Math.floor(s.gold*.9);if(!flFinishPeriodicRaid(s,false))msg(s,'raidLost');}
++ if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);if(flFinishPeriodicRaid(s,true)){s.nextRaidAt=0;}else if(s.completed){s.patrolRaids++;s.nextRaidAt=0;s.gold+=85+Math.min(15,s.patrolRaids)*5;msg(s,'patrol:'+s.patrolRaids);}else{s.defense++;s.nextRaidAt=s.defense<3?s.tick+150:0;s.gold+=50+s.defense*25;msg(s,'raid:'+s.defense);}}
++ if(s.periodicRaid&&!s.periodicRaid.active&&!s.raidActive&&s.periodicRaid.dueAt<s.tick)s.periodicRaid.dueAt=s.tick;
+  flVisitLandmarks(s);
+ }
+ export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
+ export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
+ export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
+-export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);return true;}
++export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);if(s.periodicRaid?.active&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.nextRaidAt=0;flFinishPeriodicRaid(s,true);}return true;}
+ export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(!near(s,'bastion'))return false;
+  if(key==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}
+  const level=s.fort[key],cost=55+level*30;if(level>=3||s.gold<cost||s.wood<1)return false;s.gold-=cost;s.wood--;s.fort[key]++;
+@@ -258,6 +289,13 @@
+   if(s.completed&&EAST_SPAWNS.every(m=>!s.mobs.some(x=>x.id===m.id))){if(s.hero.x>=47||s.claimed?.includes('eastCache')||s.nodes?.eastOre!==undefined||s.nodes?.eastWood!==undefined)return null;openEastwood(s);}
+   if(EAST_SPAWNS.some(m=>s.completed?!s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0):s.mobs.some(x=>x.id===m.id))||s.mobs.length>42||!s.completed&&s.mobs.some(m=>m.p.x>=47||m.home.x>=47))return null;
+   if(!MOB_SPAWNS.every(m=>s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0))||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0))return null;
++  const periodic=s.periodicRaid,periodicMobs=s.mobs.filter(m=>m.id.startsWith('periodicRaid'));
++  if(periodic!==undefined){
++   if(!s.completed||!periodic||typeof periodic!=='object'||Object.keys(periodic).length!==2||!integer(periodic.dueAt,1)||typeof periodic.active!=='boolean'||periodic.dueAt>s.tick+FL_PERIODIC_RAID_INTERVAL)return null;
++   if(periodic.active){if(!s.raidActive||periodic.dueAt>s.tick||s.nextRaidAt!==0||periodicMobs.length!==6||s.mobs.filter(m=>m.raid).length!==6)return null;
++    for(let i=0;i<6;i++){const m=periodicMobs.find(m=>m.id===periodicId(i));if(!m||m.kind!==periodicKind(i)||m.raid!==true||m.respawnAt!==0||flDistance(m.home,FL_RAID_OFFSETS[i%4])!==0)return null;}
++   }else if(periodicMobs.length||periodic.dueAt<=s.tick&&!s.raidActive&&periodic.dueAt!==s.tick)return null;
++  }else if(periodicMobs.length)return null;
+   if(!Array.isArray(s.claimed)||!s.claimed.every(id=>['chest','hiddenChest','prisoner','relic','secretGate','portal','ruinCamp','eastCache'].includes(id))||!Array.isArray(s.breaks)||!s.breaks.every(id=>id==='crate1'||id==='crate2')||!s.nodes||typeof s.nodes!=='object'||!Object.values(s.nodes).every(v=>integer(v))||!Array.isArray(s.log)||s.log.length>8||!s.log.every(v=>typeof v==='string'&&v.length<80))return null;
+   if(!s.completed&&(s.claimed.includes('eastCache')||s.nodes.eastOre!==undefined||s.nodes.eastWood!==undefined))return null;
+   if(!Array.isArray(s.landmarks)||s.landmarks.length>FL_LANDMARKS.length||new Set(s.landmarks).size!==s.landmarks.length||!s.landmarks.every(id=>FL_LANDMARKS.some(l=>l.id===id)&&flLandmarkAvailable(s,id)))return null;
