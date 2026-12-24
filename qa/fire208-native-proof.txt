@@ -1,0 +1,18 @@
+e627d8b65dd288281433beeadadc2ed5beeb0fefa714256bbadd7ea8e42c3c43  320.log
+59e22a598f3d9f3e328748033c076c45439138579b1b8113836d3d8c07cf899b  844.log
+6828bc890ca628e3e78dcaa837c1fcf26953fbefcde3ca7c28a381997bb42a55  fire208-320-complete.png
+83e45a750f94c2ff6e6ada141f11d06c0cca7a318f168d6e96e2cd7607db4896  fire208-844-complete.png
+320 stage 1 hp 398 goal Осмотри: Пепельный лагерь
+320 stage 2 hp 437 goal Осмотри: Лавовая переправа · Искры 0/3
+320 vault complete
+320 stage 3 hp 445 goal Осмотри: Древняя кузня
+320 stage 4 hp 453 goal Открой: Врата демона
+320 stage 5 hp 466 goal Легендарная награда получена · исследуй земли
+320 PASS real portal + guide + vault + Demon + Mantle + four slots/no5th + patrol + Frost return
+844 stage 1 hp 390 goal Inspect: Ash camp
+844 stage 2 hp 437 goal Inspect: Magma crossing · Sparks 0/3
+844 vault complete
+844 stage 3 hp 445 goal Inspect: Infernal forge
+844 stage 4 hp 453 goal Open: Demon gate
+844 stage 5 hp 464 goal Legendary reward earned · explore the lands
+844 PASS real portal + guide + vault + Demon + Mantle + four slots/no5th + patrol + Frost return
