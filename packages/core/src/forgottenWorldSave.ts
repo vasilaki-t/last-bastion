@@ -1,4 +1,4 @@
-import {FL_HOME,FL_REGIONS,flDistance,readForgottenLands,serializeForgottenLands,type FlState} from './forgottenLands';
+import {FL_HOME,FL_REGIONS,flDistance,readForgottenLands,readForgottenGreenForWorld,serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
 
 /**
  * Inactive migration seam for the multi-region world; not used by current runtime.
@@ -15,7 +15,13 @@ export type FlWorldGreenSave={v:2;activeRegion:'green';hero:FlWorldHero;regions:
 
 /** The existing v1 reader performs all migrations and validation first. */
 export function flMigrateGreenSave(raw:string|null):FlWorldGreenSave|null{
- const state=readForgottenLands(raw);
+ return splitGreenState(readForgottenLands(raw));
+}
+/** Inactive future-world save seam; only canonical regional milestone policy may call it. */
+export function flMigrateGreenForWorld(raw:string|null,milestones:FlHeroMilestones):FlWorldGreenSave|null{
+ return splitGreenState(readForgottenGreenForWorld(raw,milestones));
+}
+function splitGreenState(state:FlState|null):FlWorldGreenSave|null{
  if(!state)return null;
  const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,deaths,...green}=state;
  return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,deaths},regions:{green}};
@@ -25,13 +31,20 @@ const hasKeys=(obj:Record<string,unknown>,keys:readonly string[])=>Object.keys(o
 
 /** Verify current Green-only envelope. Do not accept an unimplemented region or future hero upgrades yet. */
 export function flReadGreenWorldSave(raw:string|null):FlWorldGreenSave|null{
+ return readGreenEnvelope(raw);
+}
+export function flReadGreenWorldSaveForWorld(raw:string|null,milestones:FlHeroMilestones):FlWorldGreenSave|null{
+ return readGreenEnvelope(raw,milestones);
+}
+function readGreenEnvelope(raw:string|null,milestones?:FlHeroMilestones):FlWorldGreenSave|null{
  if(!raw||raw.length>151000)return null;
  try{
   const world:unknown=JSON.parse(raw);
   if(!record(world)||!hasKeys(world,['v','activeRegion','hero','regions'])||world.v!==2||world.activeRegion!=='green'||!record(world.hero)||!hasKeys(world.hero,FL_WORLD_HERO_KEYS)||!record(world.regions)||!hasKeys(world.regions,['green'])||!record(world.regions.green))return null;
   const zone=world.regions.green;
   if(Object.hasOwn(zone,'v')||FL_WORLD_HERO_KEYS.some(key=>Object.hasOwn(zone,key)))return null;
-  return flMigrateGreenSave(JSON.stringify({v:1,...zone,...world.hero}));
+  const joined=JSON.stringify({v:1,...zone,...world.hero});
+  return milestones?flMigrateGreenForWorld(joined,milestones):flMigrateGreenSave(joined);
  }catch{return null;}
 }
 
@@ -40,6 +53,10 @@ export function flRestoreGreenState(world:FlWorldGreenSave):FlState|null{
  // When those features are unlocked in later regions, the region-local validator
  // must be separated from the shared hero validator before reusing this adapter.
  return readForgottenLands(JSON.stringify({v:1,...world.regions.green,...world.hero}));
+}
+
+export function flRestoreGreenStateForWorld(world:FlWorldGreenSave,milestones:FlHeroMilestones):FlState|null{
+ return readForgottenGreenForWorld(JSON.stringify({v:1,...world.regions.green,...world.hero}),milestones);
 }
 
 export function flCanLeaveGreen(s:FlState):'ready'|'unfinished'|'raid'|'bastion'{

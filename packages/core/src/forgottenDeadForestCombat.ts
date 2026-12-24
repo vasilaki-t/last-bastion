@@ -3,7 +3,7 @@ import {newDfContractBook,dfContractValidate,dfContractPreserves,type DfContract
 import {DEAD_FOREST_MAP,type DeadForestSpecies,type DeadForestGate,type DeadForestObjectId} from './forgottenDeadForestMap';
 import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
 import {flGridDistance as dist,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
-import {flWeaponPhase,flEnemyPlan,flHeroAbility} from './forgottenCombatRules';
+import {flWeaponPhase,flEnemyPlan,flHeroAbility,flWeaponCooldownTicks} from './forgottenCombatRules';
 import {flDfMissionMobAllowed,flDfMissionValid,flDfApplyMission,flDfIsMissionId,flDfMissionPreserved,flDfMissionPlan} from './forgottenDeadForestMissions';
 import type {FlWorldHero} from './forgottenWorldSave';
 import {flPetUnlock,flPetValid,flPetTick,flPetWard,flPetPotionRequest,flPetPotionResult,type FlPet} from './forgottenPetEquipment';
@@ -131,7 +131,7 @@ export function flDeadForestPreservesProgress(a:FlDeadForestCombatSnapshot,b:FlD
 export const FL_DF_COMBAT_ADAPTER={ready:map.ready,create:flCreateDeadForest,read:flReadDeadForest,leaveStatus:flDeadForestLeaveStatus,preservesProgress:flDeadForestPreservesProgress,entClaimed:(s:FlDeadForestCombatSnapshot)=>s.completed&&s.stage===5&&s.kills.ancientEnt===1};
 
 const dfNear=(s:FlDeadForestCombatSnapshot,id:DeadForestObjectId,range=1)=>{const o=map.objects.find(o=>o.id===id);return !!o&&dist(s.hero,o.p)<=range;};
-export function flDfEquip(h:FlDfHero,slot:number,id:FlWeaponId|null){if(!Number.isInteger(slot)||slot<0||slot>=h.unlockedSlots||id===null&&slot===0||id!==null&&(!h.owned.includes(id)||h.slots.some((x,i)=>x===id&&i!==slot)))return false;h.slots[slot]=id;h.weaponCd[slot]=Math.max(h.weaponCd[slot],1);return true;}
+export function flDfEquip(h:FlDfHero,slot:number,id:FlWeaponId|null){if(!Number.isInteger(slot)||slot<0||slot>=h.unlockedSlots||id===null&&slot===0||id!==null&&(!h.owned.includes(id)||h.slots.some((x,i)=>x===id&&i!==slot)))return false;const floor=h.unlockedSlots>=3&&id!==null&&h.slots[slot]!==id?flWeaponCooldownTicks(FL_WEAPONS[id].interval,flEffective(h,'attackSpeed')):1;h.slots[slot]=id;h.weaponCd[slot]=Math.max(h.weaponCd[slot],floor);return true;}
 export function flDfBuy(s:FlDeadForestCombatSnapshot,h:FlDfHero,id:FlWeaponId|FlGear|'potion'|'repair'){
  if(!dfNear(s,dfId('merchant'),2))return false;
  if(id==='potion'){if(h.gold<18||h.pots>=9)return false;h.gold-=18;h.pots++;return true;}

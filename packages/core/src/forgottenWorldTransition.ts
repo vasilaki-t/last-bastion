@@ -74,7 +74,7 @@ export function flRestoreWorldGreen<D extends object>(world:FlWorldV2<D>):FlStat
  return flRestoreGreenState({v:2,activeRegion:'green',hero,regions:{green:world.regions.green}});
 }
 const retained=<T>(before:readonly T[],after:readonly T[])=>before.every(x=>after.includes(x));
-function heroPreserved(a:FlTravellingHero,b:FlTravellingHero){
+export function flWorldHeroPreserved(a:FlTravellingHero,b:FlTravellingHero){
  return (!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
 }
 function greenContractsPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
@@ -83,14 +83,14 @@ function greenContractsPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
  const old=a.contracts.active?.id===next.id?a.contracts.active:null;
  return next.startPatrol>=(old?.startPatrol??a.patrolRaids)&&Object.entries(next.startKills).every(([key,value])=>value>=(old?.startKills[key as keyof typeof next.startKills]??a.kills[key as keyof typeof a.kills]));
 }
-function greenPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
+export function flWorldGreenPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
  return b.tick>=a.tick&&b.quest>=a.quest&&b.watchQuest>=a.watchQuest&&b.defense>=a.defense&&b.patrolRaids>=a.patrolRaids&&(!a.completed||b.completed)&&retained(a.claimed,b.claimed)&&retained(a.breaks,b.breaks)&&retained(a.landmarks,b.landmarks)&&greenContractsPreserved(a,b)&&Object.entries(a.kills).every(([key,value])=>b.kills[key as keyof typeof b.kills]>=value)&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);
 }
 const invalid=<D extends object>():FlWorldCandidate<D>=>({ok:false,reason:'invalid'});
 function copyCapture<D extends object>(world:FlWorldV2<D>,capture:FlActiveCapture<D>,adapter:FlDeadForestSaveAdapter<D>):FlWorldV2<D>|null{
  if(capture.region!==world.activeRegion)return null;
  if(capture.region==='green'){
-  const g=flMigrateGreenSave(serializeForgottenLands(capture.state));const pet=capture.pet===undefined?world.hero.pet:capture.pet;if(!flPetValid(pet,!!world.regions.deadforest&&adapter.entClaimed?.(world.regions.deadforest)===true)||!g||!heroPreserved(world.hero,{...g.hero,pet})||!greenPreserved(world.regions.green,g.regions.green))return null;
+  const g=flMigrateGreenSave(serializeForgottenLands(capture.state));const pet=capture.pet===undefined?world.hero.pet:capture.pet;if(!flPetValid(pet,!!world.regions.deadforest&&adapter.entClaimed?.(world.regions.deadforest)===true)||!g||!flWorldHeroPreserved(world.hero,{...g.hero,pet})||!flWorldGreenPreserved(world.regions.green,g.regions.green))return null;
   return {...world,hero:{...g.hero,pet},regions:{...world.regions,green:g.regions.green}};
  }
  if(!adapter.ready||!localOnly(capture.local))return null;
@@ -99,7 +99,7 @@ function copyCapture<D extends object>(world:FlWorldV2<D>,capture:FlActiveCaptur
  // Validate shared hero against Green milestone; only two slots and locked lifesteal
  // are legal in the first two regions. For Crystal and beyond extract a standalone
  // shared hero validator from the existing Green-only reader before any unlock.
- const g=greenCheck(capture.hero,world.regions.green);if(!g||!heroPreserved(world.hero,{...g.hero,pet:capture.hero.pet}))return null;
+ const g=greenCheck(capture.hero,world.regions.green);if(!g||!flWorldHeroPreserved(world.hero,{...g.hero,pet:capture.hero.pet}))return null;
  return {...world,hero:{...g.hero,pet:capture.hero.pet},regions:{...world.regions,deadforest:local}};
 }
 

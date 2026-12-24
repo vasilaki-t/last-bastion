@@ -2,8 +2,11 @@ import {flWeaponDisplay,flGearDisplay} from './forgottenGearDisplay';
 import {createDeadForestView} from './forgottenDeadForestView';
 import {setAudioRegionQuiet} from './sfx';
 import {FL_DF_COMBAT_ADAPTER,type FlDeadForestCombatSnapshot,type FlDfHero} from '../../core/src/forgottenDeadForestCombat';
-import {flOpenWorldStorage,flCommitWorldStorage,flWorldGreenTravelSession,type FlWorldStorageSession} from '../../core/src/forgottenWorldStorage';
-import {flRestoreWorldGreen} from '../../core/src/forgottenWorldTransition';
+import {flOpenCrystalStorage,flCommitCrystalStorage,flCrystalGreenTravelSession} from '../../core/src/forgottenCrystalStorage';
+import {flRestoreCrystalWorldGreen,type FlCrystalWorld} from '../../core/src/forgottenCrystalWorld';
+import {type FlStorageSession} from '../../core/src/forgottenWorldStorage';
+import {FL_CM_COMBAT_ADAPTER,type FlCrystalMinesCombatSnapshot,type FlCmHero} from '../../core/src/forgottenCrystalMinesCombat';
+import {createCrystalMinesView} from './forgottenCrystalMinesView';
 import {FORGOTTEN_WORLD_SAVE_KEY,flCanLeaveGreen} from '../../core/src/forgottenWorldSave';
 import {flPetTick,flPetWard,flPetPotionRequest,flPetPotionResult,FL_PET_GEAR,flPetEquip,flPetUpgrade,type FlPetGear,type FlPet} from '../../core/src/forgottenPetEquipment';
 import {ForgottenMobMotion} from './forgottenMobMotion';
@@ -21,8 +24,8 @@ type Panel='contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'';
 const TICK=135;
 const palette={grass:'#5c7e3e',road:'#b2996b',water:'#287da0',rock:'#858a78',ruin:'#827563',forest:'#456c35',bridge:'#9d7946',cliff:'#74776d'};
 export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,F:(ru:string,en:string)=>string){
- const adapter=FL_DF_COMBAT_ADAPTER;
- let worldSession:FlWorldStorageSession<FlDeadForestCombatSnapshot>|null=null,pet:FlPet|null=null,releaseLock:(()=>void)|null=null,launching=false;
+ const adapter=FL_DF_COMBAT_ADAPTER,cmAdapter=FL_CM_COMBAT_ADAPTER;
+ let worldSession:FlStorageSession<FlCrystalWorld<FlDeadForestCombatSnapshot,FlCrystalMinesCombatSnapshot>>|null=null,pet:FlPet|null=null,releaseLock:(()=>void)|null=null,launching=false;
  let lastSaved:string|null=null,saveBlocked=false,saveConflict=false;const backupKey=FORGOTTEN_SAVE_KEY+'_backup';
  let shownLandmarks=0,trackWatch=false,trackContract=false,holding=false,holdTarget:string|null=null,cameraZoom=1,lastDir={x:1,y:0},manualNext=0;
  const keys=new Set<string>();let fieldJoy:{id:number;x:number;y:number;cx:number;cy:number;far:boolean;eligible:boolean;capture:Intent|null;t0:number}|null=null;
@@ -121,17 +124,23 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  let toastTime=0;
  function toast(text:string){el('flToast').textContent=text;toastTime=performance.now()+2300;}
  function isV2(){return !!worldSession&&(worldSession.source==='v2-primary'||worldSession.source==='v2-backup');}
- function commitDf(s:FlDeadForestCombatSnapshot,h:FlDfHero){if(!worldSession)return false;const result=flCommitWorldStorage(localStorage,worldSession,worldSession.world.revision,{region:'deadforest',local:s,hero:h},adapter);if(!result.ok){if(result.retrySession)worldSession=result.retrySession;return false;}worldSession=result.session;return true;}
+ function commitDf(s:FlDeadForestCombatSnapshot,h:FlDfHero){if(!worldSession)return false;const result=flCommitCrystalStorage(localStorage,worldSession,worldSession.world.revision,{region:'deadforest',local:s,hero:h},adapter,cmAdapter);if(!result.ok){if(result.retrySession)worldSession=result.retrySession;return false;}worldSession=result.session;return true;}
  function save(){if(!state||saveBlocked)return false;try{
-  if(isV2()&&worldSession){const result=flCommitWorldStorage(localStorage,worldSession,worldSession.world.revision,{region:'green',state,pet},adapter);if(!result.ok){if(result.retrySession)worldSession=result.retrySession;saveBlocked=saveConflict=result.reason==='conflict';storageError=true;return false;}worldSession=result.session;storageError=false;return true;}
+  if(isV2()&&worldSession){const result=flCommitCrystalStorage(localStorage,worldSession,worldSession.world.revision,{region:'green',state,pet},adapter,cmAdapter);if(!result.ok){if(result.retrySession)worldSession=result.retrySession;saveBlocked=saveConflict=result.reason==='conflict';storageError=true;return false;}worldSession=result.session;storageError=false;return true;}
   if(localStorage.getItem(FORGOTTEN_WORLD_SAVE_KEY)!==null||localStorage.getItem(FORGOTTEN_WORLD_SAVE_KEY+'_backup')!==null){saveBlocked=saveConflict=true;return false;}const current=localStorage.getItem(FORGOTTEN_SAVE_KEY);if(current!==lastSaved){saveBlocked=saveConflict=true;return false;}const next=serializeForgottenLands(state);if(current&&readForgottenLands(current))localStorage.setItem(backupKey,current);localStorage.setItem(FORGOTTEN_SAVE_KEY,next);lastSaved=next;storageError=false;return true;}catch{storageError=true;return false;}}
  function load(){lastSaved=null;saveBlocked=saveConflict=false;storageError=false;let raw:string|null=null;try{raw=localStorage.getItem(FORGOTTEN_SAVE_KEY);lastSaved=raw;const current=readForgottenLands(raw);if(current)return current;if(raw){const backup=readForgottenLands(localStorage.getItem(backupKey));if(backup){toast(F('Восстановлена резервная копия сохранения.','Recovered backup save.'));return backup;}saveBlocked=storageError=true;}}catch{storageError=true;}return newForgottenLands();}
- const df=createDeadForestView(root,style.textContent!,F,{save:commitDf,leave:(local,hero)=>{
-  if(!worldSession)return false;const r=flCommitWorldStorage(localStorage,worldSession,worldSession.world.revision,{region:'deadforest',local,hero},adapter,'green');if(!r.ok){if(r.retrySession)worldSession=r.retrySession;return false;}worldSession=r.session;const restored=flRestoreWorldGreen(r.session.world);if(!restored)return false;pet=r.session.world.hero.pet;startGreen(restored);return true;
+ const df=createDeadForestView(root,style.textContent!,F,{save:commitDf,leave:(local,hero,destination='green')=>{
+  if(!commitDf(local,hero)||!worldSession)return false;const r=flCommitCrystalStorage(localStorage,worldSession,worldSession.world.revision,{region:'deadforest',local,hero},adapter,cmAdapter,destination);if(!r.ok){if(r.retrySession)worldSession=r.retrySession;return false;}worldSession=r.session;
+  if(destination==='crystal'){const w=r.session.world;if(!w.regions.crystal)return false;cm.start(structuredClone(w.regions.crystal),structuredClone(w.hero));return true;}
+  const restored=flRestoreCrystalWorldGreen(r.session.world,adapter,cmAdapter);if(!restored)return false;pet=r.session.world.hero.pet;startGreen(restored);return true;
  },close:(local,hero)=>{if(!commitDf(local,hero))return false;showMenu();return true;}});
+ function commitCm(s:FlCrystalMinesCombatSnapshot,h:FlCmHero){if(!worldSession)return false;const result=flCommitCrystalStorage(localStorage,worldSession,worldSession.world.revision,{region:'crystal',local:s,hero:h},adapter,cmAdapter);if(!result.ok){if(result.retrySession)worldSession=result.retrySession;return false;}worldSession=result.session;return true;}
+ const cm=createCrystalMinesView(root,style.textContent!,F,{save:commitCm,leave:(local,hero)=>{
+  if(!worldSession)return false;const r=flCommitCrystalStorage(localStorage,worldSession,worldSession.world.revision,{region:'crystal',local,hero},adapter,cmAdapter,'deadforest');if(!r.ok){if(r.retrySession)worldSession=r.retrySession;return false;}worldSession=r.session;const w=r.session.world;if(!w.regions.deadforest)return false;df.start(structuredClone(w.regions.deadforest),structuredClone(w.hero));return true;
+ },close:(local,hero)=>{if(!commitCm(local,hero))return false;showMenu();return true;}});
  function travelDf(){if(!state||flCanLeaveGreen(state)!=='ready'){toast(F('Заверши главу и подойди к Бастиону.','Finish the chapter and approach Bastion.'));return;}if(!save())return;
-  const lease=flWorldGreenTravelSession(localStorage,adapter,worldSession,lastSaved);if(!lease){toast(F('Сохранение изменилось. Переход остановлен.','Save changed. Travel stopped.'));return;}
-  const r=flCommitWorldStorage(localStorage,lease,lease.world.revision,{region:'green',state,pet},adapter,'deadforest');if(!r.ok){if(r.retrySession)worldSession=r.retrySession;toast(F('Переход не выполнен: сохранение защищено.','Travel failed: save protected.'));return;}
+  const lease=flCrystalGreenTravelSession(localStorage,adapter,cmAdapter,worldSession,lastSaved);if(!lease){toast(F('Сохранение изменилось. Переход остановлен.','Save changed. Travel stopped.'));return;}
+  const r=flCommitCrystalStorage(localStorage,lease,lease.world.revision,{region:'green',state,pet},adapter,cmAdapter,'deadforest');if(!r.ok){if(r.retrySession)worldSession=r.retrySession;toast(F('Переход не выполнен: сохранение защищено.','Travel failed: save protected.'));return;}
   worldSession=r.session;const w=r.session.world;if(!w.regions.deadforest)return;stopGreen();df.start(JSON.parse(JSON.stringify(w.regions.deadforest)),JSON.parse(JSON.stringify(w.hero)));
  }
  const objectAvailable=(s:FlState,o:FlObject)=>(o.p.x<47||s.completed)&&(o.kind==='crate'?!s.breaks.includes(o.id):o.kind==='chest'?!s.claimed.includes(o.id)&&(o.id!=='hiddenChest'||s.breaks.includes('crate2'))&&(o.id!=='ruinCamp'||s.claimed.includes('secretGate')):o.kind==='ore'||o.kind==='wood'?(s.nodes[o.id]??0)<=s.tick:o.kind==='rescue'||o.kind==='relic'||o.id==='secretGate'?!s.claimed.includes(o.id):true);
@@ -485,16 +494,17 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  click('flBack',close);
  function startGreen(loaded:FlState){state=loaded;shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);mobMotion.clear();motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);}
 
- function launch(){setAudioRegionQuiet(true);worldSession=null;pet=null;const opened=flOpenWorldStorage(localStorage,adapter);
-  if(opened.ok&&(opened.session.source==='v2-primary'||opened.session.source==='v2-backup')){worldSession=opened.session;const w=worldSession.world;pet=w.hero.pet;home.inert=true;if(w.activeRegion==='deadforest'&&w.regions.deadforest){df.start(JSON.parse(JSON.stringify(w.regions.deadforest)),JSON.parse(JSON.stringify(w.hero)));return;}const restored=flRestoreWorldGreen(w);if(restored){startGreen(restored);return;}}
+ function launch(){setAudioRegionQuiet(true);worldSession=null;pet=null;const opened=flOpenCrystalStorage(localStorage,adapter,cmAdapter);
+  if(opened.ok&&(opened.session.source==='v2-primary'||opened.session.source==='v2-backup')){worldSession=opened.session;const w=worldSession.world;pet=w.hero.pet;home.inert=true;if(w.activeRegion==='crystal'&&w.regions.crystal){cm.start(structuredClone(w.regions.crystal),structuredClone(w.hero));return;}if(w.activeRegion==='deadforest'&&w.regions.deadforest){df.start(JSON.parse(JSON.stringify(w.regions.deadforest)),JSON.parse(JSON.stringify(w.hero)));return;}const restored=flRestoreCrystalWorldGreen(w,adapter,cmAdapter);if(restored){startGreen(restored);return;}}
   if(!opened.ok&&opened.reason==='invalid'&&(localStorage.getItem(FORGOTTEN_WORLD_SAVE_KEY)!==null||localStorage.getItem(FORGOTTEN_WORLD_SAVE_KEY+'_backup')!==null)){showMenu();button.title=F('Сохранение мира повреждено.','World save is invalid.');return;}
   startGreen(load());
  }
- button.onclick=()=>{if(active||df.active()||launching)return;launching=true;
+ button.onclick=()=>{if(active||df.active()||cm.active()||launching)return;launching=true;
   if(navigator.locks?.request){void navigator.locks.request('lb-forgotten-world-exclusive',{ifAvailable:true},async lock=>{launching=false;if(!lock){button.title=F('Игра уже открыта в другой вкладке.','Game is open in another tab.');const info=button.querySelector('small');if(info)info.textContent=button.title;return;}await new Promise<void>(resolve=>{releaseLock=resolve;try{launch();}catch{showMenu();}});}).catch(()=>{launching=false;});}
   else{launching=false;try{launch();}catch{showMenu();}}
  };
  window.addEventListener('pagehide',()=>{if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
  (globalThis as unknown as {__df:()=>unknown}).__df=()=>df.snapshot();
+ (globalThis as unknown as {__cm:()=>unknown}).__cm=()=>cm.snapshot();
 }

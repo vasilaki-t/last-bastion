@@ -196,3 +196,117 @@ it('real visits and three crossings seal, gated discovery, display checklist, no
  for(const l of FL_DF_LANDMARKS)for(const p of flDfPath(finished.s,l.p))flDfMove(finished.s,p);
  expect(finished.s.landmarks).toHaveLength(10);expect(flDfReturnActivities(finished.s).some(a=>a.id==='chronicle')).toBe(false);expect(flReadDeadForest(finished.s)).toEqual(finished.s);
 });
+
+import {FL_CM_COMBAT_ADAPTER,flReadCrystalMines,flCmPath,flCmMove,flCmStep,flCmPotion,flCmGrid,flCmInteractResource,flCmEquip,flCmBuy,type FlCrystalMinesCombatSnapshot,type FlCmHero} from '../src/forgottenCrystalMinesCombat';
+import {CRYSTAL_MINES_MAP as cmMap} from '../src/forgottenCrystalMinesMap';
+import {flCmMissionGoal} from '../src/forgottenCrystalMinesMissions';
+import {flReadCrystalWorld,flRestoreCrystalWorldGreen,flPrepareCrystalWorldCandidate} from '../src/forgottenCrystalWorld';
+import {flOpenCrystalStorage,flCommitCrystalStorage,flCrystalGreenTravelSession} from '../src/forgottenCrystalStorage';
+import {FORGOTTEN_SAVE_KEY,flEffective} from '../src/forgottenLands';
+import {flWeaponCooldownTicks} from '../src/forgottenCombatRules';
+import {flDfEquip} from '../src/forgottenDeadForestCombat';
+import {FORGOTTEN_WORLD_SAVE_KEY} from '../src/forgottenWorldSave';
+import {FL_WORLD_BACKUP_KEY,FL_LEGACY_BACKUP_KEY,flOpenWorldStorage} from '../src/forgottenWorldStorage';
+it('actual Green + Dead Forest + Crystal combat, atomic Titan keeper reward, storage retry and three-region revisit',()=>{
+ const green=naturalGreen();walk(green,FL_HOME,1);
+ const raw=serializeForgottenLands(green),oldBackup=serializeForgottenLands(newForgottenLands());
+ const bytes=new Map([[FORGOTTEN_SAVE_KEY,raw],[FL_LEGACY_BACKUP_KEY,oldBackup]]);
+ let fail=false;const store={getItem:(k:string)=>bytes.get(k)??null,setItem:(k:string,v:string)=>{if(fail&&k===FORGOTTEN_WORLD_SAVE_KEY)throw Error('quota');bytes.set(k,v);}};
+ const df=FL_DF_COMBAT_ADAPTER,cm=FL_CM_COMBAT_ADAPTER,lockedCm={...cm,ready:false};expect(cm.ready).toBe(true);
+ const start=flOpenCrystalStorage(store,df,cm);if(!start.ok)throw Error(start.reason);
+ expect(flCrystalGreenTravelSession(store,df,cm,null,raw)).toEqual(start.session);expect(flCrystalGreenTravelSession(store,df,cm,null,raw+' ')).toBeNull();
+ const migrate=flCommitCrystalStorage(store,start.session,0,{region:'green',state:green},df,cm,'deadforest');if(!migrate.ok)throw Error(migrate.reason);
+ let lease=migrate.session;
+ const {s:forest,h:hero}=route(flMigrateGreenSave(raw)!);
+ for(const p of flDfPath(forest,map.home,1)){expect(flDfMove(forest,p)).toBe(true);flDfStep(forest,hero);}
+ const capture={region:'deadforest' as const,local:forest,hero};
+ expect(flCommitCrystalStorage(store,lease,lease.world.revision,capture,df,lockedCm,'crystal')).toMatchObject({ok:false,reason:'candidate',candidateReason:'locked'});
+ const preEntry=lease.primaryRaw;
+ fail=true;const denied=flCommitCrystalStorage(store,lease,lease.world.revision,capture,df,cm,'crystal');
+ if(denied.ok||!denied.retrySession)throw Error('expected expansion retry');
+ expect(denied.retrySession.world).toEqual(lease.world);
+ expect(bytes.get(FORGOTTEN_WORLD_SAVE_KEY)).toBe(preEntry);
+ expect(flReadWorld(bytes.get(FL_WORLD_BACKUP_KEY)!,df)).toBeNull();
+ expect(flOpenWorldStorage(store,df).ok).toBe(true); // primary is still old
+ fail=false;lease=denied.retrySession;
+ const entry=flCommitCrystalStorage(store,lease,lease.world.revision,capture,df,cm,'crystal');if(!entry.ok)throw Error(entry.reason);
+ lease=entry.session;expect(lease.primaryRaw).toBe(lease.backupRaw);
+ expect(flOpenWorldStorage(store,df)).toEqual({ok:false,reason:'invalid'});
+ const ordinary=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'crystal',local:lease.world.regions.crystal!,hero:lease.world.hero},df,cm);
+ if(!ordinary.ok)throw Error(ordinary.reason);lease=ordinary.session;
+ const s=structuredClone(lease.world.regions.crystal!),h=structuredClone(lease.world.hero);
+ expect(h.unlockedSlots).toBe(2);expect(flCmEquip(h,2,'sword')).toBe(false);expect(flReadWorld(JSON.stringify(lease.world),df)).toBeNull();
+ const oldGreen=structuredClone(lease.world.regions.green),oldForest=structuredClone(lease.world.regions.deadforest!);
+ // Force a primary-only quota failure after the backup refresh, using real first mission progress.
+ const keeper=cmMap.objects.find(o=>o.id==='crystal:keeper')!;
+ for(const p of flCmPath(s,keeper.p,1)){expect(flCmMove(s,p)).toBe(true);flCmStep(s,h);}
+ expect(flCmInteractResource(s,h,'crystal:keeper')).toBe(true);expect(s.stage).toBe(1);
+ const oldPrimary=lease.primaryRaw;expect(lease.backupRaw).not.toBe(oldPrimary);
+ fail=true;const firstFailure=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'crystal',local:s,hero:h},df,cm);
+ expect(firstFailure).toMatchObject({ok:false,reason:'write'});if(firstFailure.ok||!firstFailure.retrySession)throw Error('missing retry lease');
+ expect(firstFailure.retrySession.world).toEqual(lease.world);expect(bytes.get(FORGOTTEN_WORLD_SAVE_KEY)).toBe(oldPrimary);expect(bytes.get(FL_WORLD_BACKUP_KEY)).toBe(oldPrimary);
+ fail=false;const retried=flCommitCrystalStorage(store,firstFailure.retrySession,lease.world.revision,{region:'crystal',local:s,hero:h},df,cm);if(!retried.ok)throw Error(retried.reason);lease=retried.session;
+ let attempts=0,titanWarning=false;
+ while(!s.completed&&attempts++<12000){
+  const goal=flCmMissionGoal(s)!;const target=goal.kind==='mob'?s.mobs.find(x=>x.id===goal.id):[...cmMap.objects,...cmMap.sites].find(x=>x.id===goal.id);
+  if(!target)throw Error('missing '+goal.id);
+  const p=target.p,range=goal.kind==='mob'?Math.max(...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):1;
+  if(h.hp<flMaxHp(h)*.45)flCmPotion(h);
+  const titan=s.mobs.find(m=>m.kind==='stoneTitan')!;
+  if(titan.pending)titanWarning=true;
+  if(titan.pending?.cells.some(p=>flGridDistance(p,s.hero)===0)){
+   const safe=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dy])=>flCmGrid(s).walkable({x:s.hero.x+dx,y:s.hero.y+dy})&&!titan.pending!.cells.some(p=>p.x===s.hero.x+dx&&p.y===s.hero.y+dy));
+   if(safe&&s.tick%flMoveInterval(h)===0)flCmMove(s,{x:s.hero.x+safe[0],y:s.hero.y+safe[1]});
+  }else if(goal.kind!=='mob'&&flGridDistance(s.hero,p)<=1){
+   if(s.stage===4&&goal.id==='crystal:keeper'){
+    expect(s.kills.stoneTitan).toBe(1);expect(h.unlockedSlots).toBe(2);
+    // A real dead Titan is not enough; only its actual final keeper claim unlocks.
+    const dead=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'crystal',local:s,hero:h},df,cm);if(!dead.ok)throw Error(dead.reason);lease=dead.session;
+    expect(flPrepareCrystalWorldCandidate(lease.world,lease.world.revision,{region:'crystal',local:s,hero:{...h,unlockedSlots:3}},df,cm)).toEqual({ok:false,reason:'invalid'});
+    const before={gold:h.gold,xp:h.xp,crystals:h.crystals,souls:h.souls};
+    expect(flCmInteractResource(s,h,goal.id)).toBe(true);expect(s.stage).toBe(5);expect(h.unlockedSlots).toBe(3);
+    expect([h.gold-before.gold,h.xp-before.xp,h.crystals-before.crystals,h.souls-before.souls]).toEqual([110,110,7,5]);
+    const once=JSON.stringify({s,h});expect(flCmInteractResource(s,h,goal.id)).toBe(false);expect(JSON.stringify({s,h})).toBe(once);
+    expect(flPrepareCrystalWorldCandidate(lease.world,lease.world.revision,{region:'crystal',local:s,hero:{...h,unlockedSlots:2}},df,cm)).toEqual({ok:false,reason:'invalid'});
+    const final=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'crystal',local:s,hero:h},df,cm);if(!final.ok)throw Error(final.reason);const beforeFinal=lease.world;lease=final.session;
+    const exactPrimary=lease.primaryRaw!,bad=JSON.parse(exactPrimary);bad.hero.unlockedSlots=2;bytes.set(FORGOTTEN_WORLD_SAVE_KEY,JSON.stringify(bad));
+    const recovery=flOpenCrystalStorage(store,df,cm);if(!recovery.ok)throw Error(recovery.reason);
+    expect(recovery.session.source).toBe('v2-backup');expect(recovery.session.world).toEqual(beforeFinal);
+    bytes.set(FORGOTTEN_WORLD_SAVE_KEY,exactPrimary); // test restores verified bytes before continuing
+    break;
+   }
+   if(!flCmInteractResource(s,h,goal.id))throw Error('interact '+goal.id+' '+s.stage);
+  }else if(s.tick%flMoveInterval(h)===0){const path=flCmPath(s,p,range,goal.kind==='mob');if(path[0])flCmMove(s,path[0]);}
+  flCmStep(s,h,goal.kind==='mob'?goal.id:undefined);
+  if(!flReadCrystalMines(s))throw Error('invalid Crystal local tick '+s.tick+' stage '+s.stage);
+ }
+ expect(s.completed).toBe(true);expect(s.stage).toBe(5);expect(titanWarning).toBe(true);
+ const merchant=cmMap.objects.find(o=>o.id==='crystal:merchant')!;
+ for(const p of flCmPath(s,merchant.p,1)){expect(flCmMove(s,p)).toBe(true);flCmStep(s,h);}
+ if(!h.owned.includes('hammer'))expect(flCmBuy(s,h,'hammer')).toBe(true);
+ expect(flCmEquip(h,2,'hammer')).toBe(true);expect(h.weaponCd[2]).toBeGreaterThanOrEqual(flWeaponCooldownTicks(FL_WEAPONS.hammer.interval,flEffective(h,'attackSpeed')));
+ for(const p of flCmPath(s,cmMap.home,1)){expect(flCmMove(s,p)).toBe(true);flCmStep(s,h);}
+ const local=structuredClone(s),shared=structuredClone(h),stale=lease;
+ const back=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'crystal',local:s,hero:h},df,cm,'deadforest');if(!back.ok)throw Error(back.reason);lease=back.session;
+ expect(flCommitCrystalStorage(store,stale,stale.world.revision,{region:'crystal',local:s,hero:h},df,cm,'deadforest')).toEqual({ok:false,reason:'conflict'});
+ const home=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'deadforest',local:oldForest,hero:shared},df,cm,'green');if(!home.ok)throw Error(home.reason);lease=home.session;
+ const restored=flRestoreCrystalWorldGreen(lease.world,df,cm)!;expect(restored.slots[2]).toBe('hammer');expect(restored.unlockedSlots).toBe(3);expect(restored.weaponCd).toEqual(shared.weaponCd);expect(readForgottenLands(serializeForgottenLands(restored))).toBeNull();
+ const travelLease=flCrystalGreenTravelSession(store,df,cm,lease,null)!;expect(travelLease).toBe(lease);expect(flCrystalGreenTravelSession(store,df,cm,null,raw)).toBeNull();
+ const f=flCommitCrystalStorage(store,travelLease,travelLease.world.revision,{region:'green',state:restored,pet:shared.pet},df,cm,'deadforest');if(!f.ok)throw Error(f.reason);lease=f.session;
+ const again=flCommitCrystalStorage(store,lease,lease.world.revision,{region:'deadforest',local:oldForest,hero:shared},df,cm,'crystal');if(!again.ok)throw Error(again.reason);lease=again.session;
+ expect(lease.world.regions.crystal).toEqual(local);expect(lease.world.regions.deadforest).toEqual(oldForest);expect(lease.world.regions.green).toEqual(oldGreen);expect(lease.world.hero).toEqual(shared);
+ expect(flReadCrystalWorld(lease.primaryRaw,df,cm)).toEqual(lease.world);
+ expect(flReadCrystalWorld(lease.primaryRaw,df,lockedCm)).toBeNull();
+ expect(bytes.get(FORGOTTEN_SAVE_KEY)).toBe(raw);expect(bytes.get(FL_LEGACY_BACKUP_KEY)).toBe(oldBackup);
+},60000);
+
+it('three-slot swap cooldown floor is shared in Green, Forest and Crystal; two slots remain legacy',()=>{
+ const hero=newForgottenLands();hero.owned.push('axe','hammer','staff');hero.stats.attackSpeed=15;
+ for(const [equip,label] of [[flEquip,'Green'],[flDfEquip,'Forest'],[flCmEquip,'Crystal']] as const){
+  const h={...structuredClone(hero),pet:null};h.unlockedSlots=2;h.slots=['sword','axe',null,null,null];h.weaponCd=[0,0,0,0,0];
+  expect(equip(h,1,'hammer'),label).toBe(true);expect(h.weaponCd[1],label).toBe(1);
+  h.unlockedSlots=3;h.slots=['sword','axe','staff',null,null];h.weaponCd.fill(0);
+  expect(equip(h,2,'hammer'),label).toBe(true);expect(h.weaponCd[2],label).toBe(flWeaponCooldownTicks(FL_WEAPONS.hammer.interval,flEffective(h,'attackSpeed')));
+  h.weaponCd[2]=0;expect(equip(h,2,'staff'),label).toBe(true);expect(h.weaponCd[2],label).toBe(flWeaponCooldownTicks(FL_WEAPONS.staff.interval,flEffective(h,'attackSpeed')));
+ }
+});

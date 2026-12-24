@@ -8,7 +8,7 @@ export const FORGOTTEN_SAVE_KEY='lb_forgotten_lands_v1';
 export const FL_REGIONS=[
  {id:'green',name:'Зелёные земли',en:'Green Lands',boss:'Король гоблинов',bossEn:'Goblin King',unlock:'Второе оружие',unlockEn:'Second weapon',ready:true},
  {id:'deadforest',name:'Мёртвый лес',en:'Dead Forest',boss:'Древний энт',bossEn:'Ancient Ent',unlock:'Питомец',unlockEn:'Pet',ready:true},
- {id:'crystal',name:'Кристальные шахты',en:'Crystal Mines',boss:'Каменный титан',bossEn:'Stone Titan',unlock:'Третье оружие',unlockEn:'Third weapon',ready:false},
+ {id:'crystal',name:'Кристальные шахты',en:'Crystal Mines',boss:'Каменный титан',bossEn:'Stone Titan',unlock:'Третье оружие',unlockEn:'Third weapon',ready:true},
  {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:false},
  {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:false},
  {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:false},
@@ -148,7 +148,7 @@ export function flDash(s:FlState,dx:number,dy:number){
  if(moved)s.dodgeCd=12;return moved;
 }
 export const flAvailableMobs=(s:FlState)=>s.mobs.filter(m=>m.hp>0&&(m.kind!=='guard'||s.quest>=3)&&(m.kind!=='king'||s.quest>=4)&&(m.kind!=='hidden'||s.claimed.includes('secretGate')));
-export function flEquip(s:FlState,slot:number,id:FlWeaponId|null){if(!Number.isInteger(slot)||slot<0||slot>=s.unlockedSlots||id===null&&slot===0||id!==null&&(!s.owned.includes(id)||s.slots.some((x,i)=>x===id&&i!==slot)))return false;s.slots[slot]=id;s.weaponCd[slot]=Math.max(s.weaponCd[slot],1);return true;}
+export function flEquip(s:FlState,slot:number,id:FlWeaponId|null){if(!Number.isInteger(slot)||slot<0||slot>=s.unlockedSlots||id===null&&slot===0||id!==null&&(!s.owned.includes(id)||s.slots.some((x,i)=>x===id&&i!==slot)))return false;const floor=s.unlockedSlots>=3&&id!==null&&s.slots[slot]!==id?flWeaponCooldownTicks(FL_WEAPONS[id].interval,flEffective(s,'attackSpeed')):1;s.slots[slot]=id;s.weaponCd[slot]=Math.max(s.weaponCd[slot],floor);return true;}
 export function flBuy(s:FlState,id:FlWeaponId|FlGear|'potion'|'repair'){
  if(flDistance(s.hero,FL_OBJECTS.find(o=>o.id==='merchant')!.p)>2)return false;
  if(id==='potion'){if(s.gold<18||s.pots>=9)return false;s.gold-=18;s.pots++;return true;}
@@ -216,18 +216,40 @@ export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepa
  if(key==='hp'){s.bastionMax+=60;s.bastionHp+=60;}return true;
 }
 export function serializeForgottenLands(s:FlState){return JSON.stringify(s);}
+/** Shared hero milestone permits only globally earned slots and lifesteal. Do not derive
+ * these from hero fields; callers must obtain them from canonical regional achievements. */
+export type FlHeroMilestones={unlockedSlots:1|2|3|4|5;lifestealUnlocked:boolean};
+export function flValidateSharedHero(s:Pick<FlState,'stats'|'xp'|'gold'|'ore'|'wood'|'crystals'|'souls'|'shards'|'deaths'|'abilityCd'|'returnCd'|'dodgeCd'|'pots'|'hp'|'owned'|'slots'|'unlockedSlots'|'weaponCd'|'gear'|'weaponLevels'|'abilityUnlocked'>,milestones:FlHeroMilestones):boolean{
+ const integer=(v:unknown,min=0,max=1e9)=>Number.isInteger(v)&&Number(v)>=min&&Number(v)<=max;
+ try{
+  if(!integer(milestones.unlockedSlots,1,5)||typeof milestones.lifestealUnlocked!=='boolean'||s.unlockedSlots!==milestones.unlockedSlots||typeof s.abilityUnlocked!=='boolean')return false;
+  if(!s.stats||!Object.keys(FL_STATS).every(k=>integer(s.stats[k as FlStat],0,1e6))||!milestones.lifestealUnlocked&&s.stats.lifesteal!==0||![s.xp,s.gold,s.ore,s.wood,s.crystals,s.souls,s.shards,s.deaths,s.abilityCd,s.returnCd].every(v=>integer(v))||!integer(s.dodgeCd,0,12)||!integer(s.pots,0,9)||!Number.isFinite(s.hp)||s.hp<=0||s.hp>flMaxHp(s))return false;
+  if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5)))return false;
+  if(!Array.isArray(s.gear)||s.gear.length>3||new Set(s.gear).size!==s.gear.length||!s.gear.every(k=>Object.hasOwn(FL_GEAR,k))||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5)))return false;
+  return true;
+ }catch{return false;}
+}
+/** Future world-only adapter: Green still needs its real King milestone, and later
+ * slot unlocks must come from a validated regional envelope. No live route calls this. */
+export function readForgottenGreenForWorld(raw:string|null,milestones:FlHeroMilestones):FlState|null{
+ return readForgottenGreenState(raw,milestones);
+}
 export function readForgottenLands(raw:string|null):FlState|null{
+ return readForgottenGreenState(raw);
+}
+function readForgottenGreenState(raw:string|null,milestones?:FlHeroMilestones):FlState|null{
  if(!raw||raw.length>150000)return null;
  try{
   const s=JSON.parse(raw) as FlState;
   s.patrolRaids=s.patrolRaids??0;s.dodgeCd=s.dodgeCd??0;if(s.watchQuest===undefined)s.watchQuest=0;if(s.landmarks===undefined)s.landmarks=[];
   const integer=(v:unknown,min=0,max=1e9)=>Number.isInteger(v)&&Number(v)>=min&&Number(v)<=max;
   const point=(p:FlPoint)=>!!p&&integer(p.x,1,FL_WIDTH-2)&&integer(p.y,1,FL_HEIGHT-2);
-  if(s.v!==1||!integer(s.tick)||!point(s.hero)||!flWalkable(s.hero,s)||!integer(s.quest,0,6)||!integer(s.watchQuest,0,FL_WATCH.length)||!integer(s.defense,0,3)||!integer(s.patrolRaids)||!integer(s.unlockedSlots,1,2)||typeof s.abilityUnlocked!=='boolean'||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.quest===6)||s.quest===6&&(s.defense!==3||!s.kills.king))return null;
-  if(!s.stats||!Object.keys(FL_STATS).every(k=>integer(s.stats[k as FlStat],0,1e6))||s.stats.lifesteal!==0||![s.xp,s.gold,s.ore,s.wood,s.crystals,s.souls,s.shards,s.deaths,s.nextRaidAt,s.abilityCd,s.returnCd].every(v=>integer(v))||!integer(s.dodgeCd,0,12)||!integer(s.pots,0,9)||!Number.isFinite(s.hp)||s.hp<=0||s.hp>flMaxHp(s)||!integer(s.bastionMax,260,440)||!integer(s.bastionHp,1,s.bastionMax))return null;
-  if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5)))return null;
-  if(!Array.isArray(s.gear)||s.gear.length>3||new Set(s.gear).size!==s.gear.length||!s.gear.every(k=>Object.hasOwn(FL_GEAR,k))||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5))||!s.fort||!['hp','armor','towers','guards'].every(k=>integer(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean')return null;
-  if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||s.unlockedSlots!==(s.kills.king?2:1)||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)&&(m.heroCredit===undefined||m.heroCredit===true)&&(m.windup===undefined||!!FL_BOSS_STRIKES[m.kind]&&!m.raid&&m.hp>0&&m.cd===0&&point(m.windup.p)&&flWalkable(m.windup.p,s)&&integer(m.windup.left,1,FL_BOSS_STRIKES[m.kind]!.windup))))return null;
+  if(s.v!==1||!integer(s.tick)||!point(s.hero)||!flWalkable(s.hero,s)||!integer(s.quest,0,6)||!integer(s.watchQuest,0,FL_WATCH.length)||!integer(s.defense,0,3)||!integer(s.patrolRaids)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.quest===6)||s.quest===6&&(s.defense!==3||!s.kills.king))return null;
+  const legacySlots=s.kills?.king?2:1,heroPolicy=milestones??{unlockedSlots:legacySlots as 1|2,lifestealUnlocked:false};
+  if(heroPolicy.unlockedSlots<legacySlots||heroPolicy.unlockedSlots!==legacySlots&&!s.completed||heroPolicy.lifestealUnlocked&&!s.completed||!flValidateSharedHero(s,heroPolicy)||!integer(s.nextRaidAt)||!integer(s.bastionMax,260,440)||!integer(s.bastionHp,1,s.bastionMax))return null;
+
+  if(!s.fort||!['hp','armor','towers','guards'].every(k=>integer(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean')return null;
+  if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)&&(m.heroCredit===undefined||m.heroCredit===true)&&(m.windup===undefined||!!FL_BOSS_STRIKES[m.kind]&&!m.raid&&m.hp>0&&m.cd===0&&point(m.windup.p)&&flWalkable(m.windup.p,s)&&integer(m.windup.left,1,FL_BOSS_STRIKES[m.kind]!.windup))))return null;
   if(s.completed&&EAST_SPAWNS.every(m=>!s.mobs.some(x=>x.id===m.id))){if(s.hero.x>=47||s.claimed?.includes('eastCache')||s.nodes?.eastOre!==undefined||s.nodes?.eastWood!==undefined)return null;openEastwood(s);}
   if(EAST_SPAWNS.some(m=>s.completed?!s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0):s.mobs.some(x=>x.id===m.id))||s.mobs.length>42||!s.completed&&s.mobs.some(m=>m.p.x>=47||m.home.x>=47))return null;
   if(!MOB_SPAWNS.every(m=>s.mobs.some(x=>x.id===m.id&&x.kind===m.kind&&!x.raid&&flDistance(x.home,m.p)===0))||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0))return null;

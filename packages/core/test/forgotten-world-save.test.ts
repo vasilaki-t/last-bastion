@@ -58,3 +58,23 @@ it('preserves liberated Eastwood coordinate, claimed chest, codex and active cat
  expect(restored).toEqual(s);expect(flInteract(restored,'eastCache')).toBe(false);
  expect(flCanLeaveGreen(restored)).toBe('bastion');expect(flGreenRouteStatus(restored,'deadforest')).toBe('bastion');
 });
+
+import {flValidateSharedHero,readForgottenGreenForWorld} from '../src/forgottenLands';
+import {flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld} from '../src/forgottenWorldSave';
+it('inactive future-world validator preserves earned third weapon across old Green local state, never weakens v1 or current v2',()=>{
+ const s=newForgottenLands(),extra={unlockedSlots:3,lifestealUnlocked:false} as const;
+ expect(readForgottenGreenForWorld(serializeForgottenLands({...s,unlockedSlots:2}),{unlockedSlots:2,lifestealUnlocked:false})).toBeNull();
+ s.quest=5;s.defense=3;s.kills.king=1;s.unlockedSlots=2;s.hero={x:21,y:18};
+ expect(flInteract(s,'elder')).toBe(true);
+ s.unlockedSlots=3;s.owned.push('axe','staff');s.slots=['sword','axe','staff',null,null];s.weaponCd=[1,2,3,0,0];
+ const raw=serializeForgottenLands(s);
+ expect(flValidateSharedHero(s,extra)).toBe(true);expect(readForgottenLands(raw)).toBeNull();expect(flMigrateGreenSave(raw)).toBeNull();
+ const w=flMigrateGreenForWorld(raw,extra)!;expect(w.hero.slots).toEqual(s.slots);expect(w.hero.weaponCd).toEqual(s.weaponCd);
+ expect(flReadGreenWorldSave(JSON.stringify(w))).toBeNull();
+ expect(flReadGreenWorldSaveForWorld(JSON.stringify(w),extra)).toEqual(w);
+ expect(flRestoreGreenStateForWorld(w,extra)).toEqual(s);
+ expect(flReadGreenWorldSaveForWorld(JSON.stringify(w),{unlockedSlots:2,lifestealUnlocked:false})).toBeNull();
+ s.stats.lifesteal=1;expect(flValidateSharedHero(s,extra)).toBe(false);
+ expect(flValidateSharedHero(s,{unlockedSlots:3,lifestealUnlocked:true})).toBe(true);
+ s.slots[2]='axe';expect(flValidateSharedHero(s,{unlockedSlots:3,lifestealUnlocked:true})).toBe(false);
+});
