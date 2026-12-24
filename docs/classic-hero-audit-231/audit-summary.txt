@@ -1,0 +1,9 @@
+#231 ed2295d37a8d7678671858d7ed8c5264ad06cfe5 classic fixed solo 50-wave role audit; exact combat/config/simulator blobs match public.
+Observed release V5 sample: Vera and Ravna both 0/12 on final hybrid sample, each also 0/16 previous V4. Both strategy categories lose; standout Shaman9/12, Lera8/12. Sample is deterministic bots, not player outcomes.
+Actual paired 144 simulations (none unfinished):
+1) Seed811 W cooldown and mana -15%, no other change, two target heroes across 4 difficulties and 2 strategies: Ravna base0/8 mean41.0 waves →0/8 mean44.6; Vera base1/8 mean37.6 →1/8 mean41.6. No win gain.
+2) Stronger W variant (add W damage_area×1.25 and Ravna existing heal_bastion×1.2): same seed811 Ravna0/8 mean40.9, Vera1/8 mean39.5. Fresh seed929 baseline vs variant: Ravna0/8 mean39.8→0/8 mean41.6, Vera1/8 mean43.1→1/8 mean41.1. Reject.
+3) Cleave-only variant (+.6 radius, +.12 share) on matched seeds811+929. Ravna base0/16 mean40.4→3/16 mean43.8, Vera base2/16→2/16 with regression on seed929, thus exclude Vera.
+4) Independent Ravna-only holdout seeds1031+1061, 32 baseline/candidate paired actual battles: baseline0/16 mean42.0 falls6→cleave0/16 mean43.1 falls5. Apparent win improvement failed independent replication. Reject candidate.
+Recommendation: no stat/code buff in this release. Hero weakness confirmed; investigate late-wave melee/catapult/boss targeting and role-level ability/build support separately. Preserve #231 V5 and historical/co-op/expedition rules.
+Harness packages/sim/src/classic-hero-outlier-audit.ts: node --import tsx <path> <baseline|wardenW|wardenW2|cleave> <difficulty> <seed>. HEROES=ravna restricts holdout. Config mutation isolated process only; no game source edits.
