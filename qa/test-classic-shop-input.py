@@ -35,12 +35,13 @@ with sync_playwright() as p:
  if pg.locator('#repairQuick').is_visible():pg.locator('#repairQuick').click()
  else:pg.locator('#plaza button').first.click();pg.locator('#shop [data-act=repairToggle]').click();pg.locator('#shop [data-act=close]').click()
  pg.wait_for_function("()=>__g().autoRepair")
- pg.locator('#cfg').click()
- if pg.locator('#sgScroll').is_visible() and pg.locator('#sgScroll').get_attribute('aria-pressed')!='true':pg.locator('#sgScroll').click()
- if pg.locator('#sgScroll').is_visible():assert pg.locator('#sgScroll').get_attribute('aria-pressed')=='true'
- pg.locator('#setClose').click();before_reload=snap()
+ # Classic mode has no expedition stock belt; buy the actual return scroll from Arcane.
+ pg.locator('#plaza button').nth(2).click();scroll=pg.locator('#shop [data-act="buy:scroll_return"]');scroll.wait_for(state='visible')
+ pg.wait_for_function("()=>{const b=document.querySelector('#shop [data-act=\"buy:scroll_return\"]');return b&&!b.disabled;}",timeout=20000)
+ scroll.click();pg.wait_for_function("()=>__g().returnScrolls()>0");assert 'scroll_return' in snap()['items']
+ pg.locator('#shop [data-act=close]').click();before_reload=snap()
  # Real run command-log persistence and resume, no direct state editing.
  pg.reload();pg.locator('#resumeGo').click();pg.wait_for_function("()=>!!__g()&&__g().state==='playing'&&__g().autoRepair===true&&__g().autoGear?.reserve===2",timeout=20000)
- after=snap();assert after['wave']>=before_reload['wave'] and after['gear']==before_reload['gear'] and after['repair']
+ after=snap();assert after['wave']>=before_reload['wave'] and after['gear']==before_reload['gear'] and after['repair'] and after['scroll']==before_reload['scroll'] and 'scroll_return' in after['items']
  assert not errors,errors
- print(w,mode,'PASS classic x4 touch/keyboard, reserve2, autorepair, TP stock preference, command-log reload',before_reload['wave'],after['wave'],flush=True);b.close()
+ print(w,mode,'PASS classic x4 touch/keyboard, reserve2, autorepair, actual purchased TP scroll, command-log reload',before_reload['wave'],after['wave'],flush=True);b.close()
