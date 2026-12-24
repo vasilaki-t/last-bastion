@@ -11,6 +11,7 @@ const northBridge={x:51,y:9};
 const MAX_CART_HP=180;
 export type EastwoodBranch='ore'|'refuge';
 export type EastwoodEnding='return'|'aid';
+export type EastwoodWin={branch:EastwoodBranch;ending:EastwoodEnding};
 type Phase='spring'|'choice'|'oreBridge'|'oreWinch'|'ore'|'refuge'|'wood'|'cache'|'lever'|'finalChoice'|'return'|'aid'|'won'|'lost'|'abandoned';
 type Actor={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;maxHp:number;cd:number;stun?:number;heroCredit?:true;target:'hero'|'cart'};
 type Status='playing'|'won'|'lost'|'abandoned';
@@ -25,7 +26,7 @@ const ENCOUNTERS={
  lever:[{kind:'brute',p:{x:56,y:21}},{kind:'sprite',p:{x:54,y:20}}],
 } as const;
 export function eastwoodAvailable(s:FlState){return s.completed&&s.quest===6&&s.defense===3&&s.kills.king===1&&s.mobs.some(m=>m.id==='king'&&m.kind==='king'&&m.hp===0)&&!s.raidActive&&flGridDistance(s.hero,SCOUT)<=1&&flWalkable(SCOUT,s);}
-export function createEastwoodCaravan(original:FlState){
+export function createEastwoodCaravan(original:FlState,onWin?:(win:EastwoodWin)=>void){
  if(!eastwoodAvailable(original)||!original.slots[0])return null;
  const terrain=structuredClone(original),h=structuredClone(original);
  // Bounded adventure for a newly liberated hero and for returning veterans.
@@ -60,7 +61,7 @@ export function createEastwoodCaravan(original:FlState){
   else if(phase==='ore'){if(!winchRepaired)throw new Error('Unrepaired winch');phase='cache';goal={...CACHE};clearance=false;}
   else if(phase==='wood'){if(!clearance){spawn('refuge');clearance=true;}}
   else if(phase==='cache'){if(!clearance){spawn('cache');clearance=true;}}
-  else if(phase==='return'||phase==='aid'){status='won';phase='won';}
+  else if((phase==='return'||phase==='aid')&&branch&&ending===phase){status='won';phase='won';try{onWin?.({branch,ending});}catch{/* Cosmetic record failure cannot invalidate the delivered caravan. */}}
  };
  function snapshot(){return structuredClone({status,phase,branch,ending,tick,hero:h.hero,hp:Math.max(0,h.hp),maxHp:flMaxHp(h),cart:cart.p,cartHp:Math.max(0,cart.hp),cartMax:MAX_CART_HP,goal,actors:actors.filter(a=>a.hp>0),pots:h.pots,abilityUnlocked:h.abilityUnlocked,abilityCd:h.abilityCd,dodgeCd:h.dodgeCd,moveReady:tick>=moveAt,nearCart:nearCart(),ready:phase==='oreWinch'?nearOre()&&!alive():nearCart()&&eq(cart.p,goal)&&!alive(),encounter,slots:h.slots.filter((id):id is FlWeaponId=>!!id),level:flLevel(h),clearance,winchRepaired});}
  function interact(){
