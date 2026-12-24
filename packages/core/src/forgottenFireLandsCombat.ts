@@ -1,3 +1,4 @@
+import {newFireContractBook,fireContractValidate,fireContractPreserves,type FireContractBook} from './forgottenFireLandsContracts';
 import {flClaimEmberMantle,flIsStandardGear} from './forgottenLegendaryGear';
 import {FIRE_LANDS_MAP,type FireLandsSpecies,type FireLandsGate,type FireLandsObjectId} from './forgottenFireLandsMap';
 import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
@@ -22,7 +23,7 @@ export const FIRE_MOBS:Record<FireLandsSpecies,Def>={
  demonLord:{hp:3500,atk:52,stat:'health',xp:480,gold:420,respawn:0,range:3,reward:{crystals:12,souls:8,shards:1}}
 };
 export type FireMob={id:FireLandsObjectId;kind:FireLandsSpecies;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;heroCredit?:true;raid?:true;cycle?:number;pending?:DemonPending};
-export type FlFireLandsCombatSnapshot={schema:1;tick:number;hero:FlPoint;mobs:FireMob[];kills:Record<FireLandsSpecies,number>;stage:number;claimed:FireLandsObjectId[];nodes:Partial<Record<FireLandsObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
+export type FlFireLandsCombatSnapshot={schema:1;contracts:FireContractBook;tick:number;hero:FlPoint;mobs:FireMob[];kills:Record<FireLandsSpecies,number>;stage:number;claimed:FireLandsObjectId[];nodes:Partial<Record<FireLandsObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
 const map=FIRE_LANDS_MAP;
 export const fireId=(key:string):FireLandsObjectId=>('fire:'+key) as FireLandsObjectId;
 const mk=(id:FireLandsObjectId,kind:FireLandsSpecies,p:FlPoint,raid=false):FireMob=>({id,kind,p:{...p},home:{...p},hp:FIRE_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid:true as const}:{}),...(kind==='demonLord'?{cycle:0}:{})});
@@ -31,7 +32,7 @@ export const flFireGrid=(s:FlFireLandsCombatSnapshot)=>{const gs=flFireGates(s);
 const arena=(s:FlFireLandsCombatSnapshot)=>{const gs=flFireGates(s);return {width:map.width,height:map.height,walkable:(p:FlPoint)=>map.walkable(p,gs)&&demonArena(p)};};
 const msg=(s:FlFireLandsCombatSnapshot,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 const species=Object.keys(FIRE_MOBS) as FireLandsSpecies[];
-export function flCreateFireLands():FlFireLandsCombatSnapshot{return {schema:1,tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<FireLandsSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:760,bastionMax:760,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
+export function flCreateFireLands():FlFireLandsCombatSnapshot{return {schema:1,contracts:newFireContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<FireLandsSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:760,bastionMax:760,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
 export const flFirePath=(s:FlFireLandsCombatSnapshot,to:FlPoint,range=0,combat=false)=>{const ent=s.mobs.find(m=>m.kind==='demonLord'&&m.hp>0&&m.p.x===to.x&&m.p.y===to.y);if(combat&&ent&&flFireGates(s).has('demon')){const a=arena(s);if(!a.walkable(s.hero))return flGridPath(flFireGrid(s),s.hero,{x:44,y:11});return flGridPath(a,s.hero,to,range,true);}return flGridPath(flFireGrid(s),s.hero,to,range,combat);};
 export function flFireMove(s:FlFireLandsCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flFireGrid(s).walkable(p))return false;s.hero={...p};return true;}
 export function flFireDash(s:FlFireLandsCombatSnapshot,h:FlFireHero,dx:number,dy:number){if(h.dodgeCd||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;let moved=false;for(let i=0;i<2;i++){if(!flFireMove(s,{x:s.hero.x+dx,y:s.hero.y+dy}))break;moved=true;}if(moved)h.dodgeCd=12;return moved;}
@@ -93,7 +94,7 @@ const allowedClaims=new Set<FireLandsObjectId>(['ashCamp','lostSmith','magmaCros
 export function flReadFireLands(raw:unknown):FlFireLandsCombatSnapshot|null{
  try{
   if(!plain(raw))return null;const json=JSON.stringify(raw);if(json.length>150000)return null;
-  const s=JSON.parse(json) as FlFireLandsCombatSnapshot,init=flCreateFireLands();
+  const s=JSON.parse(json) as FlFireLandsCombatSnapshot,init=flCreateFireLands();if(s.contracts===undefined)s.contracts=newFireContractBook();
   if(Object.keys(s).length!==Object.keys(init).length||Object.keys(init).some(k=>!Object.hasOwn(s,k))||
    s.schema!==1||!int(s.tick)||!int(s.stage,0,5)||!int(s.patrolRaids)||!int(s.raidKills)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.stage===5)||!point(s.hero)||
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
@@ -123,11 +124,11 @@ export function flReadFireLands(raw:unknown):FlFireLandsCombatSnapshot|null{
     else if(m.cycle!==undefined||m.pending!==undefined)return null;
    }
   }
-  if(!map.spawns.every(x=>s.mobs.some(m=>m.id===x.id))||raids!==(s.raidActive?n:0)||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0)||!flFireMissionValid(s))return null;
+  if(!map.spawns.every(x=>s.mobs.some(m=>m.id===x.id))||raids!==(s.raidActive?n:0)||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0)||!flFireMissionValid(s)||!fireContractValidate(s.contracts,s))return null;
   return s;
  }catch{return null;}
 }
-export function flFireLandsPreservesProgress(a:FlFireLandsCombatSnapshot,b:FlFireLandsCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&flFireMissionPreserved(a,b)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
+export function flFireLandsPreservesProgress(a:FlFireLandsCombatSnapshot,b:FlFireLandsCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&flFireMissionPreserved(a,b)&&fireContractPreserves(a,a.contracts,b.contracts)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
 export const FL_FIRE_COMBAT_ADAPTER={ready:true,create:flCreateFireLands,read:flReadFireLands,leaveStatus:flFireLandsLeaveStatus,preservesProgress:flFireLandsPreservesProgress,demonClaimed:(s:FlFireLandsCombatSnapshot)=>s.completed&&s.stage===5&&s.kills.demonLord===1&&flFireMissionValid(s)};
 
 const fireNear=(s:FlFireLandsCombatSnapshot,id:FireLandsObjectId,range=1)=>{const o=map.objects.find(o=>o.id===id);return !!o&&dist(s.hero,o.p)<=range;};
