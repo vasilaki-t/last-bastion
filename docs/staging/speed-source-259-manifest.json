@@ -1,0 +1,150 @@
+{
+  "base": "388960166e180cb7bcf7384b06cc49c9c23ab0bb",
+  "assembled": [
+    "actual #258",
+    "chaos puzzle delta SHA524b63fcc3f0db59906f153bd3aa27e398b73ea8fe06fa4f73b9624cc06a060e"
+  ],
+  "files": [
+    {
+      "path": "packages/core/src/forgottenChaosLandsCombat.ts",
+      "bytes": 21621,
+      "sha": "b50ef83a95139f1934ebe7b38c353e1623d91fce",
+      "sha256": "5b3d748957598e8831cd37d826cd28036f522c729a56a01859e9c6de3920f739",
+      "baseSha": "4c687a11f283d166e516e0c49bd64152889bb8f3"
+    },
+    {
+      "path": "packages/core/src/forgottenCrystalMinesCombat.ts",
+      "bytes": 20710,
+      "sha": "6fdb0fe75f83f616e452d0951b9deb84e3cc16e8",
+      "sha256": "a6be81a750cb9890118f678e591204679f26830cbd208a5d774c62f5a38b42cf",
+      "baseSha": "4e342a9b75affea4bce126418ea833becd674284"
+    },
+    {
+      "path": "packages/core/src/forgottenCursedMarshCombat.ts",
+      "bytes": 21561,
+      "sha": "031bea400b4584dde52b76bbe80a86a88f323062",
+      "sha256": "f3e89b263999f8609e2e5a742de9e3386338d5cef83ef239d0a03b3994d39a6a",
+      "baseSha": "f2f46c7ea7fd9884d214fd3769d0e2c646d60680"
+    },
+    {
+      "path": "packages/core/src/forgottenDeadForestCombat.ts",
+      "bytes": 20541,
+      "sha": "7604d2245b7a04560243a6f6e7ea560eb89a256d",
+      "sha256": "34a2cae87ce87bb85d286638aed67cccb6edc639d69f9c740057149cc3c2248c",
+      "baseSha": "f57ad43e9cad52e1d70b99baecdd9e3d515f7b13"
+    },
+    {
+      "path": "packages/core/src/forgottenFireLandsCombat.ts",
+      "bytes": 21061,
+      "sha": "b0edca39de270f89adeaff703dfd7e6678825860",
+      "sha256": "f862a3cab81cebf35f1dde622e00e273b8e1ad6f6fb763b279f69e05daa1dd10",
+      "baseSha": "26469a6ce7292f390b079330e3515a10ae146fc7"
+    },
+    {
+      "path": "packages/core/src/forgottenFrostMountainsCombat.ts",
+      "bytes": 21376,
+      "sha": "0088e82425f84ec5bc0dce5d44ba911aa5c380c8",
+      "sha256": "338f87cb423176de2efe89c764303bb99bb6eff66f638ff68873aaa048925d81",
+      "baseSha": "6311502300c934ce0f740644e901293309aeebf5"
+    },
+    {
+      "path": "packages/core/src/forgottenGearPreview.ts",
+      "bytes": 2481,
+      "sha": "c67844fcac14a1c2e8251b2ab3f7ef6be493121e",
+      "sha256": "836c0e5abfc3082cf11024fd7f35f9621d8f0c98c11b02c8f75bd72ac4aa8ed0",
+      "baseSha": "3a9b42567915d955cc82c5d2c5a91d79e0991e3b"
+    },
+    {
+      "path": "packages/core/src/forgottenLands.ts",
+      "bytes": 40783,
+      "sha": "8fb942bfd98693cecb0f888b4230882e366c257f",
+      "sha256": "7e20324f0035662ae0a307959b4f19eff262d3503c9e6c351ce839d0042bb18a",
+      "baseSha": "22b55e0a73859c53a3b9e1704981a2c60299bb12"
+    },
+    {
+      "path": "packages/core/src/forgottenRebirthWorld.ts",
+      "bytes": 12562,
+      "sha": "22ac95bf05771d36bc99a3909928cfce28ff5e40",
+      "sha256": "885665be55ad14c95216020ffffe1ccd17265c9ed5c43ceb59f860757069e9b4",
+      "baseSha": "2baf9dc369e3c6235ef134e1146d4a80a15fad4b"
+    },
+    {
+      "path": "packages/core/src/forgottenSpeedEconomy.ts",
+      "bytes": 855,
+      "sha": "1129f7a28bbddc2aadb419233f5d80580c40e3b3",
+      "sha256": "a6321f0686aeabb9a9ec6c60dfb9703987f5fbc0ef5a82cbc72f9443bd25b259",
+      "baseSha": null
+    },
+    {
+      "path": "packages/core/test/forgotten-gear-preview.test.ts",
+      "bytes": 3951,
+      "sha": "3dd263beaf47d32f1b7479fff8f46fff65f478c3",
+      "sha256": "fef619a344eb66c3265555b3ccef6c38df97d08f4d1d49b488a58f3a61910482",
+      "baseSha": "9dac1b7d9db71103cc8de86306ae422bce6a1f56"
+    },
+    {
+      "path": "packages/core/test/forgotten-speed-economy.test.ts",
+      "bytes": 8340,
+      "sha": "dc5a259ef58ea4d4f7009b01b762ed23b14b6e16",
+      "sha256": "0015ecf144668aec07eccbf715a8476c414bcabb48ed0293a7edc5ae99a460f1",
+      "baseSha": null
+    },
+    {
+      "path": "packages/debug-view/src/forgottenChaosLandsView.ts",
+      "bytes": 58498,
+      "sha": "5f4cf5122f2c5fbc9e11519da5cb3f36427df6a7",
+      "sha256": "b6e0ab966785a1d98dce6a9cb02a43751c1f757d1d4c7ce263df1fd11ca67f88",
+      "baseSha": "c26a40b3a3ba7daa0cfe0c1ef80e7279650c8168"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenCrystalMinesView.ts",
+      "bytes": 52792,
+      "sha": "eff9784dea57a7c5f9c398f06ba501e927eac1d2",
+      "sha256": "648483195a4b7dda9dceccef3ee811194ced8f5c0f6e8877dc5afe8e35d18df3",
+      "baseSha": "a66f27065f29158eeaf4d8d9e6179beb6cac1732"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenCursedMarshView.ts",
+      "bytes": 56435,
+      "sha": "40a2a5c0ce163e6fa7c67480c685534af289172e",
+      "sha256": "d1207ed69c2dfa147a5719b7f87efc8a1cb6302f262e24bdde8716a65b7dd7cf",
+      "baseSha": "8647766c8b5aa7e293bf1f1f49afc5ef795ebdbf"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenDeadForestView.ts",
+      "bytes": 50172,
+      "sha": "198382af1dd823acdadd218d856faa497fe96edf",
+      "sha256": "acef23243d33edbcd889ebea759c2dd6143b59a8bbe5d921d200dd512640834b",
+      "baseSha": "a3ad1c27b3d50cafb7fc01f14ad5dc3267b4ad02"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenFireLandsView.ts",
+      "bytes": 53886,
+      "sha": "dfa4bbf08e0ed8298120a47fba4419b5991e7df6",
+      "sha256": "04f6c96ac4fafcc0851ccdbe303288b6ac65ace61d6f4d3fe2855ff904e04249",
+      "baseSha": "64da5e0a11c7bce3e05cca38fc967c7189726f31"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenFrostMountainsView.ts",
+      "bytes": 53719,
+      "sha": "2a343f27ddc6419f40442a364bd7c9d4b59521d8",
+      "sha256": "d73aa0297c862cda0fa72d466ed52b7d53a27e8a041a1bd1d46d8eb8e2d1cfbc",
+      "baseSha": "edad90ec969caeac50588a8219db55d5ef707e1e"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenGearDisplay.ts",
+      "bytes": 6243,
+      "sha": "82c7748b24214f7703038b08c8160fc141582f1d",
+      "sha256": "5efd9dbb8f3bcc0180750f5e538cd928b25f76569cab83a949aa337094ad21d0",
+      "baseSha": "2f87e52cafc8cfd1210f21f12bd4c5de145243d0"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenLandsView.ts",
+      "bytes": 122803,
+      "sha": "79500673b0bd9f1384e138aa82c7300ac39e8d6d",
+      "sha256": "c62b9a936e29b1a49f9cc4a92ef0afc9d27f26ec8c569a3662340a5a35c13d6d",
+      "baseSha": "bb626311021dadcbc081dadd5b490455c2972592"
+    }
+  ],
+  "tree": "5dc9cd17f5b87168a6806d1cd52619b45dbb2f9b"
+}
