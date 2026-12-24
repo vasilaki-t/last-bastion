@@ -1,0 +1,26 @@
+classic actual host copy invite preserved room, mode and WSS URL
+classic actual invited mobile joined, guest copy button text Copied ready Ready
+classic actual match common synchronized hashes [100]
+classic actual connection lost freeze tick 126 mobile status Reconnecting: 22s help Do not reload this tab. Reconnecting automatically. Attempt 3.
+classic PASS same peer ID after two losses, shared hashes after recovery [100, 200] mobile 320
+journey actual host copy invite preserved room, mode and WSS URL
+journey actual invited mobile joined, guest copy button text Copied ready Ready
+journey actual match common synchronized hashes [100]
+journey actual connection lost freeze tick 126 mobile status Reconnecting: 22s help Do not reload this tab. Reconnecting automatically. Attempt 3.
+journey PASS same peer ID after two losses, shared hashes after recovery [100, 200] mobile 393
+classic actual host copy invite preserved room, mode and WSS URL
+classic actual invited mobile joined, guest copy button text Copied ready Ready
+classic EN diagnostic: Version 12-24 06:16 · relay · connected · in lobby: 2 · room WEBCQN · host: player 1 roster: Player 1 · host — Brand · Warrior not ready / Player 2 (you) — Brand · Warrior not ready
+classic actual match common synchronized hashes [100]
+classic actual connection lost freeze tick 127 mobile status Reconnecting: 22s help Do not reload this tab. Reconnecting automatically. Attempt 3.
+classic PASS same peer ID after two losses, shared hashes after recovery [100, 200] mobile 320
+journey actual host copy invite preserved room, mode and WSS URL
+journey actual invited mobile joined, guest copy button text Copied ready Ready
+journey EN diagnostic: Version 12-24 06:16 · relay · connected · in lobby: 2 · room 8Y4HXG · host: player 1 roster: Player 1 · host — Brand · Warrior · Ally barrier not ready / Player 2 (you) — Brand · Warrior · Ally barrier not ready
+journey actual match common synchronized hashes [100]
+journey actual connection lost freeze tick 127 mobile status Reconnecting: 22s help Do not reload this tab. Reconnecting automatically. Attempt 3.
+journey PASS same peer ID after two losses, shared hashes after recovery [100, 200] mobile 393
+e7ce8462944d84d77256ba075acb39a955f69413ad191bd995bf2f751d359e32  coop-ux-238/baseline.html
+f070c13eee7facc1f90271ea4a359b9559b539d3c5048bf1820e6f6f7d49c94c  coop-ux-238/candidate.html
+993661c20fc410179e7557aeeae3041e3300f9e11bcf3bee6c1692f54d0d976c  coop-ux-238/patch.diff
+4ac910cefa7ba496c33cf60c2632441edb7e42e1ce24368de926931063e05209  coop-ux-238/native.py
