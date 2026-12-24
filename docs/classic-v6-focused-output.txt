@@ -1,0 +1,18 @@
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/classic-v6-runtime-234
+
+ ✓ packages/core/test/campaign-checkpoint.test.ts (5 tests) 279ms
+ ✓ packages/core/test/balance-save.test.ts (5 tests) 648ms
+   ✓ opens a v7 campaign deterministically and can save/continue it again on its old balance 418ms
+ ✓ packages/core/test/campaign-v5-solo.test.ts (3 tests) 689ms
+   ✓ only new fixed solo revision receives calibrated peak; old co-op/adaptive/endless/expedition stay exactly unchanged 621ms
+ ✓ packages/core/test/campaign-v4.test.ts (5 tests) 695ms
+   ✓ Versioned campaign pressure candidate > does not mutate legacy, v3, story, custom, endless, or expedition definitions 460ms
+ ✓ packages/core/test/campaign-v6-solo.test.ts (3 tests) 910ms
+   ✓ V6 changes only late fixed solo Normal/Hard/Hell, all hero definitions and Easy hashes unchanged 817ms
+
+ Test Files  5 passed (5)
+      Tests  21 passed (21)
+   Start at  06:53:21
+   Duration  2.79s (transform 1.58s, setup 0ms, collect 6.67s, tests 3.22s, environment 2ms, prepare 839ms)
+
