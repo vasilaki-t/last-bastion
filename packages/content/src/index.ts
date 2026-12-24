@@ -20,7 +20,7 @@ import enemiesJson from '../data/enemies.json';
 import combatJson from '../data/combat.json';
 import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
-import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8,tunedLeraKit,tunedFrostKit,tunedAssassinKit } from './expeditionTuning';
+import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8,tunedLeraKit,tunedFrostKit,tunedAssassinKit,tunedArcherKit } from './expeditionTuning';
 import {campaignV4Heroes} from './campaignV4';
 export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure} from './campaignV4';
 import {tunedCampaignHeroes} from './campaignHeroTuning';
@@ -170,6 +170,8 @@ export const expeditionHeroesV8=tunedExpeditionHeroesV8(expeditionHeroesV7);
 export const expeditionHeroesLera=tunedLeraKit(expeditionHeroesV8);
 export const expeditionHeroesFrost=tunedFrostKit(expeditionHeroesV8);
 export const expeditionHeroesAssassin=tunedAssassinKit(expeditionHeroesV8);
+export const expeditionHeroesArcherHard=tunedArcherKit(expeditionHeroesV8,false);
+export const expeditionHeroesArcherHell=tunedArcherKit(expeditionHeroesV8,true);
 export const campaignHeroes = tunedCampaignHeroes(heroes);
 export const campaignHeroesV4=campaignV4Heroes(campaignHeroes);
 

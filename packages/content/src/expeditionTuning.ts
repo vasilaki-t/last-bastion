@@ -277,3 +277,15 @@ export function tunedAssassinKit(base:Record<string,HeroDef>):Record<string,Hero
  const r=effect(h,'R','summon');r.duration=(r.duration as number)+1;r.dmgShare=scale(r.dmgShare,1.06);r.hpShare=Math.round(r.hpShare!*1.05*100)/100;
  return {...base,assassin:h};
 }
+
+/** New Archer solo expedition kit for hard/hell only; old rosters and records stay unchanged.
+ * The leap protects escape rather than raising passive damage. Hell has a slightly larger
+ * escape window and actual rain-zone damage. Hard receives the smaller +3% volley / .63 hit radius; hell +5% / .65. */
+export function tunedArcherKit(base:Record<string,HeroDef>,hell:boolean):Record<string,HeroDef>{
+ const h=JSON.parse(JSON.stringify(base.archer)) as HeroDef;
+ const e=skill(h,'E');e.effects!.push({type:'shield',duration:hell?3:2.5,amount:Array.from({length:10},(_,i)=>(hell?80:65)+i*16)});
+ e.mana=arrayScale(e.mana,hell?.95:.9);
+ const q=skill(h,'Q');q.damage=arrayScale(q.damage,hell?1.05:1.03);effect(h,'Q','projectiles').hitRadius=hell?.65:.63;
+ if(hell){const r=effect(h,'R','zone');r.amount=scale(r.amount,1.05);}
+ return {...base,archer:h};
+}

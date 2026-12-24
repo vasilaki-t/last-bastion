@@ -16,6 +16,7 @@ type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
 export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
 export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false,field=false,regional=false,hellV19=false,hunt=false,heroBalance=false,manaBelt=false,manaBeltLimited=false,heroV7=false,regionV25=false,heroV8=false,hardV27=false)=>(hardV27&&id==='hard'&&heroV8&&regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp27-':heroV8&&regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp26-':regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp25-':heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp24-':manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp23-':manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp22-':heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp21-':hunt&&(regional||hellV19)&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp20-':hellV19&&id==='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp19-':regional&&id!=='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp18-':field&&frontier&&soloV2&&scrollBelt&&soloBalance?'exp17-':frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
 export function rankDifficultyName(key:string):string {
+  if(/^exp33-(hard|hell)$/.test(key))return content.difficulty[key.slice(6)].name+' (Лучница v33)';
   if(/^exp32-(easy|normal|hard|hell)$/.test(key))return content.difficulty[key.slice(6)].name+' (Ассасин v32)';
   if(/^exp31-(easy|normal|hard|hell)$/.test(key))return content.difficulty[key.slice(6)].name+' (Ледяная ведьма v31)';
   if(/^exp30-(easy|normal|hard|hell)$/.test(key))return content.difficulty[key.slice(6)].name+' (Лера v30)';
@@ -103,9 +104,10 @@ function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
     && modes.includes(r.mode) && (r.mode==='arena' ? r.chapter===0&&r.difficulty==='arena'&&r.wave<=ARENA_ENEMIES.length
       : (chapters.some(c=>c.id===r.chapter)||((r.chapter===6||r.chapter===7)&&(r.mode==='expedition'||r.mode==='expedition-coop')))&&typeof r.difficulty==='string'&&!!rankDifficultyName(r.difficulty))
-    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
+    && (!/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33)-/.test(r.difficulty)||r.mode==='expedition'||r.mode==='expedition-coop')
     && (!/^exp(?:8|9|10|13)-/.test(r.difficulty)||r.mode==='expedition-coop')
-    && (!/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32)-/.test(r.difficulty)||r.mode==='expedition')
+    && (!/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33)-/.test(r.difficulty)||r.mode==='expedition')
+    && (!r.difficulty.startsWith('exp33-')||r.mode==='expedition'&&r.hero==='archer')
     && (!r.difficulty.startsWith('exp32-')||r.mode==='expedition'&&r.hero==='assassin')
     && (!r.difficulty.startsWith('exp31-')||r.mode==='expedition'&&r.hero==='frostwitch')
     && (!r.difficulty.startsWith('exp30-')||r.mode==='expedition'&&r.hero==='lera')
