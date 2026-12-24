@@ -1,0 +1,21 @@
+import {expect,it} from 'vitest';
+import fs from 'node:fs';
+import {flOpenRebirthStorage,flCommitRebirthStorage,flPreviewRebirth,flRebirthActive,flRebirthCycle} from '../src/forgottenRebirthWorld';
+import {FL_DF_COMBAT_ADAPTER} from '../src/forgottenDeadForestCombat';
+import {FL_CM_COMBAT_ADAPTER} from '../src/forgottenCrystalMinesCombat';
+import {FL_MARSH_COMBAT_ADAPTER} from '../src/forgottenCursedMarshCombat';
+import {FL_FROST_COMBAT_ADAPTER} from '../src/forgottenFrostMountainsCombat';
+import {FL_FIRE_COMBAT_ADAPTER} from '../src/forgottenFireLandsCombat';
+import {FL_CHAOS_COMBAT_ADAPTER} from '../src/forgottenChaosLandsCombat';
+import {FORGOTTEN_WORLD_SAVE_KEY} from '../src/forgottenWorldSave';
+import {FL_WORLD_BACKUP_KEY} from '../src/forgottenWorldStorage';
+import {FL_ADVENTURE_LEDGER_KEY,recordStealthWin,readAdventureLedger} from '../src/forgottenAdventureLedger';
+const a=[FL_DF_COMBAT_ADAPTER,FL_CM_COMBAT_ADAPTER,FL_MARSH_COMBAT_ADAPTER,FL_FROST_COMBAT_ADAPTER,FL_FIRE_COMBAT_ADAPTER,FL_CHAOS_COMBAT_ADAPTER] as const;
+it('actual canonical rebirth writes only normal keys and preserves cosmetic ledger byte for byte',()=>{
+ const seed=fs.readFileSync(new URL('./fixtures/natural-chaos-v3.json',import.meta.url),'utf8'),data=new Map([[FORGOTTEN_WORLD_SAVE_KEY,seed],[FL_WORLD_BACKUP_KEY,seed]]),writes:string[]=[];
+ const store={getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>{writes.push(k);data.set(k,v);}};
+ expect(recordStealthWin(store,{route:'west',turns:56},true)).toBe('saved');expect(recordStealthWin(store,{route:'center',turns:52},true)).toBe('saved');const album=data.get(FL_ADVENTURE_LEDGER_KEY);writes.length=0;
+ const opened=flOpenRebirthStorage(store,...a);if(!opened.ok)throw Error(opened.reason);const p=flPreviewRebirth(opened.session.world,'resolve',...a)!;
+ const next=flCommitRebirthStorage(store,opened.session,p.revision,{region:'rebirth',confirm:true,revision:p.revision,boon:p.boon,backupRaw:p.backupRaw},undefined,...a);if(!next.ok)throw Error(next.reason);
+ expect(flRebirthCycle(next.session.world)).toBe('1');expect(flRebirthActive(next.session.world).hero.unlockedSlots).toBe(1);expect(data.get(FL_ADVENTURE_LEDGER_KEY)).toBe(album);expect(writes).not.toContain(FL_ADVENTURE_LEDGER_KEY);expect(readAdventureLedger(store)).toMatchObject({ok:true,ledger:{v:1,stealth:{west:56,center:52}}});
+});

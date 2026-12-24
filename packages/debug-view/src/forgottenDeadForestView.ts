@@ -1,3 +1,5 @@
+import {readAdventureLedger,recordStealthWin,type AdventureWrite} from '../../core/src/forgottenAdventureLedger';
+import {adventureAlbumHtml} from './forgottenAdventureAlbum';
 import {createDfStealth,dfStealthAvailable,DF_STEALTH_KEEPER} from '../../core/src/forgottenDeadForestStealth';
 import {mountDfStealth} from './forgottenDeadForestStealthView';
 import {flCanSpendSpeedSoul} from '../../core/src/forgottenSpeedEconomy';
@@ -32,7 +34,7 @@ import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
 type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob'|'remembrance';id:DeadForestObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport'|'stealth';
-type Callback={passport?:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero,destination?:'green'|'crystal')=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean};
+type Callback={adventureWriter?:()=>boolean;passport?:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero,destination?:'green'|'crystal')=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean};
 const TICK=135,ALL=new Set<DeadForestGate>(['crypt','ent']);
 const mobNames:Record<DeadForestSpecies,[string,string,string,string]>={ashWolf:['Пепельный волк','Ash wolf','ashWolf','wolf'],briarBoar:['Терновый кабан','Briar boar','briarBoar','boar'],ashWisp:['Пепельный дух','Ash wisp','ashWisp','spirit'],rootBandit:['Корневой разбойник','Root bandit','rootBandit','goblin'],silverShade:['Серебряная тень','Silver shade','silverShade','wolf'],cryptWarden:['Страж склепа','Crypt warden','cryptWarden','guardian'],groveGuardian:['Страж рощи','Grove guardian','groveGuardian','brute'],ancientEnt:['Древний Энт','Ancient Ent','ancientEnt','rootMonster']};
 const refs=[...map.objects,...map.sites],find=(id:DeadForestObjectId)=>refs.find(o=>o.id===id);
@@ -45,7 +47,9 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
  const canvas=el<HTMLCanvasElement>('Canvas'),mini=el<HTMLCanvasElement>('Mini'),ctx=canvas.getContext('2d')!,mctx=mini.getContext('2d')!,panelEl=el('Panel'),body=el('PanelBody'),fx=el<HTMLCanvasElement>('Fx');
  const images=new Map<string,HTMLImageElement>();for(const [k,v] of Object.entries({...FORGOTTEN_ART,...DEAD_FOREST_ART})){if(v){const im=new Image();im.src=v;images.set(k,im);}}
  let lastPaint=0,hits:{x:number;y:number;w:number;h:number;foot:number;intent:Intent}[]=[];let s:FlDeadForestCombatSnapshot|null=null,h:FlDfHero|null=null,current=false,trackContract=false,panel:Section='',paused=false,holding=false,intent:Intent|null=null,raf=0,moveAt=0,zoom=1,lastDir={x:1,y:0},projection:MapProjection|null=null,previewKey='',preview:FlPoint[]=[],messageUntil=0,saveFailed=false;
- let stealthView:ReturnType<typeof mountDfStealth>|null=null,stealthEntrySnapshot='';
+ let stealthView:ReturnType<typeof mountDfStealth>|null=null,stealthEntrySnapshot='',stealthAlbumStatus:AdventureWrite|null=null;
+ const adventureStore={getItem:(key:string)=>localStorage.getItem(key),setItem:(key:string,value:string)=>localStorage.setItem(key,value)};
+ const readAlbum=()=>readAdventureLedger(adventureStore);
  const frameClock=new ForgottenFrameClock(TICK,3);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),heroMotion=new ForgottenStepMotion(),mobMotion=new ForgottenMobMotion();
  const keys=new Set<string>(),touches=new Map<number,{x:number;y:number}>();let joy:{id:number;x:number;y:number;far:boolean;dx:number;dy:number}|null=null,pinch:{d:number;z:number}|null=null,manual={x:0,y:0};
@@ -160,6 +164,7 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
   if(panel==='journal'){body.innerHTML=rows(b('guide',F('К текущей цели','Track objective'),s.completed?'':F(DF_STORY[s.stage].ru,DF_STORY[s.stage].en),s.completed)+b('contracts',F('Доска контрактов','Contract board'),F('Выполнено: ','Completed: ')+s.contracts.claimed.length,!s.completed))+DF_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small>'+flDfMissionObjectives(s!,i).map(o=>'<small>'+(o.done?'✓ ':'○ ')+F(o.ru,o.en)+'</small>').join('')+'</article>').join('');}
   if(panel==='stealth'){stealthView?.refresh();return;}
+  if(panel==='journal')body.innerHTML+=adventureAlbumHtml(readAlbum(),F);
   if(panel==='journal'&&s.completed){
    body.innerHTML+=rows(b(dfStealthAvailable(s)?'stealthstart':'stealthgo',F('Тихий дозор','Silent patrol'),s.raidActive?F('Дождись конца нападения','Wait until raid ends'):dfStealthAvailable(s)?F('Три моста · пошаговое скрытное задание, без наград','Three bridges · turn-based stealth, no rewards'):F('К Хранителю','To Keeper'),s.raidActive));
    const goal=flDfRemembranceGoal(s);body.innerHTML+='<article data-df-remembrance="'+s.remembrance+'"><b>'+F('Имена под пеплом','Names beneath the ash')+' · '+s.remembrance+'/4</b><small>'+F('Разовое поручение Хранителя: сохранить память о пропавших лесорубах. Не влияет на сюжет и не требует фарма.','One-time Keeper commission: preserve the memory of missing foresters. No story gate or grinding.')+'</small><small>◉ '+DF_REMEMBRANCE_REWARD.gold+' · XP '+DF_REMEMBRANCE_REWARD.xp+' · ◆ '+DF_REMEMBRANCE_REWARD.crystals+'</small>'+DF_REMEMBRANCE_STEPS.map((q,i)=>'<small>'+(i<s!.remembrance?'✓ ':i===s!.remembrance?'➤ ':'◌ ')+F(q.ru,q.en)+'</small>').join('')+(goal?b('remembrance',F('Отметить поручение','Track commission'),F(goal.ru,goal.en)):'<small>'+F('Запись сохранена. Награда получена один раз.','Record preserved. One-time reward received.')+'</small>')+'</article>';
@@ -193,7 +198,7 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
  function openPanel(p:Section){if(panel==='stealth'&&p!=='stealth'){stealthView?.dispose();stealthView=null;}const changed=panel!==p;if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p){renderPanel();if(changed)body.scrollTop=0;}else canvas.focus();}
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
   if(a==='stealthgo'){if(s.completed&&!s.raidActive){openPanel('');setIntent({kind:'ground',p:DF_STEALTH_KEEPER});}return;}
-  if(a==='stealthstart'){if(!dfStealthAvailable(s))return;const fingerprint=JSON.stringify({s,h});if(stealthEntrySnapshot!==fingerprint){if(!save())return;stealthEntrySnapshot=fingerprint;}openPanel('stealth');stealthView?.dispose();stealthView=mountDfStealth(body,route=>s?createDfStealth(s,route):null,F,()=>openPanel('journal'));return;}
+  if(a==='stealthstart'){if(!dfStealthAvailable(s))return;const fingerprint=JSON.stringify({s,h});if(stealthEntrySnapshot!==fingerprint){if(!save())return;stealthEntrySnapshot=fingerprint;}openPanel('stealth');stealthView?.dispose();stealthAlbumStatus=null;stealthView=mountDfStealth(body,route=>s?createDfStealth(s,route,win=>{stealthAlbumStatus=recordStealthWin(adventureStore,win,current&&panel==='stealth'&&(callbacks.adventureWriter?.()??false));}):null,F,()=>openPanel('journal'),readAlbum,()=>stealthAlbumStatus);return;}
   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
   if(a==='landmark'){const l=FL_DF_LANDMARKS.find(l=>l.id===value);if(l&&s.landmarks.includes(l.id)&&map.walkable(l.p,flDfGates(s))){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
   if(a==='remembrance'){const goal=flDfRemembranceGoal(s);if(goal){openPanel('');setIntent({kind:'remembrance',id:goal.id});}return;}
