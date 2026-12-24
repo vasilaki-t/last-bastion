@@ -2007,6 +2007,7 @@ function renderShop() {
   if(sh&&(shopPointers.size||performance.now()<shopReleaseUntil)&&el.dataset.shopKind===sh&&!el.hidden)return;
   shopKey = key;
   const active=document.activeElement;
+  const shopChanged=el.dataset.shopKind!==sh;
   const savedFocus=sh&&el.dataset.shopKind===sh&&active instanceof HTMLButtonElement&&el.contains(active)?active.dataset.act:null;
   const savedFocusY=savedFocus&&active?active.getBoundingClientRect().y-el.getBoundingClientRect().y:null;
   el.dataset.shopKind=sh??'';
@@ -2173,6 +2174,7 @@ function renderShop() {
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
   el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${canTrade ? '' : '<div class="thead">Для покупки вернитесь на площадь</div>'}${rows}</div>`;
+  if(shopChanged)el.scrollTop=0;
   if(savedFocus&&savedFocusY!==null){
     const restored=Array.from(el.querySelectorAll<HTMLButtonElement>('button[data-act]')).find(b=>!b.disabled&&b.dataset.act===savedFocus);
     if(restored){
@@ -2267,6 +2269,15 @@ $('shop').addEventListener('click', e => {
 });
 type InventoryHold={id:number;slot:number;timer:number;game:Game;item:string;x:number;y:number};
 let invHold:InventoryHold|null=null;
+type InventoryActionPress={id:number;game:Game;slot:number;item:string;action:'sell'|'toBackpack';shop:string|null;x:number;y:number};
+let inventoryActionPress:InventoryActionPress|null=null;
+function cancelInventoryAction(){inventoryActionPress=null;}
+function inventoryActionValid(p:InventoryActionPress,e:PointerEvent){
+ const current=game;if(current!==p.game||current.state!=='playing'||shopOpen!==p.shop||current.hero.items[p.slot]!==p.item||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12)return false;
+ const attr=p.action==='sell'?'data-sell':'data-bp';
+ const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('['+attr+']');
+ return hit?.closest('#inv')!==null&&hit?.getAttribute(attr)===String(p.slot);
+}
 function cancelInventoryHold(){if(invHold){clearTimeout(invHold.timer);invHold=null;}}
 function inventoryHoldValid(h:InventoryHold,x=h.x,y=h.y){
   const g=game,actual=h.slot<0?g?.hero.backpack[-1-h.slot]:g?.hero.items[h.slot];
@@ -2284,9 +2295,13 @@ function armInventoryHold(e:PointerEvent,g:Game,slot:number,id:string,hint:strin
 $('inv').addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement, g = game; if (!g||e.pointerType==='mouse'&&e.button!==0) return;
   // A second finger is a gesture, not another inventory action.
-  if(e.pointerType!=='mouse'&&!e.isPrimary){cancelInventoryHold();return;}
-  if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: true, slot: +t.dataset.sell }); return; }
-  if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
+  if(e.pointerType!=='mouse'&&!e.isPrimary){cancelInventoryHold();cancelInventoryAction();return;}
+  const action=t.dataset.sell!==undefined?'sell':t.dataset.bp!==undefined?'toBackpack':null;
+  if(action){
+    const slot=Number(action==='sell'?t.dataset.sell:t.dataset.bp),item=g.hero.items[slot];if(!item)return;
+    if(e.pointerType==='mouse'){sendCmd(action==='sell'?{t:'sell',plaza:true,slot}:{t:'toBackpack',slot});return;}
+    cancelInventoryHold();inventoryActionPress={id:e.pointerId,game:g,slot,item,action,shop:shopOpen,x:e.clientX,y:e.clientY};return;
+  }
   const fr = t.closest('[data-from]') as HTMLElement | null;
   if (fr) { const bid = g.hero.backpack[+fr.dataset.from!]; if (!bid) return;
     if (e.pointerType === 'mouse') { sendCmd({ t: 'fromBackpack', slot: +fr.dataset.from! }); return; }
@@ -2303,9 +2318,12 @@ $('inv').addEventListener('contextmenu',e=>{
  if(!id)return;e.preventDefault();cancelInventoryHold();
  showItemCard(id,pack?F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'):'',pack?undefined:+slot!.dataset.i!);
 });
-addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();},true);
-addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();},{passive:true});
+addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();if(inventoryActionPress&&e.pointerId!==inventoryActionPress.id)cancelInventoryAction();},true);
+addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();if(inventoryActionPress?.id===e.pointerId&&Math.hypot(e.clientX-inventoryActionPress.x,e.clientY-inventoryActionPress.y)>12)cancelInventoryAction();},{passive:true});
+addEventListener('pointercancel',e=>{if(inventoryActionPress?.id===e.pointerId)cancelInventoryAction();});
+addEventListener('blur',cancelInventoryAction);
 addEventListener('pointerup', e => {
+  const action=inventoryActionPress;if(action?.id===e.pointerId){cancelInventoryAction();if(inventoryActionValid(action,e))sendCmd(action.action==='sell'?{t:'sell',plaza:true,slot:action.slot}:{t:'toBackpack',slot:action.slot});return;}
   const hold=invHold;if(!hold||hold.id!==e.pointerId)return;
   cancelInventoryHold();
   if(inventoryHoldValid(hold,e.clientX,e.clientY))sendCmd(hold.slot<0?{t:'fromBackpack',slot:-1-hold.slot}:{t:'use',slot:hold.slot});
@@ -2500,7 +2518,35 @@ function quickDodge() {
   if(!g || paused || shopOpen || !$('storyOv').hidden || !$('end').hidden || !$('settings').hidden || !g.canDodge()) return;
   pushMove();shopWant=null;sendCmd({t:'dodge'});
 }
-$('dodge').onclick=quickDodge;
+// Native touch does not always synthesize click (especially when a joystick
+// pointer is held). Execute only a stationary, matching touch release;
+// suppress its optional follow-up click, never mouse or keyboard activation.
+function bindCombatTouch(button:HTMLButtonElement,act:()=>void, intent:()=>string=()=>button.title){
+ let press:{id:number;g:Game;x:number;y:number;intent:string}|null=null;
+ let follow:{id:number;x:number;y:number;at:number}|null=null;
+ const visible=()=>!button.disabled&&!button.closest('[hidden]')&&button.getClientRects().length>0;
+ button.addEventListener('pointerdown',e=>{
+  if(!e.isTrusted||e.pointerType!=='touch'||!game||!visible()||press)return;
+  follow=null;press={id:e.pointerId,g:game,x:e.clientX,y:e.clientY,intent:intent()};
+  button.setPointerCapture(e.pointerId);
+ });
+ const cancel=(e:PointerEvent)=>{if(press?.id===e.pointerId){follow={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};press=null;}};
+ button.addEventListener('pointermove',e=>{if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancel(e);});
+ button.addEventListener('pointercancel',cancel);button.addEventListener('lostpointercapture',cancel);
+ button.addEventListener('pointerup',e=>{
+  const p=press;if(!p||p.id!==e.pointerId)return;press=null;
+  follow={id:p.id,x:e.clientX,y:e.clientY,at:performance.now()};
+  const r=button.getBoundingClientRect();
+  if(!e.isTrusted||game!==p.g||intent()!==p.intent||!visible()||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+  act();
+ });
+ button.addEventListener('click',e=>{
+  const pe=e as PointerEvent,f=follow;
+  if(f&&performance.now()-f.at<1000&&e.detail>0&&(pe.pointerType==='touch'?pe.pointerId===f.id:(e as MouseEvent&{sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents&&Math.hypot(e.clientX-f.x,e.clientY-f.y)<=4)){follow=null;return;}
+  if(visible())act();
+ });
+}
+bindCombatTouch($('dodge') as HTMLButtonElement,quickDodge,()=> 'dodge');
 function quickReturn() {
   const g = game;
   if (!g || paused || shopOpen || !$('settings').hidden || !$('storyOv').hidden || !g.canReturnScroll()) return;
@@ -3465,12 +3511,12 @@ function renderQuickRepair(g:Game){
  button.title=pending?F('Отменить путь и включение авторемонта.','Cancel route and auto-repair activation.'):near?F('Включить авторемонт без открытия магазина.','Enable auto-repair without opening shop.'):F('Идти к Бастиону и включить авторемонт по прибытии. Свиток не тратится.','Walk to Bastion and enable auto-repair on arrival. No scroll spent.');
  button.setAttribute('aria-label',button.title);
 }
-$('repairQuick').onclick=()=>{
+bindCombatTouch($('repairQuick') as HTMLButtonElement,()=>{
  const g=game;if(!g||!repairQuickAllowed(g)||paused||shopOpen||g.returnAt||mapExpanded||!$('settings').hidden||!$('storyOv').hidden)return;
  if(repairActivation.pending(g,shopWant)){repairActivation.cancel();shopWant=null;groundGuide=null;sendCmd({t:'moveTo',x:g.w.x[g.heroId],y:g.w.y[g.heroId]});return;}
  if(g.atShop('bastion',true)){sendCmd({t:'autoRepair',on:true});return;}
  if(approachBastionShop()){repairActivation.arm(g);tip(F('Идём к Бастиону, затем включим авторемонт.','Walking to Bastion, then enabling auto-repair.'),3);}
-};
+});
 function renderGearReturn(g:Game){
  const el=$('gearReady') as HTMLButtonElement,tp=$('gearReadyTP') as HTMLButtonElement,choice=gearReturnAllowed(g)?gearReturnChoice(g):null;
  const snapshot=gearSupplySnapshot(choice);gearReturnShown=snapshot?{game:g,...snapshot}:null;el.hidden=!choice;el.disabled=!choice;tp.hidden=!gearSupplyScrollAvailable(g,choice);tp.disabled=tp.hidden;
