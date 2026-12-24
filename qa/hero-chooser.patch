@@ -1,0 +1,59 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -193,4 +193,27 @@
+ $('heroes').innerHTML = Object.entries(content.heroes).map(([id, h]) =>
+   `<button data-h="${id}">${previews[id] ? `<img src="${previews[id]}" alt="">` : ''}<span>${h.name}<br><small class="${h.primary}">${ROLE[id]?.[0] ?? id}</small><em>${ROLE[id]?.[1] ?? ''}</em><i class="rec" data-rec="${id}"></i><i class="masteryBadge" data-mastery="${id}"></i></span></button>`).join('');
++type ClassicHeroFilter='all'|'str'|'agi'|'int';
++let classicHeroFilter:ClassicHeroFilter='all';
++const classicHeroFilterLabels=()=>({all:F('Все','All'),str:F('Сила','Strength'),agi:F('Ловкость','Agility'),int:F('Интеллект','Intelligence')});
++function renderClassicHeroFilter(){
++ const labels=classicHeroFilterLabels();let shown=0;
++ for(const b of Array.from($('heroes').querySelectorAll<HTMLButtonElement>('[data-h]'))){
++  const primary=content.heroes[b.dataset.h!]?.primary;b.hidden=classicHeroFilter!=='all'&&primary!==classicHeroFilter;
++  if(!b.hidden)shown++;if(primary)b.title=F('Основная характеристика: ','Primary attribute: ')+labels[primary];
++ }
++ for(const b of Array.from($('heroClassFilters').querySelectorAll<HTMLButtonElement>('[data-hero-class-filter]'))){
++  const key=b.dataset.heroClassFilter as ClassicHeroFilter;
++  const count=Object.values(content.heroes).filter(h=>key==='all'||h.primary===key).length;
++  b.textContent=labels[key]+' · '+count;b.setAttribute('aria-pressed',String(key===classicHeroFilter));
++ }
++ $('heroClassFilters').setAttribute('aria-label',F('Фильтр по основной характеристике','Filter heroes by primary attribute'));
++ $('heroClassCount').textContent=F('Показано героев: ','Heroes shown: ')+shown+'/'+Object.keys(content.heroes).length;
++}
++$('heroClassFilters').addEventListener('click',e=>{
++ const key=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-hero-class-filter]')?.dataset.heroClassFilter;
++ if(key==='all'||key==='str'||key==='agi'||key==='int'){classicHeroFilter=key;renderClassicHeroFilter();}
++});
++addEventListener('lb-language-change',renderClassicHeroFilter);
++renderClassicHeroFilter();
+ const masterySelect=$('masteryHero') as HTMLSelectElement;
+ masterySelect.innerHTML=Object.entries(content.heroes).map(([id,h])=>`<option value="${id}">${h.name}</option>`).join('');
+@@ -285,5 +308,5 @@
+     case 'story':selectStoryHero(id);break;
+     case 'arena':$('arenaBtn').click();$('arena').querySelector<HTMLButtonElement>(`[data-ar="hero:${id}"]`)?.click();break;
+-    case 'campaign':{const tag=$('heroes').querySelector<HTMLElement>(`button[data-h="${id}"]`);tag?.scrollIntoView({block:'center',behavior:'smooth'});tag?.focus({preventScroll:true});break;}
++    case 'campaign':{classicHeroFilter='all';renderClassicHeroFilter();const tag=$('heroes').querySelector<HTMLElement>(`button[data-h="${id}"]`);tag?.scrollIntoView({block:'center',behavior:'smooth'});tag?.focus({preventScroll:true});break;}
+   }
+ });
+@@ -295,4 +318,5 @@
+   const endless=($('endless') as HTMLInputElement).checked;
+   if((savedRun()||(!endless&&nextRun()))&&!confirm(F('Начать новую игру? Текущий незавершённый бой будет заменён.'+(!endless?' Контрольная точка кампании тоже заменится.':' Сохранённая глава кампании останется.'),'Start a new game? The unfinished battle will be replaced.'+(!endless?' The campaign checkpoint will also be replaced.':' The campaign checkpoint will stay.'))))return;
++  classicHeroFilter='all';renderClassicHeroFilter();
+   unlockAudio();
+   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+@@ -3827,5 +3851,5 @@
+ const menuAction=(id:string,icon:string,title:string,sub:string)=>{$(id).innerHTML=ui(icon,'menuIcon')+'<span><b>'+title+'</b><small>'+sub+'</small></span>';};
+ menuAction('defenseBtn','shield','Оборона Бастиона','Выбери героя, сложность и волны');
+-$('defenseBtn').onclick=()=>{$('defensePanel').scrollIntoView({block:'start',behavior:'smooth'});$('diff').focus({preventScroll:true});};
++$('defenseBtn').onclick=()=>{classicHeroFilter='all';renderClassicHeroFilter();$('defensePanel').scrollIntoView({block:'start',behavior:'smooth'});$('diff').focus({preventScroll:true});};
+ menuAction('realmBtn','users','Походы героев','Постоянные характеристики · соло и с друзьями');
+ menuAction('forgottenBtn','map','Забытые земли','Открытый мир · Зелёные земли');installForgottenLands($('forgottenBtn') as HTMLButtonElement,$('start'),F);
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -279,5 +279,5 @@
+ <label class="switch"><input type="checkbox" id="endless"><i></i><span>Бесконечный режим<small>Волны не кончаются — сколько продержитесь?</small></span></label>
+ </div><h2 class="sec">Выберите героя</h2>
+-<div id="heroes"></div></section><style>#defensePanel{padding-top:10px;border-top:1px solid #8c7352;scroll-margin-top:12px}#defenseTitle{color:#f2c879;font-size:19px}#defenseIntro{margin:3px 0 10px}</style>
++<div id="heroClassFilters" role="group" aria-label="Фильтр по основной характеристике"><button type="button" data-hero-class-filter="all" aria-pressed="true"></button><button type="button" data-hero-class-filter="str" aria-pressed="false"></button><button type="button" data-hero-class-filter="agi" aria-pressed="false"></button><button type="button" data-hero-class-filter="int" aria-pressed="false"></button></div><small id="heroClassCount" role="status"></small><div id="heroes"></div></section><style>#heroClassFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0}#heroClassFilters button{min-height:44px;padding:5px 3px;font-size:12px;white-space:normal;line-height:1.2}#heroClassFilters button[aria-pressed=true]{border-color:#efc66f;box-shadow:inset 0 0 0 1px #efc66f;background:#6a512b;color:#fff1c9}#heroClassCount{display:block;margin:5px 0 9px;color:#d4c5a0;font-size:12px}#heroes button[hidden]{display:none!important}@media(min-width:601px){#heroClassFilters{grid-template-columns:repeat(4,minmax(0,1fr))}}</style><style>#defensePanel{padding-top:10px;border-top:1px solid #8c7352;scroll-margin-top:12px}#defenseTitle{color:#f2c879;font-size:19px}#defenseIntro{margin:3px 0 10px}</style>
+ 
+ <details class="help"><summary>Как играть</summary><p><b>Уворот:</b> кнопка «Уворот» или пробел. Отводит героя примерно на пять метров по движению или по взгляду. Пробежать сквозь стену или получить неуязвимость не получится. На мини-карте у каждого финального босса свой номер.</p>
