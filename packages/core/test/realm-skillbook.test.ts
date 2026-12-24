@@ -46,3 +46,13 @@ it('queries genuine in-range starting enemies for all pure mark and chain skills
  }
  expect(new Game(1,'warrior').skillTargetRequirement('Q')).toBeNull();
 });
+
+it('Paladin intervention truthfully describes both actual invulnerable targets in RU and EN',()=>{
+ const g=new Game(72,'paladin');g.hero.skills.R=1;g.hero.level=18;g.syncHero(true);g.mana=g.maxMana();g.nextWaveIn=1e6;
+ const a=g.ability('R')!,h=g.heroId,b=g.bastionId;expect(describeAbility(a,1)).toContain('герой и Бастион неуязвимы 3 с');
+ expect(localizedAbility(a,1)).toContain('Hero and Bastion invulnerable for 3 sec');
+ expect(localizedAbility(a,1)).not.toMatch(/[А-Яа-яЁё]/);
+ expect(g.damage(b,200,-1)).toBeGreaterThan(0);const before=g.w.hp[b];expect(g.cast('R')).toBe(true);expect(g.w.hp[b]).toBeGreaterThan(before);
+ expect(g.damage(h,40,-1)).toBe(0);expect(g.damage(b,40,-1)).toBe(0);
+ g.run(Math.ceil(3/g.dt)+2);expect(g.damage(h,40,-1)).toBeGreaterThan(0);expect(g.damage(b,40,-1)).toBeGreaterThan(0);
+});

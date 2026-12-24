@@ -28,12 +28,27 @@ const OBJECT_ART:Record<string,CmSprite>={
  gate:sprite('crystalGate','arch',1.85),
  chest:sprite('chest','chest',1.2),
 };
-export const cmRegionTileDecor=(p:FlPoint,gates:ReadonlySet<CrystalMinesGate>)=>regionTileDecor(map,p,gates,CM_ALL_GATES);
+// One bounded generation for the current two gate bits: tile metadata is static
+// except locked status. Never cache per camera position, tick, or save.
+const tileIndex=(p:FlPoint)=>Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.y>=0&&p.x<map.width&&p.y<map.height?p.y*map.width+p.x:-1;
+const decorCache:(RegionTileDecor|undefined)[]=Array(map.width*map.height);
+let decorGate=-1;
+export function cmRegionTileDecor(p:FlPoint,gates:ReadonlySet<CrystalMinesGate>):RegionTileDecor{
+ const k=tileIndex(p);if(k<0)return regionTileDecor(map,p,gates,CM_ALL_GATES);
+ const gate=Number(gates.has('grotto'))+2*Number(gates.has('titan'));
+ if(gate!==decorGate){decorCache.fill(undefined);decorGate=gate;}
+ return decorCache[k]??(decorCache[k]=regionTileDecor(map,p,gates,CM_ALL_GATES));
+}
 /** Only actual blocked crystal clusters become tall scenery. Passable veins are POI markers, not false trunks. */
-export function cmTerrainSprite(p:FlPoint):CmSprite|null{
+function terrainSprite(p:FlPoint):CmSprite|null{
  if(map.trunk(p))return sprite('crystalCluster','rock',1.7);
  if(map.terrain(p)==='cliff'&&(p.x*17+p.y*11)%9<3)return sprite('rock','rock',1.33);
  return null;
+}
+const terrainSprites:(CmSprite|null|undefined)[]=Array(map.width*map.height);
+export function cmTerrainSprite(p:FlPoint):CmSprite|null{
+ const k=tileIndex(p);if(k<0)return terrainSprite(p);
+ const cached=terrainSprites[k];return cached===undefined?terrainSprites[k]=terrainSprite(p):cached;
 }
 /** Road, bridge and tunnel landmarks are never blocking/interactable scenery. */
 export const cmMapOnlySite=(id:CrystalMinesObjectId)=>MAP_ONLY_SITES.has(LOCAL(id));

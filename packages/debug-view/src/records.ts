@@ -1,16 +1,16 @@
 // Personal records per hero, difficulty and mode: kept on the device and, inside claude.ai, in the player's private cloud doc.
 import { cloudRef, store } from './save';
 
-import {RECORDS_KEY as KEY,recKey,betterRecord as better,readPersonalRecords,mergePersonalRecords,type Rec} from './recordData';
+import {RECORDS_KEY as KEY,recKey,betterRecord as better,readPersonalRecords,mergePersonalRecords,type Rec,type RecordParty} from './recordData';
 export type {Rec} from './recordData';
 export {recKey} from './recordData';
 let recs=readPersonalRecords(store().getItem(KEY));
 export function reloadLocalRecords(){recs=mergePersonalRecords(recs,readPersonalRecords(store().getItem(KEY)));}
 
-export function getRecord(hero: string, diff: string, endless: boolean): Rec | undefined { return recs[recKey(hero, diff, endless)]; }
+export function getRecord(hero: string, diff: string, endless: boolean,party:RecordParty=0): Rec | undefined { return recs[recKey(hero, diff, endless,party)]; }
 /** Stores the run if it beats the record; returns the previous record (undefined if none) and whether it is new. */
-export function submitRecord(hero: string, diff: string, endless: boolean, r: Rec): { prev?: Rec; isNew: boolean } {
-  const k = recKey(hero, diff, endless), prev = recs[k], isNew = better(prev, r);
+export function submitRecord(hero: string, diff: string, endless: boolean, r: Rec,party:RecordParty=0): { prev?: Rec; isNew: boolean } {
+  const k = recKey(hero, diff, endless,party), prev = recs[k], isNew = better(prev, r);
   if (isNew) { recs = { ...recs, [k]: r }; save(); }
   return { prev, isNew };
 }

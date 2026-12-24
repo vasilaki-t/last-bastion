@@ -45,7 +45,7 @@ export function describeAbility(a: Ability, level: number): string {
         case 'shield': parts.push(`щит ${num(v('amount'))} на ${num(v('duration'))} с`); break;
         case 'heal_self': parts.push(`лечение ${num(v('amount'))}`); break;
         case 'heal_bastion': parts.push(`ремонт Бастиона ${num(v('amount'))}`); break;
-        case 'invulnerable': parts.push(`${e.bastion ? 'Бастион' : 'герой'} неуязвим ${num(v('duration'))} с`); break;
+        case 'invulnerable': parts.push(`${e.bastion ? 'герой и Бастион неуязвимы' : 'герой неуязвим'} ${num(v('duration'))} с`); break;
         case 'curse': parts.push(`проклятие: −${num(v('armor'))} брони на ${num(v('duration'))} с`); break;
         case 'buff': { const b: string[] = []; if (e.damageMult) b.push(`+${pct(v('damageMult'))} урона`); if (e.attackSpeed) b.push(`+${pct(v('attackSpeed'))} скорость атаки`); if (e.move) b.push(`+${pct(v('move'))} скорость`); if (e.armor) b.push(`+${num(v('armor'))} брони`); if (e.lifesteal) b.push(`вампиризм ${pct(v('lifesteal'))}`); if (e.splash) b.push(`атаки бьют по площади ${pct(v('splash'))} (r${num(e.splashRadius as number)})`); parts.push(`усиление на ${num(v('duration'))} с: ${b.join(', ')}`); break; }
         case 'chain': parts.push(`молния по ${num(v('count'))} целям, урон ${num(v('amount'))}`); break;
@@ -62,7 +62,7 @@ export function describeAbility(a: Ability, level: number): string {
 // numeric descriptions, avoiding mixed-language paragraphs in the skill book.
 export function localizedAbility(a:Ability,level:number):string{
  const raw=describeAbility(a,level);if(getLocale()==='ru')return raw;
- return t(raw.replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
+ return t(raw.replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
  .replace(/перетащите кнопку, чтобы выбрать точку до ([\d.]+) м; нажатие призывает дракончика рядом с Лерой/g,'Drag the button to choose a point up to $1 m away; tap to summon a drake near Lera'))
  .replace(/Перезарядка/g,'Cooldown').replace(/взрыв r/g,'blast r')
  .replace(/щит/g,'shield').replace(/рывок на/g,'dash').replace(/телепорт на/g,'teleport')

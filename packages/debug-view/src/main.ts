@@ -447,9 +447,14 @@ function renderRecords() {
   const diff = ($('diff') as HTMLSelectElement).value, endless = ($('endless') as HTMLInputElement).checked;
   document.querySelectorAll<HTMLElement>('#heroes .rec').forEach(el => {
     const revision=!endless&&wavesOn()>=10;
-    const r=getRecord(el.dataset.rec!,balanceRankId(diff,false,revision,revision),endless);
-    const old=!r&&(getRecord(el.dataset.rec!,balanceRankId(diff,false,revision),endless)??getRecord(el.dataset.rec!,balanceRankId(diff,false),endless)??getRecord(el.dataset.rec!,diff,endless));
-    el.textContent = r ? (r.won ? `★ Победа · ур. ${r.level}` : `Рекорд: волна ${r.wave}`) : old?F('Старый рекорд: волна ','Previous record: wave ')+old.wave:'';
+    const id=el.dataset.rec!,current=balanceRankId(diff,false,revision,revision);
+    const r=getRecord(id,current,endless,1);
+    const prior=[balanceRankId(diff,false,revision),balanceRankId(diff,false),diff];
+    const oldSolo=!r&&prior.map(key=>getRecord(id,key,endless,1)).find(Boolean);
+    const mixed=[current,...prior].map(key=>getRecord(id,key,endless)).find(Boolean);
+    const score=r?(r.won?F('★ Соло-победа · ур. ','★ Solo victory · Lv. ')+r.level:F('Соло-рекорд: волна ','Solo record: wave ')+r.wave):oldSolo?F('Старый соло-рекорд: волна ','Previous solo record: wave ')+oldSolo.wave:'';
+    const archived=mixed?F('Старый общий рекорд: волна ','Previous mixed-mode record: wave ')+mixed.wave:'';
+    el.textContent=[score,archived].filter(Boolean).join(' · ');
     el.classList.toggle('won', !!r?.won);
   });
 }
@@ -1111,7 +1116,7 @@ function handle(ev: GameEvent[]) {
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),review:runReviewForHistory(g.battleReview(),e.wave),skillUsage:skillUsageForHistory(g.skillUsage(me)),gear:runGearForHistory(g),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...(g.groupCurve?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
-      const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() });
+      const rec = g.expedition?null:submitRecord(cls, rankDiff, g.endless, { wave: e.wave, level: g.hero.level, kills: g.kills, won: e.won, at: Date.now() },(net?g.playerCount:1) as 1|2|3|4);
       const best = !rec ? 'Журнал походов' : rec.isNew ? (rec.prev ? `новый! (было ${rec.prev.wave})` : 'новый!') : `волна ${rec.prev!.wave}${rec.prev!.won ? ' ★' : ''}`; renderRecords();
       $('endT').textContent = e.won ? 'Победа! Бастион выстоял' : 'Бастион пал';
       $('endHero').innerHTML = (previews[cls] ? `<img src="${previews[cls]}" alt="">` : '') + `<span><b>${g.hero.def.name}</b><small>${ROLE[cls]?.[0] ?? ''} · ${g.diff.name}${g.endless ? ' · бесконечный' : ''}</small></span>`;

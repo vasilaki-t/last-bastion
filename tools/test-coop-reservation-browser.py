@@ -170,6 +170,13 @@ def chapter_result_case(browser):
             pg.locator("#stSkip").click()
     for pg in pages:
         pg.wait_for_function("()=>__g().state==='won'&&!document.querySelector('#end').hidden", timeout=40000)
+    # A co-op win records that party size only, not a solo hero-card victory.
+    for pg, hero in zip(pages, ["warrior","mage","niva"]):
+        record = pg.evaluate("()=>JSON.parse(localStorage.getItem('lb_records_v1'))")
+        assert record[f"{hero}|v4-normal|p3c"]["won"] is True
+        assert f"{hero}|v4-normal|c" not in record
+        assert f"{hero}|v4-normal|p1c" not in record
+        assert not pg.locator(f"#heroes [data-rec={hero}]").evaluate("e=>e.classList.contains('won')")
     old = host.evaluate("()=>__net().start.gid")
     host.wait_for_function("()=>!document.querySelector('#nextMap').disabled")
     drop(third, contexts[2])
@@ -191,6 +198,28 @@ def chapter_result_case(browser):
         ctx.close()
 
 
+def solo_record_case(browser):
+    ctx=browser.new_context(viewport={"width":1280,"height":800},locale="en-US")
+    pg=ctx.new_page()
+    pg.add_init_script(INIT+'''localStorage.setItem('lb_records_v1',JSON.stringify({'warrior|v4-normal|c':{wave:49,level:9,kills:123,won:false,at:1800000000000}}));''')
+    pg.goto((ROOT/"docs/index.html").as_uri())
+    badge=pg.locator("#heroes [data-rec=warrior]")
+    assert "Previous mixed-mode record" in badge.text_content()
+    assert not badge.evaluate("e=>e.classList.contains('won')")
+    pg.locator("#heroes [data-h=warrior]").click()
+    pg.wait_for_function("()=>!!__g()&&!__net()")
+    pg.evaluate('''()=>{const g=__g();g.step=()=>{g.state='won';g.events.push({t:'gameOver',won:true,wave:g.lastWave});};}''')
+    if pg.locator("#storyOv").is_visible():pg.locator("#stSkip").click()
+    pg.wait_for_function("()=>__g().state==='won'&&!document.querySelector('#end').hidden")
+    records=pg.evaluate("()=>JSON.parse(localStorage.getItem('lb_records_v1'))")
+    assert records['warrior|v4-normal|c']['wave']==49
+    assert records['warrior|v4-normal|p1c']['won']
+    assert not any('|p3' in key for key in records)
+    assert "Solo victory" in badge.text_content() and "Previous mixed-mode record" in badge.text_content()
+    print("solo record: new solo win and legacy mixed record remain separately visible",flush=True)
+    ctx.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(
         executable_path=os.environ.get("CHROMIUM", "/tmp/chromium"),
@@ -201,5 +230,6 @@ with sync_playwright() as p:
             resume_case(browser)
             expiry_case(browser)
         chapter_result_case(browser)
+        solo_record_case(browser)
     finally:
         browser.close()
