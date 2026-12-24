@@ -173,7 +173,7 @@ def chapter_result_case(browser):
         pg.wait_for_function("()=>__g().state==='won'&&!document.querySelector('#end').hidden", timeout=40000)
     # A co-op win records that party size only, not a solo hero-card victory.
     for pg, hero in zip(pages, ["warrior","mage","niva"]):
-        record = pg.evaluate("()=>JSON.parse(localStorage.getItem('lb_records_v1'))")
+        record = pg.evaluate("()=>JSON.parse(localStorage.getItem('lb_records_scoped_v2'))")
         assert record[f"{hero}|v4-normal|p3c"]["won"] is True
         assert f"{hero}|v4-normal|c" not in record
         assert f"{hero}|v4-normal|p1c" not in record
@@ -239,7 +239,7 @@ def solo_record_case(browser):
     pg.evaluate('''()=>{const g=__g();g.step=()=>{g.state='won';g.events.push({t:'gameOver',won:true,wave:g.lastWave});};}''')
     if pg.locator("#storyOv").is_visible():pg.locator("#stSkip").click()
     pg.wait_for_function("()=>__g().state==='won'&&!document.querySelector('#end').hidden")
-    records=pg.evaluate("()=>JSON.parse(localStorage.getItem('lb_records_v1'))")
+    records=pg.evaluate("()=>({...JSON.parse(localStorage.getItem('lb_records_v1')),...JSON.parse(localStorage.getItem('lb_records_scoped_v2'))})")
     assert records['warrior|v4-normal|c']['wave']==49
     assert records['warrior|v4-normal|p1c']['won']
     assert not any('|p3' in key for key in records)

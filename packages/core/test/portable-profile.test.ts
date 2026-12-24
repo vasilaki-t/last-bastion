@@ -6,7 +6,7 @@ import {ARENA_KEY,freshArena,beginDuel,duelTurn,readArena} from '../../debug-vie
 import {EXPEDITION_KEY,emptyExpedition,awardExpedition,heroBuild,parseExpedition,changeStat} from '../../debug-view/src/expeditionProfile';
 import {ACADEMY_KEY,ACADEMY_V2_KEY,ACADEMY_OLD_KEY,academyCheckpoint} from '../../debug-view/src/academy';
 import {FIFTH_KEY,FifthBattle} from '../../debug-view/src/fifthStrike';
-import {RECORDS_KEY,readPersonalRecords} from '../../debug-view/src/recordData';
+import {RECORDS_KEY,SCOPED_RECORDS_KEY,readPersonalRecords} from '../../debug-view/src/recordData';
 import {HISTORY_KEY,readHistory} from '../../debug-view/src/history';
 import {STORY_REPLAY_RECORD_KEY} from '../../debug-view/src/storyReplayRecords';
 import {FROST_RECORD_KEY} from '../../debug-view/src/frostRecord';
@@ -187,4 +187,17 @@ it('transfers completed arena archives with the coherent selected build and does
  const restored=readArena(b.getItem(ARENA_KEY)).heroes.warrior;
  expect(restored.archive).toEqual(state.heroes.warrior.archive);expect(restored.fight).toEqual(state.heroes.warrior.fight);
  expect(restored.coins).toBe(finish.coins);expect(planBackup(b,backup).changes).toEqual([]);
+});
+
+
+it('exports and restores scoped record keys, merging best and preserving old mixed records',()=>{
+ const r={wave:40,level:10,kills:300,won:false,at:1800000000000},win={...r,wave:50,won:true};
+ const a=new Mem(), b=new Mem();
+ a.put(RECORDS_KEY,{'warrior|v4-normal|c':r});a.put(SCOPED_RECORDS_KEY,{'warrior|v4-normal|p1c':win,'warrior|v4-normal|p3c':r,'warrior|v4-normal|c':win});
+ b.put(RECORDS_KEY,{'warrior|v4-normal|c':win});b.put(SCOPED_RECORDS_KEY,{'warrior|v4-normal|p2c':r,'warrior|v4-normal|p3c':win});
+ const backup=readBackup(JSON.stringify(exportBackup(a,100).backup))!;
+ expect(backup.sections[SCOPED_RECORDS_KEY]).toEqual({'warrior|v4-normal|p1c':win,'warrior|v4-normal|p3c':r});
+ expect(applyBackup(b,planBackup(b,backup))).toBe('ok');
+ expect(readPersonalRecords(b.getItem(SCOPED_RECORDS_KEY))).toEqual({'warrior|v4-normal|p1c':win,'warrior|v4-normal|p2c':r,'warrior|v4-normal|p3c':win});
+ expect(readPersonalRecords(b.getItem(RECORDS_KEY))).toEqual({'warrior|v4-normal|c':win});
 });

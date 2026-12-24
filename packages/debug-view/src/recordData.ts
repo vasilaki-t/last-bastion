@@ -1,6 +1,6 @@
 import {content,legacyDifficulty} from '@lb/content';
 
-export const RECORDS_KEY='lb_records_v1';
+export const RECORDS_KEY='lb_records_v1',SCOPED_RECORDS_KEY='lb_records_scoped_v2';
 export interface Rec {wave:number;level:number;kills:number;won:boolean;at:number}
 export type PersonalRecords=Record<string,Rec>;
 /** 0 is the historical mixed-mode record. New results have an explicit party size. */
@@ -25,3 +25,6 @@ export function readPersonalRecords(raw:string|null):PersonalRecords{
 export function mergePersonalRecords(a:PersonalRecords,b:PersonalRecords):PersonalRecords{
   const out={...a};for(const [k,v] of Object.entries(b))if(betterRecord(out[k],v))out[k]=v;return out;
 }
+
+export const scopedPersonalRecords=(r:PersonalRecords):PersonalRecords=>Object.fromEntries(Object.entries(r).filter(([k])=>/\|p[1-4][ce]$/.test(k)));
+export const legacyPersonalRecords=(r:PersonalRecords):PersonalRecords=>Object.fromEntries(Object.entries(r).filter(([k])=>/\|[ce]$/.test(k)));
