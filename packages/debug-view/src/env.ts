@@ -67,21 +67,65 @@ export function bastionGeo(r: number): { stone: THREE.BufferGeometry; trim: THRE
   return { stone: merge(st), trim: merge(tr) };
 }
 
-/** Half-timbered shop house; door faces +Z. Each shop gets its own roof colour and yard prop. */
+/** Compact distinct shop fronts, facing +Z; same footprint and one merged static mesh. */
 export function shopGeo(id: string): THREE.BufferGeometry {
-  const roofCol: Record<string, number> = { xp_altar: 0x8a6ad0, training: 0xc8503a, forge: 0x5a5f6a, arcane: 0x3a7ad0 };
-  const roof = roofCol[id] ?? 0x888888, plaster = 0xf0e6cc;
+  const roofCol: Record<string, number> = { xp_altar: 0x3574b2, training: 0x315989, forge: 0x354764, arcane: 0x5264ae };
+  const roof = roofCol[id] ?? 0x52708a, plaster = id==='forge'?0xb9ad97:0xe6d9be;
   const p: Part[] = [
     [T(box(4.6, 0.6, 4.2), 0, 0.3, 0), STONE_D], [T(box(4.2, 2.6, 3.8), 0, 1.9, 0), plaster],
     ...[-2.05, 2.05].flatMap(x => [-1.85, 1.85].map(z => [T(box(0.22, 2.6, 0.22), x, 1.9, z), WOOD_D] as Part)),
     [T(box(4.3, 0.2, 3.9), 0, 1.5, 0), WOOD_D], [T(box(4.3, 0.2, 3.9), 0, 3.2, 0), WOOD_D],
-    [T(S(RX(RZ(cyl(1, 1, 4.9, 3), Math.PI / 2), -Math.PI / 2), 1, 1.3, 2.6), 0, 4.05, 0), roof],
-    [T(box(0.6, 1.6, 0.6), 1.2, 4.6, -0.8), STONE_D],
-    [T(box(1.0, 1.6, 0.1), 0, 1.4, 1.92), WOOD], [T(box(0.12, 0.12, 0.1), 0.3, 1.4, 1.98), GOLD],
-    ...[-1.3, 1.3].map(x => [T(box(0.7, 0.6, 0.08), x, 2.2, 1.92), GLOW] as Part),
-    ...[-1.3, 1.3].map(x => [T(box(0.8, 0.12, 0.16), x, 1.85, 1.98), WOOD_D] as Part),
-    [T(box(0.08, 0.08, 0.8), 1.0, 2.9, 2.3), WOOD_D], [T(box(0.7, 0.5, 0.06), 1.0, 2.55, 2.68), roof],
+    [T(box(0.64, 1.6, 0.64), 1.2, 4.6, -0.8), STONE_D], [T(box(.82,.18,.82),1.2,5.43,-.8),STONE],
+    [T(box(1.12, 1.72, 0.1), 0, 1.44, 1.93), WOOD_D], [T(box(.86,1.55,.1),0,1.39,1.99),WOOD],
+    [T(box(0.12, 0.12, 0.1), 0.3, 1.4, 2.07), GOLD],
+    ...[-1.3, 1.3].flatMap(x => [[T(box(.88,.76,.10),x,2.2,1.94),WOOD_D],[T(box(.68,.56,.10),x,2.2,2.01),GLOW],[T(box(.08,.56,.12),x,2.2,2.08),WOOD_D],[T(box(.88,.12,.18),x,1.84,2.03),WOOD_D]] as Part[]),
+    [T(box(0.08, 0.08, 0.8), 1.0, 2.9, 2.3), WOOD_D], [T(box(0.7, 0.5, 0.07), 1.0, 2.55, 2.68), roof],
+    [T(box(.92,.12,.14),1.0,2.82,2.68),GOLD], [T(box(.92,.12,.14),1.0,2.28,2.68),GOLD],
   ];
+  // Watertight gable with blue slate bands and gold ridge; no textures or extra draw calls.
+  const gable = new THREE.Shape(); gable.moveTo(-2.1,0);gable.lineTo(2.1,0);gable.lineTo(0,1.48);gable.closePath();
+  p.push([T(RY(new THREE.ExtrudeGeometry(gable,{depth:4.35,bevelEnabled:false}),Math.PI/2),-2.175,3.22,0),plaster]);
+  const angle=Math.atan2(1.48,2.3);
+  for(const side of [-1,1]){
+    p.push([T(RX(box(4.8,.15,Math.hypot(2.3,1.48)),side*angle),0,3.96,side*1.15),roof]);
+    for(let row=1;row<=4;row++){
+      const z=side*row*.43,y=4.70-Math.abs(z)*1.48/2.3+.105;
+      p.push([T(RX(box(4.84,.05,.09),side*angle),0,y,z),ROOF_D]);
+    }
+    for(const x of [-2.35,2.35])p.push([T(RX(box(.13,.19,Math.hypot(2.3,1.48)),side*angle),x,4.01,side*1.15),WOOD_D]);
+  }
+  p.push([T(box(4.92,.13,.18),0,4.78,0),GOLD]);
+  // The camera often sees outward/rear walls. Give those silhouettes the same craft identity,
+  // without enlarging the house footprint or adding a second shop entrance.
+  for(const x of [-1.26,1.26]){
+    p.push([T(box(.72,.74,.09),x,2.22,-1.93),WOOD_D],[T(box(.54,.53,.09),x,2.22,-1.99),id==='arcane'?0x8ad8ef:GLOW],
+      [T(box(.07,.53,.1),x,2.22,-2.05),WOOD_D],[T(box(.77,.12,.15),x,1.80,-2.03),WOOD_D]);
+  }
+  for(const side of [-1,1])for(const z of [-.76,.76])p.push([T(box(.08,.68,.70),side*2.13,2.17,z),WOOD_D],
+    [T(box(.09,.49,.53),side*2.19,2.17,z),id==='arcane'?0x8ad8ef:GLOW]);
+  if(id==='forge'){
+    p.push([T(box(.89,2.45,.26),0,1.87,-2.00),STONE_D],[T(box(.50,.40,.12),0,1.58,-2.16),DARK],
+      [T(box(.36,.19,.10),0,1.51,-2.22),0xff913d],[T(box(1.05,.15,.27),0,2.96,-2.04),STONE]);
+  }else{
+    p.push([T(box(.12,2.5,.10),0,1.90,-1.96),WOOD_D],[T(box(.81,.12,.12),0,3.05,-2.00),WOOD_D],
+      [T(new THREE.OctahedronGeometry(.25),0,2.85,-2.10),id==='arcane'?0x9de9ff:id==='xp_altar'?0xd9aeff:GOLD]);
+  }
+  // Role-readable frontage on the same porch. The actual shop action remains the authored marker.
+  if(id==='forge'){
+    p.push([T(box(1.54,1.85,.25),0,1.46,2.00),STONE_D],[T(box(1.18,1.38,.15),0,1.42,2.16),DARK],
+      [T(box(.9,.58,.10),0,1.18,2.25),0xff6b25],[T(box(.66,.24,.08),0,1.04,2.31),0xffcf62],
+      [T(box(1.62,.2,.31),0,2.37,2.03),STONE],[T(box(1.48,.16,.1),0,.72,2.3),0x645244],
+      [T(box(.44,.16,.12),1.0,2.55,2.76),GOLD]);
+  } else if(id==='arcane'){
+    p.push([T(new THREE.TorusGeometry(.47,.075,5,14),0,2.70,2.04),GOLD],[T(new THREE.OctahedronGeometry(.30),0,2.70,2.13),0x87d9ff],
+      [T(cone(.36,.70,6),0,5.04,0),ROOF],[T(ico(.13),0,5.48,0),0xa8e9ff]);
+  } else {
+    // Blue/ivory merchant canopy, shallow enough to stay inside the original sign extent.
+    for(let i=0;i<7;i++)p.push([T(RX(box(.44,.08,.80),.30),-.44*3+i*.44,2.84,2.30),i%2?0xece0be:roof],
+      [T(box(.44,.22,.08),-.44*3+i*.44,2.61,2.68),i%2?0xd7c9a8:roof]);
+    if(id==='training')p.push([T(RX(cyl(.31,.31,.08,12),Math.PI/2),1.0,2.52,2.77),0xc97750],[T(RX(cyl(.14,.14,.09,10),Math.PI/2),1.0,2.52,2.82),GOLD]);
+    else p.push([T(new THREE.OctahedronGeometry(.23),1.0,2.52,2.81),0xc08aff]);
+  }
   const yard = (parts: Part[]) => parts.map(([g, c]) => [T(g, -2.9, 0, 1.6), c] as Part);
   switch (id) {
     case 'xp_altar': p.push(...yard([[T(cyl(0.6, 0.75, 0.8, 8), 0, 0.4, 0), STONE], [T(S(new THREE.OctahedronGeometry(0.5, 0), 0.7, 1.4, 0.7), 0, 1.6, 0), 0xc08aff]])); break;
