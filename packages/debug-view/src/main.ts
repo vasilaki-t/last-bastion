@@ -1,5 +1,6 @@
 import {drawClassicFarm2d,classicFarmCaption} from './classicFarmArt';
 import {forgottenMenuPreview} from './forgottenMenuPreview';
+import {installForgottenPortableSave} from './forgottenPortableSaveView';
 import {FORGOTTEN_WORLD_SAVE_KEY} from '../../core/src/forgottenWorldSave';
 import {installForgottenLands} from './forgottenLandsView';
 import {FORGOTTEN_SAVE_KEY} from '../../core/src/forgottenLands';
@@ -3926,6 +3927,7 @@ function refreshPrimaryModes(){
   $('modePrimary').setAttribute('aria-label',F('Главные режимы','Main modes'));
 }
 refreshPrimaryModes();
+installForgottenPortableSave($('forgottenBtn') as HTMLButtonElement,$('start'),F,refreshPrimaryModes);
 $('forgottenBtn').addEventListener('focus',refreshPrimaryModes);
 addEventListener('lb-language-change',refreshPrimaryModes);
 addEventListener('storage',e=>{if(e.key===FORGOTTEN_SAVE_KEY||e.key===FORGOTTEN_WORLD_SAVE_KEY||e.key===FORGOTTEN_SAVE_KEY+'_backup'||e.key===FORGOTTEN_WORLD_SAVE_KEY+'_backup'||e.key===null)refreshPrimaryModes();});
