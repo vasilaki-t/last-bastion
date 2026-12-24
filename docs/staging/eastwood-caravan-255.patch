@@ -1,0 +1,351 @@
+--- /dev/null
++++ b/packages/core/src/forgottenEastwoodCaravan.ts
+@@ -0,0 +1,110 @@
++// A private, voluntarily started expedition. The host Green save is read only.
++// It never calls Green reward, raid, contract, NPC, resource, or persistence APIs.
++import {FL_WIDTH,FL_HEIGHT,FL_OBJECTS,FL_MOBS,FL_WEAPONS,flWalkable,flEffective,flLevel,flMaxHp,flMoveInterval,flPotion,type FlState,type FlPoint,type FlMobKind,type FlStat,type FlWeaponId} from './forgottenLands';
++import {flWeaponPhase,flHeroAbility,flLifestealHeal} from './forgottenCombatRules';
++import {flGridPath,flGridCombatReach,flGridDistance,type FlCombatGrid} from './forgottenRegionalCombat';
++export const EASTWOOD_TICK=135;
++const CROWD=3,CART_INTERVAL=4;
++const site=(id:'scout'|'eastSpring'|'eastOre'|'eastWood'|'eastCache')=>({...FL_OBJECTS.find(o=>o.id===id)!.p});
++const SCOUT=site('scout'),SPRING=site('eastSpring'),ORE=site('eastOre'),WOOD=site('eastWood'),CACHE=site('eastCache');
++const northBridge={x:51,y:9};
++const MAX_CART_HP=180;
++export type EastwoodBranch='ore'|'refuge';
++export type EastwoodEnding='return'|'aid';
++type Phase='spring'|'choice'|'oreBridge'|'oreWinch'|'ore'|'refuge'|'wood'|'cache'|'lever'|'finalChoice'|'return'|'aid'|'won'|'lost'|'abandoned';
++type Actor={id:string;kind:FlMobKind;p:FlPoint;home:FlPoint;hp:number;maxHp:number;cd:number;stun?:number;heroCredit?:true;target:'hero'|'cart'};
++type Status='playing'|'won'|'lost'|'abandoned';
++type Action={kind:'move'|'dash';dx:number;dy:number}|{kind:'branch';branch:EastwoodBranch}|{kind:'finish';ending:EastwoodEnding}|{kind:'interact'|'potion'|'ability'|'abandon'};
++export type EastwoodAction=Action;
++const eq=(a:FlPoint,b:FlPoint)=>flGridDistance(a,b)===0;
++const CAP:Record<FlStat,number>={health:12,physical:6,magic:6,crush:6,armor:4,regen:1,attackSpeed:4,moveSpeed:8,critDamage:4,lifesteal:1};
++const ENCOUNTERS={
++ ore:[{kind:'sprite',p:{x:55,y:6}},{kind:'sprite',p:{x:56,y:8}},{kind:'goblin',p:{x:55,y:11}}],
++ refuge:[{kind:'boar',p:{x:48,y:21}},{kind:'raider',p:{x:50,y:20}},{kind:'boar',p:{x:51,y:22}}],
++ cache:[{kind:'goblin',p:{x:55,y:19}},{kind:'raider',p:{x:54,y:22}},{kind:'sprite',p:{x:56,y:20}}],
++ lever:[{kind:'brute',p:{x:56,y:21}},{kind:'sprite',p:{x:54,y:20}}],
++} as const;
++export function eastwoodAvailable(s:FlState){return s.completed&&s.quest===6&&s.defense===3&&s.kills.king===1&&s.mobs.some(m=>m.id==='king'&&m.kind==='king'&&m.hp===0)&&!s.raidActive&&flGridDistance(s.hero,SCOUT)<=1&&flWalkable(SCOUT,s);}
++export function createEastwoodCaravan(original:FlState){
++ if(!eastwoodAvailable(original)||!original.slots[0])return null;
++ const terrain=structuredClone(original),h=structuredClone(original);
++ // Bounded adventure for a newly liberated hero and for returning veterans.
++ // It retains loadout identity, but caps rank and stats, no pet/legendary wallet.
++ for(const k of Object.keys(CAP) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAP[k]);
++ for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);delete h.staffSpecialization;
++ h.xp=Math.min(h.xp,35*7*7);h.gear=h.gear.filter(id=>id!=='emberMantle');
++ h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.dodgeCd=0;h.abilityCd=0;
++ h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
++ const grid:FlCombatGrid={width:FL_WIDTH,height:FL_HEIGHT,walkable:p=>flWalkable(p,terrain)};
++ let phase:Phase='spring',branch:EastwoodBranch|null=null,ending:EastwoodEnding|null=null,status:Status='playing',tick=0,moveAt=0,cartAt=0;
++ let cart={p:{...SCOUT},hp:MAX_CART_HP},goal={...SPRING},actors:Actor[]=[],encounter=0,clearance=false,winchRepaired=false;
++ // Friendly cart and hero may share one tile at a narrow bridge. Terrain and
++ // hostile occupancy still block their movement. Start at the exact real point.
++ const pointOpen=(p:FlPoint,except?:Actor)=>grid.walkable(p)&&!actors.some(a=>a!==except&&a.hp>0&&eq(a.p,p));
++ const cartGrid:FlCombatGrid={...grid,walkable:p=>grid.walkable(p)&&!actors.some(a=>a.hp>0&&eq(a.p,p))};
++ const nearCart=()=>flGridCombatReach(grid,h.hero,cart.p,2);
++ const nearOre=()=>flGridCombatReach(grid,h.hero,ORE,1);
++ function spawn(name:keyof typeof ENCOUNTERS){
++  if(actors.some(a=>a.hp>0))return false;
++  const seeds=ENCOUNTERS[name];if(seeds.some(a=>!grid.walkable(a.p)))throw new Error('Eastwood encounter has illegal authored cell');
++  encounter++;
++  actors=[];
++  for(const [i,a] of seeds.entries()){const d=FL_MOBS[a.kind],hp=Math.round(d.hp*1.45);const spots=[a.p,...[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}].map(v=>({x:a.p.x+v.x,y:a.p.y+v.y}))];const p=spots.find(p=>pointOpen(p)&&!eq(p,h.hero)&&!eq(p,cart.p));if(!p)throw new Error('Eastwood encounter blocked');actors.push({id:'caravan:'+encounter+':'+i,kind:a.kind,p:{...p},home:{...p},hp,maxHp:hp,cd:2,target:'cart'});}
++  return true;
++ }
++ const alive=()=>actors.some(a=>a.hp>0);
++ const arrive=()=>{
++  if(phase==='spring'){phase='choice';goal={...SPRING};}
++  else if(phase==='oreBridge'){phase='oreWinch';goal={...ORE};spawn('ore');clearance=true;}
++  else if(phase==='refuge'){phase='wood';goal={...WOOD};}
++  else if(phase==='ore'){if(!winchRepaired)throw new Error('Unrepaired winch');phase='cache';goal={...CACHE};clearance=false;}
++  else if(phase==='wood'){if(!clearance){spawn('refuge');clearance=true;}}
++  else if(phase==='cache'){if(!clearance){spawn('cache');clearance=true;}}
++  else if(phase==='return'||phase==='aid'){status='won';phase='won';}
++ };
++ function snapshot(){return structuredClone({status,phase,branch,ending,tick,hero:h.hero,hp:Math.max(0,h.hp),maxHp:flMaxHp(h),cart:cart.p,cartHp:Math.max(0,cart.hp),cartMax:MAX_CART_HP,goal,actors:actors.filter(a=>a.hp>0),pots:h.pots,abilityUnlocked:h.abilityUnlocked,abilityCd:h.abilityCd,dodgeCd:h.dodgeCd,moveReady:tick>=moveAt,nearCart:nearCart(),ready:phase==='oreWinch'?nearOre()&&!alive():nearCart()&&eq(cart.p,goal)&&!alive(),encounter,slots:h.slots.filter((id):id is FlWeaponId=>!!id),level:flLevel(h),clearance,winchRepaired});}
++ function interact(){
++  if(phase==='oreWinch'){if(!clearance||alive()||!nearOre()||winchRepaired)return false;winchRepaired=true;cart.hp=Math.min(MAX_CART_HP,cart.hp+35);phase='ore';goal={...ORE};return true;}
++  if(!nearCart()||!eq(cart.p,goal)||alive())return false;
++  if(phase==='wood'){if(!clearance)return false;cart.hp=Math.min(MAX_CART_HP,cart.hp+35);phase='cache';goal={...CACHE};clearance=false;return true;}
++  if(phase==='cache'){if(!clearance)return false;phase='lever';spawn('lever');return true;}
++  if(phase==='lever'){phase='finalChoice';return true;}
++  return false;
++ }
++ function step(a?:Action){
++  if(status!=='playing')return snapshot();
++  if(a?.kind==='abandon'){status='abandoned';phase='abandoned';return snapshot();}
++  if(a?.kind==='branch'&&phase==='choice'&&nearCart()&&eq(cart.p,SPRING)&&(a.branch==='ore'||a.branch==='refuge')){branch=a.branch;phase=branch==='ore'?'oreBridge':'refuge';goal=branch==='ore'?{...northBridge}:{x:50,y:19};}
++  if(a?.kind==='finish'&&phase==='finalChoice'&&nearCart()&&eq(cart.p,CACHE)&&(a.ending==='return'||a.ending==='aid')){ending=a.ending;phase=ending;goal=ending==='return'?{...SCOUT}:{...WOOD};}
++  if(a?.kind==='interact')interact();
++  if(a?.kind==='potion')flPotion(h);
++  if(a?.kind==='ability'&&h.abilityUnlocked)flHeroAbility(grid,h.hero,h,actors,()=>flLevel(h),()=>flMaxHp(h),()=>{});
++  if(a&&(a.kind==='move'||a.kind==='dash')&&Number.isInteger(a.dx)&&Number.isInteger(a.dy)&&Math.abs(a.dx)+Math.abs(a.dy)===1){
++   const p={x:h.hero.x+a.dx,y:h.hero.y+a.dy};
++   if(a.kind==='move'&&tick>=moveAt&&pointOpen(p)){h.hero=p;moveAt=tick+flMoveInterval(h);}
++   if(a.kind==='dash'&&!h.dodgeCd&&pointOpen(p)){const p2={x:p.x+a.dx,y:p.y+a.dy};h.hero=pointOpen(p2)?p2:p;h.dodgeCd=12;moveAt=tick+flMoveInterval(h);}
++  }
++  tick++;h.dodgeCd=Math.max(0,h.dodgeCd-1);h.abilityCd=Math.max(0,h.abilityCd-1);
++  h.weaponCd=h.weaponCd.map(v=>Math.max(0,v-1));
++  let actual=0;
++  const previous=new Map(actors.map(m=>[m.id,{...m.p}]));
++  flWeaponPhase(grid,h.hero,h,actors,FL_WEAPONS,tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),()=>{},undefined,undefined,undefined,(_,n)=>actual+=n);
++  // Shared hook pull remains real but cannot create an enemy/cart or enemy/enemy overlap.
++  for(const m of actors)if(m.hp>0&&!eq(m.p,previous.get(m.id)!)&&(eq(m.p,cart.p)||actors.some(q=>q!==m&&q.hp>0&&eq(q.p,m.p))))m.p=previous.get(m.id)!;
++  if(h.stats.lifesteal)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(actual,h.stats.lifesteal,flMaxHp(h)));
++  for(const m of actors){if(m.hp<=0)continue;if(m.stun){m.stun--;continue;}
++   m.cd=Math.max(0,m.cd-1);const d=FL_MOBS[m.kind],heroReach=flGridCombatReach(grid,m.p,h.hero,d.range),cartReach=flGridCombatReach(grid,m.p,cart.p,d.range);
++   // Engage the actual hero when reachable; otherwise guard the cart.
++   m.target=heroReach?'hero':'cart';const target=m.target==='hero'?h.hero:cart.p;
++   if(heroReach||cartReach){if(!m.cd){if(m.target==='hero')h.hp-=Math.max(1,d.atk/(1+flEffective(h,'armor')/12));else cart.hp-=d.atk;m.cd=5;}continue;}
++   if(tick%CROWD===0){const chase:FlCombatGrid={...grid,walkable:p=>grid.walkable(p)&&!eq(p,h.hero)&&!eq(p,cart.p)&&!actors.some(q=>q!==m&&q.hp>0&&eq(q.p,p))};const p=flGridPath(chase,m.p,target,1)[0];if(p)m.p=p;}
++  }
++  if(h.hp<=0||cart.hp<=0){status='lost';phase='lost';return snapshot();}
++  if(tick%3===0)h.hp=Math.min(flMaxHp(h),h.hp+flEffective(h,'regen')*.35);
++  if(phase!=='oreWinch'&&!alive()&&tick>=cartAt&&nearCart()&&!eq(cart.p,goal)){const p=flGridPath(cartGrid,cart.p,goal)[0];if(p){cart.p=p;cartAt=tick+CART_INTERVAL;}}
++  if(eq(cart.p,goal)&&nearCart())arrive();
++  return snapshot();
++ }
++ function path(to:FlPoint,range=0){return structuredClone(flGridPath({...grid,walkable:p=>pointOpen(p)},h.hero,to,range));}
++ return {snapshot,step,path,walkable:grid.walkable};
++}
+--- /dev/null
++++ b/packages/core/test/forgotten-eastwood-caravan.test.ts
+@@ -0,0 +1,68 @@
++import fs from 'node:fs';
++import {describe,it,expect} from 'vitest';
++import {createEastwoodCaravan,eastwoodAvailable,type EastwoodAction,type EastwoodBranch,type EastwoodEnding} from '../src/forgottenEastwoodCaravan';
++import {flPath,flMove,flDistance,flWalkable,flUpgradeWeapon,flSpecializeStaff,readForgottenLands,newForgottenLands,FL_WEAPONS,type FlState} from '../src/forgottenLands';
++const original=()=>readForgottenLands(fs.readFileSync(new URL('./fixtures/natural-green-complete-v1.json',import.meta.url),'utf8'))!;
++function atScout(){const s=original();for(const p of flPath(s,s.hero,{x:24,y:20},1))expect(flMove(s,p)).toBe(true);return s;}
++function runPath(o:FlState,branch:EastwoodBranch,ending:EastwoodEnding,close=true){
++ const run=createEastwoodCaravan(o)!;let s=run.snapshot();const visited=new Set<string>();let actions=0,combatTicks=0;
++ for(let i=0;i<1000&&s.status==='playing';i++){
++  visited.add(s.phase);let action:EastwoodAction|undefined;
++  if(s.phase==='choice'&&s.ready)action={kind:'branch',branch};
++  else if(s.phase==='finalChoice'&&s.ready)action={kind:'finish',ending};
++  else if(s.ready&&s.clearance&&['oreWinch','wood','cache','lever'].includes(s.phase))action={kind:'interact'};
++  else if(s.hp<s.maxHp*.4&&s.pots)action={kind:'potion'};
++  else if(s.actors.some(m=>flDistance(m.p,s.hero)<=3)&&s.abilityUnlocked&&!s.abilityCd)action={kind:'ability'};
++  else if(s.moveReady){const m=s.actors.slice().sort((a,b)=>flDistance(a.p,s.cart)-flDistance(b.p,s.cart))[0];const p=run.path(m?m.p:s.phase==='oreWinch'?s.goal:s.cart,close||!m?1:Math.max(...s.slots.map(k=>FL_WEAPONS[k].range)))[0];if(p)action={kind:'move',dx:p.x-s.hero.x,dy:p.y-s.hero.y};}
++  if(action)actions++;if(s.actors.length)combatTicks++;
++  const next=run.step(action);if(s.phase==='oreWinch'&&!next.winchRepaired)expect(next.cart).toEqual({x:51,y:9});if(s.phase==='oreWinch'&&next.winchRepaired){expect(action?.kind).toBe('interact');expect(flDistance(s.hero,{x:55,y:7})).toBeLessThanOrEqual(1);expect(s.actors).toHaveLength(0);}expect(flDistance(s.cart,next.cart)).toBeLessThanOrEqual(1);expect(flWalkable(next.hero,o)).toBe(true);expect(flWalkable(next.cart,o)).toBe(true);
++  expect(new Set(next.actors.map(m=>m.p.x+':'+m.p.y)).size).toBe(next.actors.length);
++  for(const m of next.actors){expect(flWalkable(m.p,o)).toBe(true);expect(flDistance(m.p,next.cart)).toBeGreaterThan(0);}
++  s=next;
++ }
++ return {s,visited,actions,combatTicks,run};
++}
++describe('isolated Eastwood caravan',()=>{
++ it('requires actual completed Green, defeated King, no raid and visit to Scout',()=>{
++  expect(eastwoodAvailable(newForgottenLands())).toBe(false);expect(createEastwoodCaravan(original())).toBeNull();const s=atScout();expect(eastwoodAvailable(s)).toBe(true);s.raidActive=true;expect(createEastwoodCaravan(s)).toBeNull();s.raidActive=false;s.mobs=s.mobs.filter(m=>m.id!=='king');expect(createEastwoodCaravan(s)).toBeNull();
++ });
++ for(const b of ['ore','refuge'] as const)for(const e of ['return','aid'] as const)it('real finite route '+b+' / '+e+' leaves host unchanged',()=>{
++  const o=atScout(),before=JSON.stringify(o);const {s,visited,actions,combatTicks,run}=runPath(o,b,e);
++  expect(s.status).toBe('won');expect(s.encounter).toBe(3);expect(s.cart).toEqual(e==='return'?{x:24,y:20}:{x:49,y:21});
++  expect([...visited]).toEqual(['spring','choice',...(b==='ore'?['oreBridge','oreWinch','ore']:['refuge','wood']),'cache','lever','finalChoice',e]);expect(s.winchRepaired).toBe(b==='ore');expect(combatTicks).toBeGreaterThan(30);expect(actions).toBeGreaterThan(50);expect(s.cartHp).toBeLessThan(s.cartMax);expect(s.hp).toBeGreaterThan(0);
++  expect(run.step({kind:'interact'})).toEqual(s);expect(JSON.stringify(o)).toBe(before);
++ });
++ it('remote actions, invalid displacements and stale snapshots cannot skip route, abandon is inert and fresh retry starts anew',()=>{
++  const o=atScout(),before=JSON.stringify(o),r=createEastwoodCaravan(o)!;const old=r.snapshot();old.cart.x=55;old.hero.x=55;old.actors.length=0;
++  let s=r.step({kind:'branch',branch:'ore'});expect(s.phase).toBe('spring');expect(s.branch).toBeNull();s=r.step({kind:'finish',ending:'aid'});expect(s.ending).toBeNull();
++  const beforePoint=s.hero;s=r.step({kind:'move',dx:30,dy:0});expect(s.hero).toEqual(beforePoint);s=r.step({kind:'interact'});expect(s.phase).toBe('spring');
++  for(let i=0;i<100;i++)s=r.step();expect(s.phase).toBe('spring');expect(s.nearCart).toBe(false);
++  s=r.step({kind:'abandon'});expect(s.status).toBe('abandoned');expect(r.step({kind:'potion'})).toEqual(s);expect(createEastwoodCaravan(o)!.snapshot()).toEqual(createEastwoodCaravan(o)!.snapshot());expect(JSON.stringify(o)).toBe(before);
++ });
++ it('dash uses real 12-tick cooldown and cannot reuse before it expires',()=>{const o=atScout(),r=createEastwoodCaravan(o)!;const a=r.snapshot();const p=r.step({kind:'dash',dx:1,dy:0});expect(flDistance(a.hero,p.hero)).toBe(2);expect(p.dodgeCd).toBe(11);const blocked=r.step({kind:'dash',dx:1,dy:0});expect(blocked.hero).toEqual(p.hero);expect(blocked.dodgeCd).toBe(10);});
++ it('poor distant defense can lose the real cart, no payout or host loss, retry possible',()=>{
++  const o=atScout(),before=JSON.stringify(o),r=runPath(o,'ore','return',false);expect(r.s.status).toBe('lost');expect(r.s.cartHp).toBe(0);expect(JSON.stringify(o)).toBe(before);expect(createEastwoodCaravan(o)!.snapshot().cartHp).toBe(180);
++ });
++});
++import {FL_DF_COMBAT_ADAPTER} from '../src/forgottenDeadForestCombat';
++import {FL_CM_COMBAT_ADAPTER} from '../src/forgottenCrystalMinesCombat';
++import {FL_MARSH_COMBAT_ADAPTER} from '../src/forgottenCursedMarshCombat';
++import {FL_FROST_COMBAT_ADAPTER} from '../src/forgottenFrostMountainsCombat';
++import {FL_FIRE_COMBAT_ADAPTER} from '../src/forgottenFireLandsCombat';
++import {FL_CHAOS_COMBAT_ADAPTER} from '../src/forgottenChaosLandsCombat';
++import {flReadChaosWorld,flRestoreChaosWorldGreen} from '../src/forgottenChaosWorld';
++it('returning natural five-weapon adventurer also traverses the real route, no power or save leakage',()=>{
++ const adapters=[FL_DF_COMBAT_ADAPTER,FL_CM_COMBAT_ADAPTER,FL_MARSH_COMBAT_ADAPTER,FL_FROST_COMBAT_ADAPTER,FL_FIRE_COMBAT_ADAPTER,FL_CHAOS_COMBAT_ADAPTER] as const;
++ const world=flReadChaosWorld(fs.readFileSync(new URL('./fixtures/natural-chaos-complete-v3.json',import.meta.url),'utf8'),...adapters)!;
++ const o=flRestoreChaosWorldGreen(world,...adapters)!;for(const p of flPath(o,o.hero,{x:24,y:20},1))expect(flMove(o,p)).toBe(true);
++ const before=JSON.stringify(o);for(const b of ['ore','refuge'] as const){const r=runPath(o,b,'return');expect(r.s.status).toBe('won');expect(r.s.encounter).toBe(3);expect(r.actions).toBeGreaterThan(60);expect(JSON.stringify(o)).toBe(before);}
++});
++it('private capped cart run ignores earned rank5 focus/reach, original ranked staff and world untouched',()=>{
++ const adapters=[FL_DF_COMBAT_ADAPTER,FL_CM_COMBAT_ADAPTER,FL_MARSH_COMBAT_ADAPTER,FL_FROST_COMBAT_ADAPTER,FL_FIRE_COMBAT_ADAPTER,FL_CHAOS_COMBAT_ADAPTER] as const;
++ const world=flReadChaosWorld(fs.readFileSync(new URL('./fixtures/natural-chaos-complete-v3.json',import.meta.url),'utf8'),...adapters)!;
++ const o=flRestoreChaosWorldGreen(world,...adapters)!;for(const p of flPath(o,o.hero,{x:27,y:17},1))expect(flMove(o,p)).toBe(true);
++ const crystals=o.crystals;while(o.weaponLevels.staff<5)expect(flUpgradeWeapon(o,'staff')).toBe(true);
++ expect(crystals-o.crystals).toBe(40);const heroes=['neutral','focus','reach'].map(mode=>{const h=structuredClone(o);if(mode!=='neutral')expect(flSpecializeStaff(h,mode as 'focus'|'reach')).toBe(true);for(const p of flPath(h,h.hero,{x:24,y:20},1))expect(flMove(h,p)).toBe(true);return h;});
++ const originals=JSON.stringify(heroes),results=heroes.map(h=>runPath(h,'ore','return'));
++ expect(results.every(r=>r.s.status==='won')).toBe(true);expect(results[1].s).toEqual(results[0].s);expect(results[2].s).toEqual(results[0].s);expect(JSON.stringify(heroes)).toBe(originals);
++});
+--- /dev/null
++++ b/packages/debug-view/src/forgottenEastwoodCaravanView.ts
+@@ -0,0 +1,81 @@
++import {EASTWOOD_TICK,type EastwoodAction,type createEastwoodCaravan} from '../../core/src/forgottenEastwoodCaravan';
++import {FL_WIDTH,FL_HEIGHT,FL_MOBS,flTerrain,flDistance,FL_OBJECTS,type FlPoint} from '../../core/src/forgottenLands';
++import {FORGOTTEN_ART,type ForgottenSprite} from './forgottenArt';
++type Run=NonNullable<ReturnType<typeof createEastwoodCaravan>>;
++type Localize=(ru:string,en:string)=>string;
++const PALETTE={grass:'#779c4c',forest:'#466d3c',road:'#c0a26a',water:'#337fa6',rock:'#718173',cliff:'#697064',ruin:'#837765',bridge:'#a87946'};
++const W=17,H=11;
++const labels={
++ spring:['Путь к роднику','Escort to the spring'],choice:['Выберите дорогу','Choose your route'],oreBridge:['Северный мост','North bridge'],oreWinch:['Лебёдка сломана. Перейдите пешком к рудному посту и отбейте засаду.','Winch broken. Cross on foot to the ore post and repel the ambush.'],ore:['Лебёдка починена: проведите повозку по мосту','Winch repaired: guide the cart across the bridge'],refuge:['Южная тропа к лесному убежищу','South trail to refuge'],wood:['Лесной пост: защитите путников','Wood post: protect the travellers'],cache:['Тайник дозора: расчистите подход','Watch cache: clear the approach'],lever:['Защитите рычаг: последняя засада','Defend the lever: final ambush'],finalChoice:['Куда доставить повозку?','Where should the cart go?'],return:['Верните повозку разведчику','Return the cart to Scout'],aid:['Доставьте припасы в убежище','Deliver aid to the refuge'],won:['Караван доставлен','Caravan delivered'],lost:['Караван не спасён','Caravan lost'],abandoned:['Поход прерван','Expedition abandoned']
++} as const;
++export function mountEastwoodCaravan(body:HTMLElement,run:Run,F:Localize,exit:()=>void,retry:()=>void){
++ const wrap=document.createElement('section');wrap.className='eastCaravan';wrap.tabIndex=0;
++ wrap.innerHTML=`<style>
++ .eastCaravan{display:grid;gap:6px;max-width:780px;margin:auto;outline:none}.eastCaravan header{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap}
++ .eastCaravan canvas{display:block;position:relative;inset:auto;width:100%;height:auto;aspect-ratio:17/11;background:#384a30;border:1px solid #a8b97a;border-radius:8px;touch-action:none;cursor:pointer}
++ .eastCaravan .ecControls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.eastCaravan .ecWide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
++ .eastCaravan button{min-height:44px;min-width:0;white-space:normal;padding:4px;color:#f5e8c5;background:#3a5137;border:1px solid #aeac79;border-radius:6px}
++ .eastCaravan button:disabled{opacity:.45}.eastCaravan button[hidden]{display:none}.eastCaravan button[aria-pressed=true]{border-color:#f5cf69;background:#59714a}
++ .eastCaravan .ecLabel{font-size:12px;line-height:1.3}.eastCaravan .ecStatus{color:#ffdb91;font-weight:700;min-height:20px}.eastCaravan [data-ec-map]{max-height:420px}
++ </style><small class="ecLabel" data-ec-help></small><header><b data-ec-hp></b><b data-ec-cart></b></header><canvas data-ec-map width="680" height="440" aria-label="Map"></canvas><div class="ecStatus" data-ec-status role="status" aria-live="polite"></div><small class="ecLabel" data-ec-guide></small>
++ <div class="ecWide"><button type="button" data-ec-action="ore" hidden></button><button type="button" data-ec-action="refuge" hidden></button><button type="button" data-ec-action="interact" hidden></button><button type="button" data-ec-action="return" hidden></button><button type="button" data-ec-action="aid" hidden></button><button type="button" data-ec-action="follow"></button><button type="button" data-ec-action="intercept"></button></div>
++ <div class="ecControls"><button type="button" data-ec-dir="0,-1" aria-label="Up">↑</button><button type="button" data-ec-dir="-1,0" aria-label="Left">←</button><button type="button" data-ec-dir="0,1" aria-label="Down">↓</button><button type="button" data-ec-dir="1,0" aria-label="Right">→</button><button type="button" data-ec-action="dash"></button><button type="button" data-ec-action="potion"></button><button type="button" data-ec-action="ability"></button><button type="button" data-ec-action="exit"></button><button type="button" data-ec-action="retry" hidden></button></div>`;
++ body.replaceChildren(wrap);body.scrollTop=0;
++ const $=<T extends HTMLElement=HTMLElement>(s:string)=>wrap.querySelector<T>(s)!;
++ const cv=$<HTMLCanvasElement>('[data-ec-map]'),g=cv.getContext('2d')!;
++ const images=new Map<string,HTMLImageElement>();for(const k of ['hero','boar','wolf','spirit','goblin','brute','scout','fountain','chest','pine','rock','hut','merchant'] as ForgottenSprite[]){const src=FORGOTTEN_ART[k];if(src){const im=new Image();im.src=src;images.set(k,im);}}
++ let cx=0,cy=0,last={dx:1,dy:0},intent:'follow'|'intercept'|FlPoint|null='follow',queued:EastwoodAction|undefined,stopped=false,raf=0,anchor:number|null=null;
++ const note=(s:string,v:string)=>{if($(s).textContent!==v)$(s).textContent=v;};
++ const btn=(k:string)=> $<HTMLButtonElement>('[data-ec-action='+k+']');
++ const show=(k:string,v:string,disabled=false,hidden=false)=>{const b=btn(k);b.textContent=v;b.disabled=disabled;b.hidden=hidden;};
++ function paint(){
++  const s=run.snapshot();const tw=cv.width/W,th=cv.height/H;cx=Math.max(0,Math.min(FL_WIDTH-W,s.hero.x-Math.floor(W/2)));cy=Math.max(0,Math.min(FL_HEIGHT-H,s.hero.y-Math.floor(H/2)));
++  const cell=(p:FlPoint)=>({x:(p.x-cx)*tw,y:(p.y-cy)*th});const visible=(p:FlPoint)=>p.x>=cx&&p.x<cx+W&&p.y>=cy&&p.y<cy+H;
++  const sprite=(key:string,p:FlPoint,offset=0)=>{if(!visible(p))return;const {x,y}=cell(p),im=images.get(key);if(im?.complete&&im.naturalWidth)g.drawImage(im,x+offset*tw,y-th*.22,tw,th*1.22);else{g.fillStyle='#e8c57c';g.beginPath();g.arc(x+tw/2,y+th/2,tw*.2,0,Math.PI*2);g.fill();}};
++  for(let y=cy;y<cy+H;y++)for(let x=cx;x<cx+W;x++){const p={x,y},v=cell(p),t=flTerrain(p);g.fillStyle=PALETTE[t];g.fillRect(v.x,v.y,tw,th);const n=(x*19+y*31)%13;g.fillStyle=n%2?'#e0eeb214':'#142f2014';g.fillRect(v.x,v.y,tw,th);if(t==='water'){g.fillStyle='#aee4f328';g.fillRect(v.x+tw*.1,v.y+th*(.2+n*.04),tw*.65,2);}else if(t==='bridge'){g.strokeStyle='#593c2548';for(let i=0;i<4;i++){g.beginPath();g.moveTo(v.x+i*tw/4,v.y);g.lineTo(v.x+i*tw/4,v.y+th);g.stroke();}}else if(t==='grass'||t==='forest'){g.fillStyle='#b5d28b33';g.beginPath();g.ellipse(v.x+tw*(.2+n*.04),v.y+th*.6,tw*.1,th*.04,0,0,Math.PI*2);g.fill();}}
++  for(let y=cy;y<cy+H;y++)for(let x=cx;x<cx+W;x++){const p={x,y},t=flTerrain(p),n=(x*7+y*3)%5;if(t==='forest'&&n<2)sprite('pine',p);else if((t==='rock'||t==='cliff')&&n===0)sprite('rock',p);}
++  for(const o of FL_OBJECTS)if(['scout','eastSpring','eastOre','eastWood','eastCache'].includes(o.id))sprite(({scout:'scout',eastSpring:'fountain',eastOre:'rock',eastWood:'hut',eastCache:'chest'} as Record<string,string>)[o.id],o.p);
++  const beam=(p:FlPoint,color:string)=>{if(!visible(p))return;const {x,y}=cell(p);g.strokeStyle=color;g.lineWidth=3;g.strokeRect(x+2,y+2,tw-4,th-4);};beam(s.goal,'#f5cc67');
++  const target=intent==='follow'?(s.phase==='oreWinch'?s.goal:s.cart):intent==='intercept'?s.actors.slice().sort((a,b)=>flDistance(a.p,s.cart)-flDistance(b.p,s.cart))[0]?.p??(s.phase==='oreWinch'?s.goal:s.cart):intent;
++  if(target){const path=run.path(target,intent==='follow'||intent==='intercept'?1:0);for(const p of path.slice(0,15)){if(visible(p)){const {x,y}=cell(p);g.fillStyle='#fff3bc88';g.beginPath();g.arc(x+tw/2,y+th/2,3,0,Math.PI*2);g.fill();}}}
++  if(visible(s.cart)){const {x,y}=cell(s.cart);g.fillStyle='#263b2b88';g.beginPath();g.ellipse(x+tw*.52,y+th*.75,tw*.46,th*.18,0,0,Math.PI*2);g.fill();g.fillStyle='#694a2c';g.fillRect(x+tw*.12,y+th*.38,tw*.76,th*.36);g.fillStyle='#d4a75c';g.fillRect(x+tw*.17,y+th*.26,tw*.66,th*.36);g.strokeStyle='#f7db99';g.strokeRect(x+tw*.17,y+th*.26,tw*.66,th*.36);g.fillStyle='#c6d7a3';g.fillRect(x+tw*.22,y+th*.14,tw*.56,th*.27);for(const i of [.26,.74]){g.fillStyle='#352c24';g.beginPath();g.arc(x+tw*i,y+th*.77,tw*.13,0,Math.PI*2);g.fill();g.strokeStyle='#b49364';g.stroke();}beam(s.cart,'#ffd77a');}
++  for(const m of s.actors){sprite(m.kind==='sprite'?'spirit':m.kind==='raider'?'goblin':m.kind,m.p);if(visible(m.p)){const {x,y}=cell(m.p);g.fillStyle='#622d27';g.fillRect(x+4,y+2,tw-8,4);g.fillStyle='#ed805f';g.fillRect(x+4,y+2,(tw-8)*m.hp/m.maxHp,4);}}
++  sprite('hero',s.hero,flDistance(s.hero,s.cart)===0?.18:0);beam(s.hero,'#8de7ff');
++  wrap.dataset.status=s.status;wrap.dataset.phase=s.phase;wrap.dataset.tick=String(s.tick);
++  wrap.dataset.cart=JSON.stringify(s.cart);wrap.dataset.hero=JSON.stringify(s.hero);wrap.dataset.actors=String(s.actors.length);
++  note('[data-ec-help]',F('Поход без наград · мир на паузе. Ур.≤8, оружие≤2, два зелья, без питомца.','No rewards · world paused. Lv≤8, weapon Lv≤2, two potions, no pet.'));
++  note('[data-ec-hp]',F('Герой ','Hero ')+Math.ceil(s.hp)+'/'+s.maxHp);note('[data-ec-cart]',F('Повозка ','Cart ')+Math.ceil(s.cartHp)+'/'+s.cartMax);
++  note('[data-ec-status]',F(labels[s.phase][0],labels[s.phase][1]));note('[data-ec-guide]',s.status==='won'?s.ending==='aid'?F('Обоз доставлен в убежище. Основной мир не изменён.','Cart reached the refuge. Main world unchanged.'):F('Обоз доставлен разведчику. Основной мир не изменён.','Cart reached Scout. Main world unchanged.'):s.status!=='playing'?F('Основной мир не изменён.','Main world unchanged.'):s.phase==='choice'?F('На севере сломана лебёдка; на юге путники ждут у лесного поста.','The north winch is broken; travellers wait at the southern wood post.'):s.phase==='finalChoice'?F('Разведчик ждёт обоз, но убежищу тоже нужны припасы.','Scout awaits the cart, but the refuge also needs supplies.'):s.actors.length?F('Враги идут к повозке. Встаньте рядом с ними, чтобы отвлечь удары.','Enemies attack the cart. Approach them to intercept their attacks.'):s.phase==='oreWinch'?F('Повозка ждёт починки. К рудному посту можно пройти пешком.','The cart waits for repairs. Reach the ore post on foot.'):!s.nearCart?F('Повозка ждёт вас.','The cart is waiting for you.'):F('Повозка идёт рядом. Нажмите на карту или «Следовать».','The cart travels nearby. Tap the map or Follow.'));
++  const playing=s.status==='playing',choose=s.phase==='choice',finish=s.phase==='finalChoice',interact=['oreWinch','wood','cache','lever'].includes(s.phase)&&s.clearance;
++  show('ore',F('Север · руда','North · ore'),!s.ready,!choose);show('refuge',F('Юг · убежище','South · refuge'),!s.ready,!choose);
++  show('return',F('К разведчику','To Scout'),!s.ready,!finish);show('aid',F('В убежище','To refuge'),!s.ready,!finish);
++  show('interact',s.phase==='oreWinch'?F('Починить лебёдку','Repair the winch'):s.phase==='wood'?F('Помочь путникам','Help travellers'):s.phase==='cache'?F('Поднять рычаг','Raise the lever'):F('Закрепить ворота','Secure the gate'),!s.ready,!interact);
++  show('follow',F('Следовать','Follow'),!playing);show('intercept',F('Перехватить','Intercept'),!playing);btn('follow').setAttribute('aria-pressed',String(intent==='follow'));btn('intercept').setAttribute('aria-pressed',String(intent==='intercept'));
++  show('dash',F('Уворот','Dodge'),!playing||s.dodgeCd>0);show('potion',F('Зелье','Potion')+' '+s.pots,!playing||!s.pots||s.hp>=s.maxHp);show('ability',F('Умение','Ability'),!playing||!s.abilityUnlocked||!!s.abilityCd);show('exit',playing?F('Прервать','Abandon'):F('Выйти','Exit'));show('retry',F('Повторить','Retry'),playing,playing);
++  for(const b of Array.from(wrap.querySelectorAll<HTMLButtonElement>('[data-ec-dir]')))b.disabled=!playing;
++ }
++ const direct=(dx:number,dy:number)=>{intent=null;last={dx,dy};queued={kind:'move',dx,dy};};
++ function action(k:string){
++  if(k==='exit'){run.step({kind:'abandon'});exit();return;}if(k==='retry'){retry();return;}
++  if(k==='follow'||k==='intercept'){intent=k;queued=undefined;paint();return;}
++  if(k==='ore'||k==='refuge'){queued={kind:'branch',branch:k};intent='follow';}
++  else if(k==='return'||k==='aid'){queued={kind:'finish',ending:k};intent='follow';}
++  else if(k==='interact'){queued={kind:'interact'};intent='follow';}
++  else if(k==='dash'){queued={kind:'dash',...last};intent=null;}
++  else if(k==='potion'||k==='ability')queued={kind:k};
++ }
++ wrap.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button');if(!b||b.disabled)return;if(b.dataset.ecDir){const [dx,dy]=b.dataset.ecDir.split(',').map(Number);direct(dx,dy);}else action(b.dataset.ecAction!);};
++ cv.onclick=e=>{const r=cv.getBoundingClientRect(),p={x:cx+Math.floor((e.clientX-r.left)/r.width*W),y:cy+Math.floor((e.clientY-r.top)/r.height*H)};if(run.walkable(p)){queued=undefined;intent=p;}paint();};
++ wrap.onkeydown=e=>{if(e.target instanceof HTMLButtonElement&&(e.key==='Enter'||e.key===' '))return;const d=({ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]} as Record<string,number[]>)[e.key];if(d){e.preventDefault();direct(d[0],d[1]);}};
++ function frame(now:number){
++  if(stopped)return;if(document.hidden){anchor=null;queued=undefined;}else{if(anchor===null)anchor=now;const elapsed=Math.floor((now-anchor)/EASTWOOD_TICK),n=Math.min(3,elapsed);if(n>0){anchor+=elapsed*EASTWOOD_TICK;for(let i=0;i<n;i++){
++   const s=run.snapshot();if(s.status!=='playing')break;let a=queued;
++   if(a?.kind==='move'&&!s.moveReady)a=undefined;else if(a)queued=undefined;
++   if(!a&&!queued&&s.moveReady&&intent){const target=intent==='follow'?(s.phase==='oreWinch'?s.goal:s.cart):intent==='intercept'?s.actors.slice().sort((a,b)=>flDistance(a.p,s.cart)-flDistance(b.p,s.cart))[0]?.p??(s.phase==='oreWinch'?s.goal:s.cart):intent;const p=run.path(target,intent==='follow'||intent==='intercept'?1:0)[0];if(p){last={dx:p.x-s.hero.x,dy:p.y-s.hero.y};a={kind:'move',...last};}}
++   run.step(a);
++  }paint();}}
++  if(run.snapshot().status==='playing')raf=requestAnimationFrame(frame);
++ }
++ paint();wrap.focus();raf=requestAnimationFrame(frame);
++ return {refresh:paint,dispose(){stopped=true;cancelAnimationFrame(raf);wrap.remove();}};
++}
+--- a/packages/debug-view/src/forgottenLandsView.ts
++++ b/packages/debug-view/src/forgottenLandsView.ts
+@@ -1,3 +1,5 @@
++import {createEastwoodCaravan,eastwoodAvailable} from '../../core/src/forgottenEastwoodCaravan';
++import {mountEastwoodCaravan} from './forgottenEastwoodCaravanView';
+ import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
+ import {flSpecializeStaff} from '../../core/src/forgottenLands';
+ import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
+@@ -45,13 +47,14 @@
+  serializeForgottenLands,flTerrain,flPath,flCombatReach,flWalkable,flDistance,flMove,flDash,flMoveInterval,flStep,flLevel,flMaxHp,flEffective,flAvailableMobs,flQuestReady,flInteract,flClaimWatchQuest,flBuy,flEquip,flPotion,flUpgradeWeapon,flSpendSoul,flAbility,flTeleport,flStartRaid,flFortify,flSetPeriodicRaids,flPeriodicRaidStatus,FL_PERIODIC_RAID_INTERVAL,
+  type FlState,type FlPoint,type FlMob,type FlObject,type FlObjectId,type FlWeaponId,type FlGear,type FlStat} from '../../core/src/forgottenLands';
+ type Intent={kind:'ground';p:FlPoint}|{kind:'mob';id:string}|{kind:'object';id:FlObjectId};
+-type Panel='contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport'|'';
++type Panel='caravan'|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport'|'';
+ const TICK=135;
+ const palette={grass:'#5c7e3e',road:'#b2996b',water:'#287da0',rock:'#858a78',ruin:'#827563',forest:'#456c35',bridge:'#9d7946',cliff:'#74776d'};
+ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,F:(ru:string,en:string)=>string){
+  const adapter=FL_DF_COMBAT_ADAPTER,cmAdapter=FL_CM_COMBAT_ADAPTER,marshAdapter=FL_MARSH_COMBAT_ADAPTER,winterAdapter=FL_FROST_COMBAT_ADAPTER,fireAdapter=FL_FIRE_COMBAT_ADAPTER,chaosAdapter=FL_CHAOS_COMBAT_ADAPTER;
+  type World=FlRebirthWorld<FlDeadForestCombatSnapshot,FlCrystalMinesCombatSnapshot,FlCursedMarshCombatSnapshot,FlFrostMountainsCombatSnapshot,FlFireLandsCombatSnapshot,FlChaosLandsCombatSnapshot>;
+  type WorldCapture=FlChaosCapture<FlDeadForestCombatSnapshot,FlCrystalMinesCombatSnapshot,FlCursedMarshCombatSnapshot,FlFrostMountainsCombatSnapshot,FlFireLandsCombatSnapshot,FlChaosLandsCombatSnapshot>;
++ let caravanView:ReturnType<typeof mountEastwoodCaravan>|null=null,caravanEntrySnapshot:string|null=null;
+  let worldSession:FlStorageSession<World>|null=null,pet:FlPet|null=null,releaseLock:(()=>void)|null=null,launching=false,cancelPendingLock:(()=>void)|null=null;
+  let lastSaved:string|null=null,legacyLease:FlLegacyLease|null=null,saveBlocked=false,saveConflict=false;
+  let shownLandmarks=0,trackWatch=false,trackContract=false,holding=false,holdTarget:string|null=null,cameraZoom=1,lastDir={x:1,y:0},manualNext=0;
+@@ -166,7 +169,7 @@
+  const marshAvailable=()=>{const local=currentWorld()?.regions.crystal;return !!local&&cmAdapter.titanClaimed(local);};
+  function isV2(){return !!worldSession&&(worldSession.source==='v2-primary'||worldSession.source==='v2-backup');}
+  function commitDf(s:FlDeadForestCombatSnapshot,h:FlDfHero){if(!worldSession)return false;const result=commitWorld(worldSession,{region:'deadforest',local:s,hero:h});if(!result.ok){if(result.retrySession)worldSession=result.retrySession;return false;}worldSession=result.session;return true;}
+- function save(){if(!state||saveBlocked)return false;try{
++ function save(){if(!state||saveBlocked)return false;if(panel==='caravan')return true;try{
+   if(isV2()&&worldSession){const result=commitWorld(worldSession,{region:'green',state,pet});if(!result.ok){if(result.retrySession)worldSession=result.retrySession;saveBlocked=saveConflict=result.reason==='conflict';storageError=true;return false;}worldSession=result.session;storageError=false;return true;}
+   if(!legacyLease)return false;const result=flCommitLegacyGreen(localStorage,legacyLease,state);if(!result.ok){if(result.retryLease)legacyLease=result.retryLease;saveBlocked=saveConflict=result.reason==='conflict';storageError=true;return false;}legacyLease=result.lease;lastSaved=legacyLease.primaryRaw;storageError=false;return true;}catch{storageError=true;return false;}}
+  const df=createDeadForestView(root,style.textContent!,F,{...{cycle:currentCycle,passport:(local,hero)=>passportHtml({region:'deadforest',local,hero})},lifestealUnlocked,marshAvailable,winterAvailable:lifestealUnlocked,fireAvailable,chaosAvailable,save:commitDf,leave:(local,hero,destination='green')=>{
+@@ -487,11 +490,12 @@
+    lastMotionPaint=now;syncHeroMotion(state,now,false,true);renderWorld(ctx,canvas.width,canvas.height,state);paintCombatFx(now);
+   }else if(!reduceMotion.matches&&(combatFx.hits.length||fxPainted)&&now-lastFxPaint>=1000/30)paintCombatFx(now);
+   loop=requestAnimationFrame(frame);}
+- function openPanel(kind:Panel){const changed=panel!==kind;if(!!panel!==!!kind)frameClock.reset(performance.now(),paused||!!kind);if(kind)waterClock.sample(performance.now(),true);if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;updatePanelAccessibility();if(!kind)return;uiKey='';renderPanel();if(changed)body.scrollTop=0;}
++ function openPanel(kind:Panel){if(panel==='caravan'&&kind!=='caravan'){caravanView?.dispose();caravanView=null;}const changed=panel!==kind;if(!!panel!==!!kind)frameClock.reset(performance.now(),paused||!!kind);if(kind)waterClock.sample(performance.now(),true);if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;updatePanelAccessibility();if(!kind)return;uiKey='';renderPanel();if(changed)body.scrollTop=0;}
+  function renderPanel(){
+   if(!state||!panel)return;const s=state,section=panel;
+-  const titles={contracts:F('Доска контрактов','Contract board'),journal:F('Журнал заданий','Quest journal'),gear:F('Оружие и лавки','Weapons and shops'),stats:F('Характеристики героя','Hero stats'),base:F('Оборона Бастиона','Bastion defense'),map:F('Карта Зелёных земель','Map of Green Lands'),regions:F('Регионы мира','World regions'),passport:F('Паспорт экспедиции','Expedition passport')};el('flPanelTitle').textContent=titles[section];
++  const titles={caravan:F('Караван Восточной рощи','Eastwood caravan'),contracts:F('Доска контрактов','Contract board'),journal:F('Журнал заданий','Quest journal'),gear:F('Оружие и лавки','Weapons and shops'),stats:F('Характеристики героя','Hero stats'),base:F('Оборона Бастиона','Bastion defense'),map:F('Карта Зелёных земель','Map of Green Lands'),regions:F('Регионы мира','World regions'),passport:F('Паспорт экспедиции','Expedition passport')};el('flPanelTitle').textContent=titles[section];
+   const b=(act:string,text:string,sub='',disabled=false)=>`<button data-act="${act}" ${disabled?'disabled':''}><span>${text}${sub?'<small>'+sub+'</small>':''}</span><b>›</b></button>`;
++  if(section==='caravan'){caravanView?.refresh();return;}
+   if(section==='contracts'){
+    const q=currentContract(s),stats=flContractStats(s,s.contracts),reward=(q:FlContract)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
+    const progress=flContractProgress(s,s.contracts),isReady=contractReady(s);
+@@ -499,7 +503,7 @@
+    body.innerHTML='<article><b>'+F('Контракты Зелёных земель','Green Lands contracts')+' · '+stats.claimed+'/'+stats.total+'</b><small>'+F('Доступно: ','Available: ')+stats.available+' · '+F('Один контракт одновременно; добыча после принятия.','One contract at a time; hunts count after accepting.')+'</small></article><div class="flRows">'+b('contractjournal',F('К журналу заданий','Back to quest journal'))+(s.quest<1?'<article>'+F('Откроется после первого задания старейшины.','Unlocks after the Elder’s first quest.')+'</article>':q?'<article data-contract-active="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b>'+progressText+'<small>'+F('Сдать: ','Report to: ')+label(byId(q.npc))+' · '+reward(q)+'</small>'+b('contractguide',F('Отметить цель','Track objective'))+b('contractclaim',F('Получить награду','Claim reward'),'',!isReady||flDistance(s.hero,byId(q.npc).p)>1)+b('contractcancel',F('Отменить контракт','Cancel contract'),F('Прогресс охоты сбросится','Hunt progress will reset'))+'</article>':flContractBoard(s,s.contracts).map(q=>'<article data-contract-offer="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b><small>'+F(q.descRu,q.descEn)+'</small><small>'+F('Сдать: ','Report to: ')+label(byId(q.npc))+' · '+reward(q)+'</small>'+b('contractaccept:'+q.id,F('Принять','Accept'))+'</article>').join(''))+'</div>';
+    return;
+   }
+-  if(section==='journal'){body.innerHTML='<div class="flRows">'+b('guide',F('Отметить основное задание','Track main quest'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000'+(s.contracts.active?' · '+F('Активен контракт','Contract active'):''))+'</div>'+FL_QUESTS.map((q,i)=>`<article><b>${i<s.quest?'✓ ':i===s.quest?'➤ ':'🔒 '}${i+1}. ${F(q.name,q.en)}</b><small>${F(q.description,q.descEn)}</small>${i===s.quest?'<small data-story-progress>'+esc(storyHud(s))+'</small>':''}</article>`).join('')+'<article><b>'+F('Дозор рубежей','Frontier watch')+' · '+s.watchQuest+'/'+FL_WATCH.length+'</b><small>'+F('Побочная цепочка. Основной сюжет не изменяется.','Optional chain, independent of the main story.')+'</small></article><div class="flRows">'+FL_WATCH.map((q,i)=>{
++  if(section==='journal'){body.innerHTML='<div class="flRows">'+(s.completed?b(eastwoodAvailable(s)?'caravanstart':'caravanscout',F('Караван Восточной рощи','Eastwood caravan'),s.raidActive?F('Дождитесь конца нападения','Wait until raid ends'):eastwoodAvailable(s)?F('Начать отдельное приключение · без наград','Start separate adventure · no rewards'):F('К разведчику · самостоятельное приключение','Visit Scout · standalone adventure'),s.raidActive):'')+b('guide',F('Отметить основное задание','Track main quest'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000'+(s.contracts.active?' · '+F('Активен контракт','Contract active'):''))+'</div>'+FL_QUESTS.map((q,i)=>`<article><b>${i<s.quest?'✓ ':i===s.quest?'➤ ':'🔒 '}${i+1}. ${F(q.name,q.en)}</b><small>${F(q.description,q.descEn)}</small>${i===s.quest?'<small data-story-progress>'+esc(storyHud(s))+'</small>':''}</article>`).join('')+'<article><b>'+F('Дозор рубежей','Frontier watch')+' · '+s.watchQuest+'/'+FL_WATCH.length+'</b><small>'+F('Побочная цепочка. Основной сюжет не изменяется.','Optional chain, independent of the main story.')+'</small></article><div class="flRows">'+FL_WATCH.map((q,i)=>{
+     const current=i===s.watchQuest&&flWatchEligible(s,i),done=i<s.watchQuest,ready=current&&flWatchSatisfied(s,i),npc=byId(q.npc);
+     return '<article data-watch-stage="'+i+'" data-claimed="'+done+'"><b>'+(done?'✓ ':current?'➤ ':'🔒 ')+F(q.name,q.en)+'</b><small>'+F(q.description,q.descEn)+'</small>'+q.objectives.map(o=>'<small>'+F(o.ru,o.en)+' · '+Math.min(o.need,o.count(s))+'/'+o.need+'</small>').join('')+'<small>◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp+'</small>'+(current?b('watchguide',F('Отметить побочную цель','Mark side objective')):'')+(ready&&flDistance(s.hero,npc.p)<=1?b('watchclaim',F('Получить награду','Claim reward')):'')+'</article>';
+    }).join('')+'</div>'+'<article><b>'+F('Бестиарий и награды','Bestiary and rewards')+'</b>'+Object.entries(FL_MOBS).map(([k,m])=>'<small>'+label(m)+' · +1 '+F(...FL_STATS[m.stat])+' · '+m.gold+' ◉ · '+m.xp+' XP'+(m.respawn?' · '+Math.ceil(m.respawn*TICK/1000)+'s':'')+'</small>').join('')+'</article>'+(s.completed?'<article>'+F('Зелёные земли пройдены. Путь в Мёртвый лес открыт у Бастиона.','Green Lands complete. Travel to Dead Forest near Bastion.')+'</article>':'');return;}
+@@ -518,6 +522,7 @@
+   if(pet)body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение у кузнеца.','Pet equipment at smith.')+'</small><div class="flRows">'+Object.entries(FL_PET_GEAR).map(([k,g])=>b('pet:'+k,F(g.ru,g.en),pet!.gear===k?'✓':'',!smith||pet!.gear===k)+b('petup:'+k,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),'',!smith||pet!.gear!==k||pet!.upgrades.includes(k as FlPetGear)||s.crystals<8)).join('')+'</div></article>';
+ 
+  }
++ function startCaravan(){if(!state||!eastwoodAvailable(state))return;const run=createEastwoodCaravan(state),fingerprint=JSON.stringify({state,pet,cycle:currentCycle()});if(!run||saveBlocked||storageError)return;if(caravanEntrySnapshot!==fingerprint){if(!save())return;caravanEntrySnapshot=fingerprint;}intent=null;holding=false;holdTarget=null;openPanel('caravan');caravanView?.dispose();caravanView=mountEastwoodCaravan(body,run,F,()=>openPanel('journal'),startCaravan);}
+  function handleAction(action:string){if(!state)return;const s=state,[a,...args]=action.split(':'),v=args.join(':');let ok=false;
+   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
+   if(a==='guide'){trackContract=false;trackWatch=false;openPanel('');setIntent(mainQuestTarget(s));return;}if(a==='basehome'){openPanel('');setIntent({kind:'object',id:'bastion'});return;}if(a==='merchant'||a==='smith'){openPanel('');setIntent({kind:'object',id:a});return;}
+@@ -530,6 +535,8 @@
+   if(a==='pet'&&pet){const old=pet;pet=flPetEquip(pet,v as FlPetGear,flDistance(s.hero,byId('smith').p)<=1);if(old!==pet){save();renderPanel();}return;}
+   if(a==='petup'){const p=flPetUpgrade(pet,v as FlPetGear,s.crystals,flDistance(s.hero,byId('smith').p)<=1);if(p.ok){pet=p.pet;s.crystals=p.crystals;save();renderPanel();}return;}
+   if(a==='foresthome'){openPanel('');setIntent({kind:'ground',p:FL_HOME});return;}if(a==='foresttravel'){travelDf();return;}
++  if(a==='caravanscout'){if(s.completed&&!s.raidActive){openPanel('');setIntent({kind:'object',id:'scout'});}return;}
++  if(a==='caravanstart'){startCaravan();return;}
+   if(a==='eastwood'){if(s.completed&&flWalkable({x:50,y:7},s)){openPanel('');setIntent({kind:'ground',p:{x:50,y:7}});}return;}
+   if(a==='landmark'){const l=FL_LANDMARKS.find(l=>l.id===v);if(l&&s.landmarks.includes(l.id)&&flWalkable(l.p,s)){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+   if(a==='periodicraid'){if((v==='on'||v==='off')&&flSetPeriodicRaids(s,v==='on')){save();renderPanel();render();}else toast(F('Изменить режим можно у Бастиона вне нападения.','Change raid mode at Bastion when no raid is active.'));return;}
+@@ -635,7 +642,7 @@
+  if((e.key==='Enter'||e.key===' ')&&e.target instanceof HTMLButtonElement&&root.contains(e.target))return;
+  if(panel||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(dirKeys[key]){e.preventDefault();e.stopImmediatePropagation();keys.add(key);const d=manualAxis();stepDir(d.x,d.y);render();}else if([' ','q','e','f','r'].includes(key)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(key===' ')dodge();if(key==='q')attack();if(key==='e')el<HTMLButtonElement>('flInteract').click();if(key==='f')hold();if(key==='r')el<HTMLButtonElement>('flAbility').click();}},true);
+  document.addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key);},true);window.addEventListener('blur',clearMovement);
+- function stopGreen(){if(!active)return;active=false;clearMovement();mobMotion.clear();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;}
++ function stopGreen(){if(!active)return;caravanView?.dispose();caravanView=null;caravanEntrySnapshot=null;active=false;clearMovement();mobMotion.clear();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;}
+  function showMenu(){setAudioRegionQuiet(false);home.inert=false;home.hidden=false;releaseLock?.();releaseLock=null;button.focus();}
+  function close(){if(!active)return;if(!save()){paused=true;clearMovement();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stopGreen();showMenu();}
+  click('flBack',close);
