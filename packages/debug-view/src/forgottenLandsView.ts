@@ -1,3 +1,4 @@
+import {paintGreenHubPaving,paintGreenHubVerge} from './forgottenGreenHubPaving';
 import {acquireForgottenWriterLock} from './forgottenWriterLock';
 import {FL_CHAOS_COMBAT_ADAPTER,type FlChaosLandsCombatSnapshot,type FlChaosHero} from '../../core/src/forgottenChaosLandsCombat';
 import {createChaosLandsView} from './forgottenChaosLandsView';
@@ -265,6 +266,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    im.data[a]=rr/weight+variation;im.data[a+1]=gg/weight+variation;im.data[a+2]=bb/weight+variation;im.data[a+3]=255;
   }
   g.putImageData(im,0,0);
+  paintGreenHubPaving(g,n);paintGreenHubVerge(g,n);
   // Seeded foliage details and pebbles are not arranged in a square pattern.
   for(let y=0;y<FL_HEIGHT;y++)for(let x=0;x<FL_WIDTH;x++){const t=tile(x,y);for(let k=0;k<6;k++){const px=(x+hash(x*17+k,y*13))*n,py=(y+hash(x*13,y*19+k))*n;
    if(t==='grass'||t==='forest'){g.strokeStyle=k%3?'#264d315a':'#d3e49c70';g.lineWidth=.8;g.beginPath();g.moveTo(px,py);g.lineTo(px-2,py-4);g.moveTo(px,py);g.lineTo(px+2,py-5);g.stroke();if(k===0&&hash(x,y)>.77){g.fillStyle='#f6de91ba';g.fillRect(px+1,py-5,2,2);}}
