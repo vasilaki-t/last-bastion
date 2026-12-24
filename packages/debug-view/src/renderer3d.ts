@@ -1,3 +1,4 @@
+import { CLASSIC_PLAZA_STONE_FRAGMENT } from './classicPlazaArt';
 import {classicFarmArt} from './classicFarmArt';
 import {RenderTiming} from './renderTiming';
 import {livingBastion,bastionFlag} from './classicSceneryMotion';
@@ -437,16 +438,7 @@ export class Renderer3D {
         varying vec3 vW; uniform float uSnow; uniform float uPlazaR;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vW.y > 0.1) {
-          float W = 2.6, r = length(vW.xz), ring = floor(r / W), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
-          float n = max(6.0, floor(r * 1.6)), seg = a * n + ring * 0.5, id = floor(seg);
-          float gr = min(min(fract(r / W), 1.0 - fract(r / W)) * W, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
-          diffuseColor.rgb *= 0.86 + h21(vec2(id, ring)) * 0.22;
-          diffuseColor.rgb *= mix(0.86, 1.0, smoothstep(0.04, 0.14, gr));
-          float trim = 1.0 - smoothstep(0.12, 0.22, min(abs(r - uPlazaR * 0.78), abs(r - uPlazaR * 0.94)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.38, 0.21), trim * 0.46);
-          if (uSnow > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), smoothstep(0.55, 0.9, h21(vec2(id * 0.37, ring * 1.7))) * 0.6);
-        }`);
+        ${CLASSIC_PLAZA_STONE_FRAGMENT}`);
     };
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), pm); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
     for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: winter ? 0x9aa0ac : 0xa8946a })); ringStone.position.y = 0.16; G.add(ringStone); }
