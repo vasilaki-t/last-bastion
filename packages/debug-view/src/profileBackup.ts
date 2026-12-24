@@ -21,10 +21,12 @@ import {GUILD_PATROL_KEY,readGuildPatrol,portableGuildPatrol,mergeGuildPatrol} f
 import {FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,parseDuelHistory,mergeDuelHistory} from './duelHistory';
 import {FRIEND_CHALLENGE_KEY,readChallengeRecords,recordChallenge} from './friendChallenge';
 import {STORY_REPLAY_RECORD_KEY,readReplayRecords,improveReplayRecord} from './storyReplayRecords';
+import {FL_ADVENTURE_LEDGER_KEY,FL_CARAVAN_MEDALS,caravanMedals,parseAdventureLedger,type AdventureLedger,type CaravanMedal} from '../../core/src/forgottenAdventureLedger';
+import {DF_STEALTH_ROUTES} from '../../core/src/forgottenDeadForestStealth';
 
 export const BACKUP_FORMAT='last-bastion-progress',BACKUP_MAX_BYTES=2_000_000;
 export const BACKUP_KEYS=[PROFILE_KEY,EXPEDITION_KEY,ARENA_KEY,ACADEMY_OLD_KEY,ACADEMY_V2_KEY,ACADEMY_KEY,TITAN_ACADEMY_KEY,TITAN_GAUNTLET_KEY,REGIONAL_ACADEMY_KEY,
-  HISTORY_KEY,RECORDS_KEY,SCOPED_RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,STORY_ROSTER_KEY,STORY_SNAPSHOTS_KEY,COMPANION_RECORD_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY] as const;
+  HISTORY_KEY,RECORDS_KEY,SCOPED_RECORDS_KEY,STORY_REPLAY_RECORD_KEY,STORY_CAMPAIGN_RECORD_KEY,FROST_RECORD_KEY,'lb_siege_practice_v1','lb_rift_practice_v1',FIFTH_KEY,STORY_ROSTER_KEY,STORY_SNAPSHOTS_KEY,COMPANION_RECORD_KEY,FRIENDLY_HISTORY_KEY,PRACTICE_HISTORY_KEY,GRAND_KEY,GUILD_PATROL_KEY,TACTIC_KEY,FRIEND_CHALLENGE_KEY,FL_ADVENTURE_LEDGER_KEY] as const;
 export type BackupKey=typeof BACKUP_KEYS[number];
 export type BackupStore={getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void};
 export type Backup={format:typeof BACKUP_FORMAT;version:1;createdAt:number;sections:Partial<Record<BackupKey,unknown>>};
@@ -78,6 +80,7 @@ function canonical(key:BackupKey,raw:string):unknown|null{
   if(!object(v))return null;
   // Parsers already discard unknown IDs and impossible scores. A broken envelope is rejected, not imported as empty.
   switch(key){
+    case FL_ADVENTURE_LEDGER_KEY:{const p=parseAdventureLedger(raw);return p.ok?p.ledger:null;}
     case TACTIC_KEY:return readTactics(raw);
     case GRAND_KEY:{const p=readGrand(raw);return p?portableGrand(p):null;}
     case GUILD_PATROL_KEY:{const p=readGuildPatrol(raw);return p?portableGuildPatrol(p):null;}
@@ -152,6 +155,19 @@ function mergeArena(a:ArenaSave,b:ArenaSave):{value:ArenaSave;activeKept:number}
 const minMerge=(a:Record<string,number|undefined>,b:Record<string,number|undefined>)=>{
   const out={...a};for(const [k,v] of Object.entries(b))if(v!==undefined)out[k]=Math.min(out[k]??Infinity,v);return out;
 };
+/** Only cosmetic album records travel. No regional saves, XP, currency or
+ * milestone proofs can enter this merge. Canonical order also lets equal/older
+ * imports retain the exact bytes of a local v1 or v2 record. */
+function mergeAdventureAlbum(a:AdventureLedger,b:AdventureLedger):AdventureLedger{
+  const stealth:AdventureLedger['stealth']={};
+  for(const route of DF_STEALTH_ROUTES){
+    const old=a.stealth[route],src=b.stealth[route];
+    if(old!==undefined||src!==undefined)stealth[route]=Math.min(old??Infinity,src??Infinity);
+  }
+  const caravan:Partial<Record<CaravanMedal,true>>={},old=caravanMedals(a),src=caravanMedals(b);
+  for(const id of FL_CARAVAN_MEDALS)if(old[id]||src[id])caravan[id]=true;
+  return Object.keys(caravan).length?{v:2,stealth,caravan}:{v:1,stealth};
+}
 export function planBackup(s:BackupStore,b:Backup):BackupPlan{
   const changes:BackupChange[]=[];let story:BackupPlan['story']='none',arenaActiveKept=0,historyCount=0,skipped=0;
   const importedHeroes=new Set<string>();
@@ -177,6 +193,12 @@ export function planBackup(s:BackupStore,b:Backup):BackupPlan{
       case STORY_CAMPAIGN_RECORD_KEY:result={version:1,scores:mergeCampaignRecords(readCampaignRecords(before),readCampaignRecords(incoming))};break;
       case STORY_REPLAY_RECORD_KEY:{let scores=readReplayRecords(before);for(const [id,v] of Object.entries(readReplayRecords(incoming)))if(v)scores=improveReplayRecord(scores,id,v)??scores;result={version:1,scores};break;}
       case FROST_RECORD_KEY:case 'lb_siege_practice_v1':case 'lb_rift_practice_v1':result={version:1,byHero:minMerge(readFrostRecords(before),readFrostRecords(incoming))};break;
+      case FL_ADVENTURE_LEDGER_KEY:{
+        const own=local===null?{v:1,stealth:{}} as const:local as AdventureLedger;
+        result=mergeAdventureAlbum(own,src as AdventureLedger);
+        if(json(own)===json(result))continue; // includes an empty import into a fresh browser
+        break;
+      }
       case TACTIC_KEY:result=mergeTactics(readTactics(before)!,readTactics(incoming)!);break;
       case GUILD_PATROL_KEY:{const a=readGuildPatrol(before)!,p=readGuildPatrol(incoming)!;result=mergeGuildPatrol(a,p);p.trail?.heroes.forEach(id=>importedHeroes.add(id));break;}
       case GRAND_KEY:{const a=readGrand(before)!,b=readGrand(incoming)!;result=mergeGrand(a,b);Object.keys(b.heroes).forEach(id=>importedHeroes.add(id));break;}
