@@ -2,7 +2,7 @@ import {newCmContractBook,cmContractValidate,cmContractPreserves,type CmContract
 import {CRYSTAL_MINES_MAP,type CrystalMinesSpecies,type CrystalMinesGate,type CrystalMinesObjectId} from './forgottenCrystalMinesMap';
 import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
 import {flGridDistance as dist,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
-import {flWeaponPhase,flEnemyPlan,flHeroAbility,flWeaponCooldownTicks} from './forgottenCombatRules';
+import {flWeaponPhase,flEnemyPlan,flHeroAbility,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
 import {flCmMissionMobAllowed,flCmMissionValid,flCmApplyMission,flCmIsMissionId,flCmMissionPreserved,flCmMissionPlan} from './forgottenCrystalMinesMissions';
 import type {FlWorldHero} from './forgottenWorldSave';
 import {flPetValid,flPetTick,flPetWard,flPetPotionRequest,flPetPotionResult,type FlPet} from './forgottenPetEquipment';
@@ -46,14 +46,15 @@ const offsets=[{x:8,y:21},{x:13,y:6},{x:36,y:19},{x:30,y:6}];
 export function flCmStartRaid(s:FlCrystalMinesCombatSnapshot){if(s.raidActive||dist(s.hero,map.home)>4||!s.completed)return false;s.raidActive=true;const n=Math.min(15,9+s.patrolRaids);for(let i=0;i<n;i++){const p=offsets[i%4];if(!flCmGrid(s).walkable(p))throw Error('invalid raid spawn');s.mobs.push(mk(cmId('raid:'+s.patrolRaids+':'+i),i%3===2?'stoneBoar':'oreBandit',p,true));}return true;}
 function applyDamage(h:FlCmHero,amount:number){const res=flPetWard(h.pet,'hero',amount,h.hp,flMaxHp(h));h.pet=res.pet;h.hp-=res.damage;}
 export function flCmPotion(h:FlCmHero){if(h.pots<=0||h.hp<=0||h.hp>=flMaxHp(h))return false;h.pots--;h.hp=Math.min(flMaxHp(h),h.hp+65);return true;}
-export function flCmStep(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,target?:string){
+export function flCmStep(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,target?:string,lifestealUnlocked=false){
  s.tick++;h.pet=flPetTick(h.pet);h.abilityCd=Math.max(0,h.abilityCd-1);h.returnCd=Math.max(0,h.returnCd-1);h.dodgeCd=Math.max(0,h.dodgeCd-1);
  for(let i=0;i<h.weaponCd.length;i++)h.weaponCd[i]=Math.max(0,h.weaponCd[i]-1);
  const max=flMaxHp(h),g=flCmGrid(s),ag=arena(s);
  if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)h.gold+=s.fort.towers+s.fort.guards;
  for(const m of s.mobs)if(!m.hp&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=CM_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.stun;delete m.heroCredit;delete m.pending;}
- const live=flCmAvailable(s);
- flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='stoneTitan'?ag:g,m=>m.kind==='stoneTitan'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='shaftWarden'||m.kind==='titanGuardian'?m.stun===undefined:true);
+ const live=flCmAvailable(s);let weaponDamage=0;
+ flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='stoneTitan'?ag:g,m=>m.kind==='stoneTitan'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='shaftWarden'||m.kind==='titanGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage);
+ if(lifestealUnlocked&&h.stats.lifesteal>0)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(weaponDamage,h.stats.lifesteal,flMaxHp(h)));
  for(const m of live){
   if(!m.hp)continue;if(m.stun){m.stun--;if(m.pending){delete m.pending;m.cd=Math.max(m.cd,3);}continue;}
   const d=CM_MOBS[m.kind];m.cd=Math.max(0,m.cd-1);
@@ -69,7 +70,7 @@ export function flCmStep(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,target?:strin
  }
  if(flPetPotionRequest(h.pet,h.hp,flMaxHp(h),h.pots))h.pet=flPetPotionResult(h.pet,flCmPotion(h));
  if(h.hp<=0){h.deaths++;s.hero={...map.home};h.hp=max;h.gold=Math.floor(h.gold*.9);for(const m of s.mobs)delete m.pending;msg(s,'death');}
- if(s.tick%3===0)h.hp=Math.min(max,h.hp+flEffective(h,'regen')*.35+(dist(s.hero,map.home)<=3?3:0));
+ if(s.tick%3===0)h.hp=Math.min(lifestealUnlocked?flMaxHp(h):max,h.hp+flEffective(h,'regen')*.35+(dist(s.hero,map.home)<=3?3:0));
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&h.gold>=40){h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;h.gold=Math.floor(h.gold*.9);msg(s,'raidLost');}
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
@@ -138,5 +139,5 @@ export function flCmBuy(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,id:FlWeaponId|
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
 }
 export function flCmUpgrade(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!cmNear(s,cmId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
-export function flCmSpendSoul(h:FlCmHero,stat:FlStat){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+export function flCmSpendSoul(h:FlCmHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
 export function flCmReturn(s:FlCrystalMinesCombatSnapshot,h:FlCmHero){if(!s.claimed.includes(cmId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}

@@ -1,4 +1,4 @@
-import {flWeaponHitPower,flWeaponCooldownTicks} from './forgottenCombatRules';
+import {flWeaponHitPower,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
 import {flGridDistance,flGridPath,flGridCombatReach,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
 import {newFlContractBook,validateFlContractBook,type FlContractBook} from './forgottenLandsContracts';
 import {FL_LANDMARKS,flLandmarkAvailable,type FlLandmarkId} from './forgottenLandmarks';
@@ -9,7 +9,7 @@ export const FL_REGIONS=[
  {id:'green',name:'Зелёные земли',en:'Green Lands',boss:'Король гоблинов',bossEn:'Goblin King',unlock:'Второе оружие',unlockEn:'Second weapon',ready:true},
  {id:'deadforest',name:'Мёртвый лес',en:'Dead Forest',boss:'Древний энт',bossEn:'Ancient Ent',unlock:'Питомец',unlockEn:'Pet',ready:true},
  {id:'crystal',name:'Кристальные шахты',en:'Crystal Mines',boss:'Каменный титан',bossEn:'Stone Titan',unlock:'Третье оружие',unlockEn:'Third weapon',ready:true},
- {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:false},
+ {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:true},
  {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:false},
  {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:false},
  {id:'chaos',name:'Земли хаоса',en:'Chaos Lands',boss:'Бог хаоса',bossEn:'Chaos God',unlock:'Перерождение',unlockEn:'Rebirth',ready:false},
@@ -179,17 +179,18 @@ export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||!automat
 const standardKill:FlMobRewardPolicy={crystals:1,souls:1,shards:0};
 export const FL_GREEN_KILL_REWARDS:Record<FlMobKind,FlMobRewardPolicy>={wolf:standardKill,boar:standardKill,sprite:standardKill,goblin:standardKill,raider:standardKill,brute:standardKill,rare:{crystals:4,souls:1,shards:0},guard:{crystals:8,souls:1,shards:1},hidden:{crystals:8,souls:4,shards:1},king:{crystals:8,souls:8,shards:1,unlockSlots:2}};
 const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const d=FL_MOBS[m.kind],r=flResolveKillReward(d,FL_GREEN_KILL_REWARDS[m.kind],source==='hero'||m.heroCredit===true);m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=r.xp;s.gold+=r.gold;s.crystals+=r.crystals;s.souls+=r.souls;s.shards+=r.shards;if(r.stat!==null){s.stats[r.stat]++;if(r.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}if(r.unlockSlots!==undefined){s.unlockedSlots=Math.max(s.unlockedSlots,r.unlockSlots);msg(s,'slot:'+r.unlockSlots);}msg(s,'kill:'+m.kind);};
-export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number){
+export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,lifestealUnlocked=false){
  s.tick++;s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
- const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
+ let weaponDamage=0;const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
  for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,w.range));if(!m)continue;
   const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),s.tick%5===0?flEffective(s,'critDamage'):0,s.tick);
-  const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;x.hp=Math.max(0,x.hp-power);if(!x.hp)kill(s,x);};
+  const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);weaponDamage+=before-x.hp;if(!x.hp)kill(s,x);};
   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flDistance(x.p,m.p)<=1)hit(x,damage*.65);
   if(w.kind==='stun'&&m.hp>0)m.stun=3;
   if(w.kind==='pull'&&m.hp>0&&flDistance(s.hero,m.p)>1){const next=flPath(s,m.p,s.hero,1)[0];if(next)m.p=next;}
   s.weaponCd[i]=flWeaponCooldownTicks(w.interval,flEffective(s,'attackSpeed'));}
+ if(lifestealUnlocked&&s.stats.lifesteal>0)s.hp=Math.min(flMaxHp(s),s.hp+flLifestealHeal(weaponDamage,s.stats.lifesteal,flMaxHp(s)));
  for(const m of live){if(m.hp<=0)continue;if(m.stun){m.stun--;if(m.windup){delete m.windup;m.cd=Math.max(m.cd,3);}continue;}const d=FL_MOBS[m.kind],dist=flDistance(s.hero,m.p);m.cd=Math.max(0,m.cd-1);
   if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m,'fort');continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
   const strike=FL_BOSS_STRIKES[m.kind];
@@ -200,14 +201,14 @@ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number){
   else if(dist>7&&flDistance(m.p,m.home)>0&&s.tick%3===0){const p=flPath(s,m.p,m.home)[0];if(p)m.p=p;}
  }
  if(s.hp<=0){s.deaths++;s.hero={...FL_HOME};s.hp=max;s.gold=Math.floor(s.gold*.9);msg(s,'death');}
- if(s.tick%3===0)s.hp=Math.min(max,s.hp+flEffective(s,'regen')*.35+(flDistance(s.hero,FL_HOME)<=3?3:0));
+ if(s.tick%3===0)s.hp=Math.min(lifestealUnlocked?flMaxHp(s):max,s.hp+flEffective(s,'regen')*.35+(flDistance(s.hero,FL_HOME)<=3?3:0));
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&s.gold>=40){s.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;s.nextRaidAt=s.completed?0:s.tick+100;s.gold=Math.floor(s.gold*.9);msg(s,'raidLost');}
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);if(s.completed){s.patrolRaids++;s.nextRaidAt=0;s.gold+=85+Math.min(15,s.patrolRaids)*5;msg(s,'patrol:'+s.patrolRaids);}else{s.defense++;s.nextRaidAt=s.defense<3?s.tick+150:0;s.gold+=50+s.defense*25;msg(s,'raid:'+s.defense);}}
  flVisitLandmarks(s);
 }
 export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
-export function flSpendSoul(s:FlState,stat:FlStat){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
+export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
 export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
 export function flAbility(s:FlState){if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,m.hp-20-flLevel(s)*3);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);return true;}
 export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(!near(s,'bastion'))return false;
