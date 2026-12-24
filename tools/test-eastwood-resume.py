@@ -13,7 +13,11 @@ with sync_playwright() as p:
  assert st()['completed'] and st()['hero']==initial['hero'] and st()['contracts']==initial['contracts'] and 'eastCache' in st()['claimed']
  pg.locator('[data-panel="map"]').click();m=pg.locator('#flPanelBody canvas');r=m.bounding_box();z=min(r['width']/58,r['height']/34);assert pg.locator('[data-act="eastwood"]').is_enabled()
  pg.screenshot(path=f'/tmp/fl173-{w}-map.png')
- m.click(position={'x':(r['width']-58*z)/2+23.5*z,'y':(r['height']-34*z)/2+18.5*z})
+ # Near-edge click using actual content box (CSS border must not shift tile).
+ dims=m.evaluate("(c)=>{const s=getComputedStyle(c);return {w:c.width,h:c.height,bl:parseFloat(s.borderLeftWidth)||0,br:parseFloat(s.borderRightWidth)||0,bt:parseFloat(s.borderTopWidth)||0,bb:parseFloat(s.borderBottomWidth)||0}}")
+ zz=min(dims['w']/58,dims['h']/34)
+ px=(dims['w']-58*zz)/2+23.35*zz;py=(dims['h']-34*zz)/2+18.35*zz
+ pg.mouse.click(r['x']+dims['bl']+px*(r['width']-dims['bl']-dims['br'])/dims['w'],r['y']+dims['bt']+py*(r['height']-dims['bt']-dims['bb'])/dims['h'])
  for _ in range(60):
   pg.clock.run_for(1600)
   if st()['hero']=={'x':23,'y':18}:break
