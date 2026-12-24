@@ -93,12 +93,12 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
         const badge=hit>0?`<strong class="ar-hit" data-ar-damage="${player?'player':'enemy'}" aria-hidden="true">−${hit}</strong>`:'';
         const token=(player?portrait(id,'ar-unit'):enemy?portrait(enemyArt(slot),'ar-unit'):dragon?'<span class="ar-dragon" aria-hidden="true">♦</span>':'')+(player||enemy?`<em class="ar-actor-label">${player?(en?'YOU':'ТЫ'):(en?'FOE':'ВРАГ')}</em>`:'')+badge;
         const attrs=`class="ar-cell ${player?'is-hero':enemy?'is-enemy':dragon?'is-dragon':''} ${target?'is-target':''}"`;
-        return target?`<button type="button" ${attrs} data-ar="aim:${i}" aria-label="Цель: клетка ${i+1}">${token}<small>${i+1}</small></button>`:`<div ${attrs}>${token}<small>${i+1}</small></div>`;
+        return target?`<button type="button" ${attrs} data-ar="aim:${i}" aria-label="${en?'Target: tile':'Цель: клетка'} ${i+1}">${token}<small>${i+1}</small></button>`:`<div ${attrs}>${token}<small>${i+1}</small></div>`;
       }).join('');
       screen=`${f.gauntlet?`<div class="ar-cup-rule ar-endurance"><b>${en?'Endurance trial':'Испытание на выносливость'} · ${f.gauntlet.stage+1}/3</b><small>${en?'Fixed gear. HP and stamina carry over.':'Фиксированный комплект. Здоровье и силы переносятся.'}</small></div>`:''}${cup?`<div class="ar-cup-rule"><b>🏆 ${en?cup.en:cup.ru}</b><small>${en?cup.hintEn:cup.hint} · ${en?'Fixed gear':'Фиксированное снаряжение'}: ${ARENA_GEAR.filter(g=>(cup.gear as readonly string[]).includes(g.id)).map(gearName).join(' · ')}</small></div>`:''}<div class="ar-duel-head">
         ${meter(heroName(id),f.hp,stats.maxHp)} ${meter(enemyName(slot),f.enemyHp,Math.round(rival.hp*(cup?.hpMult??1)))}
       </div><div class="ar-intent"><b>${en?'Enemy':'Враг'}: ${intent}</b>${now.damage?` · ${now.damage} ${en?'damage':'урона'} · ${en?'range':'дальность'} ${now.range}`:''}${now.counter?` · ${en?'counter':'контратака'} ${now.counter}`:''}${now.drain?` · −${now.drain} ${en?'stamina':'выносл.'}`:''}${now.steps?` · ${now.steps} ${en?'cells':'клетки'}`:''}</div>
-      <div class="ar-track" aria-label="Семь клеток арены">${row}</div>
+      <div class="ar-track" role="group" aria-label="${en?'Seven arena tiles':'Семь клеток арены'}">${row}</div>
       <div class="ar-round"><span>Ход ${f.round}${cup?'/'+cup.limit:''} · дистанция ${f.e-f.p}</span><span>Выносливость <b>${f.stamina}/${stats.maxStamina}</b></span></div>
       <div class="ar-actions-help">${advice}</div>
       <div class="ar-actions">${list.map(([act,name,hint,ok])=>`<button type="button" data-ar="act:${act}" ${ok()?'':'disabled'} title="${act==='skill'?skillTip:hint}">${name}<small>${hint}</small></button>`).join('')}</div>
@@ -227,7 +227,7 @@ export function installArena(root:HTMLElement, openButton:HTMLButtonElement, men
       #arena .ar-practice{padding:10px 12px;background:#291e16;border:1px solid #725231;border-radius:9px}
       #arena .ar-practice summary{cursor:pointer}
       #arena .ar-actions button{min-height:44px;overflow-wrap:anywhere}#arena .ar-turn-history{margin:8px 0;border:1px solid #786452;border-radius:9px;background:#28231f;padding:8px;text-align:left}#arena .ar-turn-history summary{cursor:pointer;min-height:34px;align-content:center;color:#f1dbad;font-weight:700}#arena .ar-turn-history article{border-top:1px solid #6e5d4a;padding:6px 0;font-size:12px}#arena .ar-forecast article button{margin-top:5px;min-height:44px;width:100%;background:#433923;border:1px solid #a18545;color:#fff3cc;border-radius:7px}#arena .ar-turn-history article b,#arena .ar-turn-history article small{display:block;line-height:1.4}#arena .ar-archive{border:1px solid #746348;background:#29251f;border-radius:9px;padding:8px;margin:8px 0;text-align:left}#arena .ar-archive summary{cursor:pointer;min-height:34px;align-content:center;color:#f1dbad;font-weight:700}#arena .ar-archive>section{border-top:1px solid #746348;padding:7px 0}#arena .ar-archive>section>b,#arena .ar-archive>section>small{display:block}
-      @media(max-height:600px) {#arena .ar-fight{gap:5px} #arena .ar-fight .ar-cell{min-height:36px;height:clamp(36px,12vw,52px)}}
+      @media(max-height:600px) {#arena .ar-fight{gap:5px} #arena .ar-fight .ar-cell{min-height:44px;height:clamp(44px,14vw,58px)}}
       /* Tall phones: give the battlefield space and put combat actions within thumb reach. */
       @media(orientation:portrait) and (min-height:680px) and (min-width:360px){
         #arena .ar-shell.ar-fight{

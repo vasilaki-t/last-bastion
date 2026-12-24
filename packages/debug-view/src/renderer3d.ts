@@ -1146,10 +1146,11 @@ export class Renderer3D {
     // Boss area-attack warnings: red outline at full radius, filling up until the blow lands.
     const tg = [...g.telegraphs().map(t=>({...t,brood:false})),...g.broodChannels().map(t=>({...t,brood:true}))];
     while (this.warns.length < Math.min(tg.length, 8)) {
-      const mk = (op: number) => new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: op, depthWrite: false });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.89, 1, 48).rotateX(-Math.PI / 2), mk(0.86));
+      // Keep the thin danger outline readable through crowded models; the area fill remains depth-tested.
+      const mk = (op: number, depthTest = true) => new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: op, depthWrite: false, depthTest });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.89, 1, 48).rotateX(-Math.PI / 2), mk(0.86, false));
       const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), mk(0.25)); ring.add(fill);
-      const edge = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.035, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x391219, transparent: true, opacity: 0.8, depthWrite: false }));
+      const edge = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.035, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x391219, transparent: true, opacity: 0.8, depthWrite: false, depthTest: false }));
       edge.renderOrder = 7; ring.add(edge); ring.renderOrder = 8; this.scene.add(ring); this.warns.push(ring);
     }
     this.warns.forEach((m, i) => {
