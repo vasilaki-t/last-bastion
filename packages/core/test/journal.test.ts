@@ -37,3 +37,21 @@ it('group expedition contract records are kept in the correct regional ranking a
  expect(localRanking(rows,{mode:'expedition-coop',chapter:5,difficulty:'v2-hard'})).toEqual([r]);
  expect(appendRun(rows,r)).toBe(rows);
 });
+
+
+it('keeps classic co-op rankings by party size and preserves unknown legacy sizes',()=>{
+ const two=run(21,{mode:'coop',difficulty:'v4-normal',partySize:2,wave:30});
+ const three=run(22,{mode:'coop',difficulty:'v4-normal',partySize:3,wave:40});
+ const four=run(23,{mode:'coop',difficulty:'v4-normal',partySize:4,wave:50});
+ const legacy=run(24,{mode:'coop',difficulty:'v4-normal',wave:99});
+ const endless=run(25,{mode:'coop-endless',difficulty:'v4-normal',partySize:3,wave:100});
+ const invalid=run(26,{mode:'solo',partySize:3});
+ const rows=readHistory(JSON.stringify({version:1,runs:[two,three,four,legacy,endless,invalid]}));
+ expect(rows).toHaveLength(5);
+ const q={mode:'coop' as const,chapter:1,difficulty:'v4-normal'};
+ expect(localRanking(rows,{...q,partySize:2})).toEqual([two]);
+ expect(localRanking(rows,{...q,partySize:3})).toEqual([three]);
+ expect(localRanking(rows,{...q,partySize:4})).toEqual([four]);
+ expect(localRanking(rows,q)).toEqual([legacy]);
+ expect(localRanking(rows,{...q,mode:'coop-endless',partySize:3})).toEqual([endless]);
+});

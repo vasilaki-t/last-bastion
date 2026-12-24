@@ -4,6 +4,7 @@ from pathlib import Path
 from queue import Queue
 from threading import Thread
 import asyncio
+import json
 import os
 import sys
 
@@ -177,6 +178,11 @@ def chapter_result_case(browser):
         assert f"{hero}|v4-normal|c" not in record
         assert f"{hero}|v4-normal|p1c" not in record
         assert not pg.locator(f"#heroes [data-rec={hero}]").evaluate("e=>e.classList.contains('won')")
+    # The actual classic group result retains party size in the battle journal.
+    for pg,hero in zip(pages,["warrior","mage","niva"]):
+        row=pg.evaluate("()=>JSON.parse(localStorage.getItem('lb_history_v1')).runs[0]")
+        assert row["mode"]=="coop" and row["partySize"]==3 and row["hero"]==hero
+    real_row=host.evaluate("()=>JSON.parse(localStorage.getItem('lb_history_v1')).runs[0]")
     old = host.evaluate("()=>__net().start.gid")
     host.wait_for_function("()=>!document.querySelector('#nextMap').disabled")
     drop(third, contexts[2])
@@ -194,6 +200,28 @@ def chapter_result_case(browser):
         assert not pg.evaluate("()=>__net().desync")
     assert not errors, errors
     print("chapter result: reservation blocks advance, then all three begin chapter 2 after reconnect", flush=True)
+    # Reopen the actual saved journal in a separate browser. Seed historical
+    # comparison fixtures alongside the real recorded three-player result.
+    ctx=browser.new_context(viewport={"width":320,"height":568},locale="en-US")
+    pg=ctx.new_page()
+    old_row={k:v for k,v in real_row.items() if k!="partySize"}
+    old_row.update(id="legacy-unknown",wave=49)
+    two=dict(real_row,id="known-two",partySize=2,wave=27)
+    four=dict(real_row,id="known-four",partySize=4,wave=45)
+    history=json.dumps({"version":1,"runs":[real_row,old_row,two,four]})
+    pg.add_init_script(INIT+"localStorage.setItem('lb_history_v1',"+json.dumps(history)+");")
+    pg.goto((ROOT/"docs/index.html").as_uri())
+    pg.locator("#journalBtn").click()
+    pg.locator("#journalBest").click()
+    pg.locator("#journalMode").select_option("coop")
+    pg.locator("#journalDiff").select_option("v4-normal")
+    for size,score in [("2",27),("3",real_row["wave"]),("4",45),("legacy",49)]:
+        pg.locator("#journalTeam").select_option(size)
+        assert pg.locator("#journalRows .journalRow").count()==1
+        assert str(score) in pg.locator("#journalRows .journalScore").first.text_content()
+        if size=="legacy":assert "Size not recorded" in pg.locator("#journalRows").text_content()
+    ctx.close()
+    print("classic journal: real three-player result and 2/4/unknown-size fixtures rank separately",flush=True)
     for ctx in contexts:
         ctx.close()
 

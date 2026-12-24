@@ -40,6 +40,8 @@ export const enStatic: Record<string, string> = {
   "Среднее": "Medium",
   "Высокое": "High",
   "Звук": "Sound",
+  "Включить звук": "Enable sound",
+  "Выключить звук": "Disable sound",
   "Вкл": "On",
   "Выкл": "Off",
   "Сюжет": "Story",

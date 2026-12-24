@@ -99,6 +99,7 @@ function cleanRow(r:RunEntry):RunEntry{
  return {...rest,...(value?{review:value}:{}),...(skills?{skillUsage:skills}:{}),...(build?{gear:build}:{})};
 }
 const modes: Mode[] = ['solo','endless','coop','coop-endless','arena','expedition','expedition-coop'];
+export const classicCoopMode=(mode:Mode)=>mode==='coop'||mode==='coop-endless';
 export const compareRun = (a:RunEntry,b:RunEntry) => b.wave-a.wave || Number(b.won)-Number(a.won) || b.kills-a.kills || a.at-b.at;
 function valid(r:RunEntry): boolean {
   return !!r && typeof r.id==='string' && /^[a-zA-Z0-9-]{1,96}$/.test(r.id) && Object.prototype.hasOwnProperty.call(content.heroes,r.hero)
@@ -114,7 +115,7 @@ function valid(r:RunEntry): boolean {
     && (!r.difficulty.startsWith('exp29-')||r.mode==='expedition'&&r.chapter===7)
     && (r.difficulty!=='exp15-hell'||r.chapter===1||r.chapter===4)
     && (r.protected===undefined||(r.mode==='expedition-coop'&&/^exp(?:9|10|13)-/.test(r.difficulty)&&validInt(r.protected,1e8)))
-    && (/^exp(?:10|13)-/.test(r.difficulty)?[2,3,4].includes(r.partySize??0):r.partySize===undefined)
+    && (/^exp(?:10|13)-/.test(r.difficulty)?[2,3,4].includes(r.partySize??0):r.partySize===undefined||classicCoopMode(r.mode)&&[2,3,4].includes(r.partySize))
     && validInt(r.wave,1e6) && validInt(r.kills,1e8) && validInt(r.level,1e6) && validInt(r.seconds,9e6)
     && typeof r.won==='boolean' && validInt(r.at, 253402300799999)
     && (r.contract===undefined||((r.mode==='expedition'||r.mode==='expedition-coop')&&!!r.contract&&!!readContractId(r.contract.id)&&[1,2,3,4].includes(r.contract.tier)&&typeof r.contract.completed==='boolean'&&(!r.contract.completed||r.won)));
@@ -137,6 +138,8 @@ export function localRanking(rows:RunEntry[],query:Query):RunEntry[] {
   for(const row of rows) {
     if(row.difficulty!==query.difficulty||row.chapter!==query.chapter||row.mode!==query.mode)continue;
     if(/^exp(?:10|13)-/.test(query.difficulty)&&row.partySize!==(query.partySize??2))continue;
+    // Unknown-size historical defense groups are preserved in their own category.
+    if(classicCoopMode(query.mode)&&row.partySize!==query.partySize)continue;
     const prev=best.get(row.hero); if(!prev||compareRun(row,prev)<0)best.set(row.hero,row);
   }
   return [...best.values()].sort(compareRun);
