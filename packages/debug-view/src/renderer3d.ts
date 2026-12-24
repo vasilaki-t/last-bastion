@@ -1,3 +1,5 @@
+import {markInstancePrefix} from "./classicInstanceUpload";
+import { CLASSIC_PLAZA_STONE_FRAGMENT } from './classicPlazaArt';
 import {classicFarmArt} from './classicFarmArt';
 import {RenderTiming} from './renderTiming';
 import {livingBastion,bastionFlag} from './classicSceneryMotion';
@@ -437,16 +439,7 @@ export class Renderer3D {
         varying vec3 vW; uniform float uSnow; uniform float uPlazaR;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vW.y > 0.1) {
-          float W = 2.6, r = length(vW.xz), ring = floor(r / W), a = atan(vW.z, vW.x) / 6.2832 + 0.5;
-          float n = max(6.0, floor(r * 1.6)), seg = a * n + ring * 0.5, id = floor(seg);
-          float gr = min(min(fract(r / W), 1.0 - fract(r / W)) * W, min(fract(seg), 1.0 - fract(seg)) * 6.2832 * r / n);
-          diffuseColor.rgb *= 0.86 + h21(vec2(id, ring)) * 0.22;
-          diffuseColor.rgb *= mix(0.86, 1.0, smoothstep(0.04, 0.14, gr));
-          float trim = 1.0 - smoothstep(0.12, 0.22, min(abs(r - uPlazaR * 0.78), abs(r - uPlazaR * 0.94)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.38, 0.21), trim * 0.46);
-          if (uSnow > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), smoothstep(0.55, 0.9, h21(vec2(id * 0.37, ring * 1.7))) * 0.6);
-        }`);
+        ${CLASSIC_PLAZA_STONE_FRAGMENT}`);
     };
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(m.plazaRadius, m.plazaRadius + 1, 0.2, 48), pm); plaza.position.y = 0.05; plaza.receiveShadow = true; G.add(plaza);
     for (let k = 1; k < 2; k++) { const ringStone = new THREE.Mesh(new THREE.RingGeometry(6 + k * 4, 6.4 + k * 4, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: winter ? 0x9aa0ac : 0xa8946a })); ringStone.position.y = 0.16; G.add(ringStone); }
@@ -1219,15 +1212,15 @@ export class Renderer3D {
       this.enemyCount.set(c.type, n + 1);
     }
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
-    this.eliteRings.count = ne; this.eliteRings.instanceMatrix.needsUpdate = true;
+    this.eliteRings.count = ne; markInstancePrefix(this.eliteRings.instanceMatrix,ne);
     const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
     for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
     this.heroOutline.visible = ol2;
     this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
-    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; this.hpTr.instanceMatrix.needsUpdate = true; this.parts.count = npar;
-    for (const a of this.walkAttr.values()) a.needsUpdate = true;
+    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; markInstancePrefix(this.hpTr.instanceMatrix,nh); this.parts.count = npar;
+    for (const [im,a] of this.walkAttr) markInstancePrefix(a,im.count);
     for (const im of [...this.enemyMesh.values(), ...this.summonMeshes, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
-      if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (!im) continue; markInstancePrefix(im.instanceMatrix,im.count); markInstancePrefix(im.instanceColor,im.count);
     }
     this.renderer.render(this.scene, this.camera);
   }

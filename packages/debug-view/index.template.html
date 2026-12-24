@@ -843,7 +843,7 @@ body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{disp
 body.mapExpanded{--big-map-size:min(calc(100vw - 24px),calc(100dvh - 100px),540px)}
 @media(max-height:340px){body.mapExpanded{--big-map-size:min(calc(100vw - 20px),calc(100dvh - 84px),540px)}}
 body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{width:var(--big-map-size)!important;height:var(--big-map-size)!important}
-#bigMapLegend{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 57px);left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;color:#e6dec8;font:600 11px/1.15 system-ui}
+#bigMapLegend{position:relative;margin:4px 12px 0;display:flex;justify-content:space-between;pointer-events:none;color:#e6dec8;font:600 11px/1.15 system-ui}
 .mapLegendGroup{width:min(150px,calc((100vw - var(--big-map-size))/2 - 18px));display:grid;gap:6px;align-content:start}
 .mapLegendGroup span{display:flex;align-items:center;gap:5px;min-width:0;min-height:15px}
 .mapLegendGroup span[hidden]{display:none}
@@ -852,12 +852,12 @@ body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{widt
 .mapLegendGroup .dot{border-radius:50%}.mapLegendGroup .square{border-radius:2px}
 .mapLegendGroup .gold{background:#f2c14e}.mapLegendGroup .forge{background:#ffb16e}.mapLegendGroup .arcane{background:#c69dff}.mapLegendGroup .training{background:#8ddd98}.mapLegendGroup .xp{background:#ffe087}.mapLegendGroup .fountain{background:#69bffd}.mapLegendGroup .farm{background:#ffda54}.mapLegendGroup .hero{background:#fff}.mapLegendGroup .enemy{background:#ff5a3a}.mapLegendGroup .healer{color:#aaffb6;background:#173a29;border-radius:50%;border:1px solid #aaffb6}.mapLegendGroup .siege{color:#ffd291}.mapLegendGroup .boss{color:#ff3aff}.mapLegendGroup .objective{color:#ffcc69}.mapLegendGroup .water{background:#244b60;border:1px solid #69bffd}
 @media(max-aspect-ratio:4/3){
- body.mapExpanded{--big-map-size:min(calc(100vw - 24px),calc(100dvh - 200px),540px)}
- body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{inset:calc(50% + 50px) auto auto 50%!important}
+ body.mapExpanded{--big-map-size:max(48px,min(calc(100vw - 24px),calc(100dvh - var(--big-map-content-top,200px) - 8px),540px))}
+ body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{inset:max(calc(50% + 50px),calc(var(--big-map-content-top,200px) + var(--big-map-size)/2)) auto auto 50%!important}
  #bigMapLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
  .mapLegendGroup{display:contents}
 }
-@media(max-height:340px) and (min-aspect-ratio:4/3){#bigMapLegend{top:58px;font-size:10px}.mapLegendGroup{gap:5px}}
+@media(max-height:340px) and (min-aspect-ratio:4/3){#bigMapLegend{font-size:10px}.mapLegendGroup{gap:5px}}
 </style>
 <style>.mapLegendGroup .campMark{border:2px solid #ffb04a;border-radius:50%;box-sizing:border-box}.mapLegendGroup .cameraMark{border:1px solid #d6efff;box-sizing:border-box}.mapLegendGroup .routeMark{border-top:2px dashed #a4ebff;height:0}</style>
 
@@ -1004,8 +1004,19 @@ body:has(#finaleWall:not([hidden])) #tip{top:calc(var(--finale-bottom,270px) + 3
 body:not(.fifthActive) #bossBar{top:max(calc(114px + var(--hud-extra,0px)),var(--hero-panel-bottom,114px))!important}
 body:not(.fifthActive):not(.mapExpanded):has(#bossBar:not([hidden])) #mm{inset:var(--boss-hud-bottom,220px) auto auto calc(var(--left,6px) + 52px)!important;translate:none!important}
 body:not(.fifthActive):has(#bossBar:not([hidden])) #tip{top:calc(var(--boss-hud-bottom,250px) + 5px)!important;left:calc(var(--left,6px) + 168px);right:8px;transform:none;max-width:none;width:auto}
+/* On narrow portrait combat prioritize the real danger ring and dodge cue over transient generic hints. */
+@media(max-width:600px) and (min-height:501px){body:not(.fifthActive):has(#bossBar:not([hidden])):has(#dodge.danger) #tip{visibility:hidden!important}}
 }</style>
 <style>
+/* Before the first purchase the tutorial can use the empty inventory space.
+   Keep the camera-centered hero visible and let the movement gesture pass through
+   the instruction text, while the explicit tutorial buttons remain clickable. */
+@media(pointer:coarse) and (max-width:430px) and (min-height:550px) and (max-height:800px){
+ body:not(.fifthActive):not(:has(#inv .slot:not(.empty))):not(:has(#holdPosition:not([hidden]))) #tut:not([hidden]){
+  bottom:calc(var(--row) + 65px)!important;pointer-events:none;
+ }
+ body:not(.fifthActive):not(:has(#inv .slot:not(.empty))):not(:has(#holdPosition:not([hidden]))) #tut:not([hidden]) button{pointer-events:auto}
+}
 /* The guide must never cover Hold/Dodge or let their buttons cover its actions.
    Reserve the full control stack on portrait phones, and a separate column
    beside those controls on short landscape screens. */

@@ -38,3 +38,9 @@ export function drawClassicFarm2d(c:CanvasRenderingContext2D,x:number,y:number,r
  if(!Number.isFinite(radius)||radius<=1||!Number.isFinite(x)||!Number.isFinite(y))return;
  const image=farmTexture(radius);if(!image)return;c.save();c.globalAlpha=locked?.42:1;c.drawImage(image,x-radius,y-radius,2*radius,2*radius);c.restore();
 }
+
+/** Keep the lightweight map caption readable when the narrow portrait farm HUD covers its usual top edge. */
+export function classicFarmCaption(radius:number,scale:number,viewportWidth:number,viewportHeight:number,panelVisible:boolean){
+ const below=panelVisible&&viewportWidth<=360&&viewportHeight>500;
+ return {offset:below?radius+1.65:-radius-1,font:Math.max(1.2,12/scale),stroke:Math.max(.15,1.8/scale)};
+}

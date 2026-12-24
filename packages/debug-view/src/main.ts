@@ -1,4 +1,4 @@
-import {drawClassicFarm2d} from './classicFarmArt';
+import {drawClassicFarm2d,classicFarmCaption} from './classicFarmArt';
 import {forgottenMenuPreview} from './forgottenMenuPreview';
 import {FORGOTTEN_WORLD_SAVE_KEY} from '../../core/src/forgottenWorldSave';
 import {installForgottenLands} from './forgottenLandsView';
@@ -58,7 +58,7 @@ import {bastionHpQuote} from './bastionHpQuote';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
-import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize } from './battleArt2d';
+import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize, localHeroPaintIndex } from './battleArt2d';
 import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
 import {laneSnapshot,laneActionKey,laneActionMatches,canReturnToLane,LaneReturnIntent} from './laneDispatch';
 import {FarmWatchIntent,farmWatchEligible,farmDefenseDestination,type FarmReturnPlan} from './farmWatch';
@@ -1808,7 +1808,7 @@ function draw() {
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
   if(!m.islands){drawClassicFarm2d(c,g.farm.x,g.farm.y,farm.radius,g.farmLocked);c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
-  c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
+  const caption=classicFarmCaption(farm.radius,s,W,H,!$('farmStatus').hidden),text=t(farmLabel(g));c.save();c.font='bold '+caption.font+'px sans-serif';c.textAlign='center';c.strokeStyle='#201b16';c.lineJoin='round';c.lineWidth=caption.stroke;c.strokeText(text,g.farm.x,g.farm.y+caption.offset);c.fillStyle='#ffe98a';c.fillText(text,g.farm.x,g.farm.y+caption.offset);c.restore();}
   for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
   }
@@ -1865,7 +1865,8 @@ function draw() {
     }
   }
   const focused=g.focusedEnemy();
-  for (let i = 0; i < w.n; i++) {
+  for (let order = 0; order < w.n; order++) {
+    const i=localHeroPaintIndex(order,w.n,g.heroId);
     if (!w.alive[i]) continue;
     const x = w.x[i], y = w.y[i], r = w.r[i], k = w.kind[i];
     if(m.trainingArena&&k===KIND.bastion)continue;
@@ -2656,6 +2657,15 @@ let mapExpanded=false,mapExpandedGame:Game|null=null,mapRejectText='',mapRejectU
 function rejectMapOrder(message:string,seconds=2.5){
   tip(message,seconds);if(mapExpanded){mapRejectText=message;mapRejectUntil=performance.now()+seconds*1000;}
 }
+// Fit the portrait map below actual localized header/legend height, not an
+// assumed one-line title. This is layout only; the existing canvas projection remains.
+function fitPortraitBigMap(){
+ if(!mapExpanded)return;
+ const edge=Math.ceil($('bigMapLegend').getBoundingClientRect().bottom)+8,value=edge+'px';
+ if(document.body.style.getPropertyValue('--big-map-content-top')!==value)document.body.style.setProperty('--big-map-content-top',value);
+}
+if(typeof ResizeObserver!=='undefined'){const mapLayout=new ResizeObserver(fitPortraitBigMap);mapLayout.observe($('bigMapLegend'));mapLayout.observe($('bigMapShade').querySelector('header')!);}
+window.addEventListener('resize',fitPortraitBigMap);
 function setBigMap(on:boolean){
  const g=game;
  if(on&&(!g||g.state!=='playing'||paused||shopOpen||!$('settings').hidden||!$('storyOv').hidden||!$('end').hidden||!$('start').hidden))return;
@@ -2675,7 +2685,7 @@ function setBigMap(on:boolean){
   $('legendFarm').hidden=!!g!.c.map.trainingArena||!!g!.c.map.islands;$('legendWater').hidden=!g!.c.map.islands;$('legendCrystal').hidden=!g!.c.map.crystals;$('legendCamp').hidden=!g!.camp;
   $('legendObjective').hidden=fifth?.g!==g;
   $('bigMapLegend').setAttribute('aria-label',F('Обозначения карты','Map legend'));
-  $('bigMapLanes').hidden=!laneAvailable(g);$('bigMapLanes').textContent=F('Линии','Lanes');minimap();$('bigMapClose').focus({preventScroll:true});
+  $('bigMapLanes').hidden=!laneAvailable(g);$('bigMapLanes').textContent=F('Линии','Lanes');fitPortraitBigMap();minimap();$('bigMapClose').focus({preventScroll:true});
  }
  else if(g?.state==='playing'&&!shopOpen)$('bigMapBtn').focus({preventScroll:true});
 }
