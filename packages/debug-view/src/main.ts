@@ -693,7 +693,10 @@ let bannerT = 0; function banner(s: string, sub = '', reward='',cleared=false,bo
 }
 let curAffix = '';
 function tipHtml(h: string, t = 2) { tip('', t); $('tip').innerHTML = h; }
-let tipT = 0; function tip(s: string, t = 2) { $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
+let tipT = 0, tipKind:'route'|null=null;
+function tip(s: string, t = 2, kind:'route'|null=null) { tipKind=kind; $('tip').textContent = s; $('tip').style.opacity = '1'; tipT = t; }
+// A route warning has served its purpose once the requested shop actually opens.
+function clearShopRouteTip(){if(tipKind!=='route')return;tipKind=null;tipT=0;$('tip').textContent='';$('tip').style.opacity='0';}
 function partyShieldHint(g:Game,k:SkillKey){return g.partyBond&&partyBarrierAbility(g.ability(k))?F(' Отряд: 35% щита ближайшему подходящему союзнику с наименьшей долей ОЗ в 6 м (до 18% его макс. ОЗ, до 4 с). Не складывается.',' Party: grants 35% of shield to an eligible ally with lowest HP within 6m (up to 18% of their max HP, up to 4s). Does not stack.'):'';}
 function showAbilityInfo(k:SkillKey){
   const g=game;if(!g)return;
@@ -2004,7 +2007,7 @@ $('cBast').onclick=approachBastionShop;
 $('cBast').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();approachBastionShop();}});
 function openShop(id: string) {
   if (!game?.atShop(id, true)||game.academy) return;
-  $('shop').scrollTop = 0;
+  $('shop').scrollTop = 0;clearShopRouteTip();
   shopOpen = id; shopWant = null; shopKey = ''; renderShop();
 }
 /** The shop under a world point (its yard or the Bastion's walls), or null. */
@@ -2042,7 +2045,7 @@ function renderShop() {
     const activate=repairActivation.arrive(g,shopWant);
     const id=shopWant;shopWant=null;
     if(!net){const h=g.heroId,w=g.w;sendCmd({t:'moveTo',x:w.x[h],y:w.y[h]});}
-    if(activate){sendCmd({t:'autoRepair',on:true});tip(F('Авторемонт включён.','Auto-repair enabled.'),3);}else{$('shop').scrollTop = 0; shopOpen = id;}
+    if(activate){sendCmd({t:'autoRepair',on:true});tip(F('Авторемонт включён.','Auto-repair enabled.'),3);}else{$('shop').scrollTop = 0;clearShopRouteTip(); shopOpen = id;}
   }
   const plaza = g.inPlaza();
   if (!g.w.alive[g.heroId] || g.state !== 'playing') shopOpen = shopWant = null;
@@ -3004,12 +3007,12 @@ function moveToGround(g:Game,p:{x:number;y:number},accept?:(p:{x:number;y:number
   const goal=groundTapGoal(g.c.map,{x:w.x[h],y:w.y[h]},p,w.r[h],accept);
   if(!goal){rejectMapOrder(F('Препятствие. Выбери свободное место рядом.','Obstacle. Choose nearby open ground.'));return false;}
   shopWant=null;
-  if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2);
+  if(Math.hypot(goal.x-p.x,goal.y-p.y)>.05)tip(F('Точка занята. Герой идёт рядом.','Blocked destination. Moving nearby.'),2.2,'route');
   const path=!net&&!g.c.map.islands?storyObjectivePath(g.c.map,{x:w.x[h],y:w.y[h]},goal,w.r[h]):null;
   if(path&&path.length>1){
     const plan:GroundGuide={game:g,points:path,tick:g.tick,lastDistance:Infinity,lastProgress:g.tick};
     groundGuide=plan;issueGuideWaypoint(plan);
-    tip(F('Обхожу препятствие.','Going around the obstacle.'),2);
+    tip(F('Обхожу препятствие.','Going around the obstacle.'),2,'route');
   }else sendCmd({t:'moveTo',x:goal.x,y:goal.y});
   r3d?.showMarker(goal.x,goal.y);return true;
 }
