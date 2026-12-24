@@ -1,3 +1,4 @@
+import {markInstancePrefix} from './classicInstanceUpload';
 import {classicFarmArt} from './classicFarmArt';
 import {RenderTiming} from './renderTiming';
 import {livingBastion,bastionFlag} from './classicSceneryMotion';
@@ -1219,15 +1220,15 @@ export class Renderer3D {
       this.enemyCount.set(c.type, n + 1);
     }
     for (const [type, im] of this.enemyMesh) im.count = this.enemyCount.get(type) ?? 0;
-    this.eliteRings.count = ne; this.eliteRings.instanceMatrix.needsUpdate = true;
+    this.eliteRings.count = ne; markInstancePrefix(this.eliteRings.instanceMatrix,ne);
     const ol2 = this.sun.castShadow || location.hash === '#hq'; // contours cost a second pass: off on low quality
     for (const [im, ol] of this.outlines) { ol.count = im.count; ol.visible = ol2; }
     this.heroOutline.visible = ol2;
     this.summonMeshes.forEach((m, k) => { if (m) m.count = sc2[k]; }); if (this.clones) this.clones.count = ncl;
-    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; this.hpTr.instanceMatrix.needsUpdate = true; this.parts.count = npar;
-    for (const a of this.walkAttr.values()) a.needsUpdate = true;
+    this.shadows.count = ns; this.shots.count = np; this.orbs.count = no; this.hpBg.count = nh; this.hpFg.count = nh; this.hpTr.count = nh; markInstancePrefix(this.hpTr.instanceMatrix,nh); this.parts.count = npar;
+    for (const [im,a] of this.walkAttr) markInstancePrefix(a,im.count);
     for (const im of [...this.enemyMesh.values(), ...this.summonMeshes, this.clones, this.shadows, this.shots, this.orbs, this.hpBg, this.hpFg, this.parts]) {
-      if (!im) continue; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (!im) continue; markInstancePrefix(im.instanceMatrix,im.count); markInstancePrefix(im.instanceColor,im.count);
     }
     this.renderer.render(this.scene, this.camera);
   }
