@@ -82,7 +82,7 @@ export function flFireApplyMission(s:FireMissionState,h:FireReward,key:FireLands
  for(const k of Object.keys(a.reward) as (keyof FireReward)[])h[k]+=a.reward[k];return true;
 }
 export function flFireMissionValid(s:FireMissionState){
- if(!Number.isInteger(s.stage)||s.stage<0||s.stage>5||new Set(s.claimed).size!==s.claimed.length||s.claimed.some(k=>!Object.prototype.hasOwnProperty.call(claimAt,k.slice(5))||!k.startsWith('fire:')))return false;
+ if(!Number.isInteger(s.stage)||s.stage<0||s.stage>5||new Set(s.claimed).size!==s.claimed.length||s.claimed.some(k=>k!==id('portal')&&(!k.startsWith('fire:')||!Object.prototype.hasOwnProperty.call(claimAt,k.slice(5)))))return false;
  for(const [key,stage] of Object.entries(claimAt))if(has(s,key)&&s.stage<stage)return false;
  if(has(s,'lostSmith')&&!has(s,'ashCamp')||embers.some(k=>has(s,k))&&!has(s,'magmaCrossing')||has(s,'forgeSeal')&&!has(s,'infernalForge')||has(s,'summitGate')&&!has(s,'forgeSeal')||has(s,'bossGate')&&!flFireMissionReady(s,3)||has(s,'secretGate')&&!has(s,'vaultRuins')||has(s,'secretChest')&&(!has(s,'secretGate')||!wardenKilled(s)))return false;
  for(const [key,species] of [['cinderWarden','cinderWarden'],['guardian','forgeGuardian'],['demonLord','demonLord']] as const){

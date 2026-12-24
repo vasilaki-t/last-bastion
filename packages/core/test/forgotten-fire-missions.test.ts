@@ -49,3 +49,12 @@ it('optional vault independently pays once only after site, gate and real Warden
  expect(h.gold).toBe(220);expect(h.crystals).toBe(6);expect(flFireOptionalGoal(s)).toBeNull();expect(flFireApplyMission(s,h,id('secretChest'))).toBe(false);
  expect(s.stage).toBe(2);expect(flFireMissionGoal(s)?.id).toBe(id('magmaCrossing'));expect(flFireMissionValid(s)).toBe(true);
 });
+
+it('legal portal discovery is preserved but never a mission target, no forged claims accepted',()=>{
+ const s=create(),h=wallet();walk(s,id('portal'));expect(flFireMissionPlan(s,id('portal'))).toBeNull();
+ s.claimed.push(id('portal'));expect(flFireMissionValid(s)).toBe(true);expect(flFireMissionGoal(s)?.id).toBe(id('keeper'));
+ act(s,h,'keeper');const restored=JSON.parse(JSON.stringify(s));expect(flFireMissionValid(restored)).toBe(true);expect(flFireMissionPreserved(s,restored)).toBe(true);
+ const rolled=JSON.parse(JSON.stringify(s));rolled.claimed=[];expect(flFireMissionPreserved(s,rolled)).toBe(false);
+ const duplicate=JSON.parse(JSON.stringify(s));duplicate.claimed.push(id('portal'));expect(flFireMissionValid(duplicate)).toBe(false);
+ for(const forged of ['fire:keeper','fire:ore1','fire:unknown','frost:portal']){const bad=JSON.parse(JSON.stringify(s));bad.claimed.push(forged);expect(flFireMissionValid(bad)).toBe(false);}
+});
