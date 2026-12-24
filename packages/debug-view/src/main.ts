@@ -1353,7 +1353,7 @@ function renderLobby() {
   if (!transport) return;
   const ps = lobbyPeers().sort(byLead), host = hostId();const launchBlock=freshLobbyLaunchBlock(transport);renderClassicLobby(ps,host);
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
-    return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '')+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
+    return `<div>${F('Игрок ','Player ')}${i + 1}${p.me ? ' <b>'+F('(вы)','(you)')+'</b>' : ''}${p.id === host ? F(' · ведущий',' · host') : ''} — ${h ? escapeHtml(t(h.name)) + ' · ' + escapeHtml(t(ROLE[l.hero!]?.[0] ?? ''))+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">'+F('✓ готов','✓ ready')+'</span>' : '<span>'+F('не готов','not ready')+'</span>'}</div>`; }).join('') || '<div>'+F('Пока никого — подождите друга','Waiting for a friend')+'</div>';
   const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
   const wrongMode=ps.some(p=>!!(p.state.lobby as {expedition?:boolean}).expedition!==lobbyExpedition);
   const activeStart=ps.find(p=>p.id===host)?.state.start as Start | undefined;
@@ -1370,7 +1370,7 @@ function renderLobby() {
   const allReady = !launchBlock && !blockedByGame && !mixed && !wrongMode && ps.length > 1 && (!lobbyExpedition||!!key) && ps.every(p => {const l=p.state.lobby as {ready?:boolean;accepted?:string};return l.ready&&(!lobbyExpedition||l.accepted===key);});
 
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
-  $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
+  $('coopReady').textContent = lobbyReady ? F('Не готов','Not ready') : F('Готов','Ready');
   ($('coopReady') as HTMLButtonElement).disabled=launchBlock==='offline' || blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
   $('roomLeave').hidden = false;
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
@@ -1381,14 +1381,14 @@ function renderLobby() {
   if (!canAuto) {autoAt=0;autoRoster='';}
   else if (!autoAt||autoRoster!==roster){autoRoster=roster;autoAt=performance.now()+3000;}
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
-  const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
-  let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? 'Это комната другого режима. Откройте полную ссылку ведущего.' : ps.length > 4 ? 'Не больше 4 игроков.'
-    : canAuto ? `Все готовы — старт через ${left}…`
-    : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
-    : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
+  const conn = transport.connected() ? F('связь есть','connected') : F('нет связи — подождите','disconnected — please wait');
+  let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? F('Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.','Match already in progress. Ask the host to start a new game to join.') : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? F('Это комната другого режима. Откройте полную ссылку ведущего.','This room uses another mode. Open the full invite link from the host.') : ps.length > 4 ? F('Не больше 4 игроков.','Maximum 4 players.')
+    : canAuto ? F(`Все готовы — старт через ${left}…`,`Everyone ready — starting in ${left}…`)
+    : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? F(`Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.`,`You're alone (${conn}). Share the room code or invite link with a friend.`) : F(`Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`,`You're alone (${conn}). Ask your friend to open this same page in claude.ai, sign in and choose Co-op. If they do not appear, this page may not be shared with them.`))
+    : F(`Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`,`Players: ${ps.length}. Pick a hero and select Ready. The match starts automatically when everyone is ready.`);
   if(lobbyExpedition&&performance.now()<lobbyReconfirmUntil)lobbyMessage+=F(' · Состав или план изменился: подтвердите готовность заново.',' · Party size or plan changed: ready up again.');
   lobbyMessage=t(lobbyMessage);if($('coopMsg').textContent!==lobbyMessage)$('coopMsg').textContent=lobbyMessage;
-  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : transport.kind==='relay'?F('сервер','relay'):'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+  $('coopNet').textContent = `${F('Версия','Version')} ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? F('напрямую','direct') : transport.kind==='relay'?F('сервер','relay'):F('локально','local')} · ${conn} · ${F('в лобби: ','in lobby: ')}${ps.length} · ${transport.diag()} · ${F('ведущий: ','host: ')}${host ? F('игрок ','player ') + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
@@ -2049,7 +2049,7 @@ function renderShop() {
     const lostBonus = replaced ? Object.fromEntries(Object.entries(replaced.mods ?? {}).filter(([k, v]) => ((i.mods as Record<string, number> | undefined)?.[k] ?? 0) < v).map(([k, v]) => [k, v])) : {};
     const warning = lostActive || Object.keys(lostBonus).length ? `<em class="rdy">При замене: ${lostActive ? 'пропадёт активное умение' : 'часть бонусов исходного предмета снизится'}</em>` : '';
     const upgrade = up && lv < i.levels!.max ? `<em>На следующем уровне: ${modsText(i.levels!.perLevel)}</em>` : '';
-    const reason=purchase.block?{maxed:F('Все уровни куплены','All levels bought'),unique:F('Уже есть уникальный предмет','Unique item already owned'),stack:F('Стопка заполнена','Stack is full'),supply:F('Запас зелий на этот поход исчерпан','Potion supply for this expedition exhausted'),boots:F('Уже есть обувь: улучшите или продайте её','Boots owned: upgrade or sell them'),slots:F('Нет свободного слота для результата','No free slot for the result')}[purchase.block]:'';
+    const reason=purchase.block?{maxed:F('Все уровни куплены','All levels bought'),unique:F('Уже есть уникальный предмет','Unique item already owned'),stack:F('Стопка заполнена','Stack is full'),supply:F('Запас зелий на этот поход исчерпан','Potion supply for this expedition exhausted'),boots:F('Уже есть обувь: улучшите или продайте её','Boots owned: upgrade or sell them'),slots:!g.expedition?(g.hero.backpack.length<PACK_SLOTS?F('Нет свободного слота. Уберите предмет в рюкзак через меню выше.','No free slot. Move an item to backpack from the menu above.'):F('Экипировка и рюкзак заполнены.','Equipment and backpack are full.')):F('Нет свободного слота для результата','No free slot for the result')}[purchase.block]:'';
     const recipeDetails=plan?'<em class="purchaseBreakdown" data-recipe-total="'+purchase.cost+'">'+escapeHtml(F('Полная цена: ','Total cost: ')+purchase.cost+F(' з. = сборка ',' g = assembly ')+purchase.fee+F(' + недостающие части ',' + missing parts ')+purchase.missing)+(purchase.use.length?' · '+escapeHtml(F('Будут использованы: ','Will consume: ')+purchase.use.map(id=>t(g.item(id)?.name??id)).join(', ')):'')+'</em>':'';
     const slotDetails=reason?'<em class="purchaseBlock">'+escapeHtml(reason)+'</em>':purchase.destination==='backpack'?'<em class="purchaseBreakdown">'+escapeHtml(F('Предмет попадёт в рюкзак ','Item goes to backpack ')+purchase.packed+'/'+PACK_SLOTS)+'</em>':plan?'<em class="purchaseBreakdown">'+F('После покупки: ','After purchase: ')+purchase.equipped+'/'+ITEM_SLOTS+' · '+F('рюкзак ','backpack ')+purchase.packed+'/'+PACK_SLOTS+'</em>':'';
     return btn('buy:' + i.id, `<span class="irow">${itemIcon(i.id, i.tier)}<span>${title}${recTag(i.id)}${ready(i) ? ' <span class="rdy">собрать</span>' : plan && plan.use.length ? ' <span class="rdy">дешевле</span>' : ''}</span></span><em>${info}</em>${upgrade}${warning}${recipeDetails}${slotDetails}${netStats?previewNet(netStats):''}`, price, !purchase.block&&!(i.id===MANA_DRAUGHT&&g.manaBelt&&!g.inPlaza()&&g.nearShop()!==i.shop));
@@ -2127,6 +2127,10 @@ function renderShop() {
   const buildRows=gearRoute.length?'<section class="loadoutChooser"><b>'+F('Сборка героя','Hero loadout')+'</b><div role="group">'+EQUIPMENT_STYLES.map(style=>`<button data-act="style:${style}" aria-pressed="${g.equipmentStyle===style}">${equipmentStyleName(style)}</button>`).join('')+'</div><small>'+equipmentStyleDetail(g.equipmentStyle,g.hero.def.primary)+'</small>'+
     (g.raidGear?'':buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${F('Собрать комплект','Build loadout')}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em></span></span>`,buildPick.cost):
       '<small>'+ (gearRoute.every(i=>owned(i.id))?F('Комплект собран. Улучшай надетое.','Loadout completed. Upgrade your gear.'):F('Нет свободного слота или безопасной замены. Вещи не продаются автоматически.','No free slot or safe replacement. Gear is never sold automatically.'))+'</small>')+'</section>':'';
+  // Full classic equipment has a free backpack slot but shop inventory normally
+  // exposes only Sell. Allow an explicit safe move without closing the shop.
+  const spaceOpen=el.querySelector<HTMLDetailsElement>('[data-inventory-space]')?.open??false;
+  const inventorySpace=!g.expedition&&(sh==='forge'||sh==='arcane')&&g.hero.items.length>=ITEM_SLOTS&&g.hero.backpack.length<PACK_SLOTS?'<details data-inventory-space class="autoGearBox" '+(spaceOpen?'open':'')+'><summary>'+F('Освободить слот · в рюкзак (без продажи)','Free a slot · move to backpack (no sale)')+'</summary><small>'+F('Рюкзак ','Backpack ')+g.hero.backpack.length+'/'+PACK_SLOTS+' · '+F('Надетые бонусы выбранной вещи перестанут действовать.','The selected item will stop giving equipped bonuses.')+'</small>'+g.hero.items.map((id,slot)=>btn('packSlot:'+slot+':'+id,'<span class="irow">'+itemIcon(id,g.item(id)?.tier)+'<span>'+escapeHtml(t(g.item(id)?.name??id))+F(' · в рюкзак',' · to backpack')+'</span></span>',0)).join('')+'</details>':'';
   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
   const pathDetails=slotRows.length?`<details class="gearRoute" ${routeOpen?'open':''}><summary>${F('Девять путей улучшения','Nine upgrade paths')}</summary><ol>${slotRows.map(r=>`<li>${r.path.map((i,k)=>`<span class="${r.index===k?'raidGearWorn':''}">${escapeHtml(t(i.name))}</span>`).join(' → ')}</li>`).join('')}</ol></details>`:'';
   const routeRows = gearRoute.length ? `<details class="gearRoute" ${routeOpen?'open':''}><summary>План экипировки · ${gearRoute.filter(i=>g.hero.items.includes(i.id)).length}/${gearRoute.length}</summary>
@@ -2148,7 +2152,7 @@ function renderShop() {
     <div class="reforgeList">${reforges.map(r=>r.cost===null?`<button disabled><span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${r.rank>=5?F('Все ранги получены','All ranks acquired'):F('Следующий ранг в главе ','Next rank in chapter ')+(r.rank+1)}</em></span></span></button>`:btn('reforge:'+r.item.id+':'+r.cost,`<span class="irow">${itemIcon(r.item.id,r.item.tier)}<span><b>${escapeHtml(t(r.item.name))}</b><em>◆ ${r.rank}/5 · ${F('Следующий ранг: ','Next rank: ')}${modsText(r.next)}</em></span></span>`,r.cost,g.atShop(r.item.shop,true))).join('')}</div></details>`:'';
   const shopArea=fifth?.g===g?fifthChapter(fifth.checkpoint.stage):g.chapter.name;
   const recRows = (sh === 'forge' || sh === 'arcane') && recHere.length ? `<div class="thead">★ Для героя · ${escapeHtml(shopArea)}</div>` + recHere.map(shopItem).join('') : '';
-  if (sh === 'forge' || sh === 'arcane') rows = buildRows + slotPanel + autoGearRows + builderNotice + (g.raidGear?pathDetails:(gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'')) + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
+  if (sh === 'forge' || sh === 'arcane') rows = inventorySpace + buildRows + slotPanel + autoGearRows + builderNotice + (g.raidGear?pathDetails:(gearRoute.every(i=>owned(i.id))?reforgeQuick:'') + quick + routeRows + (!gearRoute.every(i=>owned(i.id))?reforgeQuick:'')) + reforgeRows + (sh === 'arcane' ? shopItem(g.item(RETURN_SCROLL)!) : '') + recRows + g.c.items.filter(i => i.id !== RETURN_SCROLL && i.shop === sh && !goals.includes(i.id) && (i.chapter ?? 1) <= g.shopChapter).sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || Number(ready(b)) - Number(ready(a))).map(i => {
     const tierHead = (i.tier ?? 1) !== lastTier ? head(lastTier = i.tier ?? 1) : '';
     return tierHead + shopItem(i);
   }).join('');
@@ -2218,6 +2222,10 @@ $('shop').addEventListener('click', e => {
     const info=game.reforgeInfo(v);
     if(!info||info.cost===null||info.cost!==Number(n)||info.cost>game.gold||!game.hero.items.includes(v)||!game.atShop(info.item.shop,true)){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'reforge',item:v,plaza:true});
+  }
+  if(a==='packSlot'&&(shopOpen==='forge'||shopOpen==='arcane')){
+    const g=game,slot=Number(v);if(g.expedition||!g.atShop(shopOpen,true)||!Number.isInteger(slot)||slot<0||g.hero.items.length<ITEM_SLOTS||g.hero.items[slot]!==n||g.hero.backpack.length>=PACK_SLOTS){shopKey='';renderShop();return;}
+    b.disabled=true;sendCmd({t:'toBackpack',slot});shopKey='';return;
   }
   if(a==='equipPacked'&&(shopOpen==='forge'||shopOpen==='arcane')){
     const g=game,slot=Number(n);if(!g.atShop(shopOpen,true)||!packedGearMatches(g,v,slot)){shopKey='';renderShop();return;}
@@ -2516,7 +2524,36 @@ function quickDefenseReturn(fromFarm:boolean){
  quickReturn();defenseReturn.begin(g,recentBastionHit(g)?.source);
 }
 $('farmDefendTP').onclick=()=>quickDefenseReturn(true);
-$('defendTP').onclick=()=>quickDefenseReturn(false);
+const topDefenseTp=$('defendTP') as HTMLButtonElement;
+const topDefenseReturn=()=>{const g=game;if(!g||g.onFarm()&&!compactFarmControls())return;quickDefenseReturn(g.onFarm());};
+// Some touch browsers omit click even after a valid pointerdown/up. Complete
+// only a stationary tap on this same action, keeping keyboard/mouse click.
+let topTpPress:{id:number;game:Game;farm:boolean;x:number;y:number}|null=null;
+let topTpFollowup:{id:number;x:number;y:number;until:number}|null=null;
+topDefenseTp.addEventListener('pointerdown',e=>{
+  topTpFollowup=null;
+  if(e.pointerType!=='touch'||!e.isPrimary||!game||topDefenseTp.disabled||topDefenseTp.hidden)return;
+  topTpPress={id:e.pointerId,game,farm:game.onFarm(),x:e.clientX,y:e.clientY};
+  topDefenseTp.setPointerCapture(e.pointerId);
+});
+const cancelTopTp=(e:PointerEvent)=>{const press=topTpPress;if(press?.id===e.pointerId){topTpPress=null;topTpFollowup={id:e.pointerId,x:press.x,y:press.y,until:performance.now()+500};}};
+topDefenseTp.addEventListener('pointermove',e=>{const press=topTpPress;if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancelTopTp(e);});
+topDefenseTp.addEventListener('pointercancel',cancelTopTp);topDefenseTp.addEventListener('lostpointercapture',cancelTopTp);
+topDefenseTp.addEventListener('pointerup',e=>{
+  const press=topTpPress;if(!press||press.id!==e.pointerId)return;topTpPress=null;
+  topTpFollowup={id:e.pointerId,x:e.clientX,y:e.clientY,until:performance.now()+500};e.preventDefault();
+  const r=topDefenseTp.getBoundingClientRect();
+  if(game!==press.game||game.onFarm()!==press.farm||topDefenseTp.hidden||topDefenseTp.disabled||
+     Math.hypot(e.clientX-press.x,e.clientY-press.y)>12||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+  topDefenseReturn();
+});
+topDefenseTp.onclick=e=>{
+  const recent=topTpFollowup,fromTouch=e instanceof PointerEvent&&e.pointerType==='touch'||
+    !!(e as MouseEvent&{sourceCapabilities?:{firesTouchEvents?:boolean}}).sourceCapabilities?.firesTouchEvents;
+  if(e.isTrusted&&e.detail>0&&recent&&performance.now()<=recent.until&&
+    (e instanceof PointerEvent&&e.pointerId===recent.id||fromTouch&&Math.hypot(e.clientX-recent.x,e.clientY-recent.y)<=4)){topTpFollowup=null;return;}
+  topDefenseReturn();
+};
 function executeFarmWatch(g:Game,p:FarmReturnPlan){
  if(game!==g||net||g.state!=='playing')return;
  if(p.method==='scroll'&&g.canReturnScroll()){sendCmd({t:'returnScroll'});farmWatch.beginChannel(g);tip(p.reason==='danger'?F('Угроза Бастиону: возвращаемся свитком.','Bastion threatened: returning by scroll.'):F('Скоро новая волна: возвращаемся свитком.','Next wave soon: returning by scroll.'),3);return;}
@@ -3373,11 +3410,15 @@ $('partyRescue').addEventListener('click',e=>{
 });
 let emergencyTarget:{game:Game;target:DefenseThreat}|null=null,emergencyPressed:{game:Game;target:DefenseThreat}|null=null;
 function emergencyEnabled(g:Game){return g.state==='playing'&&!!g.w.alive[g.heroId]&&!g.academy&&fifth?.g!==g&&!paused&&!shopOpen&&!mapExpanded&&!g.returnAt&&!dodgeWarning(g);}
+function compactFarmControls(){return matchMedia('(max-width:360px) and (min-height:501px) and (max-height:650px)').matches&&settings.inv;}
 function renderEmergencyDefense(g:Game){
  const el=$('defendNow') as HTMLButtonElement,target=emergencyEnabled(g)?defenseThreat(g,recentBastionHit(g)?.source):null;
  emergencyTarget=target?{game:g,target}:null;el.hidden=!target;el.disabled=!target;
  const teleport=$('defendTP') as HTMLButtonElement;
- const channel=!net&&!g.onFarm()&&g.returnAt>0&&defenseReturn.active(g),canTeleport=!!target&&!net&&!g.onFarm()&&g.playerCount===1&&g.canReturnScroll();
+ // The compact farm hides its own return actions while inventory is visible.
+ // Keep the same validated emergency teleport accessible in the top HUD.
+ const topReturn=!g.onFarm()||compactFarmControls();
+ const channel=!net&&topReturn&&g.returnAt>0&&defenseReturn.active(g),canTeleport=!!target&&!net&&topReturn&&g.playerCount===1&&g.canReturnScroll();
  teleport.hidden=!canTeleport&&!channel;teleport.disabled=!canTeleport;
  if(channel){
   T('defendTP',F('ТП к бою ','TP to battle ')+Math.max(0,(g.returnAt-g.tick)*g.dt).toFixed(1)+F(' с','s'));
@@ -3475,7 +3516,7 @@ function hud() {
   const repair=g.autoRepairStatus(),charges=g.returnScrolls(),cd=Math.max(0,Math.ceil(g.itemCds[RETURN_SCROLL]??0));
   const returning=!!g.returnAt,channel=Math.max(0,(g.returnAt-g.tick)*g.dt).toFixed(1);
   const farmStatus = $('farmStatus');
-  const compactFarm=matchMedia('(max-width:360px) and (min-height:501px) and (max-height:650px)').matches&&settings.inv;
+  const compactFarm=compactFarmControls();
   $('farmExpand').hidden=!compactFarm;T('farmExpand',F('Управление фермой','Farm controls'));
   farmStatus.hidden = !farmVisible || !farming;
   const defendTP=$('farmDefendTP') as HTMLButtonElement;
