@@ -59,6 +59,7 @@ declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
 import { drawUnit2d, drawShop2d, drawGate2d, heroArtSize, localHeroPaintIndex } from './battleArt2d';
+import {drawClassicShopLabel} from './classicShopLabel';
 import { drawStoryGround, drawStoryObstacles, drawFountain2d, drawIslandArt2d } from './storyTerrain2d';
 import {laneSnapshot,laneActionKey,laneActionMatches,canReturnToLane,LaneReturnIntent} from './laneDispatch';
 import {FarmWatchIntent,farmWatchEligible,farmDefenseDestination,type FarmReturnPlan} from './farmWatch';
@@ -1854,7 +1855,7 @@ function draw() {
   if(!m.islands){drawClassicFarm2d(c,g.farm.x,g.farm.y,farm.radius,g.farmLocked);c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
   const caption=classicFarmCaption(farm.radius,s,W,H,!$('farmStatus').hidden),text=t(farmLabel(g));c.save();c.font='bold '+caption.font+'px sans-serif';c.textAlign='center';c.strokeStyle='#201b16';c.lineJoin='round';c.lineWidth=caption.stroke;c.strokeText(text,g.farm.x,g.farm.y+caption.offset);c.fillStyle='#ffe98a';c.fillText(text,g.farm.x,g.farm.y+caption.offset);c.restore();}
-  for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
+  for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y);drawClassicShopLabel(c,sh,t({xp_altar:'Опыт',training:'Статы',forge:'Кузница',arcane:'Лавка'}[sh.id]??sh.id),s,{left:hx-W/(2*s),right:hx+W/(2*s),top:hy-H/(2*s),bottom:hy+H/(2*s)}); }
   for (const gt of m.gates) { const [x, y] = gt.road[0]; drawGate2d(c, x, y); }
   }
   const sh = g.debugShapes();
