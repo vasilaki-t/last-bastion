@@ -20,6 +20,8 @@ const objects:CursedMarshObject[]=[
 const sites=[
  site('witchShrine',10,7,'Затопленное святилище','Drowned shrine'),site('village',9,25,'Затерянная деревня','Lost hamlet'),site('cryptRuins',38,8,'Руины склепа','Crypt ruins'),site('graveyard',43,23,'Кладбище','Graveyard'),site('westBridge',15,12,'Западная переправа','West boardwalk'),site('northBridge',32,12,'Северная переправа','North boardwalk'),site('southBridge',17,23,'Южная переправа','South boardwalk'),site('eastBridge',31,24,'Восточная переправа','East boardwalk')
 ];
+// Optional exploration anchors intentionally do not participate in terrain or root reservation.
+const optionalSites=[site('ferryMooring',4,23,'Причальный знак','Mooring sign'),site('ferryCache',2,27,'Тайник паромщика','Ferryman cache')];
 const spawns:Spawn[]=[
  spawn('hound1','swampHound',7,6),spawn('hound2','swampHound',11,5),spawn('wisp1','mireWisp',14,7),spawn('hound3','swampHound',5,16),spawn('boar1','bogBoar',6,19),spawn('boar2','bogBoar',10,24),spawn('bandit1','boneBandit',8,28),spawn('bandit2','boneBandit',13,27),spawn('wisp2','mireWisp',34,8),spawn('bandit3','boneBandit',41,9),spawn('wisp3','mireWisp',43,10),spawn('rare','swampRare',43,16),spawn('boar3','bogBoar',43,18),spawn('bandit4','boneBandit',43,22),spawn('hound4','swampHound',34,27),
  spawn('cryptWarden','cryptWarden',39,6,'crypt'),spawn('necromancerGuard1','boneBandit',40,26,'necromancer'),spawn('necromancerGuard2','mireWisp',41,29,'necromancer'),spawn('guardian','graveGuardian',34,26),spawn('necromancer','necromancer',40,28,'necromancer')
@@ -59,4 +61,4 @@ function walkable(p:FlPoint,gates:ReadonlySet<CursedMarshGate>){const {x,y}=p;if
 function bridgeLinks(p:FlPoint):readonly ('n'|'s'|'w'|'e')[]{if(terrain(p)!=='bridge')return [];
  return ([['n',0,-1],['s',0,1],['w',-1,0],['e',1,0]] as const).filter(([,dx,dy])=>['bridge','road'].includes(terrain({x:p.x+dx,y:p.y+dy}))).map(([key])=>key);
 }
-export const CURSED_MARSH_MAP={id:'marsh',ready:true,width,height,home,terrain,walkable,trunk:root,roads,objects,sites,spawns,palette:{grass:'#52613f',forest:'#2d4437',road:'#a29a72',water:'#344c3e',rock:'#676c59',cliff:'#676c59',ruin:'#6d6259',bridge:'#8e7150'},bridgeAxis:'y',bridgeLinks} as const;
+export const CURSED_MARSH_MAP={id:'marsh',ready:true,width,height,home,terrain,walkable,trunk:root,roads,objects,sites,optionalSites,spawns,palette:{grass:'#52613f',forest:'#2d4437',road:'#a29a72',water:'#344c3e',rock:'#676c59',cliff:'#676c59',ruin:'#6d6259',bridge:'#8e7150'},bridgeAxis:'y',bridgeLinks} as const;
