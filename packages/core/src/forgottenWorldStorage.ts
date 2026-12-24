@@ -16,7 +16,7 @@ export type FlWorldStorageOpen<D extends object>=
 type CandidateFailure=Extract<FlWorldCandidate<object>,{ok:false}>['reason'];
 export type FlWorldStorageCommit<D extends object>=
  {ok:true;session:FlWorldStorageSession<D>;backupWarning:boolean}|
- {ok:false;reason:'conflict'|'write'|'verify'|'candidate';candidateReason?:CandidateFailure};
+ {ok:false;reason:'conflict'|'write'|'verify'|'candidate';candidateReason?:CandidateFailure;retrySession?:FlWorldStorageSession<D>};
 
 /**
  * Read v2 before v1. Never silently resurrect stale v1 after any v2 data exists.
@@ -92,7 +92,13 @@ export function flCommitWorldStorage<D extends object>(storage:FlStorage,session
    if(!unchanged(storage,session,backupRaw))return {ok:false,reason:'conflict'};
   }
   if(!unchanged(storage,session,backupRaw))return {ok:false,reason:'conflict'};
-  try{storage.setItem(FORGOTTEN_WORLD_SAVE_KEY,primaryRaw);}catch{return {ok:false,reason:'write'};}
+  try{storage.setItem(FORGOTTEN_WORLD_SAVE_KEY,primaryRaw);}catch{
+   // Only our successful backup refresh changed bytes. Keep the exact old
+   // canonical primary/revision; never adopt a new writer's state or candidate.
+   // Returning the fenced lease allows a retry without losing in-memory progress.
+   if(backupRaw!==session.backupRaw&&unchanged(storage,session,backupRaw))return {ok:false,reason:'write',retrySession:{...opened.session,backupRaw}};
+   return {ok:false,reason:'write'};
+  }
   const verify=storage.getItem(FORGOTTEN_WORLD_SAVE_KEY);
   if(verify!==primaryRaw||!flReadWorld(verify,adapter))return {ok:false,reason:'verify'};
   // First committed v2 state has no older v2 primary. Store a duplicate verified

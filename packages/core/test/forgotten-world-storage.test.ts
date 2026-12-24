@@ -126,7 +126,7 @@ it('v2 stale sessions, mutable in-memory lease, write failure and backup recover
  expect(flCommitWorldStorage(store,current,999,{region:'deadforest',local,hero},adapter)).toMatchObject({ok:false,reason:'candidate',candidateReason:'stale'});
  current.world.revision=a.world.revision;
  store.failKey=FORGOTTEN_WORLD_SAVE_KEY;
- expect(flCommitWorldStorage(store,current,a.world.revision,{region:'deadforest',local,hero},adapter)).toEqual({ok:false,reason:'write'});
+ const failed=flCommitWorldStorage(store,current,a.world.revision,{region:'deadforest',local,hero},adapter);expect(failed).toMatchObject({ok:false,reason:'write',retrySession:{primaryRaw:primary,backupRaw:primary}});
  expect(store.getItem(FORGOTTEN_WORLD_SAVE_KEY)).toBe(primary);
  expect(store.getItem(FL_WORLD_BACKUP_KEY)).toBe(primary);
  store.failKey=null;store.data.set(FORGOTTEN_WORLD_SAVE_KEY,'broken');
@@ -218,4 +218,22 @@ it('Green active contract baselines cannot be lowered across v2 captures while n
  expect(flCommitWorldStorage(store,session,session.world.revision,{region:'green',state:stale},adapter)).toMatchObject({ok:false,reason:'candidate'});
  expect(flCancelContract(original.contracts)).toBe(true);expect(flAcceptContract(original,original.contracts,q.id)).toBe(true);
  expect(flCommitWorldStorage(store,session,session.world.revision,{region:'green',state:original},adapter).ok).toBe(true);
+});
+
+it('primary-only quota after our backup refresh returns exact retry lease, never rebases another writer or drops pending progress',()=>{
+ const {s,store,raw,backup}=finished();let lease=open(flOpenWorldStorage(store,adapter));
+ lease=commit(flCommitWorldStorage(store,lease,0,{region:'green',state:s},adapter,'deadforest'));
+ lease=commit(flCommitWorldStorage(store,lease,lease.world.revision,{region:'deadforest',local:lease.world.regions.deadforest!,hero:lease.world.hero},adapter));
+ const old=structuredClone(lease.world),hero=structuredClone(old.hero),local=structuredClone(old.regions.deadforest!);hero.gold--;
+ const cap={region:'deadforest' as const,local,hero};store.failKey=FORGOTTEN_WORLD_SAVE_KEY;
+ const failure=flCommitWorldStorage(store,lease,lease.world.revision,cap,adapter);
+ expect(failure).toMatchObject({ok:false,reason:'write'});if(failure.ok||!failure.retrySession)throw Error('no retry lease');
+ expect(failure.retrySession.world).toEqual(old);expect(failure.retrySession.primaryRaw).toBe(lease.primaryRaw);expect(failure.retrySession.backupRaw).toBe(lease.primaryRaw);
+ expect(store.getItem(FORGOTTEN_WORLD_SAVE_KEY)).toBe(lease.primaryRaw);expect(store.getItem(FORGOTTEN_SAVE_KEY)).toBe(raw);expect(store.getItem(FL_LEGACY_BACKUP_KEY)).toBe(backup);
+ store.failKey=null;
+ const r=commit(flCommitWorldStorage(store,failure.retrySession,old.revision,cap,adapter));
+ expect(r.world.hero.gold).toBe(hero.gold);expect(r.world.revision).toBe(old.revision+1);expect(r.world.regions.deadforest).toEqual(local);
+ // External winner after our retry lease is fenced; no auto rebase or duplicate debit.
+ expect(flCommitWorldStorage(store,failure.retrySession,old.revision,cap,adapter)).toEqual({ok:false,reason:'conflict'});
+ expect(open(flOpenWorldStorage(store,adapter)).world).toEqual(r.world);
 });
