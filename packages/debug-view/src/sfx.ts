@@ -5,22 +5,58 @@ let ctx: AudioContext | null = null, master: GainNode | null = null, paused = fa
 let muted = (() => { try { return localStorage.getItem('lb_mute') === '1'; } catch { return false; } })();
 const last: Record<string, number> = {};
 let ambient: GainNode | null = null;
+let ambientTimer: ReturnType<typeof setInterval> | null = null, pageHidden = false, regionQuiet = false;
+const pending = new Set<ReturnType<typeof setTimeout>>();
+const voices = new Set<AudioScheduledSourceNode>();
+function blocked() { return muted || paused || document.hidden || pageHidden || regionQuiet; }
+function canPlay() { return !!ctx && !blocked() && ctx.state === 'running'; }
+function trackVoice(src: AudioScheduledSourceNode) {
+  voices.add(src); src.addEventListener('ended', () => voices.delete(src), { once: true });
+}
+function cancelTransient() {
+  for (const id of pending) clearTimeout(id); pending.clear();
+  for (const src of voices) { try { src.stop(); } catch { /* already ended */ } }
+  voices.clear();
+}
+function syncAudio() {
+  if (blocked() || ctx?.state !== 'running') cancelTransient();
+  if (master) master.gain.value = blocked() ? 0 : 1.4;
+  if (!ctx || ctx.state === 'closed') return;
+  try {
+    if (blocked()) void ctx.suspend().catch(() => {});
+    else void ctx.resume().catch(() => {});
+  } catch { /* browser interruption */ }
+}
+function resetAudio() {
+  cancelTransient();
+  if (ambientTimer !== null) clearInterval(ambientTimer);
+  ambientTimer = null; ambient = null; noiseBuf = null; master = null;
+  if (ctx && ctx.state !== 'closed') { try { void ctx.close().catch(() => {}); } catch {} }
+  ctx = null;
+}
 export function unlockAudio() {
   try {
     // iOS: play through the silent switch like a game/app would (Safari 16.4+).
     const as = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (as) as.type = 'playback';
+    if (ctx?.state === 'closed') resetAudio();
     if (!ctx) {
       ctx = new AudioContext();
+      const session = ctx; session.addEventListener('statechange', () => { if (ctx === session && session.state !== 'running') cancelTransient(); });
       // Master chain: a compressor keeps stacked effects from clipping on small phone speakers.
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6;
-      master = ctx.createGain(); master.gain.value = 1.4; master.connect(comp).connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = blocked() ? 0 : 1.4; master.connect(comp).connect(ctx.destination);
     }
-    if (!paused) void ctx.resume(); startAmbient();
-  } catch { ctx = null; }
+    syncAudio(); startAmbient();
+  } catch { resetAudio(); }
 }
 /** Phones suspend audio after app switches or calls: wake it on the next touch. */
-addEventListener('pointerdown', () => { if (ctx && ctx.state !== 'running' && !paused) void ctx.resume(); }, true);
-export function setAudioPaused(p: boolean) { paused = p; if (!ctx) return; if (p) void ctx.suspend(); else void ctx.resume(); }
+addEventListener('pointerdown', () => { if (ctx && ctx.state !== 'running' && !blocked()) { if (ctx.state === 'closed') unlockAudio(); else syncAudio(); } }, true);
+document.addEventListener('visibilitychange', syncAudio);
+addEventListener('pagehide', () => { pageHidden = true; syncAudio(); });
+addEventListener('pageshow', () => { pageHidden = false; syncAudio(); });
+export function setAudioPaused(p: boolean) { paused = p; syncAudio(); }
+/** Green Lands and Dead Forest have no dedicated audio; prevent classic ambience spillover. */
+export function setAudioRegionQuiet(q: boolean) { if (regionQuiet !== q) { regionQuiet = q; syncAudio(); } }
 /** Quiet wind (filtered noise) and an occasional bird. */
 function startAmbient() {
   if (!ctx || ambient) return;
@@ -30,34 +66,38 @@ function startAmbient() {
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
   ambient = ctx.createGain(); ambient.gain.value = muted ? 0 : 0.05;
   src.connect(lp).connect(ambient).connect(master!); src.start();
-  setInterval(() => { if (!muted && Math.random() < 0.5) { const f = 2200 + Math.random() * 1200; tone(f, 0.08, 'sine', 0.02, 600); setTimeout(() => tone(f * 1.2, 0.07, 'sine', 0.015, -400), 120); } }, 4000);
+  ambientTimer = setInterval(() => { if (canPlay() && Math.random() < 0.5) { const f = 2200 + Math.random() * 1200; tone(f, 0.08, 'sine', 0.02, 600); later(120, () => tone(f * 1.2, 0.07, 'sine', 0.015, -400)); } }, 4000);
 }
-export function setMuted(m: boolean) { muted = m; if (ambient) ambient.gain.value = m ? 0 : 0.05; try { localStorage.setItem('lb_mute', m ? '1' : '0'); } catch { /* ignore */ } }
+export function setMuted(m: boolean) { muted = m; if (ambient) ambient.gain.value = m ? 0 : 0.05; syncAudio(); try { localStorage.setItem('lb_mute', m ? '1' : '0'); } catch { /* ignore */ } }
 export function isMuted() { return muted; }
 function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.08, slide = 0) {
-  if (!ctx || muted) return;
+  if (!ctx || !canPlay()) return;
   const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(master!); o.start(t); o.stop(t + dur);
+  o.connect(g).connect(master!); trackVoice(o); o.start(t); o.stop(t + dur);
   if (freq < 240) { // phone speakers barely play low notes: add a quieter upper harmonic so thuds stay audible
     const o2 = ctx.createOscillator(), g2 = ctx.createGain(); o2.type = 'triangle'; o2.frequency.setValueAtTime(freq * 3, t);
     if (slide) o2.frequency.exponentialRampToValueAtTime(Math.max(120, (freq + slide) * 3), t + dur);
-    g2.gain.setValueAtTime(vol * 0.5, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + dur); o2.connect(g2).connect(master!); o2.start(t); o2.stop(t + dur);
+    g2.gain.setValueAtTime(vol * 0.5, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + dur); o2.connect(g2).connect(master!); trackVoice(o2); o2.start(t); o2.stop(t + dur);
   }
 }
 let noiseBuf: AudioBuffer | null = null;
 /** Filtered white-noise burst with a sweeping cutoff: whooshes, crackles, fire, impacts. */
 function noise(dur: number, vol: number, type: BiquadFilterType, f0: number, f1: number, q = 1) {
-  if (!ctx || muted) return;
+  if (!ctx || !canPlay()) return;
   if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const t = ctx.currentTime, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = noiseBuf; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(g).connect(master!); src.start(t, Math.random() * 0.5); src.stop(t + dur);
+  src.connect(f).connect(g).connect(master!); trackVoice(src); src.start(t, Math.random() * 0.5); src.stop(t + dur);
 }
-const later = (ms: number, f: () => void) => setTimeout(f, ms);
+const later = (ms: number, f: () => void) => {
+  if (!canPlay()) return;
+  const id = setTimeout(() => { pending.delete(id); if (canPlay()) f(); }, ms);
+  pending.add(id);
+};
 /** A sound per kind of ability, picked from its effects. */
 function abilitySound(types: Set<string>, eff: Record<string, unknown>[]) {
   const has = (t: string) => types.has(t), any = (k: string) => eff.some(e => e[k] !== undefined && e[k] !== 0 && e[k] !== false);
@@ -75,23 +115,24 @@ function abilitySound(types: Set<string>, eff: Record<string, unknown>[]) {
   tone(320, 0.25, 'sawtooth', 0.05, 500);
 }
 function play(kind: string, gap: number, fn: () => void) {
+  if (!canPlay()) return;
   const now = performance.now();
-  if ((last[kind] ?? 0) + gap > now) return;
+  if (last[kind] !== undefined && last[kind] + gap > now) return;
   last[kind] = now; fn();
 }
 export function soundEvents(ev: GameEvent[], g: Game) {
   for (const e of ev) {
     if (e.t === 'attack' && e.source === g.heroId) play('hit', 90, () => tone(e.ranged ? 660 : 180, 0.07, e.ranged ? 'triangle' : 'square', 0.04, e.ranged ? -200 : -60));
-    else if (e.t === 'gold' && e.reason === 'kill') play('coin', 120, () => { tone(1320, 0.06, 'triangle', 0.035); setTimeout(() => tone(1760, 0.08, 'triangle', 0.03), 50); });
+    else if (e.t === 'gold' && e.reason === 'kill') play('coin', 120, () => { tone(1320, 0.06, 'triangle', 0.035); later(50, () => tone(1760, 0.08, 'triangle', 0.03)); });
     else if (e.t === 'cast') play('cast', 60, () => {
       const a = g.ability(e.key), eff = ((a?.effects ?? []) as unknown as Record<string, unknown>[]);
       const flat = eff.flatMap(x => x.type === 'delayed' ? [x, ...((x.effects as Record<string, unknown>[]) ?? [])] : [x]);
       abilitySound(new Set(flat.map(x => String(x.type))), flat);
     });
-    else if (e.t === 'levelUp') play('lvl', 300, () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'triangle', 0.06), i * 70)));
+    else if (e.t === 'levelUp') play('lvl', 300, () => [523, 659, 784, 1046].forEach((f, i) => later(i * 70, () => tone(f, 0.14, 'triangle', 0.06))));
     else if(e.t==='dodged' && (e.p===undefined || e.p===g.cur))play('dodge',120,()=>tone(410,.13,'triangle',.035,-215));
     else if (e.t === 'heroDied') play('die', 500, () => tone(220, 0.6, 'sawtooth', 0.07, -160));
-    else if (e.t === 'waveStarted') play('wave', 500, () => { tone(110, 0.5, 'square', 0.05); if (e.boss) setTimeout(() => tone(82, 0.9, 'sawtooth', 0.07), 300); });
+    else if (e.t === 'waveStarted') play('wave', 500, () => { tone(110, 0.5, 'square', 0.05); if (e.boss) later(300, () => tone(82, 0.9, 'sawtooth', 0.07)); });
     else if (e.t === 'bought' || e.t === 'upgraded') play('buy', 100, () => tone(880, 0.12, 'triangle', 0.05, 220));
     else if (e.t === 'enemyAbility' && (e.ability === 'stomp' || e.ability === 'fire_ring' || e.ability === 'explode')) play('boom', 150, () => tone(90, 0.4, 'sawtooth', 0.08, -50));
   }

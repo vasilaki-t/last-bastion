@@ -1,5 +1,6 @@
 import {flWeaponDisplay,flGearDisplay} from './forgottenGearDisplay';
 import {createDeadForestView} from './forgottenDeadForestView';
+import {setAudioRegionQuiet} from './sfx';
 import {FL_DF_COMBAT_ADAPTER,type FlDeadForestCombatSnapshot,type FlDfHero} from '../../core/src/forgottenDeadForestCombat';
 import {flOpenWorldStorage,flCommitWorldStorage,flWorldGreenTravelSession,type FlWorldStorageSession} from '../../core/src/forgottenWorldStorage';
 import {flRestoreWorldGreen} from '../../core/src/forgottenWorldTransition';
@@ -479,19 +480,19 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  if(panel||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(dirKeys[key]){e.preventDefault();e.stopImmediatePropagation();keys.add(key);const d=manualAxis();stepDir(d.x,d.y);render();}else if([' ','q','e','f','r'].includes(key)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(key===' ')dodge();if(key==='q')attack();if(key==='e')el<HTMLButtonElement>('flInteract').click();if(key==='f')hold();if(key==='r')el<HTMLButtonElement>('flAbility').click();}},true);
  document.addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key);},true);window.addEventListener('blur',clearMovement);
  function stopGreen(){if(!active)return;active=false;clearMovement();mobMotion.clear();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;}
- function showMenu(){home.inert=false;home.hidden=false;releaseLock?.();releaseLock=null;button.focus();}
+ function showMenu(){setAudioRegionQuiet(false);home.inert=false;home.hidden=false;releaseLock?.();releaseLock=null;button.focus();}
  function close(){if(!active)return;if(!save()){paused=true;clearMovement();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stopGreen();showMenu();}
  click('flBack',close);
  function startGreen(loaded:FlState){state=loaded;shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);mobMotion.clear();motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);}
 
- function launch(){worldSession=null;pet=null;const opened=flOpenWorldStorage(localStorage,adapter);
+ function launch(){setAudioRegionQuiet(true);worldSession=null;pet=null;const opened=flOpenWorldStorage(localStorage,adapter);
   if(opened.ok&&(opened.session.source==='v2-primary'||opened.session.source==='v2-backup')){worldSession=opened.session;const w=worldSession.world;pet=w.hero.pet;home.inert=true;if(w.activeRegion==='deadforest'&&w.regions.deadforest){df.start(JSON.parse(JSON.stringify(w.regions.deadforest)),JSON.parse(JSON.stringify(w.hero)));return;}const restored=flRestoreWorldGreen(w);if(restored){startGreen(restored);return;}}
   if(!opened.ok&&opened.reason==='invalid'&&(localStorage.getItem(FORGOTTEN_WORLD_SAVE_KEY)!==null||localStorage.getItem(FORGOTTEN_WORLD_SAVE_KEY+'_backup')!==null)){showMenu();button.title=F('Сохранение мира повреждено.','World save is invalid.');return;}
   startGreen(load());
  }
  button.onclick=()=>{if(active||df.active()||launching)return;launching=true;
   if(navigator.locks?.request){void navigator.locks.request('lb-forgotten-world-exclusive',{ifAvailable:true},async lock=>{launching=false;if(!lock){button.title=F('Игра уже открыта в другой вкладке.','Game is open in another tab.');const info=button.querySelector('small');if(info)info.textContent=button.title;return;}await new Promise<void>(resolve=>{releaseLock=resolve;try{launch();}catch{showMenu();}});}).catch(()=>{launching=false;});}
-  else{launching=false;launch();}
+  else{launching=false;try{launch();}catch{showMenu();}}
  };
  window.addEventListener('pagehide',()=>{if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
