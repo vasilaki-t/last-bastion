@@ -205,6 +205,14 @@ function flFinishPeriodicRaid(s:FlState,success:boolean){
  else s.periodicRaid={dueAt:s.tick+FL_PERIODIC_RAID_INTERVAL,active:false};
  msg(s,success?'periodicWon':'periodicLost');return true;
 }
+/** Finalize all Green raid variants before any immediate save (including active abilities). */
+function flFinishGreenRaidVictory(s:FlState){
+ if(!s.raidActive||s.mobs.some(m=>m.raid&&m.hp>0))return;
+ s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);
+ if(flFinishPeriodicRaid(s,true)){s.nextRaidAt=0;}
+ else if(s.completed){s.patrolRaids++;s.nextRaidAt=0;s.gold+=85+Math.min(15,s.patrolRaids)*5;msg(s,'patrol:'+s.patrolRaids);}
+ else{s.defense++;s.nextRaidAt=s.defense<3?s.tick+150:0;s.gold+=50+s.defense*25;msg(s,'raid:'+s.defense);}
+}
 export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||s.periodicRaid&&flPeriodicRaidStatus(s).phase==='warning'||!automatic&&flDistance(s.hero,FL_HOME)>4||(!s.completed&&(s.quest!==5||s.defense>=3))||s.completed&&automatic)return false;s.raidActive=true;s.nextRaidAt=0;
  const offsets=FL_RAID_OFFSETS;
  const n=s.completed?Math.min(15,9+s.patrolRaids):3+s.defense*2;for(let i=0;i<n;i++){const p=offsets[i%4];s.mobs.push(newMob('raid'+s.defense+'-'+i,i%3===2&&s.defense>0?'brute':'raider',p,true));}return true;
@@ -238,14 +246,14 @@ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,li
  if(s.tick%3===0)s.hp=Math.min(lifestealUnlocked?flMaxHp(s):max,s.hp+flEffective(s,'regen')*.35+(flDistance(s.hero,FL_HOME)<=3?3:0));
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&s.gold>=40){s.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;s.nextRaidAt=s.completed?0:s.tick+100;s.gold=Math.floor(s.gold*.9);if(!flFinishPeriodicRaid(s,false))msg(s,'raidLost');}
- if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);if(flFinishPeriodicRaid(s,true)){s.nextRaidAt=0;}else if(s.completed){s.patrolRaids++;s.nextRaidAt=0;s.gold+=85+Math.min(15,s.patrolRaids)*5;msg(s,'patrol:'+s.patrolRaids);}else{s.defense++;s.nextRaidAt=s.defense<3?s.tick+150:0;s.gold+=50+s.defense*25;msg(s,'raid:'+s.defense);}}
+ flFinishGreenRaidVictory(s);
  if(s.periodicRaid&&!s.periodicRaid.active&&!s.raidActive&&s.periodicRaid.dueAt<s.tick)s.periodicRaid.dueAt=s.tick;
  flVisitLandmarks(s);
 }
 export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
 export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
 export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
-export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);if(s.periodicRaid?.active&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.nextRaidAt=0;flFinishPeriodicRaid(s,true);}return true;}
+export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);flFinishGreenRaidVictory(s);return true;}
 export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(!near(s,'bastion'))return false;
  if(key==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}
  const level=s.fort[key],cost=55+level*30;if(level>=3||s.gold<cost||s.wood<1)return false;s.gold-=cost;s.wood--;s.fort[key]++;
