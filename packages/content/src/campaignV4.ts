@@ -101,3 +101,12 @@ export function campaignV5Pressure(base:DifficultyDef,id:string,localWave:number
  const p=Math.max(0,Math.min(1,(localWave/Math.max(1,waves)-.30)/.70))*length;
  return {enemyHp:base.enemyHp+(peak[0]-base.enemyHp)*p,enemyDmg:base.enemyDmg+(peak[1]-base.enemyDmg)*p};
 }
+
+// Fixed SOLO V6 calibration: modern nine-item reference, unchanged V5 Easy.
+export const CAMPAIGN_V6_PEAK:Record<string,readonly [number,number]>={easy:[2.50,1.85],normal:[4.10,3.15],hard:[4.45,3.55],hell:[6.05,4.50]};
+export function campaignV6Pressure(base:DifficultyDef,id:string,localWave:number,waves:number):{enemyHp:number;enemyDmg:number}{
+ const peak=CAMPAIGN_V6_PEAK[id];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
+ const length=Math.max(0,Math.min(1,(waves-10)/40));
+ const p=Math.max(0,Math.min(1,(localWave/Math.max(1,waves)-.30)/.70))*length;
+ return {enemyHp:base.enemyHp+(peak[0]-base.enemyHp)*p,enemyDmg:base.enemyDmg+(peak[1]-base.enemyDmg)*p};
+}

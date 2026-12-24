@@ -6,11 +6,11 @@ import { Game, KIND, TEAM, ITEM_SLOTS, PACK_SLOTS, type Command, type ShopId, ty
 
 type Cat = 'xp' | 'stats' | 'items' | 'bastion';
 interface Plan { cat: Cat; shop: ShopId; cmd: Command; price: number }
-export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number; plazaShopping?:boolean; finaleTargeting?:boolean }
+export interface Bot { strat: StrategyDef; spent: Record<Cat, number>; plan: Plan | null; rand: () => number; plazaShopping?:boolean; finaleTargeting?:boolean; currentEquipment?:boolean }
 
-export function newBot(strat: StrategyDef, seed = 1, plazaShopping=false, finaleTargeting=false): Bot {
+export function newBot(strat: StrategyDef, seed = 1, plazaShopping=false, finaleTargeting=false,currentEquipment=false): Bot {
   let s = seed >>> 0 || 1;
-  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, plazaShopping, finaleTargeting, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
+  return { strat, spent: { xp: 0, stats: 0, items: 0, bastion: 0 }, plan: null, plazaShopping, finaleTargeting,currentEquipment, rand: () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; } };
 }
 
 function shopPos(g: Game, id: ShopId) {
@@ -21,7 +21,7 @@ function shopPos(g: Game, id: ShopId) {
 function owns(g: Game, id: string): boolean {
   return g.hero.items.includes(id) || g.hero.items.some(x => g.item(x)?.recipe?.components.includes(id) ?? false);
 }
-function nextPurchase(g: Game, cat: Cat): Plan | null {
+function nextPurchase(g: Game, cat: Cat, bot?:Bot): Plan | null {
   const h = g.hero, w = g.w;
   if (cat === 'xp') {
     if (h.level >= g.c.stats.maxLevel) return null;
@@ -40,7 +40,8 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
   for (const it of g.c.items) if ((it.chapter ?? 1) <= g.chapter.id && (it.tier ?? 1) >= 4 && !h.items.includes(it.id) && it.recipe?.components.every(c => h.items.includes(c)))
     return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: it.id }, price: g.itemPrice(it) };
   // Goal items: walk each recipe tree against what the hero holds and buy the next missing step.
-  if (h.def.botGoals) {
+  const goals=bot?.currentEquipment?g.equipmentRoute().map(item=>item.id):h.def.botGoals;
+  if (goals) {
     const pool = [...h.items, ...h.backpack];
     const take = (id: string) => { const i = pool.indexOf(id); if (i < 0) return false; pool.splice(i, 1); return true; };
     const step = (id: string): string | null => {
@@ -49,10 +50,19 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
       for (const c of it.recipe?.components ?? []) { const s2 = step(c); if (s2) return s2; }
       return id;
     };
-    for (const goal of h.def.botGoals) {
+    for (const goal of goals) {
       const next = step(goal);
       if (!next) continue;
       const it = g.item(next)!;
+      // Current-route reference can buy a complete recipe directly when an
+      // intermediate cannot be equipped. The real shop consumes owned parts
+      // and charges missing parts; never bypass slot or purchase rules.
+      if(bot?.currentEquipment&&next!==goal&&h.items.length>=ITEM_SLOTS){
+        const final=g.item(goal),keep=goals.filter(x=>x!==goal),direct=final?.recipe?g.recipePlan(final,keep):null;
+        if(final&&direct&&h.items.length-direct.use.filter(x=>h.items.includes(x)).length<ITEM_SLOTS){
+          return {cat,shop:final.shop as ShopId,cmd:{t:'buy',item:goal,keep},price:direct.cost};
+        }
+      }
       if (!it.recipe && h.items.length >= ITEM_SLOTS && h.backpack.length >= PACK_SLOTS) return null;
       const plan = g.recipePlan(it);
       const equipped = [...h.items];
@@ -61,7 +71,7 @@ function nextPurchase(g: Game, cat: Cat): Plan | null {
       return { cat, shop: it.shop as ShopId, cmd: { t: 'buy', item: next }, price: plan.cost };
     }
   }
-  for (const id of h.def.botGoals ? [] : h.def.botBuild ?? []) {
+  for (const id of goals ? [] : h.def.botBuild ?? []) {
     if (owns(g, id)) continue;
     const it = g.item(id)!;
     if (it.recipe && !it.recipe.components.every(c => h.items.includes(c))) continue;
@@ -79,14 +89,14 @@ function choosePlan(g: Game, bot: Bot): Plan | null {
   const wts = bot.strat.weights;
   if (bot.strat.random) {
     const cats: Cat[] = ['xp', 'stats', 'items', 'bastion'];
-    const p = nextPurchase(g, cats[Math.floor(bot.rand() * 4)]);
+    const p = nextPurchase(g, cats[Math.floor(bot.rand() * 4)],bot);
     return p && p.price <= g.gold ? p : null;
   }
   if (!wts) return null;
   if (bot.strat.shopEvery && (g.wave - 1) % bot.strat.shopEvery !== 0) return null;
   // Repairs first when the strategy invests in the Bastion and it is hurt.
   const cats = (Object.keys(wts) as Cat[]).filter(c => wts[c] > 0).sort((a, b) => bot.spent[a] / wts[a] - bot.spent[b] / wts[b]);
-  for (const c of cats) { const p = nextPurchase(g, c); if (p) return p.price <= g.gold ? p : null; }
+  for (const c of cats) { const p = nextPurchase(g, c,bot); if (p) return p.price <= g.gold ? p : null; }
   return null;
 }
 

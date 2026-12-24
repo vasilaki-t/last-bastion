@@ -1,7 +1,7 @@
 // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
 // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
 // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,CRYSTAL_WARDEN_IDS,crystalWardenRoster,crystalWardenReplacement,crystalWardenPressure,crystalWardenBossScale,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionHeroesV6, expeditionHeroesV7, expeditionHeroesV8, expeditionHeroesLera, expeditionHeroesFrost, expeditionHeroesAssassin, expeditionHeroesArcherHard, expeditionHeroesArcherHell, crystalHeroPressure, sairaSoloPressure,leraSoloPressure, alchemistSoloPressure, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, heroBalanceSoloFactor, regionalV25Factor, regionalV27Factor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure,campaignV5Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,CRYSTAL_WARDEN_IDS,crystalWardenRoster,crystalWardenReplacement,crystalWardenPressure,crystalWardenBossScale,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionHeroesV6, expeditionHeroesV7, expeditionHeroesV8, expeditionHeroesLera, expeditionHeroesFrost, expeditionHeroesAssassin, expeditionHeroesArcherHard, expeditionHeroesArcherHell, crystalHeroPressure, sairaSoloPressure,leraSoloPressure, alchemistSoloPressure, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, heroBalanceSoloFactor, regionalV25Factor, regionalV27Factor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure,campaignV5Pressure,campaignV6Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
 import * as E from '@lb/economy';
 import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
 import type { StatKey, ItemDef } from '@lb/content';
@@ -447,9 +447,10 @@ export class Game {
   readonly campaignHeroTuning: boolean;
   readonly campaignDifficultyRevision:boolean;
   readonly campaignSoloV5:boolean;
+  readonly campaignSoloV6:boolean;
   readonly academy: boolean;
   readonly titanPractice:boolean;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; campaignSoloV5?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; campaignSoloV5?:boolean; campaignSoloV6?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
     if(this.expedition?.alchemistCurve===1&&heroClass!=='alchemist')delete this.expedition.alchemistCurve;
     if(this.expedition?.leraKit===1&&heroClass!=='lera')delete this.expedition.leraKit;
@@ -464,6 +465,7 @@ export class Game {
       &&(opts.waves??c.economy.waveCount)>=10&&opts.campaignHeroTuning!==false&&c.heroes===defaultContent.heroes;
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
     this.campaignSoloV5=this.campaignDifficultyRevision&&opts.campaignSoloV5===true&&!opts.coop?.length&&!opts.adaptive&&!this.academy;
+    this.campaignSoloV6=this.campaignSoloV5&&opts.campaignSoloV6===true&&newDifficultyId(opts.difficulty)!=='easy';
     if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.archerKit===1?(opts.difficulty==='hell'?expeditionHeroesArcherHell:expeditionHeroesArcherHard):this.expedition?.assassinKit===1?expeditionHeroesAssassin:this.expedition?.frostKit===1?expeditionHeroesFrost:this.expedition?.leraKit===1?expeditionHeroesLera:(this.expedition?.heroBalance===4||this.expedition?.heroBalance===5)?expeditionHeroesV8:(this.expedition?.heroBalance===2||this.expedition?.heroBalance===3)?expeditionHeroesV7:this.expedition?.heroBalance===1?expeditionHeroesV6:this.expedition?.soloBalance===2?expeditionHeroesV5:this.expedition?.soloBalance===1?expeditionHeroesV4:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
     if(this.expedition?.bossHunt===1||this.titanPractice)c={...c,enemies:{...c.enemies,...huntBossRoster(c.enemies)}};
@@ -482,7 +484,7 @@ export class Game {
     this.difficultyId = Object.hasOwn(ds, requested) ? requested : 'normal';
     const base=(ds as Content['difficulty'])[this.difficultyId];
     if(this.campaignDifficultyRevision){
-      const pressure=()=>(this.campaignSoloV5?campaignV5Pressure:campaignV4Pressure)(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
+      const pressure=()=>(this.campaignSoloV6?campaignV6Pressure:this.campaignSoloV5?campaignV5Pressure:campaignV4Pressure)(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
     }else if(this.expedition?.curve===1&&!this.legacyBalance){
       const groupSize=opts.coop?.length??1;
@@ -937,6 +939,7 @@ export class Game {
     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
     if(this.campaignSoloV5)mix(50261224);
+    if(this.campaignSoloV6)mix(60261224);
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }

@@ -22,7 +22,7 @@ import difficultyJson from '../data/difficulty.json';
 import { campaignDifficulty } from './balance';
 import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8,tunedLeraKit,tunedFrostKit,tunedAssassinKit,tunedArcherKit } from './expeditionTuning';
 import {campaignV4Heroes} from './campaignV4';
-export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure,CAMPAIGN_V5_PEAK,campaignV5Pressure} from './campaignV4';
+export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure,CAMPAIGN_V5_PEAK,campaignV5Pressure,CAMPAIGN_V6_PEAK,campaignV6Pressure} from './campaignV4';
 import {tunedCampaignHeroes} from './campaignHeroTuning';
 export {CAMPAIGN_TUNED_IDS} from './campaignHeroTuning';
 export { DIFFICULTY_IDS, WIN_TARGET, newDifficultyId, expeditionDifficulty } from './balance';
