@@ -1,0 +1,195 @@
+{
+  "base": "5989745820f5a62e533ba44bbd6ea10040ab414a",
+  "tree": "a528446a8a6a7bb58edb0cd489f1fdb9353a9aa1",
+  "files": [
+    {
+      "path": "packages/core/src/forgottenChaosContractGuide.ts",
+      "bytes": 3495,
+      "sha256": "ef6d82053eb10b53eb67efd079316fa18be1cdff65634a52daba5afea27d558e",
+      "sha": "f100b5576f49daff0ab3ac223a407f0976844277",
+      "baseSha": "ecf5facbc4afeb97cf0bad7375e449c2ef0c84d1"
+    },
+    {
+      "path": "packages/core/src/forgottenChaosLandsCombat.ts",
+      "bytes": 21159,
+      "sha256": "a5080217b77c5f8083d788a115694d381fc4339733aa51fee9fd01c32e15afeb",
+      "sha": "9d395b8b7fc2a188a78b07242baef1f120388aa9",
+      "baseSha": "16ebcd498c6b48b4cc3af1607e18686beff05b68"
+    },
+    {
+      "path": "packages/core/src/forgottenCmContractGuide.ts",
+      "bytes": 1394,
+      "sha256": "3394c092d1db0f5eec3ad85151a485601e50d5dd50e74e2f8cb682843cd9df1e",
+      "sha": "07689824a2c232a22690a330937d3c36baf9f1ba",
+      "baseSha": "a1a4ab1e38376a7dc6dea8482fb7125e5561f123"
+    },
+    {
+      "path": "packages/core/src/forgottenCombatRules.ts",
+      "bytes": 5504,
+      "sha256": "9085591a68866eb410f75750965b540c5b7d4bba85071789925be8c765a1625e",
+      "sha": "f161016d228268e1e5ea28fe3ffb8ba09c9815cf",
+      "baseSha": "6c1d4122fcaae748f414880b3721fdb9ab718dcd"
+    },
+    {
+      "path": "packages/core/src/forgottenCrystalMinesCombat.ts",
+      "bytes": 20572,
+      "sha256": "3c4fea338358e553b704bf657ef9c966520c463fd285357d6602eca5b5c42569",
+      "sha": "4e342a9b75affea4bce126418ea833becd674284",
+      "baseSha": "b33f36a2f9883e1e780e99ac983bb1778c7bfbc7"
+    },
+    {
+      "path": "packages/core/src/forgottenCrystalTacticalDefense.ts",
+      "bytes": 9143,
+      "sha256": "a132a1f7cba49c8cd259aca3293870632b323557526fbc5ccbbce0a04c4dd492",
+      "sha": "52198aba534eaa63173e1edfabaa15205e010119",
+      "baseSha": "eb68d610ed00d0fb9223202705555625f017b8ce"
+    },
+    {
+      "path": "packages/core/src/forgottenCursedMarshCombat.ts",
+      "bytes": 21423,
+      "sha256": "e259eee0fde30eb31261dfbda546eac1f1b49f9f9c10abea85736ff04be0273c",
+      "sha": "f2f46c7ea7fd9884d214fd3769d0e2c646d60680",
+      "baseSha": "fb52e394053155f7b6426f3edcef826ca1e71d1e"
+    },
+    {
+      "path": "packages/core/src/forgottenDeadForestCombat.ts",
+      "bytes": 20403,
+      "sha256": "b1047436b2e3ba0b75997abb394c47f06716fe4f6fbd5cb47f6a0cba1b5109ff",
+      "sha": "f57ad43e9cad52e1d70b99baecdd9e3d515f7b13",
+      "baseSha": "7871fccf33901d9eaf9ec7ef7010392879a931df"
+    },
+    {
+      "path": "packages/core/src/forgottenFireContractGuide.ts",
+      "bytes": 1402,
+      "sha256": "bcc75424db8dc6d58b8d33336a0690f4f689943a5790ff9b7cca63d096411688",
+      "sha": "6cd3cda1b9acafa14da5a52e81e6378efd06e639",
+      "baseSha": "70107b16d62c416da2b513fc7430a9161f74f03d"
+    },
+    {
+      "path": "packages/core/src/forgottenFireLandsCombat.ts",
+      "bytes": 20923,
+      "sha256": "d78544ebb71679845ddd6d32304c1df8f6a4ab072635158b6d711315bf68089e",
+      "sha": "26469a6ce7292f390b079330e3515a10ae146fc7",
+      "baseSha": "fce51b8fb4e077fd78557157d83dea4737c20ab0"
+    },
+    {
+      "path": "packages/core/src/forgottenFrostContractGuide.ts",
+      "bytes": 2521,
+      "sha256": "5d72a54e884d5b97697d91d0e37a1d2706230eb6236ec2d266b04c952f700f01",
+      "sha": "23837df190a081770d4990cbb23a3591a0cfa366",
+      "baseSha": "15c4169fd9df0660053740a852e7db613c721940"
+    },
+    {
+      "path": "packages/core/src/forgottenFrostMountainsCombat.ts",
+      "bytes": 21238,
+      "sha256": "36ac0d45e0001e1bd7c552702c373526964734e7bac9593b1ff7fabdfd203310",
+      "sha": "6311502300c934ce0f740644e901293309aeebf5",
+      "baseSha": "dc18701c7cc19d7a0b8ce092bac790889b785cf3"
+    },
+    {
+      "path": "packages/core/src/forgottenFrostPractice.ts",
+      "bytes": 5626,
+      "sha256": "92ef00202f6d3c85e23e7938b8c14f470fe1495dd59bc95e218e340361e8b7f0",
+      "sha": "39a7166a83dc926f955cdba5387e20e39df6a607",
+      "baseSha": "b64dcf6df81c79acedf1fd20e957ff035b7bcca1"
+    },
+    {
+      "path": "packages/core/src/forgottenGearPreview.ts",
+      "bytes": 1408,
+      "sha256": "6a1c5f5907c604134354a50d0af3b10f230e58211dd7301c3428ebc7667ceb5e",
+      "sha": "3a9b42567915d955cc82c5d2c5a91d79e0991e3b",
+      "baseSha": "8b274e3481e5ac62881bbdbe050e906b6d544347"
+    },
+    {
+      "path": "packages/core/src/forgottenLands.ts",
+      "bytes": 40473,
+      "sha256": "d70450ab41272c7d77ef1333873d293bd29328d5fea24a5afe9814829d1b27a9",
+      "sha": "22b55e0a73859c53a3b9e1704981a2c60299bb12",
+      "baseSha": "97905f774a3a999148685132d714c4d1d4905711"
+    },
+    {
+      "path": "packages/core/src/forgottenMarshContractGuide.ts",
+      "bytes": 1434,
+      "sha256": "e46fae3f0a2283dad0133a3ad17b604dfaddf422504b8f88af89bfac79c42512",
+      "sha": "1ac0012c869e6fcb6af71519d517134bc9735687",
+      "baseSha": "d3a5449f81bf1f9ef93d7b9f012ecdacd7be9727"
+    },
+    {
+      "path": "packages/core/src/forgottenStaffSpecialization.ts",
+      "bytes": 1452,
+      "sha256": "b43b9083159e3617d0f7f1f6b2e13fb13b68f2aefc765bb149c01d65a8212c5e",
+      "sha": "56c5cc07879b1160f2fa4f7cd2ea70914c5e0fdf",
+      "baseSha": null
+    },
+    {
+      "path": "packages/core/src/forgottenWorldSave.ts",
+      "bytes": 5492,
+      "sha256": "3bfe40adea23ec0886fdc63650e74d5e5367788deeb894cf986e307c9c3f028c",
+      "sha": "43934ca7465e4a9009e8f72069cb6e974c8d8380",
+      "baseSha": "45ba011ccf5dcd5b03708afdf9283b70a30b9e6a"
+    },
+    {
+      "path": "packages/core/test/forgotten-staff-specialization.test.ts",
+      "bytes": 14555,
+      "sha256": "da99ebb4be24b2c2c95f5ca9bbffb7cce31f879bb7bdf30af7ac6ae63516588f",
+      "sha": "f6d313286200a2ad6c205468020b00a7e4e51732",
+      "baseSha": null
+    },
+    {
+      "path": "packages/debug-view/src/forgottenChaosLandsView.ts",
+      "bytes": 55739,
+      "sha256": "66d0eb16f79903f87f810f166b4e024846e07f00f18d7ff0a45d132f12684b10",
+      "sha": "174553ec704361979125845a6df3d4d67c109eb5",
+      "baseSha": "adaf3cdeb7dfcd083c76d74fc8b0b0e58021c362"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenCrystalMinesView.ts",
+      "bytes": 52488,
+      "sha256": "f7cecdf131d6aeb0421a5663c3daf040e09605c004a46bddff749ae4eb30f1ce",
+      "sha": "a66f27065f29158eeaf4d8d9e6179beb6cac1732",
+      "baseSha": "016793ab9d908de200f6abc8402d670127e8e9b6"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenCursedMarshView.ts",
+      "bytes": 56131,
+      "sha256": "a329b3e28d38d066a0e57bfab3012de4297a0fcbb2544571dfc7a5e25ab60560",
+      "sha": "8647766c8b5aa7e293bf1f1f49afc5ef795ebdbf",
+      "baseSha": "302f01c2855f147e6d34939a8f82187adbd7bd4a"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenDeadForestView.ts",
+      "bytes": 49868,
+      "sha256": "8787e06176d3d2a63ee757125e1b1251bf7f98628b9ba58279053fd63acefffb",
+      "sha": "a3ad1c27b3d50cafb7fc01f14ad5dc3267b4ad02",
+      "baseSha": "0e1ff90690d6353747598d9993886bf82ae23a11"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenFireLandsView.ts",
+      "bytes": 53582,
+      "sha256": "bf204579be71d5b4111d90fafe247e9841c71170511bcecfceca865bfd1bb125",
+      "sha": "64da5e0a11c7bce3e05cca38fc967c7189726f31",
+      "baseSha": "311d3669eba369836ecac8445aadd8e0a0693a27"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenFrostMountainsView.ts",
+      "bytes": 53415,
+      "sha256": "d9fbd77a95c0aed84e6becbd56e38662d16931ab9636177c7499d21572361842",
+      "sha": "edad90ec969caeac50588a8219db55d5ef707e1e",
+      "baseSha": "1e5a24e06ac8d2574e6701787af06e58d721afb7"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenLandsView.ts",
+      "bytes": 120770,
+      "sha256": "52d7f9b99ef41de815465dc6be22a89584ac7eecf5880c6f7575d7df3279625b",
+      "sha": "dacaab65e8dd29fa7e87542a0d21f914d6409fc3",
+      "baseSha": "3ad6846404161bef1c28c775db255ffb380478e6"
+    },
+    {
+      "path": "packages/debug-view/src/forgottenStaffSpecializationView.ts",
+      "bytes": 2704,
+      "sha256": "d82dee91db2e8c7826530918728628753ce2ab086279cf1257c8b84b4f5f1b92",
+      "sha": "5a038f1728211826fe9945bd56f9458d1a2efa0b",
+      "baseSha": null
+    }
+  ]
+}
