@@ -90,20 +90,22 @@ export function createFrostMountainsView(template:HTMLElement,css:string,F:(ru:s
   }
   g.putImageData(im,0,0);ground=cv;return cv;
  }
- function sprite(c:CanvasRenderingContext2D,id:string,fallback:string,x:number,y:number,z:number,size:number,alpha=1,hit?:Intent){const im=images.get(id)?.complete&&images.get(id)?.naturalWidth?images.get(id):images.get(fallback);if(!im?.complete||!im.naturalWidth)return;
-  const width=z*size,height=width*im.naturalHeight/im.naturalWidth;c.save();c.globalAlpha=alpha;c.fillStyle='#0b11157a';c.beginPath();c.ellipse(x,y,z*size*.30,z*.11,0,0,Math.PI*2);c.fill();const top=y-height+z*.12;c.drawImage(im,x-width/2,top,width,height);c.restore();if(hit)hits.push({x:x-width/2,y:top,w:width,h:height,foot:y,intent:hit});return top;
+ function sprite(c:CanvasRenderingContext2D,id:string,fallback:string,x:number,y:number,z:number,size:number,alpha=1,hit?:Intent,flip=false){const im=images.get(id)?.complete&&images.get(id)?.naturalWidth?images.get(id):images.get(fallback);if(!im?.complete||!im.naturalWidth)return;
+  const width=z*size,height=width*im.naturalHeight/im.naturalWidth;c.save();c.globalAlpha=alpha;c.fillStyle='#0b11157a';c.beginPath();c.ellipse(x,y,z*size*.30,z*.11,0,0,Math.PI*2);c.fill();const top=y-height+z*.12;if(flip){c.translate(x,0);c.scale(-1,1);c.drawImage(im,-width/2,top,width,height);}else c.drawImage(im,x-width/2,top,width,height);c.restore();if(hit)hits.push({x:x-width/2,y:top,w:width,h:height,foot:y,intent:hit});return top;
  }
  function renderScene(c:CanvasRenderingContext2D,w:number,height:number,mode:MapProjection['mode']){if(!s||!h)return;
   const large=mode==='world',small=mode==='mini',v=regionProjection(map,w,height,mode,large?heroMotion.point:s.hero,zoom*(w>800?.80:1)),z=v.sx,zh=v.sy,project=(p:FlPoint)=>regionTileCenter(v,p),gates=flFrostGates(s),vis=regionVisibleTiles(v,3);
   if(large){projection=v;hits=[];}c.fillStyle='#152124';c.fillRect(0,0,w,height);c.imageSmoothingEnabled=large;const texture=terrainTexture();c.drawImage(texture,0,0,texture.width,texture.height,v.dx-v.camX*z,v.dy-v.camY*zh,map.width*z,map.height*zh);
-  const scene:{y:number;draw:()=>void}[]=[],badges:(()=>void)[]=[];
+  const scene:{y:number;draw:()=>void}[]=[],badges:(()=>void)[]=[];c.beginPath();
   for(let y=vis.y0;y<vis.y1;y++)for(let x=vis.x0;x<vis.x1;x++){
    const p={x,y},d=frostRegionTileDecor(p,gates),r=regionTileRect(v,p),at=project(p);
    if(d.bridge.length)paintFrostDeck(c,r,d.bridge,!large);
-   if(d.locked){c.fillStyle='#121328ad';c.fillRect(r.x,r.y,r.w,r.h);}
-   if(large){const art=frostTerrainSprite(p);if(art){scene.push({y:at.y,draw:()=>sprite(c,art.art,art.fallback,at.x,at.y+zh*.3,z,art.size,d.trunk&&dist(p,s!.hero)<=2?.66:art.alpha??1)});}}
+   if(d.locked)c.rect(r.x,r.y,r.w,r.h);
+   if(large){const art=frostTerrainSprite(p);if(art){scene.push({y:at.y,draw:()=>sprite(c,art.art,art.fallback,at.x,at.y+zh*.3,z,art.size,d.trunk&&dist(p,s!.hero)<=2?.66:art.alpha??1,undefined,art.flip)});}}
 
   }
+  // Draw the exact locked-cell union once rather than overlapping translucent tile edges.
+  c.fillStyle='#121328ad';c.fill();
   const tr=intent??mission(),path=route(tr);
   c.fillStyle='#e1b65f';if(!small)for(const p of path.slice(0,large?15:100)){const a=project(p);c.beginPath();c.arc(a.x,a.y,Math.max(1,z*.085),0,Math.PI*2);c.fill();}
   const goal=intentId(mission());
