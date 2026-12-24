@@ -890,7 +890,7 @@ export class Renderer3D {
     }
     this.camPrev.x = tx; this.camPrev.y = ty;
     this.target.lerp(this.v.set(tx + this.lead.x, 0, ty + this.lead.y), 1 - Math.exp(-dt * 9));
-    const sk = this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
+    const sk = !this.reducedMotion.matches && this.shakeT > 0 ? this.shakeT * 0.9 : 0; this.shakeT = Math.max(0, this.shakeT - dt);
     // Far back along the same view line (orthographic: no change in size), so tall hills at the map's rim are never cut by the near plane.
     this.camera.position.set(this.target.x + 120 + (Math.random() - 0.5) * sk, 138 + (Math.random() - 0.5) * sk, this.target.z + 120 + (Math.random() - 0.5) * sk);
     this.camera.lookAt(this.target); this.wCenter.value.copy(this.target);
