@@ -1,0 +1,16 @@
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/classic-v5-candidate
+
+ ✓ packages/core/test/campaign-checkpoint.test.ts (5 tests) 355ms
+ ✓ packages/core/test/balance-save.test.ts (5 tests) 568ms
+   ✓ opens a v7 campaign deterministically and can save/continue it again on its old balance 301ms
+ ✓ packages/core/test/campaign-v4.test.ts (5 tests) 781ms
+   ✓ Versioned campaign pressure candidate > preserves exact command logs across old and new revisions and chapter retry 417ms
+ ✓ packages/core/test/campaign-v5-solo.test.ts (2 tests) 992ms
+   ✓ only new fixed solo revision receives calibrated peak; old co-op/adaptive/endless/expedition stay exactly unchanged 878ms
+
+ Test Files  4 passed (4)
+      Tests  17 passed (17)
+   Start at  06:16:53
+   Duration  5.33s (transform 3.01s, setup 0ms, collect 12.79s, tests 2.70s, environment 1ms, prepare 1.11s)
+
