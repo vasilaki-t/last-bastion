@@ -96,7 +96,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  @media(max-height:490px) and (min-width:500px){#flWorld{grid-template-columns:minmax(0,1fr) 194px;grid-template-rows:auto auto minmax(130px,1fr) auto}
    #flControls{position:absolute;left:0;right:0;bottom:var(--fl-controls-bottom,35px);display:flex;justify-content:space-between;flex-wrap:nowrap;align-items:end;padding:5px 7px}
    #flActions{width:186px;gap:3px}#flActions button{font-size:9px}#flMarker{bottom:5px;left:104px}
-   #flQuest{align-self:start}#flDpad{width:96px;height:82px}}
+   #flQuest{align-self:start}#flDpad{width:96px;height:82px}
+   #flPanelBody .flMap{box-sizing:border-box;width:auto;max-width:100%;height:clamp(120px,calc(100vh - 120px),370px);height:clamp(120px,calc(100dvh - 120px),370px)}}
  `;document.head.append(style);
  const art=new Map<ForgottenSprite,HTMLImageElement>();for(const [key,src] of Object.entries(FORGOTTEN_ART)){if(!src)continue;const img=new Image();img.src=src;art.set(key as ForgottenSprite,img);}
  const sprite=(c:CanvasRenderingContext2D,name:ForgottenSprite,x:number,y:number,z:number,scale=1.5)=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const w=z*scale,h=w*img.naturalHeight/img.naturalWidth;c.drawImage(img,x-w/2,y-h+z*.25,w,h);return true;};
