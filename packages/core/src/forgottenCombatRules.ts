@@ -9,11 +9,11 @@ export function flWeaponHitPower(power:number,weaponLevel:number,effective:numbe
 export function flWeaponCooldownTicks(interval:number,speed:number){
  return Math.max(1,interval-Math.min(interval-1,Math.floor(speed/(speed+14)*interval)));
 }
-export function flWeaponPhase<K extends string,S extends string,M extends FlFightActor>(grid:FlCombatGrid,hero:FlGridPoint,user:FlWeaponUser<K>,live:M[],defs:Record<K,WDef<S>>,tick:number,level:()=>number,effective:(stat:S)=>number,crit:()=>number,speed:()=>number,kill:(m:M)=>void,target?:string,attackGrid?:(m:M)=>FlCombatGrid,canStun?:(m:M)=>boolean,onDamage?:(m:M,actualDamage:number)=>void){
+export function flWeaponPhase<K extends string,S extends string,M extends FlFightActor>(grid:FlCombatGrid,hero:FlGridPoint,user:FlWeaponUser<K>,live:M[],defs:Record<K,WDef<S>>,tick:number,level:()=>number,effective:(stat:S)=>number,crit:()=>number,speed:()=>number,kill:(m:M)=>void,target?:string,attackGrid?:(m:M)=>FlCombatGrid,canStun?:(m:M)=>boolean,onDamage?:(m:M,actualDamage:number)=>void,heroFactor=1){
  const ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flGridDistance(hero,a.p)-flGridDistance(hero,b.p));
  for(let i=0;i<user.unlockedSlots;i++){
   const id=user.slots[i];if(!id||user.weaponCd[i])continue;const w=defs[id],m=ordered.find(x=>x.hp>0&&flGridCombatReach(attackGrid?.(x)??grid,hero,x.p,w.range));if(!m)continue;
-  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),tick%5===0?crit():0,tick);
+  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),tick%5===0?crit():0,tick)*heroFactor;
   const hit=(x:M,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);onDamage?.(x,before-x.hp);if(!x.hp)kill(x);};
   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flGridDistance(x.p,m.p)<=1&&(!attackGrid||attackGrid(x).walkable(hero)))hit(x,damage*.65);
   if(w.kind==='stun'&&m.hp>0&&(!canStun||canStun(m)))m.stun=3;
@@ -28,9 +28,9 @@ export function flEnemyPlan(grid:FlCombatGrid,m:FlFightActor,hero:FlGridPoint,ra
  if(dist>7&&flGridDistance(m.p,m.home)>0&&tick%3===0)return {kind:'move' as const,p:flGridPath(grid,m.p,m.home)[0]};
  return {kind:'idle' as const};
 }
-export function flHeroAbility<M extends FlFightActor>(grid:FlCombatGrid,p:FlGridPoint,h:{hp:number;abilityCd:number;abilityUnlocked:boolean;shards:number},live:M[],level:()=>number,maxHp:()=>number,kill:(m:M)=>void,attackGrid?:(m:M)=>FlCombatGrid){
+export function flHeroAbility<M extends FlFightActor>(grid:FlCombatGrid,p:FlGridPoint,h:{hp:number;abilityCd:number;abilityUnlocked:boolean;shards:number},live:M[],level:()=>number,maxHp:()=>number,kill:(m:M)=>void,attackGrid?:(m:M)=>FlCombatGrid,heroFactor=1){
  if(h.abilityCd>0||!h.abilityUnlocked&&h.shards<1)return false;if(!h.abilityUnlocked){h.shards--;h.abilityUnlocked=true;}h.abilityCd=18;
- for(const m of live)if(flGridCombatReach(attackGrid?.(m)??grid,p,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,m.hp-20-level()*3);if(!m.hp)kill(m);}
+ for(const m of live)if(flGridCombatReach(attackGrid?.(m)??grid,p,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,heroFactor===1?m.hp-20-level()*3:m.hp-(20+level()*3)*heroFactor);if(!m.hp)kill(m);}
  h.hp=Math.min(maxHp(),h.hp+18);return true;
 }
 

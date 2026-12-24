@@ -1,3 +1,4 @@
+import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flFireDiscover,flFireValidateLandmarks,type FlFireLandmarkId} from './forgottenFireLandsLandmarks';
 import {newFireContractBook,fireContractValidate,fireContractPreserves,type FireContractBook} from './forgottenFireLandsContracts';
 import {flClaimEmberMantle,flIsStandardGear} from './forgottenLegendaryGear';
@@ -48,27 +49,28 @@ const offsets=[{x:23,y:30},{x:27,y:30},{x:25,y:32},{x:24,y:31}];
 export function flFireStartRaid(s:FlFireLandsCombatSnapshot){if(s.raidActive||dist(s.hero,map.home)>4||!s.completed)return false;s.raidActive=true;const n=Math.min(15,9+s.patrolRaids);for(let i=0;i<n;i++){const p=offsets[i%4];if(!flFireGrid(s).walkable(p))throw Error('invalid raid spawn');s.mobs.push(mk(fireId('raid:'+s.patrolRaids+':'+i),i%3===2?'magmaBoar':'ashBandit',p,true));}return true;}
 function applyDamage(h:FlFireHero,amount:number){const res=flPetWard(h.pet,'hero',amount,h.hp,flMaxHp(h));h.pet=res.pet;h.hp-=res.damage;}
 export function flFirePotion(h:FlFireHero){if(h.pots<=0||h.hp<=0||h.hp>=flMaxHp(h))return false;h.pots--;h.hp=Math.min(flMaxHp(h),h.hp+65);return true;}
-export function flFireStep(s:FlFireLandsCombatSnapshot,h:FlFireHero,target?:string,lifestealUnlocked=false){
+export function flFireStep(s:FlFireLandsCombatSnapshot,h:FlFireHero,target?:string,lifestealUnlocked=false,cycle='0'){
+ const scale=flRebirthCombatFactors(cycle);
  s.tick++;h.pet=flPetTick(h.pet);h.abilityCd=Math.max(0,h.abilityCd-1);h.returnCd=Math.max(0,h.returnCd-1);h.dodgeCd=Math.max(0,h.dodgeCd-1);
  for(let i=0;i<h.weaponCd.length;i++)h.weaponCd[i]=Math.max(0,h.weaponCd[i]-1);
  const max=flMaxHp(h),g=flFireGrid(s),ag=arena(s);
  if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)h.gold+=s.fort.towers+s.fort.guards;
  for(const m of s.mobs)if(!m.hp&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FIRE_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.stun;delete m.heroCredit;delete m.pending;}
  const live=flFireAvailable(s);let weaponDamage=0;
- flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='demonLord'?ag:g,m=>m.kind==='demonLord'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='cinderWarden'||m.kind==='forgeGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage);
+ flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='demonLord'?ag:g,m=>m.kind==='demonLord'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='cinderWarden'||m.kind==='forgeGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage,scale.hero);
  if(lifestealUnlocked&&h.stats.lifesteal>0)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(weaponDamage,h.stats.lifesteal,flMaxHp(h)));
  for(const m of live){
   if(!m.hp)continue;if(m.stun){m.stun--;if(m.pending){delete m.pending;m.cd=Math.max(m.cd,3);}continue;}
   const d=FIRE_MOBS[m.kind];m.cd=Math.max(0,m.cd-1);
   if(m.raid){const b=map.objects[0].p;if(dist(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*12-s.fort.guards*7);if(!m.hp){kill(s,h,m,'fort');continue;}}
-   if(dist(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*3));m.cd=5;}}
+   if(dist(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk*scale.enemy-s.fort.armor*3));m.cd=5;}}
    else if(s.tick%3===0){const p=flGridPath(g,m.p,b,1)[0];if(p)m.p=p;}continue;}
   if(m.kind==='demonLord'){
-   if(m.pending){const r=tickFireDemonStrike(m.pending,s.hero,flEffective(h,'armor'),false,m.cycle??0);applyDamage(h,r.damage);if(r.pending)m.pending=r.pending;else{delete m.pending;m.cd=r.cd;}continue;}
+   if(m.pending){const r=tickFireDemonStrike(m.pending,s.hero,flEffective(h,'armor'),false,m.cycle??0);applyDamage(h,r.damage*scale.enemy);if(r.pending)m.pending=r.pending;else{delete m.pending;m.cd=r.cd;}continue;}
    if(!ag.walkable(s.hero))continue;const plan=flEnemyPlan(ag,m,s.hero,d.range,s.tick);
    if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){const p=planFireDemonStrike({...m,cycle:m.cycle??0,pending:m.pending??null},s.hero,flFireGates(s));if(p){m.pending=p;m.cycle=(m.cycle??0)+1;}}continue;
   }
-  const plan=flEnemyPlan(g,m,s.hero,d.range,s.tick);if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){applyDamage(h,Math.max(1,d.atk/(1+flEffective(h,'armor')/12)));m.cd=5;if(m.kind==='cinderWarden'||m.kind==='forgeGuardian')delete m.stun;}
+  const plan=flEnemyPlan(g,m,s.hero,d.range,s.tick);if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){applyDamage(h,Math.max(1,d.atk/(1+flEffective(h,'armor')/12))*scale.enemy);m.cd=5;if(m.kind==='cinderWarden'||m.kind==='forgeGuardian')delete m.stun;}
  }
  if(flPetPotionRequest(h.pet,h.hp,flMaxHp(h),h.pots))h.pet=flPetPotionResult(h.pet,flFirePotion(h));
  if(h.hp<=0){h.deaths++;s.hero={...map.home};h.hp=max;h.gold=Math.floor(h.gold*.9);for(const m of s.mobs)delete m.pending;msg(s,'death');}
@@ -79,7 +81,7 @@ export function flFireStep(s:FlFireLandsCombatSnapshot,h:FlFireHero,target?:stri
  s.landmarks=flFireDiscover(s.landmarks,s.hero,flFireGates(s));
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
 }
-export function flFireAbility(s:FlFireLandsCombatSnapshot,h:FlFireHero){const g=flFireGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flFireAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='demonLord'?ag:g);}
+export function flFireAbility(s:FlFireLandsCombatSnapshot,h:FlFireHero,cycle='0'){const g=flFireGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flFireAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='demonLord'?ag:g,flRebirthCombatFactors(cycle).hero);}
 export function flFireFortify(s:FlFireLandsCombatSnapshot,h:FlFireHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
 export function flFireInteractResource(s:FlFireLandsCombatSnapshot,h:FlFireHero,key:FireLandsObjectId,lifestealUnlocked=false){if(flFireIsMissionId(key)){const plan=flFireMissionPlan(s,key);if(!plan)return false;if(plan.legendaryMilestone===true){if(s.completed||h.unlockedSlots!==4||h.slots[4]!==null||lifestealUnlocked!==true||!Number.isInteger(h.stats.lifesteal)||h.stats.lifesteal<1||!flPetValid(h.pet,true)||!flFireMissionValid(s)||!flReadFireLands(s)||!flClaimEmberMantle(h.gear,true))return false;s.stage=5;s.completed=true;for(const k of ['gold','xp','crystals','souls'] as const)h[k]+=plan.reward[k];return true;}return flFireApplyMission(s,h,key);}const o=map.objects.find(o=>o.id===key);if(!o||dist(s.hero,o.p)>1||o.gate&&!flFireGates(s).has(o.gate))return false;
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[key]??0)>s.tick)return false;s.nodes[key]=s.tick+90;if(o.kind==='ore')h.ore++;else h.wood++;return true;}

@@ -22,7 +22,7 @@ import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
 type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:CursedMarshObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions';
-type Callback={chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;save:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>boolean;leave:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,destination?:'crystal'|'winter')=>boolean;close:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>boolean};
+type Callback={cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;save:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>boolean;leave:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,destination?:'crystal'|'winter')=>boolean;close:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>boolean};
 const TICK=135;
 const mobNames:Record<CursedMarshSpecies,[string,string]>={swampHound:['Болотная гончая','Swamp hound'],bogBoar:['Топяной кабан','Bog boar'],mireWisp:['Дух трясины','Mire wisp'],boneBandit:['Костяной разбойник','Bone bandit'],swampRare:['Болотный зверь','Swamp beast'],cryptWarden:['Страж склепа','Crypt warden'],graveGuardian:['Страж кладбища','Grave guardian'],necromancer:['Некромант','Necromancer']};
 const refs=[...map.objects,...map.sites],find=(id:CursedMarshObjectId)=>refs.find(o=>o.id===id);
@@ -78,7 +78,7 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
    if(reached){if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
    else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};flMarshMove(s,next);moveAt=s.tick+flMoveInterval(h);}else intent=null;}
   }}
-  const deaths=h.deaths;flMarshStep(s,h,intent?.kind==='mob'?intent.id:undefined);if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
+  const deaths=h.deaths;flMarshStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.cycle?.()??'0');if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
   if(s.tick%12===0)save();
  }
  let ground:HTMLCanvasElement|null=null;
@@ -200,7 +200,7 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
   if(ok){save();renderPanel();render();}
  };
  click('Guide',()=>{if(!s)return;const g=mission();if(g)setIntent(g);else if(s.completed)openPanel('map');});
- click('PanelClose',()=>openPanel(''));click('Attack',attack);click('Dodge',dash);click('Hold',()=>{holding=!holding;intent=null;resetInput();render();});click('Interact',()=>{const o=nearest();if(o)interact(o.id);render();});click('Potion',()=>{if(h&&flMarshPotion(h))save();render();});click('Ability',()=>{if(s&&h&&flMarshAbility(s,h))save();render();});click('Return',()=>{if(s&&h&&flMarshReturn(s,h)){setIntent(null);heroMotion.reset(s.hero);save();}render();});
+ click('PanelClose',()=>openPanel(''));click('Attack',attack);click('Dodge',dash);click('Hold',()=>{holding=!holding;intent=null;resetInput();render();});click('Interact',()=>{const o=nearest();if(o)interact(o.id);render();});click('Potion',()=>{if(h&&flMarshPotion(h))save();render();});click('Ability',()=>{if(s&&h&&flMarshAbility(s,h,callbacks.cycle?.()??'0'))save();render();});click('Return',()=>{if(s&&h&&flMarshReturn(s,h)){setIntent(null);heroMotion.reset(s.hero);save();}render();});
  click('Pause',()=>{paused=!paused;frameClock.reset(performance.now(),paused||!!panel);resetInput();render();});click('Back',()=>{if(!s||!h)return;if(!callbacks.close(s,h)){saveFailed=true;paused=true;resetInput();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stop();});
  mini.onclick=()=>openPanel(panel==='map'?'':'map');mini.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPanel('map');}};
  root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>b.onclick=()=>openPanel(panel===b.dataset.panel?'':b.dataset.panel as Section));
