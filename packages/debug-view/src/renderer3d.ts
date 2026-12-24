@@ -1,4 +1,5 @@
 import {RenderTiming} from './renderTiming';
+import {livingBastion,bastionFlag} from './classicSceneryMotion';
 // Low-poly 3D renderer (spec 01 §11, spec 04 §5): reads the core's world arrays and events each frame and
 // draws the map, the Bastion, units (one InstancedMesh per model), projectiles, ability effects and HP bars.
 // The game logic never sees it.
@@ -248,6 +249,7 @@ export class Renderer3D {
   /** Current map and theme; setMap() rebuilds the scenery for another chapter. */
   map: MapDef = content.map; theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert' = 'meadow';
   private mapGroup = new THREE.Group();
+  private sceneryClock={value:0}; private classicAmbience:THREE.Group|null=null; private reducedMotion=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
   private sightStructures:(SightStructure&{fade:{value:number}})[]=[];
   private bastionSight={value:0};
   setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert') {
@@ -259,7 +261,7 @@ export class Renderer3D {
       const mat=me.material;if(mat)for(const item of Array.isArray(mat)?mat:[mat])if(item!==this.portalMat)materials.add(item);});
     for(const geo of geometries)geo.dispose();for(const mat of materials)mat.dispose();
 
-    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];this.sightStructures=[];this.bastionSight.value=0;
+    this.mapGroup = new THREE.Group(); this.campFire = null; this.portals = []; this.water = null; this.glows = [];this.weather=null;this.deco=[];this.sightStructures=[];this.bastionSight.value=0;this.classicAmbience=null;
     this.buildMap();
     const winter = theme === 'winter';
     const ash = theme === 'ash';
@@ -608,6 +610,7 @@ export class Renderer3D {
       fire.add(new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 7).translate(0, 0.45, 0), fm(0xff7a1a)), new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.6, 6).translate(0, 0.3, 0), fm(0xffe08a)));
       fire.position.set(cp.x, h + 0.2, cp.y); G.add(fire); this.campFire = fire;
     } }
+    this.classicAmbience=livingBastion(m,this.sceneryClock);G.add(this.classicAmbience);
     this.buildWeather(winter, ash, swamp, desert);
   }
   /** Warm light around lanterns and windows; brighter at dusk (sprites, no real lights). */
@@ -642,9 +645,9 @@ export class Renderer3D {
     const stone = decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),true,this.bastionSight);
     this.stoneMat = stone;
     g.add(new THREE.Mesh(geo.stone, stone), new THREE.Mesh(geo.trim, decorate(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),true,this.bastionSight)));
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1).translate(0.9, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf2c14e, side: THREE.DoubleSide }));
+    const flag=bastionFlag(this.sceneryClock);
     flag.position.set(0, 13.2, 0); flag.name = 'flag'; g.add(flag);
-    g.traverse(o => { o.castShadow = true; o.receiveShadow = true; });
+    g.traverse(o => { o.castShadow = true; o.receiveShadow = true; });flag.castShadow=false;
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6).translate(0, 12.6, 0), mat(0x4a3a2a)));
     return g;
   }
@@ -879,6 +882,7 @@ export class Renderer3D {
 
   render(g: Game, dt: number, elapsed=dt) {
     this.time += dt; this.uTime.value = this.time;
+    this.sceneryClock.value=this.reducedMotion.matches?0:this.time;if(this.classicAmbience)this.classicAmbience.visible=!this.reducedMotion.matches&&this.qmode!=='low'&&(this.qmode!=='auto'||this.pixelRatio>=1);
     const w = g.w, h = g.heroId;this.bastion.visible=!g.c.map.trainingArena;
     const tx = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sx[h] : w.x[h]) : 0, ty = w.alive[h] ? (this.gen[h] === w.gen[h] ? this.sy[h] : w.y[h]) : 0;
     // Camera: frame-rate independent follow, leading a little in the direction of travel so you see where you go.
@@ -1197,7 +1201,7 @@ export class Renderer3D {
     (this.scene.background as THREE.Color).copy(this.sky); (this.scene.fog as THREE.Fog).color.copy(this.sky);
     this.hemi.color.copy(this.sky).lerp(Renderer3D.SKY_TINT, 0.6); this.sun.intensity = 1.9 - dusk * 0.5 - (bossAlive ? 0.35 : 0);
 
-    const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = Math.sin(this.time * 2) * 0.3;
+    const flag = this.bastion.getObjectByName('flag'); if (flag) flag.rotation.y = this.reducedMotion.matches?0:Math.sin(this.time*2)*.3;
     this.bastion.scale.setScalar(g.invulnT > 0 && g.invulnBastion ? 1.04 : 1);
 
     // Dying enemies: tip over backwards, sink and shrink for 0.6 s (drawn as extra instances of their type).
