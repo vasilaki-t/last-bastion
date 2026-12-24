@@ -1,0 +1,25 @@
+d0188497368e3d92cceec0428014a792aa4415cfafbcb9517ae2a61694875d73  dist/debug-view.html
+17a85ea2b1e22d06f310330c8c6c0f8435444067661ab41ed83f56231e94c786  ../delivery/1280.log
+cd3687ec92ae478e25872187044672b7ef837d69837748df8227076cfc172dd3  ../delivery/320.log
+69df04ba626ae7c25355d18a998f205cb42e1165c3dea26a8ecf69f31c906d94  ../delivery/393.log
+1d6c03534513162653605deace586ec7b7ca3306bfcc17bb28624a024eb10455  ../delivery/hud207-1280-frost-pause.png
+a244a925db98d55a345f3568c4b671d83ec3e61e5a6ee4defdd0449ef2e14bf2  ../delivery/hud207-320-marsh-pause.png
+8710111dfd2a37775ed71c00b8f0d127852359fdffe0268d6d365acc15fff4cf  ../delivery/hud207-393-fl-pause.png
+320 ru-RU reduce marsh Продолжить healthy 0.649 CSS pause/HP PASS
+320 ru-RU reduce cm Продолжить healthy 0.731 CSS pause/HP PASS
+320 ru-RU reduce df Продолжить healthy 0.853 CSS pause/HP PASS
+320 ru-RU reduce fl Продолжить игру healthy 0.935 CSS pause/HP PASS
+320 ru-RU reduce frost Продолжить healthy 1.0 CSS pause/HP PASS
+PASS 320 ru-RU reduce [('marsh', 'healthy', 0.649), ('cm', 'healthy', 0.731), ('df', 'healthy', 0.853), ('fl', 'healthy', 0.935), ('frost', 'healthy', 1.0)]
+393 en-US no-preference marsh Resume healthy 0.649 CSS pause/HP PASS
+393 en-US no-preference cm Resume healthy 0.751 CSS pause/HP PASS
+393 en-US no-preference df Resume healthy 0.853 CSS pause/HP PASS
+393 en-US no-preference fl Resume game healthy 0.955 CSS pause/HP PASS
+393 en-US no-preference frost Resume healthy 1.0 CSS pause/HP PASS
+PASS 393 en-US no-preference [('marsh', 'healthy', 0.649), ('cm', 'healthy', 0.751), ('df', 'healthy', 0.853), ('fl', 'healthy', 0.955), ('frost', 'healthy', 1.0)]
+1280 en-US no-preference marsh Resume healthy 0.649 CSS pause/HP PASS
+1280 en-US no-preference cm Resume healthy 0.751 CSS pause/HP PASS
+1280 en-US no-preference df Resume healthy 0.853 CSS pause/HP PASS
+1280 en-US no-preference fl Resume game healthy 0.955 CSS pause/HP PASS
+1280 en-US no-preference frost Resume healthy 1.0 CSS pause/HP PASS
+PASS 1280 en-US no-preference [('marsh', 'healthy', 0.649), ('cm', 'healthy', 0.751), ('df', 'healthy', 0.853), ('fl', 'healthy', 0.955), ('frost', 'healthy', 1.0)]

@@ -1,0 +1,241 @@
+diff --git a/packages/debug-view/src/forgottenHudStatus.ts b/packages/debug-view/src/forgottenHudStatus.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/debug-view/src/forgottenHudStatus.ts
+@@ -0,0 +1,26 @@
++export type HealthTone='healthy'|'warning'|'critical';
++/** Pure display projection. Never mutates or rounds combat state. */
++export function healthHudModel(hp:number,maxHp:number){
++ const max=Number.isFinite(maxHp)&&maxHp>0?maxHp:1;
++ const value=Number.isFinite(hp)&&Number.isFinite(maxHp)&&maxHp>0?Math.max(0,Math.min(max,hp)):0;
++ const ratio=value/max;
++ const tone:HealthTone=ratio>.6?'healthy':ratio>.3?'warning':'critical';
++ return {value,max,ratio,tone};
++}
++const setAttr=(e:HTMLElement,key:string,value:string)=>{if(e.getAttribute(key)!==value)e.setAttribute(key,value);};
++const setText=(e:HTMLElement,value:string)=>{if(e.textContent!==value)e.textContent=value;};
++/** CSS shape uses the actual pause state; no missing-font glyphs. */
++export function renderPauseButton(button:HTMLElement,paused:boolean,label:string){
++ setAttr(button,'data-pause-icon','');setAttr(button,'data-no-translate','');setAttr(button,'aria-pressed',String(paused));setAttr(button,'aria-label',label);
++ if(button.title!==label)button.title=label;if(button.textContent)button.textContent='';
++}
++/** Stable accessible HP nodes, a true clamped fill ratio, and a textual fallback. */
++export function renderHealthHud(root:HTMLElement,hp:number,maxHp:number,label:string,fortText=''){
++ const model=healthHudModel(hp,maxHp);let text=root.querySelector<HTMLElement>('[data-health-text]'),track=root.querySelector<HTMLElement>('[data-health-track]'),fill=root.querySelector<HTMLElement>('[data-health-fill]');
++ if(!text||!track||!fill){
++  text=document.createElement('b');text.dataset.healthText='';track=document.createElement('div');track.dataset.healthTrack='';fill=document.createElement('div');fill.dataset.healthFill='';track.append(fill);root.replaceChildren(text,track);
++ }
++ setText(text,'♥ '+Math.ceil(model.value)+' / '+Math.ceil(model.max)+(fortText?' · '+fortText:''));
++ setAttr(track,'role','progressbar');setAttr(track,'aria-label',label);setAttr(track,'aria-valuemin','0');setAttr(track,'aria-valuemax',String(model.max));setAttr(track,'aria-valuenow',String(model.value));setAttr(track,'aria-valuetext',Math.ceil(model.value)+' / '+Math.ceil(model.max));
++ setAttr(fill,'data-health-tone',model.tone);const width=(model.ratio*100)+'%';if(fill.style.width!==width)fill.style.width=width;
++}
+diff --git a/packages/core/test/forgotten-hud-status.test.ts b/packages/core/test/forgotten-hud-status.test.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/core/test/forgotten-hud-status.test.ts
+@@ -0,0 +1,6 @@
++import {expect,it} from 'vitest';
++import {healthHudModel} from '../../debug-view/src/forgottenHudStatus';
++it('uses true clamped combat ratio and strict accessible color thresholds without changing raw HP',()=>{
++ const cases:[[number,number],number,string][]=[[[100,100],1,'healthy'],[[61,100],.61,'healthy'],[[60,100],.6,'warning'],[[31,100],.31,'warning'],[[30,100],.3,'critical'],[[0,100],0,'critical'],[[-20,100],0,'critical'],[[150,100],1,'healthy'],[[25.5,100],.255,'critical'],[[NaN,100],0,'critical'],[[500,0],0,'critical']];
++ for(const [[hp,max],ratio,tone] of cases){const m=healthHudModel(hp,max);expect(m.ratio).toBeCloseTo(ratio);expect(m.tone).toBe(tone);expect(m.value).toBeGreaterThanOrEqual(0);expect(m.value).toBeLessThanOrEqual(m.max);}
++});
+diff --git a/tools/test-forgotten-hud-status.py b/tools/test-forgotten-hud-status.py
+new file mode 100644
+--- /dev/null
++++ b/tools/test-forgotten-hud-status.py
+@@ -0,0 +1,43 @@
++"""Actual native five-region pause glyph/HP HUD checks; natural Marsh save read once."""
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++import sys,os,json
++w,h=map(int,sys.argv[1:3]);locale=sys.argv[3];motion=sys.argv[4];raw=Path(sys.argv[5]).read_text();html=Path(sys.argv[6] if len(sys.argv)>6 else 'dist/debug-view.html').resolve().as_uri()
++seed=json.loads(raw);assert seed['activeRegion']=='marsh' and seed['regions']['marsh']['completed'] and seed['hero']['unlockedSlots']==3
++with sync_playwright() as p:
++ b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE','/tmp/chromium'),args=['--no-sandbox','--disable-webgl','--disable-gpu','--no-zygote','--single-process'])
++ pg=b.new_context(viewport={'width':w,'height':h},locale=locale,is_mobile=w<500,has_touch=w<900,reduced_motion=motion).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.clock.install()
++ pg.add_init_script("localStorage.setItem('lb_tut','1');localStorage.setItem('lb_settings',JSON.stringify({story:false,view:'2d'}));if(!localStorage.getItem('lb_forgotten_world_v2'))localStorage.setItem('lb_forgotten_world_v2',"+json.dumps(raw)+")")
++ pg.goto(html);pg.locator('#forgottenBtn').click();pg.locator('#marshWorld').wait_for(state='visible')
++ def s(r):return pg.evaluate('()=>__'+r+'()')
++ def local(r):return s(r) if r=='fl' else s(r)['local']
++ def hero(r):return s(r) if r=='fl' else s(r)['hero']
++ def nav(r,panel):pg.locator('#'+r+'World [data-panel='+panel+']').click()
++ def act(r,name):pg.locator('#'+r+'World [data-act="'+name+'"]').click()
++ def go(r,name,to):
++  nav(r,'regions');act(r,'foresthome' if r=='fl' else 'home')
++  home={'x':9,'y':31} if r=='frost' else {'x':23,'y':18}
++  for _ in range(110):
++   if local(r)['hero']==home:break
++   pg.clock.run_for(1500)
++  assert local(r)['hero']==home;nav(r,'regions');act(r,name);pg.locator('#'+to+'World').wait_for(state='visible')
++ def css(r):
++  return pg.evaluate("""r=>{let root=document.querySelector('#'+r+'World'),btn=root.querySelector('[data-pause-icon]'),track=root.querySelector('[data-health-track]'),fill=root.querySelector('[data-health-fill]'),pseudo=getComputedStyle(btn,'::before'),x=track.getBoundingClientRect(),y=root.getBoundingClientRect();return {pressed:btn.getAttribute('aria-pressed'),label:btn.getAttribute('aria-label'),glyph:btn.textContent,width:pseudo.width,height:pseudo.height,border:pseudo.borderLeftWidth,bg:pseudo.backgroundImage,value:+track.getAttribute('aria-valuenow'),max:+track.getAttribute('aria-valuemax'),role:track.getAttribute('role'),hpLabel:track.getAttribute('aria-label'),fill:parseFloat(fill.style.width),tone:fill.dataset.healthTone,color:getComputedStyle(fill).backgroundColor,trackWidth:x.width,inside:x.left>=y.left&&x.right<=y.right,scroll:root.scrollWidth,client:root.clientWidth}}""",r)
++ observed=[]
++ def check(r):
++  running=css(r);assert running['pressed']=='false' and running['glyph']=='' and running['width']=='12px' and running['height']=='14px' and 'linear-gradient' in running['bg']
++  button=pg.locator('#'+r+'Pause');button.click();pg.clock.run_for(250);paused=css(r);st=s(r)
++  assert paused['pressed']=='true' and paused['glyph']=='' and paused['border']=='12px' and paused['bg']=='none'
++  assert ('Продолжить' if locale.startswith('ru') else 'Resume') in paused['label']
++  assert paused['role']=='progressbar' and paused['hpLabel']==('Здоровье героя' if locale.startswith('ru') else 'Hero health')
++  hp=hero(r)['hp'];value=max(0,min(paused['max'],hp));ratio=value/paused['max'];tone='healthy' if ratio>.6 else 'warning' if ratio>.3 else 'critical';color={'healthy':'rgb(82, 220, 131)','warning':'rgb(238, 185, 78)','critical':'rgb(239, 104, 94)'}[tone]
++  assert abs(paused['value']-value)<1e-6 and abs(paused['fill']-ratio*100)<.001 and paused['tone']==tone and paused['color']==color,(r,paused,hp)
++  assert paused['trackWidth']>4 and paused['inside'] and paused['scroll']==paused['client'],(r,paused)
++  pg.clock.run_for(1500);assert s(r)==st,(r,'pause advanced state')
++  pg.screenshot(path=f'/tmp/hud207-{w}-{r}-pause.png')
++  button.click();assert css(r)['pressed']=='false';pg.clock.run_for(300);assert s(r)!=st,(r,'resume did not advance')
++  observed.append((r,tone,round(ratio,3)))
++  print(w,locale,motion,r,paused['label'],tone,round(ratio,3),'CSS pause/HP PASS',flush=True)
++ check('marsh');go('marsh','travel','cm');check('cm');go('cm','travel','df');check('df');go('df','travel','fl');check('fl')
++ go('fl','foresttravel','df');go('df','crystaltravel','cm');go('cm','marshtravel','marsh');go('marsh','frosttravel','frost');check('frost')
++ assert not errs,errs;print('PASS',w,locale,motion,observed,flush=True);b.close()
+diff --git a/packages/debug-view/src/forgottenLandsView.ts b/packages/debug-view/src/forgottenLandsView.ts
+--- a/packages/debug-view/src/forgottenLandsView.ts
++++ b/packages/debug-view/src/forgottenLandsView.ts
+@@ -1,3 +1,4 @@
++import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
+ import {FL_FROST_COMBAT_ADAPTER,type FlFrostMountainsCombatSnapshot,type FlFrostHero} from '../../core/src/forgottenFrostMountainsCombat';
+ import {createFrostMountainsView} from './forgottenFrostMountainsView';
+ import {flLegacyStart,flCommitLegacyGreen,type FlLegacyLease} from '../../core/src/forgottenLegacyStorage';
+@@ -38,7 +39,7 @@
+  const fieldTouches=new Map<number,{x:number;y:number}>();let fieldPinch:{d0:number;zoom:number}|null=null;
+  let state:FlState|null=null,intent:Intent|null=null,loop:number|undefined,active=false,panel:Panel='',tickTime=0,paused=false,storageError=false,uiKey='',lastNote='',mapView=false;
+  const root=document.createElement('section');root.id='flWorld';root.hidden=true;root.setAttribute('aria-label',F('Забытые земли','Forgotten Lands'));
+- root.innerHTML=`<div id="flHead"><button id="flBack" type="button">‹</button><div><b id="flTitle"></b><small id="flSubtitle"></small></div><button id="flPause" type="button">Ⅱ</button></div>
++ root.innerHTML=`<div id="flHead"><button id="flBack" type="button">‹</button><div><b id="flTitle"></b><small id="flSubtitle"></small></div><button id="flPause" type="button" data-pause-icon aria-pressed="false"></button></div>
+  <div id="flHud"><div id="flHp"></div><div id="flMoney"></div><div id="flWeaponsHud"></div><div id="flAlert" role="status"></div></div>
+  <div id="flStage"><canvas id="flCanvas" tabindex="0" aria-label="World map"></canvas><canvas id="flFx" aria-hidden="true"></canvas><canvas id="flMini" tabindex="0" role="button" aria-controls="flPanel" aria-label="Minimap"></canvas><div id="flMarker"></div><div id="flFloatingJoy" hidden aria-hidden="true"><i></i></div></div>
+  <div id="flQuest"><div><b id="flQuestTitle"></b><small id="flQuestText"></small></div><button id="flGuide" type="button"></button></div>
+@@ -51,6 +52,8 @@
+  #flWorld{position:fixed;inset:0;z-index:450;display:grid;grid-template-rows:auto auto minmax(105px,1fr) auto auto auto;overflow:hidden;background:radial-gradient(at 50% 0,#394a32,#14231c);color:#ffecd0;font:13px/1.3 system-ui;touch-action:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
+  #flWorld[hidden],#flPanel[hidden]{display:none} #flWorld button{color:#fff0d0;background:linear-gradient(#4b5a42,#2a3c2f);border:1px solid #a99b69;border-radius:8px;padding:6px 8px;min-height:38px;min-width:36px;margin:0;cursor:pointer;font:600 12px/1.15 system-ui}#flWorld button:disabled{opacity:.4;cursor:default}#flWorld button:focus-visible{outline:2px solid #ffd76c;outline-offset:1px}
+  #flHead{display:flex;gap:8px;align-items:center;padding:5px 8px;border-bottom:1px solid #82714e;background:#1d2d23}#flHead>div{flex:1}#flHead b{font-size:16px}#flHead small,#flQuest small{display:block;color:#c2d5b7;font-size:11px}#flHud{padding:4px 8px;display:grid;grid-template-columns:1fr auto;gap:3px 9px;background:#1a2a20}#flHp{font-weight:700;color:#c0eeb6}#flMoney{font-size:12px;color:#f6d69b;text-align:right}#flWeaponsHud{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}#flWeaponsHud button{min-height:25px;min-width:0;font-size:10px;padding:3px 2px;position:relative;overflow:hidden;white-space:nowrap}#flWeaponsHud button[data-locked=true]{opacity:.5;background:#273429}#flWeaponsHud button[data-cd=true]{border-color:#607452;color:#c0b28e}#flAlert{grid-column:1/-1;color:#ffe2a5;font-size:11px}#flAlert:empty{display:none}
++ #flWorld [data-pause-icon]{display:grid;place-items:center}#flWorld [data-pause-icon]::before{content:'';display:block;width:12px;height:14px;background:linear-gradient(to right,currentColor 0 34%,transparent 34% 66%,currentColor 66% 100%)}#flWorld [data-pause-icon][aria-pressed=true]::before{width:0;height:0;background:none;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:12px solid currentColor;margin-left:2px}
++ #flWorld [data-health-track]{height:7px;background:#18231c;border:1px solid #87917c;border-radius:5px;box-sizing:border-box;overflow:hidden}#flWorld [data-health-fill]{height:100%;border-radius:3px;background:#52dc83}#flWorld [data-health-fill][data-health-tone=warning]{background:#eeb94e}#flWorld [data-health-fill][data-health-tone=critical]{background:#ef685e}
+  #flStage{position:relative;min-height:0;overflow:hidden;isolation:isolate;background:#203b29}#flCanvas{position:relative;inset:auto;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}#flFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#flMini{position:absolute;inset:auto 6px auto auto;right:6px;top:6px;width:92px;height:92px;border:1px solid #dabd78;border-radius:50%;aspect-ratio:1;background:#132519;cursor:zoom-in;box-shadow:0 2px 8px #0008}#flMarker{position:absolute;bottom:6px;left:6px;padding:4px 7px;background:#14291de5;border:1px solid #c2a970;border-radius:5px;color:#f4e3b8;pointer-events:none;font-size:11px}
+  #flQuest{display:flex;gap:6px;align-items:center;background:#24352a;padding:6px 8px;border-top:1px solid #917c53}#flQuest>div{flex:1;min-width:0}#flQuest b{color:#f6ce85}#flQuest button{flex:none}
+  #flControls{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;background:#263b2d;border-top:1px solid #536d4f}#flDpad{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,36px);gap:2px}#flDpad button{min-height:34px;padding:0;font-size:17px;touch-action:none;border-radius:50%;background:radial-gradient(#607e58,#243e2d);border:1px solid #b2cb89}#flDpad button:nth-child(1){grid-area:1/2}#flDpad button:nth-child(2){grid-area:2/1}#flDpad button:nth-child(3){grid-area:2/3}#flDpad button:nth-child(4){grid-area:2/2}#flActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-width:430px;flex:1}#flActions button{min-height:34px;padding:5px;border-radius:18px;background:radial-gradient(#5b6c49,#263b2d)}
+@@ -96,12 +99,7 @@
+    if(e.getAttribute('aria-label')!==text)e.setAttribute('aria-label',text);
+    if(tooltip&&e.title!==text)e.title=text;
+  };
+- function updatePauseLabel(){
+-   const b=el('flPause'),mark=paused?'▶':'Ⅱ';
+-   if(b.textContent!==mark)b.textContent=mark;
+-   named(b,paused?F('Продолжить игру','Resume game'):F('Пауза','Pause game'));
+-   if(b.getAttribute('aria-pressed')!==String(paused))b.setAttribute('aria-pressed',String(paused));
+- }
++ function updatePauseLabel(){renderPauseButton(el('flPause'),paused,paused?F('Продолжить игру','Resume game'):F('Пауза','Pause game'));}
+  function updatePanelAccessibility(){
+    root.querySelectorAll<HTMLButtonElement>('#flNav [data-panel]').forEach(b=>{
+      const on=b.dataset.panel===panel;
+@@ -375,7 +373,7 @@
+  function render(snapMotion=false){if(!state||!active)return;const stage=el('flStage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const s=state,{w,h}=fit(canvas);lastMotionPaint=performance.now();syncHeroMotion(s,lastMotionPaint,snapMotion);renderWorld(ctx,w,h,s);paintCombatFx(lastMotionPaint);const mi=fit(mini,1);renderWorld(mctx,mi.w,mi.h,s,true,true);
+   if(trackContract&&!currentContract(s))trackContract=false;if(trackWatch&&!flWatchActive(s))trackWatch=false;const contract=trackContract?currentContract(s):undefined,watch=trackWatch?flWatchActive(s):undefined;const quest=FL_QUESTS[s.quest],ready=contract?contractReady(s):watch?flWatchSatisfied(s,s.watchQuest):flQuestReady(s),target=questTarget(s),point=targetPoint(target,s);
+   updatePauseLabel();el('flTitle').textContent=F('Забытые земли','Forgotten Lands');el('flSubtitle').textContent=F('Зелёные земли · Ур. ','Green Lands · Lv. ')+flLevel(s)+(paused?F(' · пауза',' · paused'):'');
+-  el('flHp').textContent='♥ '+Math.ceil(s.hp)+'/'+flMaxHp(s)+' · ▣ '+Math.ceil(s.bastionHp)+'/'+s.bastionMax;
++  renderHealthHud(el('flHp'),s.hp,flMaxHp(s),F('Здоровье героя','Hero health'),'▣ '+Math.ceil(s.bastionHp)+'/'+s.bastionMax);
+   el('flMoney').textContent='◉ '+s.gold+' ◆ '+s.crystals+' ✦ '+s.souls+' ◇ '+s.shards;
+   const weaponHud=el('flWeaponsHud');if(!weaponHud.children.length){for(let i=0;i<5;i++){const b=document.createElement('button');b.type='button';b.onclick=()=>openPanel('gear');weaponHud.append(b);}}
+   const marks:Record<FlWeaponId,string>={sword:'⚔',axe:'🪓',hammer:'⚒',staff:'✦',hook:'⚓'};
+diff --git a/packages/debug-view/src/forgottenDeadForestView.ts b/packages/debug-view/src/forgottenDeadForestView.ts
+--- a/packages/debug-view/src/forgottenDeadForestView.ts
++++ b/packages/debug-view/src/forgottenDeadForestView.ts
+@@ -1,3 +1,4 @@
++import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
+ import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
+ import {ForgottenFrameClock} from './forgottenFrameClock';
+ import {FL_DF_LANDMARKS,FL_DF_BRIDGE_SEAL,flDfBridgeSeal,flDfWorldContext,flDfReturnActivities} from '../../core/src/forgottenDeadForestLandmarks';
+@@ -125,14 +126,14 @@
+  function render(snap=false){if(!s||!h||!current)return;const stage=el('Stage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const now=performance.now();heroMotion.sync(s.hero,now,snap||paused||!!panel||reduced.matches);mobMotion.sync(flDfAvailable(s),now,snap||paused||!!panel||reduced.matches);const {w,height}=size(canvas);renderScene(ctx,w,height,'world');const ms=size(mini);renderScene(mctx,ms.w,ms.height,'mini');
+   const max=flMaxHp(h),quest=DF_STORY[s.stage],contract=trackContract?activeContract():undefined,ent=s.mobs.find(m=>m.kind==='ancientEnt');
+   el('Title').textContent=F('Мёртвый лес','Dead Forest')+' · '+F('Ур. ','Lv. ')+flLevel(h);el('Subtitle').textContent=F('Забытые земли · II глава','Forgotten Lands · Chapter II');
+-  el('Hp').innerHTML='<b>♥ '+Math.ceil(h.hp)+' / '+max+'</b><div style="height:7px;background:#481f24;border-radius:5px"><div style="width:'+100*Math.max(0,h.hp)/max+'%;height:100%;background:#d85d58;border-radius:5px"></div></div>';
++  renderHealthHud(el('Hp'),h.hp,max,F('Здоровье героя','Hero health'));
+   el('Money').textContent='◉ '+h.gold+' · ◆ '+h.crystals+' · ✦ '+h.souls+' · ▧ '+h.ore+'/'+h.wood;
+   el('WeaponsHud').textContent=h.slots.slice(0,h.unlockedSlots).map(x=>x?label(FL_WEAPONS[x]):'—').join(' · ')+(h.pet?' · '+F('Питомец','Pet'):'');
+   el('Alert').textContent=saveFailed?F('Сохранение не записано. Проверь вкладку.','Save not written. Check other tab.'):ent?.pending?F(ENT_PATTERNS[ent.pending.id].ru,ENT_PATTERNS[ent.pending.id].en)+' · '+(ent.cycle!%2===1?F('Можно прервать','Interruptible'):F('Под защитой','Armored'))+' · '+(ent.pending.left*TICK/1000).toFixed(1)+'s':s.raidActive?F('Нападение · ','Raid · ')+Math.ceil(s.bastionHp)+'/'+s.bastionMax:'';
+   el('QuestTitle').textContent=contract?F(contract.titleRu,contract.titleEn):quest?F(quest.ru,quest.en)+' · '+(s.stage+1)+'/5':F('Мёртвый лес освобождён','Dead Forest liberated');
+   el('QuestText').textContent=contract?dfContractProgress(s,h,s.contracts).map(p=>F(dfContractObjectiveText(p.goal,'ru'),dfContractObjectiveText(p.goal,'en'))+' '+p.done+'/'+p.need).join(' · '):quest?(()=>{const list=flDfMissionObjectives(s!);const current=list.find(q=>!q.done);return (current?F(current.ru,current.en):F(quest.descRu,quest.descEn))+' · '+list.filter(q=>q.done).length+'/'+list.length;})():F('Питомец рядом. Исследуй лес или вернись в долину.','Your pet travels with you. Explore or return to the valley.');
+   el('Guide').textContent=quest||contract?F('К цели','Guide'):F('Карта','Map');el('Guide').setAttribute('aria-label',quest||contract?F('К текущей цели','Track objective'):F('Открыть карту','Open map'));el('Marker').textContent=holding?F('Стоять','Hold'):intent?F('Маршрут','Route')+' · '+route(intent).length:F('Коснись цели','Tap a target');
+-  el('Pause').textContent=paused?'▶':'Ⅱ';el('Pause').setAttribute('aria-label',paused?F('Продолжить','Resume'):F('Пауза','Pause'));el('Pause').setAttribute('aria-pressed',String(paused));
++  renderPauseButton(el('Pause'),paused,paused?F('Продолжить','Resume'):F('Пауза','Pause'));
+   const texts:Record<string,[string,string]>={Attack:['Атака','Attack'],Dodge:['Рывок','Dash'],Hold:['Стоять','Hold'],Interact:['Действие','Interact'],Potion:['Зелье','Potion'],Ability:['Круг','Circle'],Return:['Возврат','Return']};for(const [k,t] of Object.entries(texts)){const e=el<HTMLButtonElement>(k);e.textContent=(k==='Interact'?F('Действ.','Interact'):F(...t))+(k==='Potion'?' '+h.pots:k==='Dodge'&&h.dodgeCd?' '+Math.ceil(h.dodgeCd*TICK/1000):'');e.setAttribute('aria-label',F(...t));e.title=F(...t);}
+   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(dfId('portal'));el<HTMLButtonElement>('Interact').disabled=!nearest();el('Hold').setAttribute('aria-pressed',String(holding));
+   if(performance.now()>messageUntil)el('Toast').textContent='';
+diff --git a/packages/debug-view/src/forgottenCrystalMinesView.ts b/packages/debug-view/src/forgottenCrystalMinesView.ts
+--- a/packages/debug-view/src/forgottenCrystalMinesView.ts
++++ b/packages/debug-view/src/forgottenCrystalMinesView.ts
+@@ -1,3 +1,4 @@
++import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
+ import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
+ import {ForgottenFrameClock} from './forgottenFrameClock';
+ import {paintCrystalGroundGlow,crystalRockView,paintCrystalGoalBadge,paintCrystalMobHp} from './forgottenCrystalLighting';
+@@ -129,7 +130,7 @@
+  function render(snap=false){if(!s||!h||!current)return;const stage=el('Stage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const now=performance.now();heroMotion.sync(s.hero,now,snap||paused||!!panel||reduced.matches);mobMotion.sync(flCmAvailable(s),now,snap||paused||!!panel||reduced.matches);const {w,height}=size(canvas);renderScene(ctx,w,height,'world');const ms=size(mini);renderScene(mctx,ms.w,ms.height,'mini');
+   const max=flMaxHp(h),quest=CM_STORY[s.stage],contract=trackContract?activeContract():undefined,grotto=trackGrotto?flCmGrottoGoal(s):null,ent=s.mobs.find(m=>m.kind==='stoneTitan');
+   el('Title').textContent=F('Кристальные шахты','Crystal Mines')+' · '+F('Ур. ','Lv. ')+flLevel(h);el('Subtitle').textContent=F('Забытые земли · III глава','Forgotten Lands · Chapter III');
+-  el('Hp').innerHTML='<b>♥ '+Math.ceil(h.hp)+' / '+max+'</b><div style="height:7px;background:#481f24;border-radius:5px"><div style="width:'+100*Math.max(0,h.hp)/max+'%;height:100%;background:#d85d58;border-radius:5px"></div></div>';
++  renderHealthHud(el('Hp'),h.hp,max,F('Здоровье героя','Hero health'));
+   el('Money').textContent='◉ '+h.gold+' · ◆ '+h.crystals+' · ✦ '+h.souls+' · '+F('Руда ','Ore ')+h.ore;
+   el('WeaponsHud').textContent=h.slots.slice(0,h.unlockedSlots).map(x=>x?label(FL_WEAPONS[x]):'—').join(' · ')+(h.pet?' · '+F('Питомец','Pet'):'');
+   el('Alert').textContent=saveFailed?F('Сохранение не записано. Проверь вкладку.','Save not written. Check other tab.'):ent?.pending?F(TITAN_PATTERNS[ent.pending.id].ru,TITAN_PATTERNS[ent.pending.id].en)+' · '+(ent.cycle!%2===1?F('Можно прервать','Interruptible'):F('Под защитой','Armored'))+' · '+(ent.pending.left*TICK/1000).toFixed(1)+'s':s.raidActive?F('Нападение · ','Raid · ')+Math.ceil(s.bastionHp)+'/'+s.bastionMax:'';
+@@ -138,7 +139,7 @@
+   const liveGoal=targetMob?F('Победи: ','Defeat: ')+mobLabel(targetMob.kind):targetRef?F(targetId===cmId('keeper')?'Поговори: ':'Цель: ',targetId===cmId('keeper')?'Speak to: ':'Goal: ')+label(targetRef):'';
+   el('QuestText').textContent=contract?cmContractProgress(s,h,s.contracts).map(p=>F(cmContractObjectiveText(p.goal,'ru'),cmContractObjectiveText(p.goal,'en'))+' '+p.done+'/'+p.need).join(' · '):(liveGoal||(!quest&&!grotto?F('Третий слот открыт. Исследуй шахты.','Third slot unlocked. Explore the mines.'):grotto?F('Исследуй грот','Explore the grotto'):F(quest?.descRu??'',quest?.descEn??'')))+(s.stage===2&&!grotto?' · '+F('Пробы: ','Samples: ')+['ore1','ore2','ore3'].filter(k=>(s!.nodes[cmId(k)]??0)>0).length+'/3':'');
+   el('Guide').textContent=quest||grotto||contract?F('К цели','Guide'):F('Карта','Map');el('Guide').setAttribute('aria-label',quest||grotto||contract?F('К текущей цели','Track objective')+(liveGoal?' · '+liveGoal:''):F('Открыть карту','Open map'));el('Marker').textContent=holding?F('Стоять','Hold'):intent?F('Маршрут','Route')+' · '+route(intent).length:F('Коснись цели','Tap a target');
+-  el('Pause').textContent=paused?'▶':'Ⅱ';el('Pause').setAttribute('aria-label',paused?F('Продолжить','Resume'):F('Пауза','Pause'));el('Pause').setAttribute('aria-pressed',String(paused));
++  renderPauseButton(el('Pause'),paused,paused?F('Продолжить','Resume'):F('Пауза','Pause'));
+   const texts:Record<string,[string,string]>={Attack:['Атака','Attack'],Dodge:['Рывок','Dash'],Hold:['Стоять','Hold'],Interact:['Действие','Interact'],Potion:['Зелье','Potion'],Ability:['Круг','Circle'],Return:['Возврат','Return']};for(const [k,t] of Object.entries(texts)){const e=el<HTMLButtonElement>(k);e.textContent=(k==='Interact'?F('Действ.','Interact'):F(...t))+(k==='Potion'?' '+h.pots:k==='Dodge'&&h.dodgeCd?' '+Math.ceil(h.dodgeCd*TICK/1000):'');e.setAttribute('aria-label',F(...t));e.title=F(...t);}
+   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(cmId('portal'));el<HTMLButtonElement>('Interact').disabled=!nearest();el('Hold').setAttribute('aria-pressed',String(holding));
+   if(performance.now()>messageUntil)el('Toast').textContent='';const newStage=el('Stage').getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,root.getBoundingClientRect().bottom-newStage.bottom)+'px');
+diff --git a/packages/debug-view/src/forgottenCursedMarshView.ts b/packages/debug-view/src/forgottenCursedMarshView.ts
+--- a/packages/debug-view/src/forgottenCursedMarshView.ts
++++ b/packages/debug-view/src/forgottenCursedMarshView.ts
+@@ -1,3 +1,4 @@
++import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
+ import {MARSH_CATALOG_READY,MARSH_CONTRACTS,MARSH_CONTRACT_BY_ID,marshContractAccept,marshContractBoard,marshContractCancel,marshContractClaim,marshContractProgress,marshContractObjectiveText} from '../../core/src/forgottenCursedMarshContracts';
+ import {FL_MARSH_LANDMARKS,FL_MARSH_FOUR_CROSSINGS,flMarshFourCrossings} from '../../core/src/forgottenCursedMarshLandmarks';
+ import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
+@@ -135,7 +136,7 @@
+  function render(snap=false){if(!s||!h||!current)return;const stage=el('Stage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const now=performance.now();heroMotion.sync(s.hero,now,snap||paused||!!panel||reduced.matches);mobMotion.sync(flMarshAvailable(s),now,snap||paused||!!panel||reduced.matches);const {w,height}=size(canvas);renderScene(ctx,w,height,'world');const ms=size(mini);renderScene(mctx,ms.w,ms.height,'mini');
+   const max=flMaxHp(h),quest=MARSH_STORY[s.stage],contract=trackContract?activeContract():undefined,side=trackSide?flMarshOptionalGoal(s,trackSide):null,ent=s.mobs.find(m=>m.kind==='necromancer');
+   el('Title').textContent=F('Проклятые болота','Cursed Marsh')+' · '+F('Ур. ','Lv. ')+flLevel(h);el('Subtitle').textContent=F('Забытые земли · IV глава','Forgotten Lands · Chapter IV');
+-  el('Hp').innerHTML='<b>♥ '+Math.ceil(h.hp)+' / '+max+'</b><div style="height:7px;background:#481f24;border-radius:5px"><div style="width:'+100*Math.max(0,h.hp)/max+'%;height:100%;background:#d85d58;border-radius:5px"></div></div>';
++  renderHealthHud(el('Hp'),h.hp,max,F('Здоровье героя','Hero health'));
+   el('Money').textContent='◉ '+h.gold+' · ◆ '+h.crystals+' · ✦ '+h.souls+' · '+F('Руда ','Ore ')+h.ore+' / '+F('Дерево ','Wood ')+h.wood;
+   el('WeaponsHud').textContent=h.slots.slice(0,h.unlockedSlots).map(x=>x?label(FL_WEAPONS[x]):'—').join(' · ')+(h.pet?' · '+F('Питомец','Pet'):'');
+   el('Alert').textContent=saveFailed?F('Сохранение не записано. Проверь вкладку.','Save not written. Check other tab.'):ent?.pending?F(NECROMANCER_PATTERNS[ent.pending.id].ru,NECROMANCER_PATTERNS[ent.pending.id].en)+' · '+(ent.cycle!%2===1?F('Можно прервать','Interruptible'):F('Под защитой','Armored'))+' · '+(ent.pending.left*TICK/1000).toFixed(1)+'s':s.raidActive?F('Нападение · ','Raid · ')+Math.ceil(s.bastionHp)+'/'+s.bastionMax:'';
+@@ -143,7 +144,7 @@
+   const hud=marshHudModel((trackSide?goals()[trackSide]:null)??goals().main,{active:true,completed:s.completed,...(s.stage===2&&!side?{done:['ward1','ward2','ward3'].filter(k=>s!.claimed.includes(marshId(k))).length,need:3}:{})},F);
+   const detail=contract?marshContractProgress(s,h,s.contracts).map(p=>F(marshContractObjectiveText(p.goal,'ru'),marshContractObjectiveText(p.goal,'en'))+' '+p.done+'/'+p.need).join(' · '):hud.detail;const qt=el('QuestText');if(qt.textContent!==detail)qt.textContent=detail;
+   el('Guide').textContent=contract?F('К цели','Guide'):hud.guide;el('Guide').setAttribute('aria-label',contract?F('К цели контракта','Track contract'):hud.aria);el<HTMLButtonElement>('Guide').disabled=!contract&&!hud.enabled;el('Marker').textContent=holding?F('Стоять','Hold'):intent?F('Маршрут','Route')+' · '+route(intent).length:F('Коснись цели','Tap a target');
+-  el('Pause').textContent=paused?'▶':'Ⅱ';el('Pause').setAttribute('aria-label',paused?F('Продолжить','Resume'):F('Пауза','Pause'));el('Pause').setAttribute('aria-pressed',String(paused));
++  renderPauseButton(el('Pause'),paused,paused?F('Продолжить','Resume'):F('Пауза','Pause'));
+   const texts:Record<string,[string,string]>={Attack:['Атака','Attack'],Dodge:['Рывок','Dash'],Hold:['Стоять','Hold'],Interact:['Действие','Interact'],Potion:['Зелье','Potion'],Ability:['Круг','Circle'],Return:['Возврат','Return']};for(const [k,t] of Object.entries(texts)){const e=el<HTMLButtonElement>(k);e.textContent=(k==='Interact'?F('Действ.','Interact'):F(...t))+(k==='Potion'?' '+h.pots:k==='Dodge'&&h.dodgeCd?' '+Math.ceil(h.dodgeCd*TICK/1000):'');e.setAttribute('aria-label',F(...t));e.title=F(...t);}
+   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(marshId('portal'));const near=nearest(),interactBtn=el<HTMLButtonElement>('Interact');interactBtn.disabled=!near;if(near){const text='kind' in near?near.kind==='npc'?F('Диалог','Talk'):near.kind==='merchant'?F('Лавка','Shop'):near.kind==='fountain'?F('Лечить','Heal'):near.kind==='bastion'?F('Дозор','Watch'):near.kind==='rescue'?F('Спасти','Rescue'):near.kind==='gate'?F('Вход','Gate'):near.kind==='teleport'?F('Камень','Stone'):F('Взять','Take'):F('Осмотр','Inspect');interactBtn.textContent=text;interactBtn.setAttribute('aria-label',text+' · '+label(near));interactBtn.title=label(near);}el('Hold').setAttribute('aria-pressed',String(holding));
+   if(performance.now()>messageUntil)el('Toast').textContent='';const newStage=el('Stage').getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,root.getBoundingClientRect().bottom-newStage.bottom)+'px');
+diff --git a/packages/debug-view/src/forgottenFrostMountainsView.ts b/packages/debug-view/src/forgottenFrostMountainsView.ts
+--- a/packages/debug-view/src/forgottenFrostMountainsView.ts
++++ b/packages/debug-view/src/forgottenFrostMountainsView.ts
+@@ -1,3 +1,4 @@
++import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
+ import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
+ import {ForgottenFrameClock} from './forgottenFrameClock';
+ import {paintCrystalGoalBadge,paintCrystalMobHp} from './forgottenCrystalLighting';
+@@ -127,14 +128,14 @@
+  function render(snap=false){if(!s||!h||!current)return;const stage=el('Stage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const now=performance.now();heroMotion.sync(s.hero,now,snap||paused||!!panel||reduced.matches);mobMotion.sync(flFrostAvailable(s),now,snap||paused||!!panel||reduced.matches);const {w,height}=size(canvas);renderScene(ctx,w,height,'world');const ms=size(mini);renderScene(mctx,ms.w,ms.height,'mini');
+   const max=flMaxHp(h),quest=FROST_STORY[s.stage],side=trackSide?flFrostOptionalGoal(s,trackSide):null,ent=s.mobs.find(m=>m.kind==='frostDragon');
+   el('Title').textContent=F('Ледяные горы','Frost Mountains')+' · '+F('Ур. ','Lv. ')+flLevel(h);el('Subtitle').textContent=F('Забытые земли · V глава','Forgotten Lands · Chapter V');
+-  el('Hp').innerHTML='<b>♥ '+Math.ceil(h.hp)+' / '+max+'</b><div style="height:7px;background:#481f24;border-radius:5px"><div style="width:'+100*Math.max(0,h.hp)/max+'%;height:100%;background:#d85d58;border-radius:5px"></div></div>';
++  renderHealthHud(el('Hp'),h.hp,max,F('Здоровье героя','Hero health'));
+   el('Money').textContent='◉ '+h.gold+' · ◆ '+h.crystals+' · ✦ '+h.souls+' · '+F('Руда ','Ore ')+h.ore+' / '+F('Дерево ','Wood ')+h.wood;
+   el('WeaponsHud').textContent=h.slots.slice(0,h.unlockedSlots).map(x=>x?label(FL_WEAPONS[x]):'—').join(' · ')+(h.pet?' · '+F('Питомец','Pet'):'');
+   el('Alert').textContent=saveFailed?F('Сохранение не записано. Проверь вкладку.','Save not written. Check other tab.'):ent?.pending?F(DRAGON_PATTERNS[ent.pending.id].ru,DRAGON_PATTERNS[ent.pending.id].en)+' · '+(ent.cycle!%2===1?F('Можно прервать','Interruptible'):F('Под защитой','Armored'))+' · '+(ent.pending.left*TICK/1000).toFixed(1)+'s':s.raidActive?F('Нападение · ','Raid · ')+Math.ceil(s.bastionHp)+'/'+s.bastionMax:'';
+   const hud=frostHudModel(s,{active:true,completed:s.completed,side:trackSide},F);
+   el('QuestTitle').textContent=hud.title;const qt=el('QuestText');if(qt.textContent!==hud.detail)qt.textContent=hud.detail;
+   el('Guide').textContent=hud.guide;el('Guide').setAttribute('aria-label',hud.aria);el<HTMLButtonElement>('Guide').disabled=!hud.enabled;el('Marker').textContent=holding?F('Стоять','Hold'):intent?F('Маршрут','Route')+' · '+route(intent).length:F('Коснись цели','Tap a target');
+-  el('Pause').textContent=paused?'▶':'Ⅱ';el('Pause').setAttribute('aria-label',paused?F('Продолжить','Resume'):F('Пауза','Pause'));el('Pause').setAttribute('aria-pressed',String(paused));
++  renderPauseButton(el('Pause'),paused,paused?F('Продолжить','Resume'):F('Пауза','Pause'));
+   const texts:Record<string,[string,string]>={Attack:['Атака','Attack'],Dodge:['Рывок','Dash'],Hold:['Стоять','Hold'],Interact:['Действие','Interact'],Potion:['Зелье','Potion'],Ability:['Круг','Circle'],Return:['Возврат','Return']};for(const [k,t] of Object.entries(texts)){const e=el<HTMLButtonElement>(k);e.textContent=(k==='Interact'?F('Действ.','Interact'):F(...t))+(k==='Potion'?' '+h.pots:k==='Dodge'&&h.dodgeCd?' '+Math.ceil(h.dodgeCd*TICK/1000):'');e.setAttribute('aria-label',F(...t));e.title=F(...t);}
+   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(frostId('portal'));const near=nearest(),interactBtn=el<HTMLButtonElement>('Interact');interactBtn.disabled=!near;if(near){const text='kind' in near?near.kind==='npc'?F('Диалог','Talk'):near.kind==='merchant'?F('Лавка','Shop'):near.kind==='fountain'?F('Лечить','Heal'):near.kind==='bastion'?F('Дозор','Watch'):near.kind==='rescue'?F('Спасти','Rescue'):near.kind==='gate'?F('Вход','Gate'):near.kind==='teleport'?F('Камень','Stone'):F('Взять','Take'):F('Осмотр','Inspect');interactBtn.textContent=text;interactBtn.setAttribute('aria-label',text+' · '+label(near));interactBtn.title=label(near);}el('Hold').setAttribute('aria-pressed',String(holding));
+   if(performance.now()>messageUntil)el('Toast').textContent='';const newStage=el('Stage').getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,root.getBoundingClientRect().bottom-newStage.bottom)+'px');
