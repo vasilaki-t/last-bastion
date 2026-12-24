@@ -1,0 +1,35 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -1352,5 +1352,5 @@
+   const ps = lobbyPeers().sort(byLead), host = hostId();const launchBlock=freshLobbyLaunchBlock(transport);renderClassicLobby(ps,host);
+   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
+-    return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '')+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
++    return `<div>${F('Игрок ','Player ')}${i + 1}${p.me ? ' <b>'+F('(вы)','(you)')+'</b>' : ''}${p.id === host ? F(' · ведущий',' · host') : ''} — ${h ? escapeHtml(t(h.name)) + ' · ' + escapeHtml(t(ROLE[l.hero!]?.[0] ?? ''))+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">'+F('✓ готов','✓ ready')+'</span>' : '<span>'+F('не готов','not ready')+'</span>'}</div>`; }).join('') || '<div>'+F('Пока никого — подождите друга','Waiting for a friend')+'</div>';
+   const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
+   const wrongMode=ps.some(p=>!!(p.state.lobby as {expedition?:boolean}).expedition!==lobbyExpedition);
+@@ -1369,5 +1369,5 @@
+ 
+   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
+-  $('coopReady').textContent = lobbyReady ? 'Не готов' : 'Готов';
++  $('coopReady').textContent = lobbyReady ? F('Не готов','Not ready') : F('Готов','Ready');
+   ($('coopReady') as HTMLButtonElement).disabled=launchBlock==='offline' || blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
+   $('roomLeave').hidden = false;
+@@ -1380,12 +1380,12 @@
+   else if (!autoAt||autoRoster!==roster){autoRoster=roster;autoAt=performance.now()+3000;}
+   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
+-  const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
+-  let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? 'Это комната другого режима. Откройте полную ссылку ведущего.' : ps.length > 4 ? 'Не больше 4 игроков.'
+-    : canAuto ? `Все готовы — старт через ${left}…`
+-    : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? `Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.` : `Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`)
+-    : `Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`;
++  const conn = transport.connected() ? F('связь есть','connected') : F('нет связи — подождите','disconnected — please wait');
++  let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? F('Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.','Match already in progress. Ask the host to start a new game to join.') : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? F('Это комната другого режима. Откройте полную ссылку ведущего.','This room uses another mode. Open the full invite link from the host.') : ps.length > 4 ? F('Не больше 4 игроков.','Maximum 4 players.')
++    : canAuto ? F(`Все готовы — старт через ${left}…`,`Everyone ready — starting in ${left}…`)
++    : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? F(`Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.`,`You're alone (${conn}). Share the room code or invite link with a friend.`) : F(`Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`,`You're alone (${conn}). Ask your friend to open this same page in claude.ai, sign in and choose Co-op. If they do not appear, this page may not be shared with them.`))
++    : F(`Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`,`Players: ${ps.length}. Pick a hero and select Ready. The match starts automatically when everyone is ready.`);
+   if(lobbyExpedition&&performance.now()<lobbyReconfirmUntil)lobbyMessage+=F(' · Состав или план изменился: подтвердите готовность заново.',' · Party size or plan changed: ready up again.');
+   lobbyMessage=t(lobbyMessage);if($('coopMsg').textContent!==lobbyMessage)$('coopMsg').textContent=lobbyMessage;
+-  $('coopNet').textContent = `Версия ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? 'напрямую' : transport.kind==='relay'?F('сервер','relay'):'локально'} · ${conn} · в лобби: ${ps.length} · ${transport.diag()} · ведущий: ${host ? 'игрок ' + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
++  $('coopNet').textContent = `${F('Версия','Version')} ${__BUILD__} · ${transport.kind === 'claude' ? 'claude.ai' : transport.kind === 'p2p' ? F('напрямую','direct') : transport.kind==='relay'?F('сервер','relay'):F('локально','local')} · ${conn} · ${F('в лобби: ','in lobby: ')}${ps.length} · ${transport.diag()} · ${F('ведущий: ','host: ')}${host ? F('игрок ','player ') + (ps.findIndex(p => p.id === host) + 1) : '—'}`;
+   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
+ }
