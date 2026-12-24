@@ -1,0 +1,22 @@
+Exact #205 native acceptance, 320 legacy and 1280 natural.
+
+d8e4e0fc6fe4800a732e3725644c42d32df36dbb81e1a45bc59b5bbaff1b3779  candidate.html
+c3d66b69d2fd8403f0e468c4afaa64e9e4780cc229c892bd9476832b75686704  test-frost-world.py
+89af500c65eabc80200e05f202ad7ab108c2817f086ea3bb1589836819b5f8c6  1280.log
+8948a84586b25f2f710f918707bb38f0e3ceb24ecbe46d0a8856ce5f3fb3f253  320.log
+94f20de0aa1e6ef9278f0cce7f0736ee360ea7dff52bddc19764051ba52bfbd6  frost205-1280-complete.png
+5e844e53ee9b24a3a49cc334f5542aa5ca17215fbc08c8d2e8edc25ee73de8b0  frost205-320-complete.png
+320 Frost stage 1 hp 245 deaths 2 goal Осмотри: Лагерь в долине
+320 Frost stage 2 hp 256 deaths 2 goal Осмотри: Средний перевал
+320 optional cavern completed
+320 Frost stage 3 hp 264 deaths 2 goal Найди: Печать вершины
+320 Frost stage 4 hp 272 deaths 2 goal Открой: Врата дракона
+320 Frost stage 5 hp 277 deaths 2 goal Четвёртый слот открыт · исследуй горы
+320 ru-RU PASS natural Marsh legacy=True→Frost permits/cavern/Dragon/slot4/axe→all previous regions/lifesteal→cap/revisit/reload
+1280 Frost stage 1 hp 245 deaths 2 goal Inspect: Valley camp
+1280 Frost stage 2 hp 256 deaths 2 goal Inspect: Middle survey
+1280 optional cavern completed
+1280 Frost stage 3 hp 264 deaths 2 goal Find: Summit seal
+1280 Frost stage 4 hp 272 deaths 2 goal Open: Dragon gate
+1280 Frost stage 5 hp 285 deaths 2 goal Fourth slot unlocked · explore the mountains
+1280 en-US PASS natural Marsh legacy=False→Frost permits/cavern/Dragon/slot4/axe→all previous regions/lifesteal→cap/revisit/reload
