@@ -1,0 +1,93 @@
+FIRE staff+sword+hammer+axe {
+  tick: 602,
+  deaths: 0,
+  min: 112.18280487804886,
+  winds: 15,
+  attacks: { emberMark: 4, magmaPool: 4, eruptionRing: 3, runeBurst: 4 },
+  checked: 10764,
+  slots: 4,
+  rank: 1,
+  hp: 147.6106097560976,
+  kills: {
+    emberHound: 6,
+    magmaBoar: 1,
+    flameWisp: 3,
+    ashBandit: 0,
+    infernalRare: 0,
+    cinderWarden: 0,
+    forgeGuardian: 1,
+    demonLord: 1
+  },
+  goals: 17,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 145,
+  bossSpan: 144,
+  bossAttempted: 14,
+  bossResolved: 14,
+  bossHits: 4,
+  bossDamage: 82.18536585365854,
+  bossCancelled: 0
+}
+FIRE hook+staff+hammer+axe {
+  tick: 488,
+  deaths: 0,
+  min: 220.9500000000003,
+  winds: 6,
+  attacks: { emberMark: 3, magmaPool: 3 },
+  checked: 7435,
+  slots: 4,
+  rank: 1,
+  hp: 266,
+  kills: {
+    emberHound: 9,
+    magmaBoar: 2,
+    flameWisp: 5,
+    ashBandit: 2,
+    infernalRare: 0,
+    cinderWarden: 0,
+    forgeGuardian: 1,
+    demonLord: 1
+  },
+  goals: 17,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 46,
+  bossSpan: 45,
+  bossAttempted: 5,
+  bossResolved: 3,
+  bossHits: 1,
+  bossDamage: 19.590697674418603,
+  bossCancelled: 2
+}
+FIRE sword+hook+axe+staff {
+  tick: 468,
+  deaths: 0,
+  min: 220.9500000000003,
+  winds: 4,
+  attacks: { emberMark: 1, magmaPool: 2, runeBurst: 1 },
+  checked: 7177,
+  slots: 4,
+  rank: 1,
+  hp: 266,
+  kills: {
+    emberHound: 9,
+    magmaBoar: 2,
+    flameWisp: 4,
+    ashBandit: 2,
+    infernalRare: 0,
+    cinderWarden: 0,
+    forgeGuardian: 1,
+    demonLord: 1
+  },
+  goals: 17,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 35,
+  bossSpan: 34,
+  bossAttempted: 3,
+  bossResolved: 3,
+  bossHits: 2,
+  bossDamage: 39.181395348837206,
+  bossCancelled: 0
+}
+optional vault 98
+FIRE RAID 46 526
+FIRE LEGENDARY actual helper + effective stats PASS
