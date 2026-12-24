@@ -1,0 +1,11 @@
+Classic fixed solo 50-wave balance audit (not player win rates).
+Baseline #226 f3acf930d...: 24 heroes × seeds701/719 × balanced/fortress × 4 tiers = 384 finished, 0 unfinished. Easy31/96 (32.3%), Normal22/96 (22.9%), Hard7/96 (7.3%), Hell4/96 (4.2%; all Lera).
+Calibration first candidate: 8 heroes × seed701 × 2 strategies × 4 tiers = 64 finished. Easy12/16, Normal10/16, Hard3/16, Hell2/16. Hard peak eased before independent holdout.
+First independent holdout seed733 all 24×2×4 = 192 finished: Easy29/48, Normal21/48, Hard11/48, Hell5/48.
+Second independent holdout seed757 all 24×2×4 = 192 finished: Easy31/48, Normal30/48, Hard14/48, Hell2/48.
+Matched Normal crossover 96 finished: first Normal seed757 26/48, second Normal seed733 28/48. Pooled first 47/96=49.0%; second58/96=60.4%. Choose first.
+Final hybrid fixed solo V5 peaks HP/dmg and valid sampled rates:
+Easy2.50/1.85 (31/48=64.6%), Normal3.35/2.55 (47/96=49.0%), Hard3.82/3.00 (14/48=29.2%), Hell5.3/4 (same first+second unchanged curve 7/96=7.3%).
+Only new fixed non-adaptive solo runs: first 30% same V4, old saves and checkpoints preserve rules, co-op and other modes retain V4, separate V5 solo journal/record. Small deterministic bot samples with clustered seeds; not human win rates or guarantees/non-50-wave calibration.
+Harness: packages/sim/src/classic-v5-heldout.ts from agent/classic-v5-candidate-228 commit c035d362...; BALANCE_DETAIL=1 node --import tsx packages/sim/src/classic-v5-heldout.ts campaign normal 733,757 50
+Source final patch docs/staging/classic-v5-final.patch commit97ee51fb..., rank supplement separate. Raw durable logs on agent/classic-balance-audit-226 and agent/classic-v5-candidate-228.
