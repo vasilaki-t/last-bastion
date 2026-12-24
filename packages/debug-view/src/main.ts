@@ -1129,6 +1129,7 @@ function handle(ev: GameEvent[]) {
       if (e.won && next) $('endT').textContent = `${g.chapter.name} пройдена!`;
       if(!g.expedition)storyOnEnd(g,e.won);
       $('end').hidden = false; bannerT = 0; $('banner').style.opacity = '0';
+      if(net)renderCoopNext();
     }
   }
   if (raised) tip(`Атрибуты повышены: +${raised} ко всем`);
@@ -1399,7 +1400,7 @@ function beginCoop(st: Start) {
 function lobbyUp(t: Transport) {
   transport = t; $('coopRoom').hidden = true;
   transport.onPeers(peers=>{if(transport===t)onPeers(peers);}); lobbyPublish(); renderLobby();
-  clearInterval(lobbyTimer); lobbyTimer = window.setInterval(() => { if (!$('coopOv').hidden) renderLobby(); }, 300);
+  clearInterval(lobbyTimer); lobbyTimer = window.setInterval(() => { if (!$('coopOv').hidden) renderLobby(); else if(net&&game?.state==='won'&&!$('end').hidden)renderCoopNext(); }, 300);
 }
 const inClaude = () => !!(window as unknown as { claude?: unknown }).claude;
 const peerServer = () => /peer=([\w.:-]+)/.exec(location.hash)?.[1];
@@ -1527,8 +1528,27 @@ function doCoopStart() {
   }
   transport.set({ start: st }); beginCoop(st);
 }
+/** Chapter transition keeps the original lockstep roster, so every previous
+ * participant must still be present in the same match before the host advances. */
+function coopNextBlock(t:Transport, previous:Start):string|undefined{
+ const block=lobbyLaunchBlock(t);
+ if(block)return lobbyLaunchMessage(t,block);
+ const peers=new Map(t.peers().map(p=>[p.id,p]));
+ if(previous.players.some(id=>id!==t.me&&!peers.has(id)))return F('Ожидаем возвращения союзников.','Waiting for allies to reconnect.');
+ if(previous.players.some(id=>id!==t.me&&(peers.get(id)?.state.net as {gid?:string}|undefined)?.gid!==previous.gid))return F('Не все союзники остались в матче. Начните новую игру или дождитесь связи.','Not all allies remain in the match. Start a new game or wait for the connection.');
+}
+function renderCoopNext(){
+ if(!transport||!net||!game||game.state!=='won'||game.expedition||game.endless)return;
+ const button=$('nextMap') as HTMLButtonElement;
+ if(button.hidden)return;
+ const next=chapters.find(c=>c.id===game!.chapter.id+1);if(!next)return;
+ const guest=transport.me!==hostId(),block=coopNextBlock(transport,net.start);
+ button.disabled=guest||!!block;
+ const text=block??(guest?F(next.name+': следующую карту начинает ведущий',t(next.name)+': the host starts the next map'):F('Дальше: '+next.name+' →','Next: '+t(next.name)+' →'));
+ if(button.textContent!==text)button.textContent=text;
+}
 function doCoopNext() {
-  if (!transport || !game || game.expedition || !net || transport.me !== hostId()) return;
+  if (!transport || !game || game.state!=='won'||game.expedition || !net || transport.me !== hostId()||coopNextBlock(transport,net.start)) return;
   const prev = net.start;
   const st: Start = { ...prev, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, endless: false, chapter: game.chapter.id + 1, carryFrom: prev.gid };
   transport.set({ start: st }); beginCoop(st);

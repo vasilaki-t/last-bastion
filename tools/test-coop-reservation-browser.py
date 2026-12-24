@@ -155,13 +155,51 @@ def expiry_case(browser):
         ctx.close()
 
 
+def chapter_result_case(browser):
+    contexts, pages, errors = start_lobby(browser, relay_url(20))
+    host, guest, third = pages
+    assert_started(pages, 3)
+    # Inject a deterministic win at a common future lockstep tick. This isolates
+    # real result-screen/network behavior without a many-minute chapter battle.
+    tick = max(pg.evaluate("()=>__g().tick") for pg in pages) + 35
+    for pg in pages:
+        pg.evaluate('''tick=>{const g=__g(),step=g.step.bind(g);g.step=()=>{
+          if(g.tick>=tick){g.state='won';g.events.push({t:'gameOver',won:true,wave:g.lastWave});return;}step();
+        };}''', tick)
+        if pg.locator("#storyOv").is_visible():
+            pg.locator("#stSkip").click()
+    for pg in pages:
+        pg.wait_for_function("()=>__g().state==='won'&&!document.querySelector('#end').hidden", timeout=40000)
+    old = host.evaluate("()=>__net().start.gid")
+    host.wait_for_function("()=>!document.querySelector('#nextMap').disabled")
+    drop(third, contexts[2])
+    host.wait_for_function("()=>document.querySelector('#nextMap').disabled&&document.querySelector('#nextMap').textContent.includes('Старт приостановлен')")
+    guest.wait_for_function("()=>document.querySelector('#nextMap').textContent.includes('Start paused')")
+    # The handler itself must also reject a stale or synthetic button click.
+    host.evaluate("()=>document.querySelector('#nextMap').onclick()")
+    assert host.evaluate("()=>__net().start.gid") == old
+    contexts[2].set_offline(False)
+    third.wait_for_function("()=>window.__testWelcomeIds.length>=2", timeout=17000)
+    host.wait_for_function("()=>!document.querySelector('#nextMap').disabled")
+    host.locator("#nextMap").click()
+    for pg in pages:
+        pg.wait_for_function("old=>__g().chapter.id===2&&__net().start.gid!==old", arg=old, timeout=20000)
+        assert not pg.evaluate("()=>__net().desync")
+    assert not errors, errors
+    print("chapter result: reservation blocks advance, then all three begin chapter 2 after reconnect", flush=True)
+    for ctx in contexts:
+        ctx.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(
         executable_path=os.environ.get("CHROMIUM", "/tmp/chromium"),
         args=["--no-sandbox", "--disable-webgl", "--disable-gpu", "--disable-dev-shm-usage"],
     )
     try:
-        resume_case(browser)
-        expiry_case(browser)
+        if not os.environ.get('COOP_RESULT_ONLY'):
+            resume_case(browser)
+            expiry_case(browser)
+        chapter_result_case(browser)
     finally:
         browser.close()
