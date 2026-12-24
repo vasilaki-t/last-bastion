@@ -1,0 +1,56 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -2008,4 +2008,5 @@
+   shopKey = key;
+   const active=document.activeElement;
++  const shopChanged=el.dataset.shopKind!==sh;
+   const savedFocus=sh&&el.dataset.shopKind===sh&&active instanceof HTMLButtonElement&&el.contains(active)?active.dataset.act:null;
+   const savedFocusY=savedFocus&&active?active.getBoundingClientRect().y-el.getBoundingClientRect().y:null;
+@@ -2174,4 +2175,5 @@
+     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
+   el.innerHTML = `<h3>${SHOP_NAME[sh]}<button class="x" data-act="close" title="Закрыть">✕</button></h3><div class="rows">${canTrade ? '' : '<div class="thead">Для покупки вернитесь на площадь</div>'}${rows}</div>`;
++  if(shopChanged)el.scrollTop=0;
+   if(savedFocus&&savedFocusY!==null){
+     const restored=Array.from(el.querySelectorAll<HTMLButtonElement>('button[data-act]')).find(b=>!b.disabled&&b.dataset.act===savedFocus);
+@@ -2268,4 +2270,13 @@
+ type InventoryHold={id:number;slot:number;timer:number;game:Game;item:string;x:number;y:number};
+ let invHold:InventoryHold|null=null;
++type InventoryActionPress={id:number;game:Game;slot:number;item:string;action:'sell'|'toBackpack';shop:string|null;x:number;y:number};
++let inventoryActionPress:InventoryActionPress|null=null;
++function cancelInventoryAction(){inventoryActionPress=null;}
++function inventoryActionValid(p:InventoryActionPress,e:PointerEvent){
++ const current=game;if(current!==p.game||current.state!=='playing'||shopOpen!==p.shop||current.hero.items[p.slot]!==p.item||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12)return false;
++ const attr=p.action==='sell'?'data-sell':'data-bp';
++ const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('['+attr+']');
++ return hit?.closest('#inv')!==null&&hit?.getAttribute(attr)===String(p.slot);
++}
+ function cancelInventoryHold(){if(invHold){clearTimeout(invHold.timer);invHold=null;}}
+ function inventoryHoldValid(h:InventoryHold,x=h.x,y=h.y){
+@@ -2285,7 +2296,11 @@
+   const t = e.target as HTMLElement, g = game; if (!g||e.pointerType==='mouse'&&e.button!==0) return;
+   // A second finger is a gesture, not another inventory action.
+-  if(e.pointerType!=='mouse'&&!e.isPrimary){cancelInventoryHold();return;}
+-  if (t.dataset.sell) { sendCmd({ t: 'sell', plaza: true, slot: +t.dataset.sell }); return; }
+-  if (t.dataset.bp) { sendCmd({ t: 'toBackpack', slot: +t.dataset.bp }); return; }
++  if(e.pointerType!=='mouse'&&!e.isPrimary){cancelInventoryHold();cancelInventoryAction();return;}
++  const action=t.dataset.sell!==undefined?'sell':t.dataset.bp!==undefined?'toBackpack':null;
++  if(action){
++    const slot=Number(action==='sell'?t.dataset.sell:t.dataset.bp),item=g.hero.items[slot];if(!item)return;
++    if(e.pointerType==='mouse'){sendCmd(action==='sell'?{t:'sell',plaza:true,slot}:{t:'toBackpack',slot});return;}
++    cancelInventoryHold();inventoryActionPress={id:e.pointerId,game:g,slot,item,action,shop:shopOpen,x:e.clientX,y:e.clientY};return;
++  }
+   const fr = t.closest('[data-from]') as HTMLElement | null;
+   if (fr) { const bid = g.hero.backpack[+fr.dataset.from!]; if (!bid) return;
+@@ -2304,7 +2319,10 @@
+  showItemCard(id,pack?F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'):'',pack?undefined:+slot!.dataset.i!);
+ });
+-addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();},true);
+-addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();},{passive:true});
++addEventListener('pointerdown',e=>{if(invHold&&e.pointerId!==invHold.id)cancelInventoryHold();if(inventoryActionPress&&e.pointerId!==inventoryActionPress.id)cancelInventoryAction();},true);
++addEventListener('pointermove',e=>{if(invHold&&e.pointerId===invHold.id&&!inventoryHoldValid(invHold,e.clientX,e.clientY))cancelInventoryHold();if(inventoryActionPress?.id===e.pointerId&&Math.hypot(e.clientX-inventoryActionPress.x,e.clientY-inventoryActionPress.y)>12)cancelInventoryAction();},{passive:true});
++addEventListener('pointercancel',e=>{if(inventoryActionPress?.id===e.pointerId)cancelInventoryAction();});
++addEventListener('blur',cancelInventoryAction);
+ addEventListener('pointerup', e => {
++  const action=inventoryActionPress;if(action?.id===e.pointerId){cancelInventoryAction();if(inventoryActionValid(action,e))sendCmd(action.action==='sell'?{t:'sell',plaza:true,slot:action.slot}:{t:'toBackpack',slot:action.slot});return;}
+   const hold=invHold;if(!hold||hold.id!==e.pointerId)return;
+   cancelInventoryHold();
