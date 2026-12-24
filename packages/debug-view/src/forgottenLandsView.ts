@@ -1,3 +1,4 @@
+import {ForgottenMobMotion} from './forgottenMobMotion';
 import {ForgottenCombatFx,sampleCombatHit,type HitMotion} from './forgottenCombatFx';
 import {FL_CONTRACT_BY_ID,flContractBoard,flContractStats,flAcceptContract,flCancelContract,flClaimContract,flContractProgress,flContractObjectiveText,type FlContract} from '../../core/src/forgottenLandsContracts';
 import {FL_LANDMARKS} from '../../core/src/forgottenLandmarks';
@@ -61,7 +62,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  `;document.head.append(style);
  const art=new Map<ForgottenSprite,HTMLImageElement>();for(const [key,src] of Object.entries(FORGOTTEN_ART)){if(!src)continue;const img=new Image();img.src=src;art.set(key as ForgottenSprite,img);}
  const sprite=(c:CanvasRenderingContext2D,name:ForgottenSprite,x:number,y:number,z:number,scale=1.5)=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const w=z*scale,h=w*img.naturalHeight/img.naturalWidth;c.drawImage(img,x-w/2,y-h+z*.25,w,h);return true;};
- const heroMotion=new ForgottenStepMotion(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const heroMotion=new ForgottenStepMotion(),mobMotion=new ForgottenMobMotion(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let lastMotionPaint=-Infinity,motionDeaths=-1,motionDodge=-1,motionReturn=-1;
  const combatFx=new ForgottenCombatFx(),hitMotion:HitMotion={rise:0,drift:0,alpha:0,impact:0};
  let lastFxPaint=-Infinity,fxPainted=false;
@@ -148,7 +149,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   if(o.kind==='bastion'){flInteract(s,o.id);openPanel('base');save();return;}
   if(o.id==='smith'&&!(s.quest===1&&flQuestReady(s))){openPanel('gear');return;}
   if(o.id==='wall'||o.id==='dungeon'){toast(o.id==='wall'&&s.quest<3||o.id==='dungeon'&&s.quest<4?F('Сначала выполни задание разведчика.','Complete the scout quest first.'):F('Проход открыт.','Passage open.'));return;}
-  if(flInteract(s,o.id)){if(o.kind==='teleport')heroMotion.reset(s.hero);save();const next=FL_QUESTS[s.quest];toast(o.kind==='npc'?(s.completed?F('Зелёные земли спасены! Восточная роща открыта.','Green Lands saved! Eastwood unlocked.'):F('Новое задание: ','New quest: ')+F(next?.name??'',next?.en??'')):F('Получено: ','Received: ')+label(o));}
+  if(flInteract(s,o.id)){if(o.kind==='teleport'){heroMotion.reset(s.hero);mobMotion.clear();}save();const next=FL_QUESTS[s.quest];toast(o.kind==='npc'?(s.completed?F('Зелёные земли спасены! Восточная роща открыта.','Green Lands saved! Eastwood unlocked.'):F('Новое задание: ','New quest: ')+F(next?.name??'',next?.en??'')):F('Получено: ','Received: ')+label(o));}
   else if(o.kind==='npc')toast(F(FL_QUESTS[s.quest]?.description??'Глава завершена.',FL_QUESTS[s.quest]?.descEn??'Chapter complete.'));
   else toast(F('Пока недоступно / уже собрано.','Not available / already collected.'));
  }
@@ -283,8 +284,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   }
   // Draw the actual shared fortress, guard/tower counts and creatures on matching world positions.
   const b=point(FL_OBJECTS[0].p);if(full){c.fillStyle='#b5b3a2';c.fillRect(b.x-z*.56,b.y-z*.54,z*1.12,z*.8);c.fillStyle='#5c6654';c.fillRect(b.x-z*.38,b.y-z*.25,z*.76,z*.46);}if(!full&&!sceneSprite('bastion',b.x,b.y,z,3.1,{kind:'object',id:'bastion'})){c.fillStyle='#4c584c';c.fillRect(b.x-z*.11,b.y-z*.1,z*.22,z*.37);c.fillStyle='#c6b88e';for(let i=0;i<4;i++){c.fillRect(b.x-z*.55+i*z*.29,b.y-z*.65,z*.18,z*.16);}c.fillStyle='#d4c38c';c.fillRect(b.x-z*.035,b.y-z*.96,z*.06,z*.42);c.fillStyle='#d5a24d';c.fillRect(b.x+z*.025,b.y-z*.95,z*.3,z*.2);}for(let i=0;i<s.fort.towers;i++)pin({x:23+i,y:16},'#d5e2c9','square',F('Башня','Tower'));for(let i=0;i<s.fort.guards;i++)pin({x:23+i,y:18},'#c1b69d','circle',F('Голем','Golem'));
-  const currentGoal=questTarget(s);for(const m of flAvailableMobs(s)){if(circle&&!m.raid&&m.kind!=='king'&&m.kind!=='rare'&&m.id!==(currentGoal?.kind==='mob'?currentGoal.id:undefined))continue;pin(m.p,m.raid?'#f47c58':m.kind==='king'?'#e0b44a':m.kind==='hidden'||m.kind==='guard'?'#b783d6':'#c86c64','circle',label(FL_MOBS[m.kind]),m.hp/FL_MOBS[m.kind].hp,true);
-   if(!full){const v=point(m.p);const type:ForgottenSprite|undefined=m.kind==='wolf'||m.kind==='rare'?'wolf':m.kind==='king'?'king':m.kind==='goblin'||m.kind==='raider'?'goblin':m.kind==='brute'?'brute':m.kind==='boar'?'boar':m.kind==='sprite'?'spirit':m.kind==='guard'?'guardian':m.kind==='hidden'?'rootMonster':undefined;
+  const currentGoal=questTarget(s);for(const m of flAvailableMobs(s)){if(circle&&!m.raid&&m.kind!=='king'&&m.kind!=='rare'&&m.id!==(currentGoal?.kind==='mob'?currentGoal.id:undefined))continue;const mobWorld=full?m.p:mobMotion.pointFor(m);pin(mobWorld,m.raid?'#f47c58':m.kind==='king'?'#e0b44a':m.kind==='hidden'||m.kind==='guard'?'#b783d6':'#c86c64','circle',label(FL_MOBS[m.kind]),m.hp/FL_MOBS[m.kind].hp,true);
+   if(!full){const v=point(mobWorld);const type:ForgottenSprite|undefined=m.kind==='wolf'||m.kind==='rare'?'wolf':m.kind==='king'?'king':m.kind==='goblin'||m.kind==='raider'?'goblin':m.kind==='brute'?'brute':m.kind==='boar'?'boar':m.kind==='sprite'?'spirit':m.kind==='guard'?'guardian':m.kind==='hidden'?'rootMonster':undefined;
    if(type&&sceneSprite(type,v.x,v.y,z,m.kind==='king'||m.kind==='hidden'?2.1:m.kind==='guard'||m.kind==='brute'?1.65:1.35,{kind:'mob',id:m.id})){}else if(v.x>=-z&&v.x<=w+z&&v.y>=-z&&v.y<=h+z){c.save();c.translate(v.x,v.y);c.scale(z,z);c.lineWidth=.04;c.strokeStyle='#191c18';
     if(m.kind==='wolf'||m.kind==='rare'||m.kind==='boar'){c.fillStyle=m.kind==='rare'?'#d6dbc8':m.kind==='wolf'?'#827f79':'#8e654e';c.beginPath();c.ellipse(0,0,.34,.22,0,0,Math.PI*2);c.fill();c.stroke();c.fillRect(-.3,.11,.08,.17);c.fillRect(.13,.1,.08,.18);c.beginPath();c.moveTo(.14,-.14);c.lineTo(.24,-.32);c.lineTo(.29,-.12);c.lineTo(.38,.02);c.lineTo(.18,.09);c.closePath();c.fill();c.stroke();c.fillStyle='#fbd779';c.fillRect(.23,-.07,.04,.04);}
     else if(m.kind==='sprite'||m.kind==='hidden'){c.fillStyle=m.kind==='hidden'?'#756a99':'#97c480';c.beginPath();c.moveTo(0,-.4);c.lineTo(.28,.05);c.lineTo(.17,.32);c.lineTo(-.2,.25);c.lineTo(-.3,.01);c.closePath();c.fill();c.stroke();c.fillStyle='#e6ec94';c.fillRect(-.09,-.02,.04,.04);c.fillRect(.05,-.02,.04,.04);}
@@ -323,8 +324,10 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   }
   fxCtx.restore();
  }
- function syncHeroMotion(s:FlState,now:number,snap=false){
-  heroMotion.sync(s.hero,now,snap||reduceMotion.matches||paused||!!panel||s.deaths!==motionDeaths||s.dodgeCd>motionDodge||s.returnCd>motionReturn);
+ function syncHeroMotion(s:FlState,now:number,snap=false,sampleMobs=false){
+  const snapAll=snap||reduceMotion.matches||paused||!!panel||s.deaths!==motionDeaths||s.returnCd>motionReturn;
+  heroMotion.sync(s.hero,now,snapAll||s.dodgeCd>motionDodge);
+  if(sampleMobs&&!snapAll)mobMotion.sample(now);else mobMotion.sync(flAvailableMobs(s),now,snapAll);
   motionDeaths=s.deaths;motionDodge=s.dodgeCd;motionReturn=s.returnCd;
  }
  function render(snapMotion=false){if(!state||!active)return;const stage=el('flStage').getBoundingClientRect(),rr=root.getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,rr.bottom-stage.bottom)+'px');const s=state,{w,h}=fit(canvas);lastMotionPaint=performance.now();syncHeroMotion(s,lastMotionPaint,snapMotion);renderWorld(ctx,w,h,s);paintCombatFx(lastMotionPaint);const mi=fit(mini,1);renderWorld(mctx,mi.w,mi.h,s,true,true);
@@ -356,8 +359,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   if(toastTime&&performance.now()>toastTime){el('flToast').textContent='';toastTime=0;}
  }
  function frame(now:number){if(!active)return;if(!tickTime)tickTime=now;const n=Math.min(3,Math.floor((now-tickTime)/TICK));if(n){tickTime+=n*TICK;for(let i=0;i<n;i++)advance();render(n>1);}
-  else if(state&&heroMotion.needsFrame&&now-lastMotionPaint>=1000/30){
-   lastMotionPaint=now;syncHeroMotion(state,now);renderWorld(ctx,canvas.width,canvas.height,state);paintCombatFx(now);
+  else if(state&&(heroMotion.needsFrame||mobMotion.needsFrame(view.x,view.y,view.w/view.scale,view.h/view.scaleY))&&now-lastMotionPaint>=1000/30){
+   lastMotionPaint=now;syncHeroMotion(state,now,false,true);renderWorld(ctx,canvas.width,canvas.height,state);paintCombatFx(now);
   }else if(!reduceMotion.matches&&(combatFx.hits.length||fxPainted)&&now-lastFxPaint>=1000/30)paintCombatFx(now);
   loop=requestAnimationFrame(frame);}
  function openPanel(kind:Panel){if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;updatePanelAccessibility();if(!kind)return;uiKey='';renderPanel();}
@@ -449,9 +452,9 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  if((e.key==='Enter'||e.key===' ')&&e.target instanceof HTMLButtonElement&&root.contains(e.target))return;
  if(panel||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(dirKeys[key]){e.preventDefault();e.stopImmediatePropagation();keys.add(key);const d=manualAxis();stepDir(d.x,d.y);render();}else if([' ','q','e','f','r'].includes(key)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(key===' ')dodge();if(key==='q')attack();if(key==='e')el<HTMLButtonElement>('flInteract').click();if(key==='f')hold();if(key==='r')el<HTMLButtonElement>('flAbility').click();}},true);
  document.addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key);},true);window.addEventListener('blur',clearMovement);
- function close(){if(!active)return;save();active=false;clearMovement();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;home.inert=false;home.hidden=false;button.focus();}
+ function close(){if(!active)return;save();active=false;clearMovement();mobMotion.clear();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;home.inert=false;home.hidden=false;button.focus();}
  click('flBack',close);
- button.onclick=()=>{if(active)return;state=load();shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);};
+ button.onclick=()=>{if(active)return;state=load();shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);mobMotion.clear();motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);};
  window.addEventListener('pagehide',()=>{if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
 }
