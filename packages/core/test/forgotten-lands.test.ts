@@ -14,7 +14,7 @@ function fight(s:FlState,id:string){
  }expect(m.hp).toBe(0);
 }
 it('seven exact regions configured, three implemented, and all ten stats present',()=>{
- const s=newForgottenLands();expect(FL_REGIONS).toHaveLength(7);expect(FL_REGIONS.filter(r=>r.ready).map(r=>r.id)).toEqual(['green','deadforest','crystal','marsh']);expect(FL_STATS).toHaveProperty('lifesteal');expect(Object.keys(s.stats)).toHaveLength(10);
+ const s=newForgottenLands();expect(FL_REGIONS).toHaveLength(7);expect(FL_REGIONS.filter(r=>r.ready).map(r=>r.id)).toEqual(['green','deadforest','crystal','marsh','winter']);expect(FL_STATS).toHaveProperty('lifesteal');expect(Object.keys(s.stats)).toHaveLength(10);
  expect(flSpendSoul({...s,souls:100},'lifesteal')).toBe(false);expect(s.slots).toHaveLength(5);expect(flEquip(s,1,'sword')).toBe(false);expect(flPath(s,FL_HOME,{x:3,y:3})).toEqual([]);expect(flWalkable({x:44,y:29},s)).toBe(false);
 });
 it('real progression, renewable mobs/resources, permanent stats, all quests, weapon unlock and defense',()=>{
