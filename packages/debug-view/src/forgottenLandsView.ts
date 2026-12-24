@@ -1,3 +1,4 @@
+import {paintGreenMeadow} from './forgottenGreenMeadow';
 import {greenContactShadowPlan,makeGreenContactShadowStamp,paintGreenContactShadows,type GreenContactShadow} from './forgottenGreenContactShadow';
 import {GreenWaterClock,paintGreenWaterSurface} from './forgottenGreenWaterMotion';
 import {paintGreenShoreline} from './forgottenGreenShoreline';
@@ -287,6 +288,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    else if(t==='road'){g.fillStyle=k%2?'#655c4040':'#e1c39760';g.beginPath();g.ellipse(px,py,1.8,1,0,0,7);g.fill();}
    else if(t==='water'){g.strokeStyle='#d0f3ee36';g.lineWidth=1;g.beginPath();g.moveTo(px,py);g.quadraticCurveTo(px+4,py-1,px+9,py);g.stroke();}
   }}
+  paintGreenMeadow(g,n);
   paintGreenShoreline(g,n);
   ground=cv;return cv;
  }
