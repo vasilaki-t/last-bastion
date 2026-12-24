@@ -1,0 +1,248 @@
+--- a/packages/content/src/campaignV4.ts
++++ b/packages/content/src/campaignV4.ts
+@@ -92,3 +92,12 @@
+  const p=Math.max(0,Math.min(1,(localWave/Math.max(1,waves)-.30)/.70))*length;
+  return {enemyHp:base.enemyHp+(peak[0]-base.enemyHp)*p,enemyDmg:base.enemyDmg+(peak[1]-base.enemyDmg)*p};
+ }
++
++// V5 is a new fixed SOLO curve only; V4 and its historical scores stay unchanged.
++export const CAMPAIGN_V5_PEAK:Record<string,readonly [number,number]>={easy:[2.65,1.95],normal:[3.35,2.55],hard:[4.0,3.12],hell:[5.3,4.0]};
++export function campaignV5Pressure(base:DifficultyDef,id:string,localWave:number,waves:number):{enemyHp:number;enemyDmg:number}{
++ const peak=CAMPAIGN_V5_PEAK[id];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
++ const length=Math.max(0,Math.min(1,(waves-10)/40));
++ const p=Math.max(0,Math.min(1,(localWave/Math.max(1,waves)-.30)/.70))*length;
++ return {enemyHp:base.enemyHp+(peak[0]-base.enemyHp)*p,enemyDmg:base.enemyDmg+(peak[1]-base.enemyDmg)*p};
++}
+--- a/packages/content/src/index.ts
++++ b/packages/content/src/index.ts
+@@ -22,7 +22,7 @@
+ import { campaignDifficulty } from './balance';
+ import { tunedExpeditionHeroes,tunedExpeditionHeroesV2,tunedExpeditionHeroesV3,tunedExpeditionHeroesV4, tunedExpeditionHeroesV5,tunedExpeditionHeroesV6, tunedExpeditionHeroesV7,tunedExpeditionHeroesV8,tunedLeraKit,tunedFrostKit,tunedAssassinKit,tunedArcherKit } from './expeditionTuning';
+ import {campaignV4Heroes} from './campaignV4';
+-export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure} from './campaignV4';
++export {CAMPAIGN_V4_HERO_IDS,CAMPAIGN_V4_PEAK,campaignV4Pressure,CAMPAIGN_V5_PEAK,campaignV5Pressure} from './campaignV4';
+ import {tunedCampaignHeroes} from './campaignHeroTuning';
+ export {CAMPAIGN_TUNED_IDS} from './campaignHeroTuning';
+ export { DIFFICULTY_IDS, WIN_TARGET, newDifficultyId, expeditionDifficulty } from './balance';
+--- a/packages/core/src/game.ts
++++ b/packages/core/src/game.ts
+@@ -1,7 +1,7 @@
+ // Deterministic game simulation (spec 04 §4). Fixed tick, seeded RNG, driven only by commands.
+ // Stage 1 scope: map and roads, waves, enemies, Bastion, hero with auto-attack, damage/armor/crit,
+ // deaths, gold and XP, respawn, win/loss. Abilities, items and shops come in stage 2.
+-import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,CRYSTAL_WARDEN_IDS,crystalWardenRoster,crystalWardenReplacement,crystalWardenPressure,crystalWardenBossScale,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionHeroesV6, expeditionHeroesV7, expeditionHeroesV8, expeditionHeroesLera, expeditionHeroesFrost, expeditionHeroesAssassin, expeditionHeroesArcherHard, expeditionHeroesArcherHell, crystalHeroPressure, sairaSoloPressure,leraSoloPressure, alchemistSoloPressure, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, heroBalanceSoloFactor, regionalV25Factor, regionalV27Factor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
++import { content as defaultContent, chapters, maps, farm, BOSS_VARIANT_IDS,CRYSTAL_WARDEN_IDS,crystalWardenRoster,crystalWardenReplacement,crystalWardenPressure,crystalWardenBossScale,HUNT_BOSS_IDS,huntBossRoster,huntReplacement, pickBossVariant, expeditionDifficulty, expeditionHeroes, expeditionHeroesV2, expeditionHeroesV3, expeditionHeroesV4, expeditionHeroesV5, expeditionHeroesV6, expeditionHeroesV7, expeditionHeroesV8, expeditionHeroesLera, expeditionHeroesFrost, expeditionHeroesAssassin, expeditionHeroesArcherHard, expeditionHeroesArcherHell, crystalHeroPressure, sairaSoloPressure,leraSoloPressure, alchemistSoloPressure, expeditionCurvePressure, hellSoloFactor, regionalSoloFactor, heroBalanceSoloFactor, regionalV25Factor, regionalV27Factor, regionalHellCurve, expeditionGroupPressure, EXPEDITION_FINAL_STAGES, EXPEDITION_FINAL_BASTION_DAMAGE, campaignHeroes, campaignHeroesV4, campaignV4Pressure,campaignV5Pressure, newDifficultyId, type ChapterDef, type Ability, type Content, type EffectDef, type EnemyDef, type LevelValue } from '@lb/content';
+ import * as E from '@lb/economy';
+ import { BOOTS,addXp, heroStats, learn, newHero, pickTalent, pointToStat, talentAbilityMods, type HeroState, type Stats } from './progression';
+ import type { StatKey, ItemDef } from '@lb/content';
+@@ -446,9 +446,10 @@
+   readonly expeditionHeroTuning: boolean;
+   readonly campaignHeroTuning: boolean;
+   readonly campaignDifficultyRevision:boolean;
++  readonly campaignSoloV5:boolean;
+   readonly academy: boolean;
+   readonly titanPractice:boolean;
+-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
++  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; campaignSoloV5?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
+     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
+     if(this.expedition?.alchemistCurve===1&&heroClass!=='alchemist')delete this.expedition.alchemistCurve;
+     if(this.expedition?.leraKit===1&&heroClass!=='lera')delete this.expedition.leraKit;
+@@ -462,6 +463,7 @@
+     this.campaignHeroTuning=!this.expedition&&!this.legacyBalance&&!opts.endless&&!opts.storyMap
+       &&(opts.waves??c.economy.waveCount)>=10&&opts.campaignHeroTuning!==false&&c.heroes===defaultContent.heroes;
+     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
++    this.campaignSoloV5=this.campaignDifficultyRevision&&opts.campaignSoloV5===true&&!opts.coop?.length&&!opts.adaptive&&!this.academy;
+     if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.archerKit===1?(opts.difficulty==='hell'?expeditionHeroesArcherHell:expeditionHeroesArcherHard):this.expedition?.assassinKit===1?expeditionHeroesAssassin:this.expedition?.frostKit===1?expeditionHeroesFrost:this.expedition?.leraKit===1?expeditionHeroesLera:(this.expedition?.heroBalance===4||this.expedition?.heroBalance===5)?expeditionHeroesV8:(this.expedition?.heroBalance===2||this.expedition?.heroBalance===3)?expeditionHeroesV7:this.expedition?.heroBalance===1?expeditionHeroesV6:this.expedition?.soloBalance===2?expeditionHeroesV5:this.expedition?.soloBalance===1?expeditionHeroesV4:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
+     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
+     if(this.expedition?.bossHunt===1||this.titanPractice)c={...c,enemies:{...c.enemies,...huntBossRoster(c.enemies)}};
+@@ -480,7 +482,7 @@
+     this.difficultyId = Object.hasOwn(ds, requested) ? requested : 'normal';
+     const base=(ds as Content['difficulty'])[this.difficultyId];
+     if(this.campaignDifficultyRevision){
+-      const pressure=()=>campaignV4Pressure(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
++      const pressure=()=>(this.campaignSoloV5?campaignV5Pressure:campaignV4Pressure)(base,this.difficultyId,this.wave-this.chapter.waveOffset,this.lastWave-this.chapter.waveOffset);
+       this.diff={...base,get enemyHp(){return pressure().enemyHp;},get enemyDmg(){return pressure().enemyDmg;}};
+     }else if(this.expedition?.curve===1&&!this.legacyBalance){
+       const groupSize=opts.coop?.length??1;
+@@ -934,6 +936,7 @@
+     if(this.raidSupport){mix(20122026);for(let id=0;id<this.w.n;id++)if(this.raidBoss(id)){const e=this.ext[id];mix(id);put(e?.raidHealUsed??0);mix(e?.raidAuraTick??0);put(e?.raidAuraUsed??0);}}
+     if(this.expedition?.curve===1){mix(22122026);for(const row of this.finalBossRoster){mix(row.id);mix(row.gen);mix(row.awakened??0);}}
+     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
++    if(this.campaignSoloV5)mix(50261224);
+     mix(this.wave); mix(this.tick); put(this.adapt);
+     return (h >>> 0).toString(16);
+   }
+--- a/packages/debug-view/src/save.ts
++++ b/packages/debug-view/src/save.ts
+@@ -8,7 +8,7 @@
+ 
+ const KEY = 'lb_run_v1', EXP_KEY = 'lb_expedition_run_v1', CHALLENGE_KEY='lb_friend_challenge_run_v1';
+ const saveKey=(expedition:boolean,challenge=false)=>challenge?CHALLENGE_KEY:expedition?EXP_KEY:KEY;
+-export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean }
++export interface SaveMeta { seed: number; hero: string; difficulty: string; endless: boolean; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; campaignSoloV5?:boolean }
+ interface SaveData extends SaveMeta { campaignTerrainThroughTick?: number; campaignHealingThroughTick?: number; campaignPacingThroughTick?: number; campaignBroodThroughTick?:number; expeditionHeroTuning?: boolean; farmThroughTick?: number; mobilityThroughTick?: number; itemTradeThroughTick?: number; soloGuardThroughTick?: number; classicThroughTick?: number; previousThroughTick?: number; legacyThroughTick?: number; v: 1; build: number; tick: number; wave: number; level: number; savedAt: number; cmds: [number, Command][] }
+ 
+ // Old campaigns keep their own rules (including item selection and RNG), so a replay
+@@ -82,7 +82,7 @@
+   const s = store(); if (!game || !meta || (game.tick === savedTick && cmds.length===savedCommandCount && game.state === 'playing')) return;
+   const realm=!!meta.expedition, key=saveKey(realm,!!meta.expedition?.friendChallenge);
+   if (game.state !== 'playing') { s.removeItem(key); if(!realm)pushCloud(null, true); return; }
+-  const d: SaveData = { v: 1, build: BUILD, ...meta, expeditionHeroTuning:game.expeditionHeroTuning,campaignHeroTuning:game.campaignHeroTuning,campaignDifficultyRevision:game.campaignDifficultyRevision, campaignTerrainThroughTick: game.campaignTerrainThroughTick, campaignHealingThroughTick:game.campaignHealingThroughTick, campaignPacingThroughTick:game.campaignPacingThroughTick, campaignBroodThroughTick:game.campaignBroodThroughTick, farmThroughTick:game.farmThroughTick, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
++  const d: SaveData = { v: 1, build: BUILD, ...meta, expeditionHeroTuning:game.expeditionHeroTuning,campaignHeroTuning:game.campaignHeroTuning,campaignDifficultyRevision:game.campaignDifficultyRevision,campaignSoloV5:game.campaignSoloV5, campaignTerrainThroughTick: game.campaignTerrainThroughTick, campaignHealingThroughTick:game.campaignHealingThroughTick, campaignPacingThroughTick:game.campaignPacingThroughTick, campaignBroodThroughTick:game.campaignBroodThroughTick, farmThroughTick:game.farmThroughTick, mobilityThroughTick: game.mobilityThroughTick, itemTradeThroughTick: game.itemTradeThroughTick, soloGuardThroughTick: game.soloGuardThroughTick, classicThroughTick: game.classicThroughTick, previousThroughTick: game.previousThroughTick, legacyThroughTick: game.legacyThroughTick, tick: game.tick, wave: game.wave, level: game.hero.level, savedAt: Date.now(), cmds };
+   const json = JSON.stringify(d);
+   try { s.setItem(key, json); savedTick = game.tick;savedCommandCount=cmds.length; } catch { /* quota or blocked: keep playing */ }
+   if (!realm && (game!==cloudGame||game.tick!==cloudTick||cmds.length!==cloudCommandCount)) pushCloud(json, force);
+@@ -98,7 +98,7 @@
+   const d = savedRun(realm,challenge); if (!d || !d.compatible) return null;
+   const legacyBalance=d.legacyBalance===true;
+   const currentTerrain=isCurrentRosterBuild(d.build,d.hero) || d.build===PRE_DODGE || d.build===PRE_HERO_TUNING;
+-  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true,campaignDifficultyRevision:d.campaignDifficultyRevision===true, expeditionHeroTuning:(isCurrentRosterBuild(d.build,d.hero) || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
++  const g = new Game(d.seed, d.hero, legacyBalance?legacyContent:undefined, { legacyBalance, campaignHeroTuning:d.campaignHeroTuning===true,campaignDifficultyRevision:d.campaignDifficultyRevision===true,campaignSoloV5:d.campaignSoloV5===true, expeditionHeroTuning:(isCurrentRosterBuild(d.build,d.hero) || d.build===PRE_DODGE) && d.expeditionHeroTuning!==false, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, mobilityThroughTick: currentTerrain || d.build === PRE_BALANCE ? d.mobilityThroughTick ?? -1 : d.tick });
+   // Saves written before campaign terrain routing must reproduce their historical direct orders.
+   g.campaignTerrainThroughTick=d.campaignTerrainThroughTick??d.tick;
+   g.campaignHealingThroughTick=d.campaignHealingThroughTick??d.tick;
+@@ -122,6 +122,6 @@
+     await new Promise(r => setTimeout(r, 0));
+   }
+   while (i < d.cmds.length) g.push(d.cmds[i++][1]); // commands issued after the last step
+-  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision }, d.cmds.slice());
++  track(g, { seed: d.seed, hero: d.hero, difficulty: d.difficulty, endless: d.endless, chapter: d.chapter, carry: d.carry, adaptive: d.adaptive, waves: d.waves, expedition:d.expedition, legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,campaignSoloV5:g.campaignSoloV5 }, d.cmds.slice());
+   return g;
+ }
+--- a/packages/debug-view/src/history.ts
++++ b/packages/debug-view/src/history.ts
+@@ -13,7 +13,7 @@
+ export type RunGear={style:EquipmentStyle;items:{id:string;level:number;rank:number}[]};
+ export type RunEntry = { id: string; hero: string; difficulty: string; mode: Mode; chapter: number; wave: number; level: number; kills: number; won: boolean; at: number; seconds: number; protected?:number; partySize?:2|3|4; contract?:{id:ContractId;tier:ContractTier;completed:boolean};review?:RunReview;skillUsage?:SkillUsageReview;gear?:RunGear };
+ type Query = Pick<RunEntry, 'difficulty' | 'mode' | 'chapter' | 'partySize'>;
+-export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false) => legacy ? id : (curve?'v4-':tuned?'v3-':'v2-')+id;
++export const balanceRankId = (id:string, legacy:boolean,tuned=false,curve=false,soloV5=false) => legacy ? id : (curve&&soloV5?'v5-':curve?'v4-':tuned?'v3-':'v2-')+id;
+ export const expeditionBalanceRankId=(id:string,curve=false,support=false,roles=false,gear=false,aim=false,party=false,bond=false,groupCurve=false,soloBalance=false,scrollBelt=false,soloV2=false,hellCurve=false,frontier=false,field=false,regional=false,hellV19=false,hunt=false,heroBalance=false,manaBelt=false,manaBeltLimited=false,heroV7=false,regionV25=false,heroV8=false,hardV27=false)=>(hardV27&&id==='hard'&&heroV8&&regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp27-':heroV8&&regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp26-':regionV25&&heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp25-':heroV7&&manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp24-':manaBeltLimited&&manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp23-':manaBelt&&heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp22-':heroBalance&&(regional||hellV19)&&!hunt&&!frontier&&!party?'exp21-':hunt&&(regional||hellV19)&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp20-':hellV19&&id==='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp19-':regional&&id!=='hell'&&soloV2&&scrollBelt&&soloBalance&&!frontier&&!party?'exp18-':field&&frontier&&soloV2&&scrollBelt&&soloBalance?'exp17-':frontier&&soloV2&&scrollBelt&&soloBalance?'exp16-':id==='hell'&&soloV2&&scrollBelt&&soloBalance&&hellCurve?'exp15-':soloV2&&scrollBelt&&soloBalance?'exp14-':scrollBelt&&soloBalance?'exp12-':scrollBelt&&groupCurve?'exp13-':soloBalance?'exp11-':groupCurve?'exp10-':bond?'exp9-':party?'exp8-':aim?'exp7-':gear?'exp6-':roles?'exp5-':support?'exp4-':curve?'exp3-':'exp2-')+id;
+ export function rankDifficultyName(key:string):string {
+   if(/^exp33-(hard|hell)$/.test(key))return content.difficulty[key.slice(6)].name+' (Лучница v33)';
+@@ -48,6 +48,7 @@
+   if(key.startsWith('exp4-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (походы v4)':'';
+   if(key.startsWith('exp3-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (походы v3)':'';
+   if(key.startsWith('exp2-'))return Object.hasOwn(content.difficulty,key.slice(5))?content.difficulty[key.slice(5)].name+' (походы v2)':'';
++  if (key.startsWith('v5-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name+' (v5)' : '';
+   if (key.startsWith('v4-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name+' (v4)' : '';
+   if (key.startsWith('v3-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name+' (v3)' : '';
+   if (key.startsWith('v2-')) return Object.hasOwn(content.difficulty,key.slice(3)) ? content.difficulty[key.slice(3)].name+' (v2)' : '';
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -294,12 +294,12 @@
+   if((savedRun()||(!endless&&nextRun()))&&!confirm(F('Начать новую игру? Текущий незавершённый бой будет заменён.'+(!endless?' Контрольная точка кампании тоже заменится.':' Сохранённая глава кампании останется.'),'Start a new game? The unfinished battle will be replaced.'+(!endless?' The campaign checkpoint will also be replaced.':' The campaign checkpoint will stay.'))))return;
+   unlockAudio();
+   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+-  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn() });
++  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignSoloV5:true });
+   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
+   if(game)beginTutorial(game);
+ });
+ function startRun(meta: SaveMeta,initial:Command[] = []) {
+-  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning,campaignDifficultyRevision:meta.campaignDifficultyRevision??true, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
++  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning,campaignDifficultyRevision:meta.campaignDifficultyRevision??true,campaignSoloV5:meta.campaignSoloV5===true, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
+   track(game, meta);for(const cmd of initial)game.push(cmd);
+   const cp=chapterEntry(game,meta);if(cp){rememberChapter(cp);if(!$('chapterStorageWarning').hidden)tip(F('Сохранение недоступно: не закрывайте вкладку.','Saving is unavailable: keep this tab open.'),7);}
+   persist(true); // make a new chapter resumable before the first tick
+@@ -314,7 +314,7 @@
+   if (net) { doCoopNext(); return; }
+   const g = game, diff = g.difficultyId;
+   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
+-  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
++  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,campaignSoloV5:g.campaignSoloV5, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
+ };
+ const modeNames:Record<Mode,string>={solo:'Кампания',endless:'Бесконечный',coop:'Кооператив','coop-endless':'Кооп: бесконечный',arena:'Арена',expedition:'Поход','expedition-coop':'Поход с друзьями'};
+ function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
+@@ -1118,7 +1118,7 @@
+       }
+       persist(true); // keep the entry checkpoint even when the finished command log is cleared
+       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
+-      const diffId = g.difficultyId, rankDiff=g.expedition?.archerKit===1?'exp33-'+diffId:g.expedition?.assassinKit===1?'exp32-'+diffId:g.expedition?.frostKit===1?'exp31-'+diffId:g.expedition?.leraKit===1?'exp30-'+diffId:g.expedition?.crystalWardens===1?'exp29-'+diffId:g.expedition?.alchemistCurve===1?'exp28-'+diffId:g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,(g.expedition.heroBalance===2||g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===4||g.expedition.heroBalance===5),g.expedition.heroBalance===5):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
++      const diffId = g.difficultyId, rankDiff=g.expedition?.archerKit===1?'exp33-'+diffId:g.expedition?.assassinKit===1?'exp32-'+diffId:g.expedition?.frostKit===1?'exp31-'+diffId:g.expedition?.leraKit===1?'exp30-'+diffId:g.expedition?.crystalWardens===1?'exp29-'+diffId:g.expedition?.alchemistCurve===1?'exp28-'+diffId:g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,(g.expedition.heroBalance===2||g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===4||g.expedition.heroBalance===5),g.expedition.heroBalance===5):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision,g.campaignSoloV5);
+       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
+       const completedContract=g.expeditionContract();
+       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),review:runReviewForHistory(g.battleReview(),e.wave),skillUsage:skillUsageForHistory(g.skillUsage(me)),gear:runGearForHistory(g),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...((g.groupCurve||net&&!g.expedition)?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
+--- a/packages/debug-view/src/campaignCheckpoint.ts
++++ b/packages/debug-view/src/campaignCheckpoint.ts
+@@ -5,7 +5,7 @@
+ import { legacyContent, type SaveMeta } from './save';
+ 
+ export const CAMPAIGN_CHECKPOINT_KEY='lb_next_v1'; // preserve the existing next-chapter card
+-export type ChapterCheckpoint={hero:string;difficulty:string;chapter:number;level:number;carry?:Carry[];adaptive?:boolean;waves?:number;legacyBalance:boolean;campaignHeroTuning?:boolean;campaignDifficultyRevision?:boolean;phase:'ready'|'retry';at:number};
++export type ChapterCheckpoint={hero:string;difficulty:string;chapter:number;level:number;carry?:Carry[];adaptive?:boolean;waves?:number;legacyBalance:boolean;campaignHeroTuning?:boolean;campaignDifficultyRevision?:boolean;campaignSoloV5?:boolean;phase:'ready'|'retry';at:number};
+ type StorageLike=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
+ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+ const validInt=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isInteger(v)&&v>=min&&v<=max;
+@@ -38,6 +38,7 @@
+     if(v.campaignHeroTuning!==undefined&&typeof v.campaignHeroTuning!=='boolean')return null;
+     if(v.campaignDifficultyRevision!==undefined&&typeof v.campaignDifficultyRevision!=='boolean')return null;
+     if(v.campaignDifficultyRevision===true&&(v.campaignHeroTuning!==true||legacy))return null;
++    if(v.campaignSoloV5!==undefined&&typeof v.campaignSoloV5!=='boolean'||v.campaignSoloV5===true&&(v.campaignDifficultyRevision!==true||v.adaptive===true))return null;
+     if(v.phase!==undefined&&v.phase!=='ready'&&v.phase!=='retry')return null;
+     return {...v,legacyBalance:legacy,phase:v.phase??'ready',at:finite(v.at)?v.at:0} as ChapterCheckpoint;
+   }catch{return null;}
+@@ -50,12 +51,12 @@
+ export function chapterEntry(g:Game,meta:SaveMeta):ChapterCheckpoint|null{
+   if(g.expedition||g.endless||g.playerCount!==1)return null;
+   const value={hero:g.heroClassOf(0),difficulty:g.difficultyId,chapter:g.chapter.id,level:meta.carry?.[0]?.hero.level??1,
+-    carry:meta.carry,legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'retry',at:Date.now()};
++    carry:meta.carry,legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,campaignSoloV5:g.campaignSoloV5,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'retry',at:Date.now()};
+   return parseChapterCheckpoint(JSON.stringify(value));
+ }
+ export function chapterMatches(cp:ChapterCheckpoint,g:Game):boolean{
+   return !g.expedition&&!g.endless&&g.playerCount===1&&cp.hero===g.heroClassOf(0)&&cp.chapter===g.chapter.id
+-    &&cp.difficulty===g.difficultyId&&cp.legacyBalance===g.legacyBalance&&(cp.campaignHeroTuning===true)===g.campaignHeroTuning&&(cp.campaignDifficultyRevision===true)===g.campaignDifficultyRevision
++    &&cp.difficulty===g.difficultyId&&cp.legacyBalance===g.legacyBalance&&(cp.campaignHeroTuning===true)===g.campaignHeroTuning&&(cp.campaignDifficultyRevision===true)===g.campaignDifficultyRevision&&(cp.campaignSoloV5===true)===g.campaignSoloV5
+     &&(cp.waves===undefined||cp.waves===g.lastWave-g.chapter.waveOffset)
+     &&(cp.adaptive===undefined||cp.adaptive===g.adaptive);
+ }
+@@ -63,9 +64,9 @@
+   if(g.state!=='won'||g.endless||g.expedition||g.playerCount!==1||!chapters.some(ch=>ch.id===g.chapter.id+1))return null;
+   const carry=g.carryOut();
+   return {hero:g.heroClassOf(0),difficulty:g.difficultyId,chapter:g.chapter.id+1,level:carry[0].hero.level,carry,
+-    legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'ready',at:Date.now()};
++    legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,campaignSoloV5:g.campaignSoloV5,adaptive:g.adaptive,waves:g.lastWave-g.chapter.waveOffset,phase:'ready',at:Date.now()};
+ }
+ export function checkpointMeta(cp:ChapterCheckpoint,seed:number,defaultAdaptive=false,defaultWaves=50):SaveMeta{
+-  return {seed,hero:cp.hero,difficulty:cp.difficulty,chapter:cp.chapter,endless:false,legacyBalance:cp.legacyBalance,campaignHeroTuning:cp.campaignHeroTuning===true,campaignDifficultyRevision:cp.campaignDifficultyRevision===true,
++  return {seed,hero:cp.hero,difficulty:cp.difficulty,chapter:cp.chapter,endless:false,legacyBalance:cp.legacyBalance,campaignHeroTuning:cp.campaignHeroTuning===true,campaignDifficultyRevision:cp.campaignDifficultyRevision===true,campaignSoloV5:cp.campaignSoloV5===true,
+     carry:cp.carry?JSON.parse(JSON.stringify(cp.carry)) as Carry[]:undefined,adaptive:cp.adaptive??defaultAdaptive,waves:cp.waves??defaultWaves};
+ }
+--- /dev/null
++++ b/packages/core/test/campaign-v5-solo.test.ts
+@@ -0,0 +1,34 @@
++import {afterEach,expect,it} from 'vitest';
++import {content,campaignHeroesV4,CAMPAIGN_V4_PEAK,CAMPAIGN_V5_PEAK,campaignV4Pressure,campaignV5Pressure} from '@lb/content';
++import {Game} from '../src';
++import {clearSave,persist,resume,store,track} from '../../debug-view/src/save';
++import {chapterEntry,chapterMatches,checkpointMeta,parseChapterCheckpoint,nextChapterCheckpoint} from '../../debug-view/src/campaignCheckpoint';
++import {balanceRankId,rankDifficultyName,appendRun,localRanking,type RunEntry} from '../../debug-view/src/history';
++afterEach(()=>clearSave());
++const opts={campaignDifficultyRevision:true,waves:50};
++it('only new fixed solo revision receives calibrated peak; old co-op/adaptive/endless/expedition stay exactly unchanged',()=>{
++ for(const id of Object.keys(content.heroes))for(const difficulty of ['easy','normal','hard','hell']){
++  const old=new Game(7,id,undefined,{...opts,difficulty}),fresh=new Game(7,id,undefined,{...opts,difficulty,campaignSoloV5:true});
++  expect(fresh.campaignSoloV5).toBe(true);expect(fresh.hero.def).toBe(campaignHeroesV4[id]);
++  for(const wave of [0,1,15,16,30,50]){old.wave=fresh.wave=wave;expect(old.diff.enemyHp).toBeCloseTo(campaignV4Pressure(content.difficulty[difficulty],difficulty,wave,50).enemyHp);expect(fresh.diff.enemyHp).toBeCloseTo(campaignV5Pressure(content.difficulty[difficulty],difficulty,wave,50).enemyHp);expect(fresh.diff.enemyDmg).toBeLessThanOrEqual(old.diff.enemyDmg);if(wave<=15)expect(fresh.diff.enemyDmg).toBe(old.diff.enemyDmg);}
++  expect(old.diff.enemyHp).toBe(CAMPAIGN_V4_PEAK[difficulty][0]);expect(fresh.diff.enemyHp).toBe(CAMPAIGN_V5_PEAK[difficulty][0]);
++ }
++ for(const rest of [{coop:['warrior','mage']},{adaptive:true},{endless:true},{legacyBalance:true},{storyMap:content.map},{expedition:{id:'v5test000',bonus:[{str:0,agi:0,int:0}]}}]){
++  const a=new Game(9,'warrior',undefined,{...opts,...rest}),b=new Game(9,'warrior',undefined,{...opts,...rest,campaignSoloV5:true});expect(b.campaignSoloV5).toBe(false);
++  a.push({t:'callWave'});b.push({t:'callWave'});a.run(200);b.run(200);expect(a.stateHash()).toBe(b.stateHash());
++ }
++});
++it('old V4 absent flag replays exactly; V5 save/retry/next chapter and ranking remain distinct',async()=>{
++ for(const fresh of [false,true]){
++  const m={seed:33,hero:'mage',difficulty:'normal',endless:false,...opts,campaignHeroTuning:true,campaignSoloV5:fresh},g=new Game(m.seed,m.hero,undefined,m);
++  track(g,m);g.push({t:'learn',key:'Q'});g.push({t:'callWave'});g.run(400);persist(true);const raw=JSON.parse(store().getItem('lb_run_v1')!);
++  expect(raw.campaignSoloV5).toBe(fresh);if(!fresh){delete raw.campaignSoloV5;store().setItem('lb_run_v1',JSON.stringify(raw));}
++  const reconstructed=await resume(()=>{});expect(reconstructed?.campaignSoloV5).toBe(fresh);expect(reconstructed?.stateHash()).toBe(g.stateHash());
++  const cp=chapterEntry(g,m)!;expect(chapterMatches(cp,g)).toBe(true);expect(chapterMatches({...cp,campaignSoloV5:!fresh},g)).toBe(false);
++  const retry=checkpointMeta(parseChapterCheckpoint(JSON.stringify(cp))!,3);expect(retry.campaignSoloV5).toBe(fresh);
++  g.state='won';const next=nextChapterCheckpoint(g)!;expect(next.campaignSoloV5).toBe(fresh);expect(new Game(3,m.hero,undefined,checkpointMeta(next,3)).campaignSoloV5).toBe(fresh);
++  clearSave();
++ }
++ const v4=balanceRankId('normal',false,true,true),v5=balanceRankId('normal',false,true,true,true);expect(v4).toBe('v4-normal');expect(v5).toBe('v5-normal');expect(rankDifficultyName(v5)).toContain('v5');
++ const row:RunEntry={id:'old',hero:'mage',difficulty:v4,mode:'solo',chapter:1,wave:50,won:true,level:40,kills:100,at:1,seconds:100};const rows=appendRun([row],{...row,id:'new',difficulty:v5});expect(localRanking(rows,{mode:'solo',chapter:1,difficulty:v4}).map(r=>r.id)).toEqual(['old']);expect(localRanking(rows,{mode:'solo',chapter:1,difficulty:v5}).map(r=>r.id)).toEqual(['new']);
++});
