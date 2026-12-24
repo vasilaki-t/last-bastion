@@ -1,0 +1,33 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -2267,2 +2267,15 @@
+ });
++// A final-charge consumable removes its slot on the next simulation tick.
++ // Do not queue a second use against the old layout in that same local frame.
++let pendingInventoryUse:{game:Game;tick:number;firstShift:number;spent:Map<string,number>}|null=null;
++function useInventorySlot(slot:number,expected?:string,repeat=false){
++ const g=game,id=g?.hero.items[slot];if(!g||!id||expected!==undefined&&id!==expected)return;
++ const item=g.item(id);if(!item||repeat)return;
++ if(!net){
++  if(pendingInventoryUse?.game!==g||pendingInventoryUse.tick!==g.tick)pendingInventoryUse={game:g,tick:g.tick,firstShift:Infinity,spent:new Map()};
++  const p=pendingInventoryUse;if(p.firstShift<=slot)return;
++  if(item.consumable&&id!==RETURN_SCROLL){const spent=(p.spent.get(id)??0)+1;p.spent.set(id,spent);if(spent>=(g.hero.stacks[id]??0))p.firstShift=Math.min(p.firstShift,slot);}
++ }
++ sendCmd({t:'use',slot});
++}
+ type InventoryHold={id:number;slot:number;timer:number;game:Game;item:string;x:number;y:number};
+@@ -2295,3 +2308,3 @@
+   const slot = +s.dataset.i!;
+-  if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
++  if (e.pointerType === 'mouse') { useInventorySlot(slot,g.hero.items[slot]); return; }
+   const id = g.hero.items[slot];armInventoryHold(e,g,slot,id,g.item(id)?.active?F('Нажмите, чтобы применить','Tap to use'):'');
+@@ -2310,3 +2323,3 @@
+   cancelInventoryHold();
+-  if(inventoryHoldValid(hold,e.clientX,e.clientY))sendCmd(hold.slot<0?{t:'fromBackpack',slot:-1-hold.slot}:{t:'use',slot:hold.slot});
++  if(inventoryHoldValid(hold,e.clientX,e.clientY)){if(hold.slot<0)sendCmd({t:'fromBackpack',slot:-1-hold.slot});else useInventorySlot(hold.slot,hold.item);}
+ });
+@@ -2433,3 +2446,3 @@
+ addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) cancelInventoryHold(); });
+-addEventListener('keydown', e => { if (e.defaultPrevented||!game||game.state!=='playing'||combatModalOpen()||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[contenteditable="true"]')) return; const n = itemHotkeySlot(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
++addEventListener('keydown', e => { if (e.defaultPrevented||!game||game.state!=='playing'||combatModalOpen()||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[contenteditable="true"]')) return; const n = itemHotkeySlot(e.code); if(n>=0)useInventorySlot(n,game.hero.items[n],e.repeat); });
+ 
