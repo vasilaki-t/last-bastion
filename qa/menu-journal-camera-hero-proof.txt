@@ -1,0 +1,9 @@
+Exact baseline #250 da3ef6b637a2064c3c028aa4f08a29e2f46bdc1a.
+REPLACEMENT for agent/menu-journal-camera-249, not additive.
+Combined patch SHA 9dcb765adea55cc40e286b500b052e4beebc4678b62cb400f18f6493bbbf8129, candidate SHA7071af6a4a33e49f3a6a22d93caf082ce20f255e8684f5bc93f348dc223c9a68.
+Strict TS/build/root read-only apply-check PASS. Only main.ts/index.template.html/renderer3d.ts.
+Actual native hero320 RU: all24 portraits decode, each card inside bounds, exact primary class filters Strength7, Agility6, Int11, All24; all lb_* local storage bytes identical while filtering; Hero Journey campaign link clears filter, actual Saira chosen from Agility, launch resets default All; all four Saira battle icons and accessible names correct. Individual source also 393 EN PASS.
+Actual native journal393 EN: exp31/32/33 solo Expedition only, each controlled old row rankable; exact rule labels readable, real revisit selected Lera/normal under current rules, raw history unchanged. Separate prior #249 actual no-fixture Archer run saved exactly one exp33-hell defeat record.
+Actual native desktop1280 3D: span38, flag y44.8, hero45.94px, inverse error2.84e-14, +/- zoom and 2D->3D restore, farm route tap arrived at 28.72,17.43 near 30,18; no pageerrors.
+Actual local ephemeral TLS WSS classic320 guest and desktop host: real copy/full invite, pre-ready guard, rule37, reconnect lobby same peer, match wave1 common hash100, real network disconnect freezes tick127, same peer resumes common hash200, no desync. No public host/deployment or real invite.
+QA local menu-journal-camera-hero-250 logs and exact screenshots. Drivers durable previous branches agent/hero-chooser-250 qa/test-hero-chooser-native.py, agent/journal-ux-249 qa/test-journal-ux-native.py, agent/coop-entry-248 qa/test-coop-entry-wss-native.py and map agent native. Existing all24 stats, rules, profile records untouched.
