@@ -1,0 +1,3 @@
+Legacy36: actual old source and new source share identical tick100 hash
+Mixed old36/new37: no match starts after countdown; safe reject
+New37: both independent peers agree, tick100 hashes equal; separate group37 record (controlled finish event)
