@@ -1,0 +1,36 @@
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/classic-ui-integration-244/work
+
+ ✓ packages/core/test/classic-farm-caption.test.ts (1 test) 2ms
+ ✓ packages/core/test/classic-instance-upload.test.ts (1 test) 2ms
+ ✓ packages/core/test/classic-plaza-art.test.ts (2 tests) 74ms
+ ✓ packages/core/test/classic-shop-art.test.ts (1 test) 53ms
+ ✓ packages/core/test/classic-local-hero-paint.test.ts (1 test) 15ms
+
+ Test Files  5 passed (5)
+      Tests  6 passed (6)
+   Start at  08:03:36
+   Duration  1.31s (transform 1.08s, setup 0ms, collect 2.06s, tests 147ms, environment 1ms, prepare 399ms)
+
+
+=== baseline-320-3d.log
+{"tag": "baseline", "mode": "3d", "viewport": [320, 568], "snap": {"tick": 15, "hero": {"x": 8, "y": 6}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "plaza": 18, "farm": {"x": 30, "y": 18}, "lanes": [[[0, -76], [-10, -55], [8, -38], [0, -20], [0, -4]], [[76, 0], [55, 12], [38, -8], [20, 0], [4, 0]], [[0, 76], [10, 55], [-8, 38], [0, 20], [0, 4]], [[-76, 0], [-55, -12], [-38, 8], [-20, 0], [-4, 0]]], "renderer": true}, "errors": []}
+
+=== candidate-320-3d.log
+{"tag": "candidate", "mode": "3d", "viewport": [320, 568], "snap": {"tick": 17, "hero": {"x": 8, "y": 6}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "plaza": 18, "farm": {"x": 30, "y": 18}, "lanes": [[[0, -76], [-10, -55], [8, -38], [0, -20], [0, -4]], [[76, 0], [55, 12], [38, -8], [20, 0], [4, 0]], [[0, 76], [10, 55], [-8, 38], [0, 20], [0, 4]], [[-76, 0], [-55, -12], [-38, 8], [-20, 0], [-4, 0]]], "renderer": true}, "errors": []}
+
+=== candidate-1280-3d.log
+{"tag": "candidate", "mode": "3d", "viewport": [1280, 720], "snap": {"tick": 18, "hero": {"x": 8, "y": 6}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "plaza": 18, "farm": {"x": 30, "y": 18}, "lanes": [[[0, -76], [-10, -55], [8, -38], [0, -20], [0, -4]], [[76, 0], [55, 12], [38, -8], [20, 0], [4, 0]], [[0, 76], [10, 55], [-8, 38], [0, 20], [0, 4]], [[-76, 0], [-55, -12], [-38, 8], [-20, 0], [-4, 0]]], "renderer": true}, "errors": []}
+
+=== legend-final.log
+{"route": "crystal", "w": 320, "h": 568, "tag": "final", "boxes": {"#bigMapShade header": {"left": 0, "top": 0, "right": 320, "bottom": 84.46875, "w": 320, "h": 84.46875}, "#bigMapHint": {"left": 12, "top": 45.78125, "right": 183, "bottom": 75.46875, "w": 171, "h": 29.6875}, "#bigMapLegend": {"left": 12, "top": 88.46875, "right": 308, "bottom": 198.46875, "w": 296, "h": 110}, "#mm": {"left": 12, "top": 207, "right": 308, "bottom": 503, "w": 296, "h": 296}}, "errors": []}
+{"route": "sunken", "w": 320, "h": 568, "tag": "final", "boxes": {"#bigMapShade header": {"left": 0, "top": 0, "right": 320, "bottom": 84.46875, "w": 320, "h": 84.46875}, "#bigMapHint": {"left": 12, "top": 45.78125, "right": 183, "bottom": 75.46875, "w": 171, "h": 29.6875}, "#bigMapLegend": {"left": 12, "top": 88.46875, "right": 308, "bottom": 179.46875, "w": 296, "h": 91}, "#mm": {"left": 12, "top": 188, "right": 308, "bottom": 484, "w": 296, "h": 296}}, "errors": []}
+
+=== farm-final320.log
+{"initial": {"mode": "3d", "tick": 102, "hero": {"x": 29.914342880249023, "y": 18.035350799560547, "hp": 718.609619140625}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "farm": {"x": 30, "y": 18}, "entities": 7, "gl": "block", "overlay": true}, "two": {"mode": "2d", "tick": 102, "hero": {"x": 29.914342880249023, "y": 18.035350799560547, "hp": 718.609619140625}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "farm": {"x": 30, "y": 18}, "entities": 7, "gl": "none", "overlay": false}, "second": {"mode": "2d", "tick": 153, "hero": {"x": 29.914342880249023, "y": 18.035350799560547, "hp": 711.6238403320312}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "farm": {"x": 30, "y": 18}, "entities": 8, "gl": "none", "overlay": false}, "back": {"mode": "3d", "tick": 153, "hero": {"x": 29.914342880249023, "y": 18.035350799560547, "hp": 711.6238403320312}, "base": {"x": 0, "y": 0, "radius": 4, "attackRange": 9, "attackInterval": 1, "shopRadius": 2.5}, "farm": {"x": 30, "y": 18}, "entities": 8, "gl": "block", "overlay": true}}
+=== map-crystal-final.log
+{"route": "crystal", "w": 320, "mode": "2d", "cameraError": 0, "errors": [], "goPath": [{"x": 22.753349488378657, "y": -12.735857202826569}]}
+=== danger-final320.log
+{"mark": {"x": 33, "y": 18, "r": 7, "k": 0.2855825930600908}, "tip": {"text": "Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.", "visibility": "hidden", "opacity": "1"}, "dodge": "danger", "cleared": {"tick": 98, "dodge": "", "tip": {"text": "Нажми номер босса под полоской здоровья. Герой сам подойдёт и атакует. Из красной зоны выходи уворотом.", "visibility": "visible", "opacity": "1"}}, "errors": []}
+=== crowd-final320.log
+{"wave": 20, "hero": {"id": 1, "x": 38.00153732299805, "y": -7.761091709136963, "r": 0.699999988079071, "hp": 7298.69287109375, "max": 10000}, "count": 20, "errors": []}
