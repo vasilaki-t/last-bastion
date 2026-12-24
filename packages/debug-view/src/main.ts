@@ -54,6 +54,7 @@ import {RepairActivation} from './repairActivation';
 import {gearSupplySnapshot,gearSupplyMatches,gearSupplyScrollAvailable,packedGearOffer,packedGearMatches} from './gearSupplyReturn';
 import {restoreCombatFocus,inventoryTouchMatches,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
 import {BastionDamageWindow} from './bastionDamage';
+import {bastionHpQuote} from './bastionHpQuote';
 declare const __BUILD__: string;
 // Browser game entry point; WebGL with an illustrated tactical fallback.
 import { ui } from './uiIcons';
@@ -1900,7 +1901,7 @@ function draw() {
 const SHOP_NAME: Record<string, string> = { xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Таверна магов', bastion: 'Бастион' };
 const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' } as const;
 const TOWER_NAME: Record<TowerKind, [string, string]> = { arrow: ['Стрелковая башня', 'быстрые выстрелы'], fire: ['Огненная башня', 'поджигает врагов'], ice: ['Ледяная башня', 'замедляет врагов'], poison: ['Ядовитая башня', 'отравляет надолго'] };
-const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
+const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
 let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
 // At high speed income and cooldown updates rebuild shop rows frequently. Keep the
 // actual pressed action stable through the native click, while simulation continues.
@@ -2178,7 +2179,7 @@ function renderShop() {
     return '<section class="autoGearBox builderBox"><b>'+F('Автостроитель · Зодчий','Auto builder · Architect')+'</b><small>'+escapeHtml(detail)+'</small><div class="builderActions"><button data-act="autoBuilderToggle" aria-pressed="'+mine+'" '+(other||!canTrade&&!mine?'disabled':'')+'>'+(mine?F('Авто: вкл','Auto: on'):F('Авто: выкл','Auto: off'))+'</button>'+(plan?'<button data-act="builderNext" '+(!canTrade||bs.shortfall>0?'disabled':'')+'>'+F('Купить: ','Buy: ')+(plan.kind==='upgrade'?F('улучшение','upgrade'):t(TOWER_NAME[plan.kind][0]))+' · '+plan.cost+F(' з.',' g')+'</button>':'')+'</div><details><summary>'+F('Как работает','How it works')+'</summary><small>'+F('Резервирует цену следующей постройки и ремонт. На площади, с волны '+g.builderStartWave+' и '+g.builderMinimumGear+' предметов. В отряде один доброволец; завершив цель, освобождает резерв.','Reserves the next construction cost and repair. At the plaza, from wave '+g.builderStartWave+' with '+g.builderMinimumGear+' gear items. One party volunteer; releases reserve when done.')+'</small></details></section>';
   })():'';
   if (sh === 'bastion') rows = `<button class="repairToggle" data-act="repairToggle" aria-pressed="${g.autoRepair}" ${!canTrade && !g.autoRepair ? 'disabled' : ''}>Авторемонт: ${g.autoRepair ? 'вкл' : 'выкл'}<em>При ≤${Math.round(AUTO_REPAIR_THRESHOLD * 100)}% ОЗ купит +25% ОЗ за ${g.bastionPrice('repair')} з. Работает издалека, не чаще раза в ${AUTO_REPAIR_COOLDOWN} с.${g.campaignDifficultyRevision?' '+F(`Ремонтов в волне: ${g.repairsThisWave}. Каждый следующий дороже на 30% базовой цены (до ×10); новая волна сбрасывает надбавку.`,`Repairs this wave: ${g.repairsThisWave}. Each adds 30% of base cost (up to ×10); a new wave resets the surcharge.`):''}</em></button>` + towerPlan + btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}${guardHealth?.guards.length?'<br>'+guardHealth.guards.map(v=>F('Пост ','Post ')+(v.slot+1)+': '+v.percent+'%').join(' · '):''}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
-    + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId])+(g.expedition?.contract==='repairBudget'&&g.battleReview().repairCount===REPAIR_BUDGET?F(' · следующий ремонт сорвёт контракт',' · next repair fails contract'):'') : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
+    + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${u==='hp'?(()=>{const q=bastionHpQuote(g),pct=Number(q.percent.toFixed(2));return F(`Прочность +${q.amount} ОЗ (${pct}%)`,`Durability +${q.amount} HP (${pct}%)`);})():BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId])+(g.expedition?.contract==='repairBudget'&&g.battleReview().repairCount===REPAIR_BUDGET?F(' · следующий ремонт сорвёт контракт',' · next repair fails contract'):'') : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
@@ -2730,7 +2731,7 @@ function renderLanePanel(force=false){
 }
 function openLanePanel(){const g=game;if(!laneAvailable(g))return;if(!mapExpanded)setBigMap(true);if(!mapExpanded)return;
  $('laneTitle').textContent=F('Линии обороны','Defense lanes');$('laneHint').textContent=F('Бой продолжается. Враги сгруппированы по реальным воротам. Следующая волна показывает возможные направления, а не прогноз состава.','Battle continues. Foes are grouped by their actual gates. The next wave shows eligible directions, not predicted unit counts.')+(g!.frontierWaveOrder()?F(' Янтарная линия — известный тактический отряд.',' Amber lane marks the fixed tactical formation.'):'');
- $('laneClose').setAttribute('aria-label',F('К карте','Back to map'));$('lanePanel').hidden=false;renderLanePanel(true);$('laneClose').focus({preventScroll:true});
+ $('laneClose').setAttribute('aria-label',F('К карте','Back to map'));$('lanePanel').hidden=false;renderLanePanel(true);const tray=$('lanePanel').querySelector<HTMLElement>('.laneCard');if(tray)tray.scrollTop=0;$('laneClose').focus({preventScroll:true});
 }
 $('bigMapLanes').onclick=openLanePanel;$('laneClose').onclick=()=>closeLanePanel();
 $('lanePanel').addEventListener('pointerdown',e=>e.stopPropagation());

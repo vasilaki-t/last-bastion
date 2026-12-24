@@ -104,3 +104,38 @@ it('projectile tooltips report real range and distinguish piercing from explosiv
   expect(g.cast(key,27,15)).toBe(true);g.run(45);expect(hits.has(first)).toBe(true);expect(hits.has(second)).toBe(pierce);
  }
 });
+
+it.each(['shaman','mirra'])('%s chain text matches actual falloff, hit cap and jump geometry across early/late ranks',hero=>{
+ for(const chapter of [1,5]) for(const late of [false,true]){
+  const g=new Game(8,hero,undefined,{chapter,waves:50,campaignSoloV6:true,campaignDifficultyRevision:true});
+  const a=g.ability('Q')!,e=a.effects!.find(e=>e.type==='chain')!,rank=late?a.maxLevel:1;
+  g.hero.level=late?60:1;g.hero.skills.Q=rank;g.hero.pointStats.int=late?70:0;
+  g.syncHero(true);g.mana=g.maxMana();g.nextWaveIn=1e6;
+  const n=Number(Array.isArray(e.count)?e.count[rank-1]:e.count!);
+  const amount=Number(e.amount==='damage'?a.damage![rank-1]:Array.isArray(e.amount)?e.amount[rank-1]:e.amount!);
+  const h=g.heroId;g.w.x[h]=-20;g.w.y[h]=0;g.w.dmg[h]=0;
+  // An actual chain can reach farther than the initial cast range, but
+  // independently checks each next enemy's distance from the last impact.
+  const ids=Array.from({length:n+1},(_,i)=>g.spawnEnemyAt('raider',-18+i*(e.radius!-0.5),0));
+  for(const id of ids){g.w.hp[id]=g.w.maxHp[id]=1e9;g.w.speed[id]=0;}g.refreshGrid();
+  const hits:{id:number;raw:number}[]=[],orig=g.damage.bind(g);
+  g.damage=(...args)=>{if(args[2]===h&&args[4]===true)hits.push({id:args[0],raw:args[1]});return orig(...args);};
+  const ru=describeAbility(a,rank),en=localizedAbility(a,rank);
+  expect(ru).toContain(`молния до ${n} целей: первый удар ${Math.round(amount)}, каждый следующий на 12% слабее`);
+  expect(ru).toContain(`дальность первой цели ${e.range} м, прыжка ${e.radius} м`);
+  expect(en).toContain('each subsequent hit is 12% weaker');expect(en).not.toMatch(/[А-Яа-яЁё]/);
+  expect(g.cast('Q')).toBe(true);
+  expect(hits.map(x=>x.id)).toEqual(ids.slice(0,n));
+  for(let i=0;i<n;i++)expect(hits[i].raw).toBeCloseTo(amount*g.stats.spellPower*Math.pow(.88,i),6);
+  expect(hits.at(-1)!.raw).toBeLessThan(hits[0].raw);
+ }
+});
+it('checks every actual tuned classic hero/rank in both early and late chapters',()=>{
+ for(const id of Object.keys(expeditionHeroesV8))for(const chapter of [1,5]){
+  const g=new Game(11,id,undefined,{chapter,waves:50,campaignSoloV6:true,campaignDifficultyRevision:true});
+  for(const a of g.hero.def.abilities) for(const rank of [1,a.maxLevel]){
+   expect(describeAbility(a,rank)).not.toMatch(/NaN|undefined/);
+   expect(localizedAbility(a,rank)).not.toMatch(/[А-Яа-яЁё]/);
+  }
+ }
+});

@@ -48,7 +48,7 @@ export function describeAbility(a: Ability, level: number): string {
         case 'invulnerable': parts.push(`${e.bastion ? 'герой и Бастион неуязвимы' : 'герой неуязвим'} ${num(v('duration'))} с`); break;
         case 'curse': parts.push(`проклятие: −${num(v('armor'))} брони на ${num(v('duration'))} с`); break;
         case 'buff': { const b: string[] = []; if (e.damageMult) b.push(`+${pct(v('damageMult'))} урона`); if (e.attackSpeed) b.push(`+${pct(v('attackSpeed'))} скорость атаки`); if (e.move) b.push(`+${pct(v('move'))} скорость`); if (e.armor) b.push(`+${num(v('armor'))} брони`); if (e.lifesteal) b.push(`вампиризм ${pct(v('lifesteal'))}`); if (e.splash) b.push(`атаки бьют по площади ${pct(v('splash'))} (r${num(e.splashRadius as number)})`); parts.push(`усиление на ${num(v('duration'))} с: ${b.join(', ')}`); break; }
-        case 'chain': parts.push(`молния по ${num(v('count'))} целям, урон ${num(v('amount'))}`); break;
+        case 'chain': parts.push(`молния до ${num(v('count'))} целей: первый удар ${num(v('amount'))}, каждый следующий на 12% слабее; дальность первой цели ${num(e.range as number ?? 10)} м, прыжка ${num(e.radius as number ?? 6)} м`); break;
       }
     }
   };
@@ -62,12 +62,12 @@ export function describeAbility(a: Ability, level: number): string {
 // numeric descriptions, avoiding mixed-language paragraphs in the skill book.
 export function localizedAbility(a:Ability,level:number):string{
  const raw=describeAbility(a,level);if(getLocale()==='ru')return raw;
- return t(raw.replace(/, дальность ([\d.]+) м/g,', range $1 m').replace(/, пронзает врагов/g,', pierces enemies').replace(/\/импульс/g,' per pulse').replace(/, движется за героем/g,', follows hero').replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
+ return t(raw.replace(/молния до ([\d.]+) целей: первый удар ([\d.]+), каждый следующий на 12% слабее; дальность первой цели ([\d.]+) м, прыжка ([\d.]+) м/g,'Lightning hits up to $1 targets: first hit $2, each subsequent hit is 12% weaker; first-target range $3 m, jump range $4 m').replace(/, дальность ([\d.]+) м/g,', range $1 m').replace(/, пронзает врагов/g,', pierces enemies').replace(/\/импульс/g,' per pulse').replace(/, движется за героем/g,', follows hero').replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
  .replace(/перетащите кнопку, чтобы выбрать точку до ([\d.]+) м; нажатие призывает дракончика рядом с Лерой/g,'Drag the button to choose a point up to $1 m away; tap to summon a drake near Lera'))
  .replace(/Перезарядка/g,'Cooldown').replace(/взрыв r/g,'blast r')
  .replace(/щит/g,'shield').replace(/рывок на/g,'dash').replace(/телепорт на/g,'teleport')
  .replace(/к урону атак/g,'attack damage').replace(/к урону/g,'damage').replace(/рикошет ×/g,'ricochet ×')
- .replace(/молния по ([\d.]+) целям/g,'lightning hits $1 targets')
+ 
  .replace(/регенерация маны/g,'mana regen').replace(/сила заклинаний/g,'spell power').replace(/speed движения/g,'movement speed')
  .replace(/ на ([\d.]+) sec/g,' for $1 sec');
 }
