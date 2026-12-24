@@ -1,13 +1,17 @@
 import {FROST_MOUNTAINS_MAP as map,type FrostMountainsGate,type FrostMountainsObjectId,type FrostMountainsSpecies} from '../../core/src/forgottenFrostMountainsMap';
 import type {FlPoint} from '../../core/src/forgottenLands';
-type Sprite={art:string;fallback:string;size:number;alpha?:number};
+type Sprite={art:string;fallback:string;size:number;alpha?:number;flip?:boolean};
 const sprite=(art:string,fallback:string,size:number,alpha?:number):Sprite=>({art,fallback,size,...(alpha===undefined?{}:{alpha})});
 export const FROST_MOB_ART:Record<FrostMountainsSpecies,Sprite>={frostWolf:sprite('frostWolf','wolf',1.55),iceBoar:sprite('iceBoar','boar',1.65),snowWisp:sprite('snowWisp','spirit',1.45),frostBandit:sprite('frostBandit','goblin',1.45),frostRare:sprite('frostRare','wolf',2.1),cavernWarden:sprite('cavernWarden','guardian',2.1),summitGuardian:sprite('summitGuardian','guardian',2.35),frostDragon:sprite('frostDragon','rootMonster',3.1)};
 const all:ReadonlySet<FrostMountainsGate>=new Set(['lowerPermit','highPermit','secret','boss']);
 export function frostRegionTileDecor(p:FlPoint,gates:ReadonlySet<FrostMountainsGate>){
  const terrain=map.terrain(p);return {trunk:map.trunk(p),bridge:map.bridgeLinks(p),locked:map.walkable(p,all)&&!map.walkable(p,gates),terrain};
 }
-export function frostTerrainSprite(p:FlPoint):Sprite|null{return map.trunk(p)?sprite('frostPine','tree',1.85):null;}
+/** Only vary art over actual trunk cells. Anchor/collision and map coordinates never change. */
+export function frostTerrainSprite(p:FlPoint):Sprite|null{
+ if(!map.trunk(p))return null;const variation=(Math.imul(p.x+31,73856093)^Math.imul(p.y+17,19349663))>>>0;
+ return {...sprite('frostPine','tree',1.64+(variation%7)*.07),flip:!!(variation&8)};
+}
 export const frostMapOnlySite=(id:FrostMountainsObjectId)=>['frost:lowerPass','frost:eastPass','frost:middlePass','frost:highPass','frost:summitPass','frost:riverBridge1','frost:riverBridge2'].includes(id);
 const obj:Record<string,Sprite>={bastion:sprite('snowWatch','bastion',3.2),npc:sprite('elder','elder',1.3),merchant:sprite('stall','stall',2.1),fountain:sprite('fountain','fountain',1.5),teleport:sprite('frostPortal','portal',1.6),ore:sprite('ore','ore',1.1),wood:sprite('frostPine','tree',.9),rescue:sprite('miner','miner',1.3),relic:sprite('ore','ore',1.1),gate:sprite('frostGate','arch',1.85),chest:sprite('chest','chest',1.2)};
 export function frostObjectSprite(id:FrostMountainsObjectId,gates:ReadonlySet<FrostMountainsGate>,depleted=false):Sprite|null{
