@@ -1,3 +1,4 @@
+import {classicFarmArt} from './classicFarmArt';
 import {RenderTiming} from './renderTiming';
 import {livingBastion,bastionFlag} from './classicSceneryMotion';
 // Low-poly 3D renderer (spec 01 §11, spec 04 §5): reads the core's world arrays and events each frame and
@@ -584,15 +585,17 @@ export class Renderer3D {
       }
       pool.count = np; lily.count = nl; pool.receiveShadow = true; G.add(pool, lily);
     }
-    // A golden field boundary and two rows of wheat mark the farm without blocking movement.
+    // Same authored farm radius and crop beds as flat view; open central combat aisle, no collision props.
     if(!m.islands){
       const parts: [THREE.BufferGeometry, number][] = [
         [new THREE.RingGeometry(farm.radius - 0.22, farm.radius, 48).rotateX(-Math.PI / 2).translate(0, 0.16, 0), 0xffce43]
       ];
-      for (const side of [-1, 1]) for(let row=0;row<3;row++) for (let i = -4; i <= 4; i++) {
-        const x = i * 0.54, z = side * (2.55+row*.52);
-        parts.push([new THREE.CylinderGeometry(0.055, 0.09, 0.9, 5).translate(x, 0.45, z), 0xb99531],
-          [new THREE.OctahedronGeometry(0.24).scale(1, 1.8, 1).translate(x, 1, z), 0xffda55]);
+      const fieldArt=classicFarmArt(farm.radius);
+      for(const [i,b] of fieldArt.beds.entries())parts.push([new THREE.PlaneGeometry(b.halfWidth*2,b.depth).rotateX(-Math.PI/2).translate(0,.075,b.y),i%2?0x7a5b36:0x80613a]);
+      for(const [i,p] of fieldArt.crops.entries()){
+        const stem=p.height*.85;
+        parts.push([new THREE.CylinderGeometry(.045,.075,stem,5).translate(p.x,stem/2,p.y),0xb99531],
+          [new THREE.OctahedronGeometry(.18).scale(1,1.85,1).translate(p.x,stem+.12,p.y),i%3===0?0xf4ce68:i%3===1?0xeac053:0xe2b044]);
       }
       const plot = new THREE.Mesh(merge(parts), vmat());
       plot.position.set(field.x, 0, field.y); plot.receiveShadow = true; G.add(plot);
