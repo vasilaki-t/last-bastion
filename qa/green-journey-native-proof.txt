@@ -1,0 +1,261 @@
+start 0 0 {'x': 23, 'y': 18} Опасные волки
+Волки 0/3
+К цели
+wolf1 0 1 {'x': 13, 'y': 14} Опасные волки
+Волки 1/3
+К цели
+wolf2 0 2 {'x': 13, 'y': 14} Опасные волки
+Волки 2/3
+К цели
+wolf3 0 3 {'x': 10, 'y': 13} Опасные волки
+Волки 3/3 · Сдать: Старейшина
+Сдать
+smith 1 3 {'x': 21, 'y': 16} Помощь кузнецу
+Руда 0/3 · Дерево 0/2
+К цели
+ore1 1 3 {'x': 37, 'y': 13} Помощь кузнецу
+Руда 1/3 · Дерево 0/2
+К цели
+ore2 1 3 {'x': 38, 'y': 10} Помощь кузнецу
+Руда 2/3 · Дерево 0/2
+К цели
+ore3 1 3 {'x': 40, 'y': 10} Помощь кузнецу
+Руда 3/3 · Дерево 0/2
+К цели
+wood1 1 3 {'x': 11, 'y': 26} Помощь кузнецу
+Руда 3/3 · Дерево 1/2
+К цели
+wood2 1 3 {'x': 7, 'y': 25} Помощь кузнецу
+Руда 3/3 · Дерево 2/2 · Сдать: Кузнец
+Сдать
+smith-ready 1 3 {'x': 7, 'y': 25} Помощь кузнецу
+Руда 3/3 · Дерево 2/2 · Сдать: Кузнец
+Сдать
+JOURNEY materials-delivered tick 470 sim seconds 63.5 hero {'x': 27, 'y': 18} hp 83 gold 190 deaths 0 slots ['sword', None, None, None, None]
+materials-delivered 2 3 {'x': 27, 'y': 18} Тропа разведчика
+Гоблины 0/3 · Пленный 0/1 · Тайник 0/1 · Амулет 0/1
+К цели
+gear panel first viewport Слоты оружия 1/5
+Активное оружие атакует одновременно, каждое со своим радиусом, скоростью и уровнем.
+Слот 1
+Меч
+Слот 2
+🔒
+Слот 3
+🔒
+Слот 4
+🔒
+Слот 5
+🔒
+Меч · ур. 1 · Активно
+Урон за удар до защиты цели: 12.50 · радиус 1 · интервал 0.27s
+Быстрая атака одной цели
+Слот 1 · Серия 2/5 · Бонус крит. урона: 0 · КД готов
+Улучшить за 4 ◆
+Урон: 12.50 → 16.50
+›
+Топор · ур. 1 · Не куплено
+Урон за удар до защиты цели: 17.50 · радиус 1 · интервал 0.54s
+65% урона соседям цели
+Купить 65 ◉
+›
+Молот · ур. 1 · Не купл
+merchant CTA visibility {'x': 10, 'y': 1326.96875, 'width': 300, 'height': 38} panel {'x': 10, 'y': 48, 'width': 300, 'height': 595}
+JOURNEY staff-equipped tick 488 sim seconds 65.9 hero {'x': 22, 'y': 19} hp 98 gold 110 deaths 0 slots ['staff', None, None, None, None]
+staff-equipped 2 3 {'x': 22, 'y': 19} Тропа разведчика
+Гоблины 0/3 · Пленный 0/1 · Тайник 0/1 · Амулет 0/1
+К цели
+JOURNEY rescued-hidden-quest tick 848 sim seconds 114.5 hero {'x': 24, 'y': 19} hp 120.02669683257919 gold 537 deaths 0 slots ['staff', None, None, None, None]
+rescued-hidden-quest 3 8 {'x': 24, 'y': 19} Страж руин
+Проход 0/1 · Страж 0/1
+К цели
+JOURNEY guardian-defeated tick 1028 sim seconds 138.8 hero {'x': 24, 'y': 21} hp 69.76470588235301 gold 743 deaths 0 slots ['staff', None, None, None, None]
+guardian-defeated 4 8 {'x': 24, 'y': 21} Король гоблинов
+Король 0/1
+К цели
+JOURNEY king-defeated tick 1198 sim seconds 161.7 hero {'x': 45, 'y': 25} hp 132 gold 818 deaths 1 slots ['staff', None, None, None, None]
+king-defeated 4 8 {'x': 45, 'y': 25} Король гоблинов
+Король 1/1 · Сдать: Старейшина
+Сдать
+JOURNEY two-real-weapons tick 1198 sim seconds 161.7 hero {'x': 45, 'y': 25} hp 132 gold 818 deaths 1 slots ['staff', 'sword', None, None, None]
+two-real-weapons 4 8 {'x': 45, 'y': 25} Король гоблинов
+Король 1/1 · Сдать: Старейшина
+Сдать
+PASS actual fresh full first five quest stages to King and second weapon, persisted progress
+start 0 0 {'x': 23, 'y': 18} Опасные волки
+Волки 0/3
+К цели
+wolf1 0 1 {'x': 13, 'y': 14} Опасные волки
+Волки 1/3
+К цели
+wolf2 0 2 {'x': 13, 'y': 14} Опасные волки
+Волки 2/3
+К цели
+wolf3 0 3 {'x': 10, 'y': 13} Опасные волки
+Волки 3/3 · Сдать: Старейшина
+Сдать
+smith 1 3 {'x': 21, 'y': 16} Помощь кузнецу
+Руда 0/3 · Дерево 0/2
+К цели
+ore1 1 3 {'x': 37, 'y': 13} Помощь кузнецу
+Руда 1/3 · Дерево 0/2
+К цели
+ore2 1 3 {'x': 38, 'y': 10} Помощь кузнецу
+Руда 2/3 · Дерево 0/2
+К цели
+ore3 1 3 {'x': 40, 'y': 10} Помощь кузнецу
+Руда 3/3 · Дерево 0/2
+К цели
+wood1 1 3 {'x': 11, 'y': 26} Помощь кузнецу
+Руда 3/3 · Дерево 1/2
+К цели
+wood2 1 3 {'x': 7, 'y': 25} Помощь кузнецу
+Руда 3/3 · Дерево 2/2 · Сдать: Кузнец
+Сдать
+smith-ready 1 3 {'x': 7, 'y': 25} Помощь кузнецу
+Руда 3/3 · Дерево 2/2 · Сдать: Кузнец
+Сдать
+JOURNEY materials-delivered tick 470 sim seconds 63.5 hero {'x': 27, 'y': 18} hp 83 gold 190 deaths 0 slots ['sword', None, None, None, None]
+materials-delivered 2 3 {'x': 27, 'y': 18} Тропа разведчика
+Гоблины 0/3 · Пленный 0/1 · Тайник 0/1 · Амулет 0/1
+К цели
+gear panel first viewport Торговля и улучшения
+К торговцу · 7 кл.
+Оружие, вещи, зелья
+›
+К кузнецу · Рядом
+Улучшения оружия
+›
+Слоты оружия 1/5
+Активное оружие атакует одновременно, каждое со своим радиусом, скоростью и уровнем.
+Слот 1
+Меч
+Слот 2
+🔒
+Слот 3
+🔒
+Слот 4
+🔒
+Слот 5
+🔒
+Меч · ур. 1 · Активно
+Урон за удар до защиты цели: 12.50 · радиус 1 · интервал 0.27s
+Быстрая атака одной цели
+Слот 1 · Серия 2/5 · Бонус крит. урона: 0 · КД готов
+Улучшить за 4 ◆
+Урон: 12.50 → 16.50
+›
+Топор · ур. 1 · Не куплено
+Урон за удар до защиты ц
+merchant CTA visibility {'x': 19, 'y': 89.59375, 'width': 138.5, 'height': 55.078125} panel {'x': 10, 'y': 48, 'width': 300, 'height': 595}
+JOURNEY staff-equipped tick 488 sim seconds 65.9 hero {'x': 22, 'y': 19} hp 98 gold 110 deaths 0 slots ['staff', None, None, None, None]
+staff-equipped 2 3 {'x': 22, 'y': 19} Тропа разведчика
+Гоблины 0/3 · Пленный 0/1 · Тайник 0/1 · Амулет 0/1
+К цели
+JOURNEY rescued-hidden-quest tick 848 sim seconds 114.5 hero {'x': 24, 'y': 19} hp 120.02669683257919 gold 537 deaths 0 slots ['staff', None, None, None, None]
+rescued-hidden-quest 3 8 {'x': 24, 'y': 19} Страж руин
+Проход 0/1 · Страж 0/1
+К цели
+JOURNEY guardian-defeated tick 1028 sim seconds 138.8 hero {'x': 24, 'y': 21} hp 69.76470588235301 gold 743 deaths 0 slots ['staff', None, None, None, None]
+guardian-defeated 4 8 {'x': 24, 'y': 21} Король гоблинов
+Король 0/1
+К цели
+JOURNEY king-defeated tick 1198 sim seconds 161.7 hero {'x': 45, 'y': 25} hp 132 gold 818 deaths 1 slots ['staff', None, None, None, None]
+king-defeated 4 8 {'x': 45, 'y': 25} Король гоблинов
+Король 1/1 · Сдать: Старейшина
+Сдать
+JOURNEY two-real-weapons tick 1198 sim seconds 161.7 hero {'x': 45, 'y': 25} hp 132 gold 818 deaths 1 slots ['staff', 'sword', None, None, None]
+two-real-weapons 4 8 {'x': 45, 'y': 25} Король гоблинов
+Король 1/1 · Сдать: Старейшина
+Сдать
+PASS actual fresh full first five quest stages to King and second weapon, persisted progress
+start 0 0 {'x': 23, 'y': 18} Dangerous wolves
+Wolves 0/3
+To goal
+wolf1 0 1 {'x': 13, 'y': 14} Dangerous wolves
+Wolves 1/3
+To goal
+wolf2 0 2 {'x': 13, 'y': 14} Dangerous wolves
+Wolves 2/3
+To goal
+wolf3 0 3 {'x': 10, 'y': 13} Dangerous wolves
+Wolves 3/3 · Report to: Elder
+Report
+smith 1 3 {'x': 21, 'y': 16} Smith supplies
+Ore 0/3 · Wood 0/2
+To goal
+ore1 1 3 {'x': 37, 'y': 13} Smith supplies
+Ore 1/3 · Wood 0/2
+To goal
+ore2 1 3 {'x': 38, 'y': 10} Smith supplies
+Ore 2/3 · Wood 0/2
+To goal
+ore3 1 3 {'x': 40, 'y': 10} Smith supplies
+Ore 3/3 · Wood 0/2
+To goal
+wood1 1 3 {'x': 11, 'y': 26} Smith supplies
+Ore 3/3 · Wood 1/2
+To goal
+wood2 1 3 {'x': 7, 'y': 25} Smith supplies
+Ore 3/3 · Wood 2/2 · Report to: Smith
+Report
+smith-ready 1 3 {'x': 7, 'y': 25} Smith supplies
+Ore 3/3 · Wood 2/2 · Report to: Smith
+Report
+JOURNEY materials-delivered tick 470 sim seconds 63.5 hero {'x': 27, 'y': 18} hp 83 gold 190 deaths 0 slots ['sword', None, None, None, None]
+materials-delivered 2 3 {'x': 27, 'y': 18} Scout trail
+Goblins 0/3 · Prisoner 0/1 · Cache 0/1 · Amulet 0/1
+To goal
+gear panel first viewport Shops and upgrades
+To merchant · 7 tiles
+Weapons, gear, potions
+›
+To smith · Nearby
+Weapon upgrades
+›
+Weapon slots 1/5
+All equipped weapons attack independently, each with its own range, speed and level.
+Slot 1
+Sword
+Slot 2
+🔒
+Slot 3
+🔒
+Slot 4
+🔒
+Slot 5
+🔒
+Sword · lv. 1 · Equipped
+Damage per hit before target defenses: 12.50 · range 1 · interval 0.27s
+Fast single-target attack
+Slot 1 · Series 2/5 · Crit damage bonus: 0 · Cooldown ready
+Upgrade for 4 ◆
+Damage: 12.50 → 16.50
+›
+Axe · lv. 1 · Not owned
+
+merchant CTA visibility {'x': 19, 'y': 90.890625, 'width': 175, 'height': 42.4375} panel {'x': 10, 'y': 48, 'width': 373, 'height': 595}
+JOURNEY staff-equipped tick 488 sim seconds 65.9 hero {'x': 22, 'y': 19} hp 98 gold 110 deaths 0 slots ['staff', None, None, None, None]
+staff-equipped 2 3 {'x': 22, 'y': 19} Scout trail
+Goblins 0/3 · Prisoner 0/1 · Cache 0/1 · Amulet 0/1
+To goal
+JOURNEY rescued-hidden-quest tick 848 sim seconds 114.5 hero {'x': 24, 'y': 19} hp 120.02669683257919 gold 537 deaths 0 slots ['staff', None, None, None, None]
+rescued-hidden-quest 3 8 {'x': 24, 'y': 19} Ruins guardian
+Passage 0/1 · Guardian 0/1
+To goal
+JOURNEY guardian-defeated tick 1028 sim seconds 138.8 hero {'x': 24, 'y': 21} hp 69.76470588235301 gold 743 deaths 0 slots ['staff', None, None, None, None]
+guardian-defeated 4 8 {'x': 24, 'y': 21} Goblin King
+King 0/1
+To goal
+JOURNEY king-defeated tick 1198 sim seconds 161.7 hero {'x': 45, 'y': 25} hp 132 gold 818 deaths 1 slots ['staff', None, None, None, None]
+king-defeated 4 8 {'x': 45, 'y': 25} Goblin King
+King 1/1 · Report to: Elder
+Report
+JOURNEY two-real-weapons tick 1198 sim seconds 161.7 hero {'x': 45, 'y': 25} hp 132 gold 818 deaths 1 slots ['staff', 'sword', None, None, None]
+two-real-weapons 4 8 {'x': 45, 'y': 25} Goblin King
+King 1/1 · Report to: Elder
+Report
+PASS actual fresh full first five quest stages to King and second weapon, persisted progress
+16d8748e32c5b909df2ace4a6102f9c9a6080f94a7d00ee03c81b00b12b95cd1  green-journey-235/candidate.html
+46ce8dd6dc4db319433ee38a57528781b9154a42c97674d43015febecd874e88  green-journey-235/patch.diff
+d354197fe442aafe4ec654b549eaca7704167b02deb082aa83dd9b09363b4ff1  green-journey-235/journey.py
