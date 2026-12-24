@@ -1,3 +1,5 @@
+import {CM_RELAY_STEPS,CM_RELAY_REWARD,flCmRelayGoal} from '../../core/src/forgottenCrystalRelaySurvey';
+import {flCmRelayInteract} from '../../core/src/forgottenCrystalMinesCombat';
 import {FL_CM_LANDMARKS,FL_CM_TUNNEL_SEAL,flCmTunnelSeal} from '../../core/src/forgottenCrystalMinesLandmarks';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
@@ -19,7 +21,7 @@ import {CRYSTAL_MINES_ART} from './forgottenCrystalMinesArt';
 import {CM_MOB_ART,cmRegionTileDecor,cmTerrainSprite,cmMapOnlySite,cmObjectSprite,paintCmDeck} from './forgottenCrystalRenderData';
 import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
-type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:CrystalMinesObjectId};
+type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob'|'relay';id:CrystalMinesObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
 type Callback={passport?:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero)=>boolean;leave:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,destination?:'deadforest'|'marsh')=>boolean;close:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero)=>boolean};
 const TICK=135;
@@ -70,7 +72,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
   else if(intent&&s.tick>=moveAt&&!holding){const p=target(intent);if(!p)intent=null;else{
    let reached=intent.kind==='mob'?flGridCombatReach(flCmGrid(s),s.hero,p,range(intent)):dist(s.hero,p)<=range(intent);
    if(intent.kind==='mob'&&intent.id===cmId('stoneTitan')&&!titanArena(s.hero))reached=false;
-   if(reached){if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
+   if(reached){if(intent.kind==='relay'){const goal=flCmRelayGoal(s);if(goal&&flCmRelayInteract(s,h,intent.id)){save();toast(F(goal.doneRu,goal.doneEn));}intent=null;}else if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
    else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};flCmMove(s,next);moveAt=s.tick+flMoveInterval(h);}else intent=null;}
   }}
   const deaths=h.deaths;flCmStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.lifestealUnlocked?.()===true,callbacks.cycle?.()??'0');if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
@@ -150,6 +152,9 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
   if(panel==='journal'){body.innerHTML=CM_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small></article>').join('')+rows(b('guide',F('К текущей цели','Track objective'),'',s.completed)+(CM_CATALOG_READY?b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000',!s.completed):''));const side=flCmGrottoGoal(s);if(side){body.innerHTML+='<article><b>'+F('Дополнительное задание: тайна грота','Optional quest: Grotto secret')+'</b><small>'+F('Исследуй грот в удобное время. Не требуется для продвижения по сюжету.','Explore when convenient. Not required for story progression.')+'</small></article>'+rows(b('grottoguide',F('К цели грота','Track grotto')));}else if(s.claimed.includes(cmId('secretChest')))body.innerHTML+='<article>✓ '+F('Тайна грота раскрыта','Grotto secret completed')+'</article>';}
+  if(panel==='journal'&&s.completed){
+   const goal=flCmRelayGoal(s);body.innerHTML+='<article data-cm-relay-survey="'+s.relaySurvey+'"><b>'+F('Сигнал из тоннелей','Signal from the tunnels')+' · '+s.relaySurvey+'/4</b><small>'+F('Разовое поручение мастера: восстановить связь. Не требует фарма и не влияет на основной сюжет.','One-time mine master commission: restore communications. No farming or main-story requirement.')+'</small><small>◉ '+CM_RELAY_REWARD.gold+' · XP '+CM_RELAY_REWARD.xp+' · ◆ '+CM_RELAY_REWARD.crystals+'</small>'+CM_RELAY_STEPS.map((q,i)=>'<small>'+(i<s!.relaySurvey?'✓ ':i===s!.relaySurvey?'➤ ':'◌ ')+F(q.ru,q.en)+'</small>').join('')+(goal?b('relaysurvey',F('Отметить поручение','Track commission'),F(goal.ru,goal.en)):'<small>'+F('Награда получена один раз.','One-time reward received.')+'</small>')+'</article>';
+  }
   if(panel==='journal'){
    const next=FL_CM_LANDMARKS.find(l=>!s!.landmarks.includes(l.id));
    body.innerHTML+='<article data-cm-chronicle><b>'+F('Летопись шахт','Mine chronicle')+' · '+s.landmarks.length+'/'+FL_CM_LANDMARKS.length+'</b><small>'+F('Исследование необязательно, не влияет на сюжет или награды.','Exploration is optional and grants no story progress or resources.')+'</small>'+(next?b('landmarknext:'+next.id,F('Исследовать: ','Explore: ')+label(next)):'')+'</article>'+rows(FL_CM_LANDMARKS.filter(l=>s!.landmarks.includes(l.id)).map(l=>'<article data-cm-landmark="'+l.id+'"><b>'+label(l)+'</b><small>'+F(l.ru,l.descEn)+'</small>'+b('landmark:'+l.id,F('Проложить путь','Plot route'))+'</article>').join(''));
@@ -176,6 +181,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
  function openPanel(p:Section){if(p==='contracts'&&(!CM_CATALOG_READY||!s?.completed))p='journal';if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p)renderPanel();else canvas.focus();}
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
+  if(a==='relaysurvey'){const goal=flCmRelayGoal(s);if(goal){openPanel('');setIntent({kind:'relay',id:goal.id});}return;}
   if(a==='landmark'||a==='landmarknext'){const l=FL_CM_LANDMARKS.find(l=>l.id===value);if(l&&(a==='landmark'?s.landmarks.includes(l.id):FL_CM_LANDMARKS.find(l=>!s!.landmarks.includes(l.id))?.id===l.id)&&map.walkable(l.p,flCmGates(s))){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
   if(a==='guide'){trackContract=false;trackGrotto=false;openPanel('');setIntent(mission());return;}
   if(a==='grottoguide'){trackContract=false;trackGrotto=true;openPanel('');setIntent(mission());return;}
