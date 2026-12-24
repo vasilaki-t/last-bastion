@@ -52,6 +52,15 @@ with sync_playwright() as p:
   else:assert q.count()==0,r
   assert btn(r,'buy:emberMantle').count()==0 and pg.locator('#'+r+'World [data-act^="equip:4:"]').count()==0,r
   close(r)
+  if earned:
+   nav(r,'stats');hh=hero(r)
+   for stat,gear,std,legend in [('armor','vest',4,3),('regen','ring',3,2)]:
+    q=btn(r,('soul:' if r=='fl' else 'stat:')+stat)
+    bonus=legend+(std if gear in hh['gear'] else 0)
+    if r=='fl':
+     assert f'+{bonus}' in q.locator('..').inner_text(),(r,stat,q.locator('..').inner_text())
+    else:assert f'· {hh["stats"][stat]+bonus}' in q.inner_text(),(r,stat,q.inner_text())
+   close(r)
  assert local('frost')['stage']==5 and hero('frost')['unlockedSlots']==4 and hero('frost')['slots'][4] is None
  mantle('frost',False)
  # Make the preservation test meaningful for a genuine legacy save, with real native actions.
@@ -68,7 +77,7 @@ with sync_playwright() as p:
  cd=hero('fire')['dodgeCd'];pg.locator('#fireMini').focus();pg.keyboard.press('Space');assert pg.locator('#firePanel').is_visible() and hero('fire')['dodgeCd']==cd
  assert pg.locator('#firePanelBody').evaluate('(e)=>e.scrollWidth===e.clientWidth');close('fire')
  pg.locator('#firePause').click();before=snap('fire');step(1500);assert snap('fire')==before;pg.locator('#firePause').click()
- pg.locator('#fireWorld [data-dir="1,0"]').tap();step(250)
+ (pg.locator('#fireWorld [data-dir="1,0"]').tap() if w<900 else pg.locator('#fireWorld [data-dir="1,0"]').click());step(250)
  assert local('fire')['hero']=={'x':26,'y':30}
  pg.locator('#fireInteract').click();assert 'fire:portal' in local('fire')['claimed'] and local('fire')['hero']==home_pos['fire']
  merchant('fire')
