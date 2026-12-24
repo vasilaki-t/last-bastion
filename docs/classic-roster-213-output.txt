@@ -1,0 +1,2 @@
+FIX: fresh countdown after departure, replacement new ID must ready, fresh >1.9s countdown, real 3 player match
+all 3 lockstep hashes agree at [100]
