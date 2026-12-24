@@ -22,12 +22,33 @@ export function chaosObjectSprite(id:ChaosLandsObjectId,gates:ReadonlySet<ChaosL
 export function chaosSiteSprite(id:ChaosLandsObjectId):Sprite|null{return id==='chaos:chaosSanctum'?sprite('chaosSanctum','ore',1.45,.88):null;}
 type Rect={x:number;y:number;w:number;h:number};
 type DeckPaint=Pick<CanvasRenderingContext2D,'fillStyle'|'fillRect'>;
-/** Every arm is rendered only on a real cardinal link. Actual cardinal links only, never a fake crossing. */
+/** Render only the real bridge footprint: a continuous framed stone deck, not repeated white stripes.
+ * Connected arms share a top surface and a narrow inlay; no arm reaches an unconnected edge.
+ */
 export function paintChaosDeck(c:DeckPaint,r:Rect,links:readonly ('n'|'s'|'w'|'e')[],mini=false){
- if(!links.length)return;const {x,y,w,h}=r,xx=x+w*.24,yy=y+h*.24,ww=w*.52,hh=h*.52;
- c.fillStyle=mini?'#c6a9e7':'#746191';c.fillRect(xx,yy,ww,hh);
- if(links.includes('n'))c.fillRect(xx,y,ww,h*.24);if(links.includes('s'))c.fillRect(xx,y+h*.76,ww,h*.24);
- if(links.includes('w'))c.fillRect(x,yy,w*.24,hh);if(links.includes('e'))c.fillRect(x+w*.76,yy,w*.24,hh);
- if(mini||Math.min(w,h)<5)return;c.fillStyle='#d7c1ff';
- for(let i=0;i<3;i++){const d=.1+i*.16;c.fillRect(xx,yy+h*d,ww,h*.05);if(links.includes('n'))c.fillRect(xx,y+h*(i*.08),ww,h*.025);if(links.includes('s'))c.fillRect(xx,y+h*(.76+i*.08),ww,h*.025);if(links.includes('w'))c.fillRect(x+w*(i*.08),yy,w*.025,hh);if(links.includes('e'))c.fillRect(x+w*(.76+i*.08),yy,w*.025,hh);}
+ if(!links.length)return;const {x,y,w,h}=r,has=(d:'n'|'s'|'w'|'e')=>links.includes(d);
+ const shape=(edge:number)=>{const span=1-edge*2;
+  c.fillRect(x+w*edge,y+h*edge,w*span,h*span);
+  if(has('n'))c.fillRect(x+w*edge,y,w*span,h*edge);
+  if(has('s'))c.fillRect(x+w*edge,y+h*(1-edge),w*span,h*edge);
+  if(has('w'))c.fillRect(x,y+h*edge,w*edge,h*span);
+  if(has('e'))c.fillRect(x+w*(1-edge),y+h*edge,w*edge,h*span);
+ };
+ // Identical outer footprint on world, minimap and full map. The interior is paint only.
+ c.fillStyle=mini?'#b49bd7':'#51436f';shape(.24);
+ if(mini||Math.min(w,h)<5)return;
+ c.fillStyle='#8c79ab';shape(.29);
+ // One narrow, muted inlay through connected arms. Its join meets at the actual tile centre.
+ c.fillStyle='#b9a4d9';
+ if(has('n'))c.fillRect(x+w*.478,y,w*.044,h*.50);
+ if(has('s'))c.fillRect(x+w*.478,y+h*.50,w*.044,h*.50);
+ if(has('w'))c.fillRect(x,y+h*.478,w*.50,h*.044);
+ if(has('e'))c.fillRect(x+w*.50,y+h*.478,w*.50,h*.044);
+ // Single slab connection seams replace the former repeated striped pattern.
+ c.fillStyle='#71608f';
+ if(has('n'))c.fillRect(x+w*.29,y+h*.16,w*.42,h*.028);
+ if(has('s'))c.fillRect(x+w*.29,y+h*.81,w*.42,h*.028);
+ if(has('w'))c.fillRect(x+w*.16,y+h*.29,w*.028,h*.42);
+ if(has('e'))c.fillRect(x+w*.81,y+h*.29,w*.028,h*.42);
+ c.fillStyle='#c2aedf';c.fillRect(x+w*.46,y+h*.46,w*.08,h*.08);
 }
