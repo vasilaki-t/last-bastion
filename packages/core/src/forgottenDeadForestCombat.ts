@@ -1,3 +1,4 @@
+import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
 import {flDfRemembranceInteract,flDfRemembranceValid,type DfRemembranceStage} from './forgottenDeadForestRemembrance';
 import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flIsStandardGear} from './forgottenLegendaryGear';
@@ -78,10 +79,10 @@ export function flDfStep(s:FlDeadForestCombatSnapshot,h:FlDfHero,target?:string,
  if(s.tick%3===0)h.hp=Math.min(lifestealUnlocked?flMaxHp(h):max,h.hp+flEffective(h,'regen')*.35+(dist(s.hero,map.home)<=3?3:0));
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&h.gold>=40){h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;h.gold=Math.floor(h.gold*.9);msg(s,'raidLost');}
- if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
+ flCompleteRegionalRaid(s,h,()=>msg(s,'raidWin'));
  s.landmarks=flDfDiscoverLandmarks(s.landmarks,s.hero,flDfGates(s));
 }
-export function flDfAbility(s:FlDeadForestCombatSnapshot,h:FlDfHero,cycle='0'){const g=flDfGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flDfAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='ancientEnt'?ag:g,flRebirthCombatFactors(cycle).hero);}
+export function flDfAbility(s:FlDeadForestCombatSnapshot,h:FlDfHero,cycle='0'){const g=flDfGrid(s),ag=arena(s);const ok=flHeroAbility(g,s.hero,h,flDfAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='ancientEnt'?ag:g,flRebirthCombatFactors(cycle).hero);if(ok)flCompleteRegionalRaid(s,h,()=>msg(s,'raidWin'));return ok;}
 export function flDfFortify(s:FlDeadForestCombatSnapshot,h:FlDfHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
 export function flDfRemember(s:FlDeadForestCombatSnapshot,h:FlDfHero,id:DeadForestObjectId){return flDfRemembranceInteract(s,h,id,flDfGates(s));}
 export function flDfInteractResource(s:FlDeadForestCombatSnapshot,h:FlDfHero,key:DeadForestObjectId){if(flDfIsMissionId(key)){const plan=flDfMissionPlan(s,key);if(!plan)return false;if(plan.petMilestone){if(s.completed||h.pet!==null||!flDfMissionValid(s))return false;const pet=flPetUnlock(true,null);if(!flPetValid(pet,true))return false;h.pet=pet;s.stage=5;s.completed=true;for(const k of ['gold','xp','crystals','souls'] as const)h[k]+=plan.reward[k];return true;}return flDfApplyMission(s,h,key);}const o=map.objects.find(o=>o.id===key);if(!o||dist(s.hero,o.p)>1||o.gate&&!flDfGates(s).has(o.gate))return false;
@@ -105,7 +106,7 @@ export function flReadDeadForest(raw:unknown):FlDeadForestCombatSnapshot|null{
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
    !Array.isArray(s.claimed)||new Set(s.claimed).size!==s.claimed.length||s.claimed.some(k=>!allowedClaims.has(k))||
    !plain(s.nodes)||Object.entries(s.nodes).some(([k,v])=>!map.objects.some(o=>o.id===k&&(o.kind==='wood'||o.kind==='ore'))||!int(v,0,s.tick+90))||
-   !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==340+80*s.fort.hp||!int(s.bastionHp,1,s.bastionMax)||
+   !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==340+80*s.fort.hp||!Number.isFinite(s.bastionHp)||s.bastionHp<=0||s.bastionHp>s.bastionMax||
    !Array.isArray(s.log)||s.log.length>8||s.log.some(x=>typeof x!=='string'||x.length>80))return null;
   const gs=flDfGates(s);if(!validateFlDfLandmarks(s.landmarks,gs)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
   if(!Array.isArray(s.mobs)||s.mobs.length<map.spawns.length||s.mobs.length>map.spawns.length+15||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length)return null;
