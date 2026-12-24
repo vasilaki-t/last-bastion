@@ -14,7 +14,7 @@ export const FL_REGIONS=[
  {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:true},
  {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:true},
  {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:true},
- {id:'chaos',name:'Земли хаоса',en:'Chaos Lands',boss:'Бог хаоса',bossEn:'Chaos God',unlock:'Перерождение',unlockEn:'Rebirth',ready:false},
+ {id:'chaos',name:'Земли хаоса',en:'Chaos Lands',boss:'Бог хаоса',bossEn:'Chaos God',unlock:'Пятое оружие · право перерождения',unlockEn:'Fifth weapon · rebirth eligibility',ready:true},
 ] as const;
 export const FL_WIDTH=58,FL_HEIGHT=34;
 export type FlPoint={x:number;y:number};
