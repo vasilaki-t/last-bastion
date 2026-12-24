@@ -14,8 +14,8 @@ export function readPersonalRecords(raw:string|null):PersonalRecords{
     const data=JSON.parse(raw??'null');if(!data||typeof data!=='object'||Array.isArray(data))return out;
     for(const [key,value] of Object.entries(data)){
       const [h,d,m,...rest]=key.split('|'),v=value as Rec;
-      const diff=d?.replace(/^v[234]-/,'');
-      if(rest.length||!Object.hasOwn(content.heroes,h)||!(/^(?:[ce]|p[1-4][ce])$/.test(m))||!diff||!Object.hasOwn(content.difficulty,diff)&&!Object.hasOwn(legacyDifficulty,diff))continue;
+      const diff=d?.replace(/^v[2345]-/,'');
+      if(d?.startsWith('v5-')&&m!=='p1c'||rest.length||!Object.hasOwn(content.heroes,h)||!(/^(?:[ce]|p[1-4][ce])$/.test(m))||!diff||!Object.hasOwn(content.difficulty,diff)&&!Object.hasOwn(legacyDifficulty,diff))continue;
       if(v&&n(v.wave,1e6)&&n(v.level,1e6)&&n(v.kills,1e8)&&n(v.at,253402300799999)&&typeof v.won==='boolean')
         out[key]={wave:v.wave,level:v.level,kills:v.kills,won:v.won,at:v.at};
     }

@@ -294,12 +294,12 @@ $('heroes').addEventListener('click', e => {
   if((savedRun()||(!endless&&nextRun()))&&!confirm(F('Начать новую игру? Текущий незавершённый бой будет заменён.'+(!endless?' Контрольная точка кампании тоже заменится.':' Сохранённая глава кампании останется.'),'Start a new game? The unfinished battle will be replaced.'+(!endless?' The campaign checkpoint will also be replaced.':' The campaign checkpoint will stay.'))))return;
   unlockAudio();
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn() });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: b.dataset.h!, difficulty: ($('diff') as HTMLSelectElement).value, endless: ($('endless') as HTMLInputElement).checked, adaptive: adaptOn(), waves: wavesOn(),campaignSoloV5:true });
   if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
   if(game)beginTutorial(game);
 });
 function startRun(meta: SaveMeta,initial:Command[] = []) {
-  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning,campaignDifficultyRevision:meta.campaignDifficultyRevision??true, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
+  game = new Game(meta.seed, meta.hero, meta.legacyBalance?legacyContent:undefined, { legacyBalance:meta.legacyBalance,campaignHeroTuning:meta.campaignHeroTuning,campaignDifficultyRevision:meta.campaignDifficultyRevision??true,campaignSoloV5:meta.campaignSoloV5===true, difficulty: meta.difficulty, endless: meta.endless, chapter: meta.chapter, carry: meta.carry, adaptive: meta.adaptive, waves: meta.waves, expedition:meta.expedition }); float = [];
   track(game, meta);for(const cmd of initial)game.push(cmd);
   const cp=chapterEntry(game,meta);if(cp){rememberChapter(cp);if(!$('chapterStorageWarning').hidden)tip(F('Сохранение недоступно: не закрывайте вкладку.','Saving is unavailable: keep this tab open.'),7);}
   persist(true); // make a new chapter resumable before the first tick
@@ -314,13 +314,14 @@ $('nextMap').onclick = () => {
   if (net) { doCoopNext(); return; }
   const g = game, diff = g.difficultyId;
   run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
-  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
+  startRun({ seed: (Math.random() * 1e9) | 0, hero: g.heroClassOf(0), difficulty: diff, legacyBalance:g.legacyBalance,campaignHeroTuning:g.campaignHeroTuning,campaignDifficultyRevision:g.campaignDifficultyRevision,campaignSoloV5:g.campaignSoloV5, endless: false, chapter: g.chapter.id + 1, carry: g.carryOut(), adaptive: g.adaptive, waves: g.lastWave - g.chapter.waveOffset });
 };
 const modeNames:Record<Mode,string>={solo:'Кампания',endless:'Бесконечный',coop:'Кооператив','coop-endless':'Кооп: бесконечный',arena:'Арена',expedition:'Поход','expedition-coop':'Поход с друзьями'};
 function selectValue(id:string) { return ($(id) as HTMLSelectElement).value; }
 let rankMode=false;
 const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?' selected':''}>${content.difficulty[id].name}</option>`).join('');
-$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+$('journalDiff').innerHTML=DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}">${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="exp30-${id}">${rankDifficultyName('exp30-'+id)}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="exp31-${id}">${rankDifficultyName('exp31-'+id)}</option>`).join('')
     +(['hard','hell'] as const).map(id=>`<option value="exp33-${id}">${rankDifficultyName('exp33-'+id)}</option>`).join('')
@@ -396,8 +397,8 @@ function renderJournal(){
   extra.textContent=F('Затопленная крепость','Sunken Keep');extra.hidden=extra.disabled=!expMode;crystal.textContent=F('Хрустальный перевал','Crystal Pass');crystal.hidden=crystal.disabled=!expMode;
   if(['6','7'].includes(mapSelect.value)&&!expMode)mapSelect.value='1';
 
-  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value),groupOnly=/^exp(?:8|9|10|13)-/.test(o.value);o.hidden=o.disabled=expedition&&!expMode||groupOnly&&!groupMode||/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value)&&groupMode||o.value==='exp15-hell'&&!['1','4'].includes(mapSelect.value)||o.value.startsWith('exp29-')&&mapSelect.value!=='7';}
-  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[234]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode,true,!groupMode,!groupMode&&['1','4'].includes(mapSelect.value),false,false,!groupMode&&id!=='hell',!groupMode&&id==='hell',false,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value),groupOnly=/^exp(?:8|9|10|13)-/.test(o.value);o.hidden=o.disabled=o.value.startsWith('v5-')&&mode!=='solo'||expedition&&!expMode||groupOnly&&!groupMode||/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value)&&groupMode||o.value==='exp15-hell'&&!['1','4'].includes(mapSelect.value)||o.value.startsWith('exp29-')&&mapSelect.value!=='7';}
+  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[2345]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode,true,!groupMode,!groupMode&&['1','4'].includes(mapSelect.value),false,false,!groupMode&&id!=='hell',!groupMode&&id==='hell',false,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop',mode==='solo');}
   const diff=diffSelect.value,classicGroup=classicCoopMode(mode),teamRank=classicGroup||groupMode&&/^exp(?:10|13)-/.test(diff);
   $('journalTeamLabel').firstChild!.textContent=F('Отряд ','Party ');
   const team=$('journalTeam') as HTMLSelectElement;
@@ -436,7 +437,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[234]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/.test(diff.value)){const id=diff.value.replace(/^(v[234]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition',true,mode==='expedition',mode==='expedition'&&['1','4'].includes(selectValue('journalMap')),false,false,mode==='expedition'&&id!=='hell',mode==='expedition'&&id==='hell',false,mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition'&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop');}
+    if(/^(v[2345]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/.test(diff.value)){const id=diff.value.replace(/^(v[2345]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition',true,mode==='expedition',mode==='expedition'&&['1','4'].includes(selectValue('journalMap')),false,false,mode==='expedition'&&id!=='hell',mode==='expedition'&&id==='hell',false,mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition'&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop',mode==='solo');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -452,9 +453,10 @@ function renderRecords() {
   const diff = ($('diff') as HTMLSelectElement).value, endless = ($('endless') as HTMLInputElement).checked;
   document.querySelectorAll<HTMLElement>('#heroes .rec').forEach(el => {
     const revision=!endless&&wavesOn()>=10;
-    const id=el.dataset.rec!,current=balanceRankId(diff,false,revision,revision);
+    const soloV5=revision&&!adaptOn();
+    const id=el.dataset.rec!,current=balanceRankId(diff,false,revision,revision,soloV5);
     const r=getRecord(id,current,endless,1);
-    const prior=[balanceRankId(diff,false,revision),balanceRankId(diff,false),diff];
+    const prior=[...(soloV5?[balanceRankId(diff,false,revision,revision)]:[]),balanceRankId(diff,false,revision),balanceRankId(diff,false),diff];
     const oldSolo=!r&&prior.map(key=>getRecord(id,key,endless,1)).find(Boolean);
     const mixed=[current,...prior].map(key=>getRecord(id,key,endless)).find(Boolean);
     const score=r?(r.won?F('★ Соло-победа · ур. ','★ Solo victory · Lv. ')+r.level:F('Соло-рекорд: волна ','Solo record: wave ')+r.wave):oldSolo?F('Старый соло-рекорд: волна ','Previous solo record: wave ')+oldSolo.wave:'';
@@ -1118,7 +1120,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.archerKit===1?'exp33-'+diffId:g.expedition?.assassinKit===1?'exp32-'+diffId:g.expedition?.frostKit===1?'exp31-'+diffId:g.expedition?.leraKit===1?'exp30-'+diffId:g.expedition?.crystalWardens===1?'exp29-'+diffId:g.expedition?.alchemistCurve===1?'exp28-'+diffId:g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,(g.expedition.heroBalance===2||g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===4||g.expedition.heroBalance===5),g.expedition.heroBalance===5):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision);
+      const diffId = g.difficultyId, rankDiff=g.expedition?.archerKit===1?'exp33-'+diffId:g.expedition?.assassinKit===1?'exp32-'+diffId:g.expedition?.frostKit===1?'exp31-'+diffId:g.expedition?.leraKit===1?'exp30-'+diffId:g.expedition?.crystalWardens===1?'exp29-'+diffId:g.expedition?.alchemistCurve===1?'exp28-'+diffId:g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,(g.expedition.heroBalance===2||g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===4||g.expedition.heroBalance===5),g.expedition.heroBalance===5):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision,g.campaignSoloV5);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),review:runReviewForHistory(g.battleReview(),e.wave),skillUsage:skillUsageForHistory(g.skillUsage(me)),gear:runGearForHistory(g),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...((g.groupCurve||net&&!g.expedition)?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -3689,7 +3691,7 @@ perfReset();
 // ---------- adaptive difficulty switch (start screen; remembered) ----------
 function adaptOn() { return ($('adapt') as HTMLInputElement).checked; }
 function pct(m: number) { const v = Math.round((m - 1) * 100); return v === 0 ? 'как задумано' : (v > 0 ? '+' : '−') + Math.abs(v) + '%'; }
-{ const cb = $('adapt') as HTMLInputElement; try { cb.checked = localStorage.getItem('lb_adapt') === '1'; } catch { /* default off */ } describeDifficulty(); cb.onchange = () => { describeDifficulty(); try { localStorage.setItem('lb_adapt', cb.checked ? '1' : '0'); } catch { /* ignore */ } }; }
+{ const cb = $('adapt') as HTMLInputElement; try { cb.checked = localStorage.getItem('lb_adapt') === '1'; } catch { /* default off */ } describeDifficulty(); cb.onchange = () => { describeDifficulty(); renderRecords(); try { localStorage.setItem('lb_adapt', cb.checked ? '1' : '0'); } catch { /* ignore */ } }; }
 
 // ---------- interface icons (SVG instead of emoji) ----------
 $('mmTog').innerHTML = ui('map'); $('invTog').innerHTML = ui('bag') + '<i id="invN"></i>'; $('cfg').innerHTML = ui('gear');

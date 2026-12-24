@@ -92,3 +92,12 @@ export function campaignV4Pressure(base:DifficultyDef,id:string,localWave:number
  const p=Math.max(0,Math.min(1,(localWave/Math.max(1,waves)-.30)/.70))*length;
  return {enemyHp:base.enemyHp+(peak[0]-base.enemyHp)*p,enemyDmg:base.enemyDmg+(peak[1]-base.enemyDmg)*p};
 }
+
+// V5 is a new fixed SOLO curve only; V4 and its historical scores stay unchanged.
+export const CAMPAIGN_V5_PEAK:Record<string,readonly [number,number]>={easy:[2.50,1.85],normal:[3.35,2.55],hard:[3.82,3.00],hell:[5.3,4.0]};
+export function campaignV5Pressure(base:DifficultyDef,id:string,localWave:number,waves:number):{enemyHp:number;enemyDmg:number}{
+ const peak=CAMPAIGN_V5_PEAK[id];if(!peak)return {enemyHp:base.enemyHp,enemyDmg:base.enemyDmg};
+ const length=Math.max(0,Math.min(1,(waves-10)/40));
+ const p=Math.max(0,Math.min(1,(localWave/Math.max(1,waves)-.30)/.70))*length;
+ return {enemyHp:base.enemyHp+(peak[0]-base.enemyHp)*p,enemyDmg:base.enemyDmg+(peak[1]-base.enemyDmg)*p};
+}
