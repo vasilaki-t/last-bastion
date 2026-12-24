@@ -1303,7 +1303,7 @@ function canAcceptPlan(p:GroupPlan|undefined){
  return !!p&&(!p.contract||contractUnlocked(p.contract,heroBuild(loadExpedition(),lobbyHero).medals??{}));
 }
 
-let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, lobbyTimer = 0,lobbyReconfirmUntil=0;
+let lobbyHero = 'warrior', lobbyReady = false, startedGid = '', autoAt = 0, autoRoster = '', lobbyTimer = 0,lobbyReconfirmUntil=0;
 function lobbyPeers(): NetPeer[] { return (transport?.peers() ?? []).filter(p => p.state.lobby); }
 const byLead = (a: NetPeer, b: NetPeer) => a.id === transport?.lead ? -1 : b.id === transport?.lead ? 1 : a.id < b.id ? -1 : 1;
 function hostId(): string { if (transport?.lead) return transport.lead; const ids = lobbyPeers().map(p => p.id).sort(); return ids[0] ?? ''; }
@@ -1370,7 +1370,11 @@ function renderLobby() {
   $('roomLeave').hidden = false;
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
   const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
-  if (!canAuto) autoAt = 0; else if (!autoAt) autoAt = performance.now() + 3000;
+  const roster=JSON.stringify(ps.map(p=>p.id).sort());
+  // A surviving ready subset must not inherit the previous roster's deadline.
+  // Reconnecting/joining still blocks launch; a new peer must publish readiness.
+  if (!canAuto) {autoAt=0;autoRoster='';}
+  else if (!autoAt||autoRoster!==roster){autoRoster=roster;autoAt=performance.now()+3000;}
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
   const conn = transport.connected() ? 'связь есть' : 'нет связи — подождите';
   let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? 'Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.' : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? 'Это комната другого режима. Откройте полную ссылку ведущего.' : ps.length > 4 ? 'Не больше 4 игроков.'
@@ -1408,7 +1412,7 @@ function beginCoop(st: Start) {
   game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true,campaignDifficultyRevision:st.campaignDifficultyRevision===true, expedition:realm }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   // Readiness is a one-match consent and must be confirmed anew after returning.
-  lobbyReady=false;lobbyAccepted='';autoAt=0;lobbyPublish();
+  lobbyReady=false;lobbyAccepted='';autoAt=0;autoRoster='';lobbyPublish();
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!realm)storyOnStart(st.chapter ?? 1, st.heroes[me] ?? st.heroes[0], !!st.endless); else tut.step=-1;
@@ -1432,7 +1436,7 @@ const setJoining=(on:boolean)=>{
 };
 function leaveRoom() {
   roomAttempt++;roomListAttempt++;setJoining(false);$('relayRooms').hidden=true;($('relayPublic') as HTMLInputElement).checked=false;invitePublic=false;
-  const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;lobbyReconfirmUntil=0;
+  const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;autoRoster='';lobbyReconfirmUntil=0;
   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
   $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
   $('inviteLink').hidden=true; $('roomCopy').textContent='Ссылка';
