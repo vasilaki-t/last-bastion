@@ -2,7 +2,7 @@
 // ordinary patrol counters, contracts, or world-state write APIs are exposed.
 import {CM_MOBS,cmId,flReadCrystalMines,FL_CM_COMBAT_ADAPTER,flCmGrid,type FlCmHero,type FlCrystalMinesCombatSnapshot} from './forgottenCrystalMinesCombat';
 import {CRYSTAL_MINES_MAP as map,type CrystalMinesSpecies} from './forgottenCrystalMinesMap';
-import {FL_WEAPONS,flEffective,flLevel,flMaxHp,flMoveInterval,type FlStat,type FlPoint,type FlWeaponId} from './forgottenLands';
+import {FL_WEAPONS,flEquippedRange,flEffective,flLevel,flMaxHp,flMoveInterval,type FlStat,type FlPoint,type FlWeaponId} from './forgottenLands';
 import {flHeroAbility,flWeaponPhase,flLifestealHeal,type FlFightActor} from './forgottenCombatRules';
 import {flGridCombatReach,flGridDistance as dist,flGridPath,type FlCombatGrid} from './forgottenRegionalCombat';
 export const CRYSTAL_DEFENSE_TICK=135;
@@ -35,7 +35,7 @@ export function createCrystalTacticalDefense(original:FlCrystalMinesCombatSnapsh
  const walkable:FlPoint[]=[];for(let y=z.y0;y<=z.y1;y++)for(let x=z.x0;x<=z.x1;x++)if(grid.walkable({x,y}))walkable.push({x,y});
  for(const phase of phases)for(const r of phase)if(!grid.walkable(r.p)||!flGridPath(grid,r.p,targetPoint(r.target),1).length)return null;
  for(const k of Object.keys(CAPS) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAPS[k]);
- for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);
+ for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);delete h.staffSpecialization;
  h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
  h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
  const objectives=[objective('bastion',420),objective('relay',480)],hero={...map.home},mobs:Raider[]=[];
@@ -44,7 +44,7 @@ export function createCrystalTacticalDefense(original:FlCrystalMinesCombatSnapsh
  function updateRoute(){
   const target=focus?mobs.find(m=>m.id===focus&&m.hp>0):null;
   if(focus&&!target)focus=null;
-  if(target){const range=Math.max(...h.slots.filter((k):k is FlWeaponId=>!!k).map(k=>FL_WEAPONS[k].range));route=flGridCombatReach(grid,hero,target.p,range)?[]:flGridPath(grid,hero,target.p,range,true);return;}
+  if(target){const range=flEquippedRange(h);route=flGridCombatReach(grid,hero,target.p,range)?[]:flGridPath(grid,hero,target.p,range,true);return;}
   route=destination?flGridPath(grid,hero,destination.p,destination.range):[];
   if(destination&&dist(hero,destination.p)<=destination.range)destination=null;
  }

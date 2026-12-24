@@ -6,7 +6,7 @@ import {FL_HOME,FL_REGIONS,flDistance,readForgottenLands,readForgottenGreenForWo
  * The travelling hero/cooldowns/currencies exist exactly once, not per region.
  */
 export const FORGOTTEN_WORLD_SAVE_KEY='lb_forgotten_world_v2';
-export const FL_WORLD_HERO_KEYS=['hp','stats','xp','gold','ore','wood','crystals','souls','shards','pots','weaponLevels','gear','abilityUnlocked','abilityCd','returnCd','dodgeCd','owned','slots','unlockedSlots','weaponCd','weaponCrit','deaths'] as const satisfies readonly (keyof FlState)[];
+export const FL_WORLD_HERO_KEYS=['hp','stats','xp','gold','ore','wood','crystals','souls','shards','pots','weaponLevels','gear','abilityUnlocked','abilityCd','returnCd','dodgeCd','owned','slots','unlockedSlots','weaponCd','weaponCrit','staffSpecialization','deaths'] as const satisfies readonly (keyof FlState)[];
 type WorldHeroKey=(typeof FL_WORLD_HERO_KEYS)[number];
 export type FlWorldHero=Pick<FlState,WorldHeroKey>;
 export type FlGreenSnapshot=Omit<FlState,WorldHeroKey|'v'>;
@@ -23,15 +23,15 @@ export function flMigrateGreenForWorld(raw:string|null,milestones:FlHeroMileston
 }
 function splitGreenState(state:FlState|null):FlWorldGreenSave|null{
  if(!state)return null;
- const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,weaponCrit,deaths,...green}=state;
- return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,...(weaponCrit===undefined?{}:{weaponCrit}),deaths},regions:{green}};
+ const {v,hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,weaponCrit,staffSpecialization,deaths,...green}=state;
+ return {v:2,activeRegion:'green',hero:{hp,stats,xp,gold,ore,wood,crystals,souls,shards,pots,weaponLevels,gear,abilityUnlocked,abilityCd,returnCd,dodgeCd,owned,slots,unlockedSlots,weaponCd,...(weaponCrit===undefined?{}:{weaponCrit}),...(staffSpecialization===undefined?{}:{staffSpecialization}),deaths},regions:{green}};
 }
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const hasKeys=(obj:Record<string,unknown>,keys:readonly string[])=>Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
 
 /** Only the earned weapon phase may be absent in legacy heroes. Extra keys remain invalid. */
 export function flWorldHeroKeysValid(obj:Record<string,unknown>,keys:readonly string[]){
- return hasKeys(obj,Object.hasOwn(obj,'weaponCrit')?keys:keys.filter(k=>k!=='weaponCrit'));
+ return hasKeys(obj,keys.filter(k=>k!=='weaponCrit'&&k!=='staffSpecialization'||Object.hasOwn(obj,k)));
 }
 /** Verify current Green-only envelope. Do not accept an unimplemented region or future hero upgrades yet. */
 export function flReadGreenWorldSave(raw:string|null):FlWorldGreenSave|null{

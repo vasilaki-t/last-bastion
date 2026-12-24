@@ -1,3 +1,4 @@
+import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
 import {flChaosArmsInteract,flChaosArmsRecord,flChaosArmsValid,type ChaosArmsStage} from './forgottenChaosArmsTrial';
 import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
 import {flChaosDiscover,flChaosValidateLandmarks,type FlChaosLandmarkId} from './forgottenChaosLandsLandmarks';
@@ -149,6 +150,7 @@ export function flChaosBuy(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,id:FlWeapo
  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
 }
+export function flChaosSpecializeStaff(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,chaosNear(s,chaosId('merchant'),2),s.raidActive);}
 export function flChaosUpgrade(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!chaosNear(s,chaosId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
 export function flChaosSpendSoul(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
 export function flChaosReturn(s:FlChaosLandsCombatSnapshot,h:FlChaosHero){if(!s.claimed.includes(chaosId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}

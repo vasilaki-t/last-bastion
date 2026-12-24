@@ -1,3 +1,4 @@
+import {flEquippedRange} from './forgottenLands';
 import {FROST_MOUNTAINS_MAP as map,type FrostMountainsObjectId} from './forgottenFrostMountainsMap';
 import {flFrostAvailable,flFrostGates,flFrostGrid,flFrostPath,type FlFrostMountainsCombatSnapshot,type FlFrostHero} from './forgottenFrostMountainsCombat';
 import {FROST_CONTRACT_BY_ID,frostContractProgress} from './forgottenFrostMountainsContracts';
@@ -24,7 +25,7 @@ export function frostContractGuide(s:FlFrostMountainsCombatSnapshot,h:FlFrostHer
  if(!p)return {kind:'object',id:'frost:keeper'};
  const g=p.goal,gates=flFrostGates(s);
  if(g.kind==='hunt'){
-  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
+  const range=flEquippedRange(h);
   const mob=frostClosestContractTarget(s,flFrostAvailable(s).filter(m=>!m.raid&&m.kind===g.species),range,true);
   if(mob)return {kind:'mob',id:mob.id};
   const spawn=frostClosestContractTarget(s,map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),0);

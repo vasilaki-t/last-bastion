@@ -1,3 +1,4 @@
+import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
 import {flFireBridgeInteract,flFireBridgeMoved,flFireBridgeDisplaced,flFireBridgeValid,type FireBridgeSurveyStage} from './forgottenFireBridgeSurvey';
 import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
 import {flRebirthCombatFactors} from './forgottenRebirthCombat';
@@ -147,6 +148,7 @@ export function flFireBuy(s:FlFireLandsCombatSnapshot,h:FlFireHero,id:FlWeaponId
  if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
 }
+export function flFireSpecializeStaff(s:FlFireLandsCombatSnapshot,h:FlFireHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,fireNear(s,fireId('merchant'),2),s.raidActive);}
 export function flFireUpgrade(s:FlFireLandsCombatSnapshot,h:FlFireHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!fireNear(s,fireId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
 export function flFireSpendSoul(s:FlFireLandsCombatSnapshot,h:FlFireHero,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(h.stats.lifesteal,lifestealUnlocked)||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
 export function flFireReturn(s:FlFireLandsCombatSnapshot,h:FlFireHero){if(!s.claimed.includes(fireId('portal'))||h.returnCd>0)return false;s.hero={...map.home};flFireBridgeDisplaced(s);h.returnCd=45;return true;}

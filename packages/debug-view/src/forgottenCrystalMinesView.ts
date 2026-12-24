@@ -1,3 +1,7 @@
+import {flEquippedRange} from '../../core/src/forgottenLands';
+import type {FlStaffChoice} from '../../core/src/forgottenStaffSpecialization';
+import {flCmSpecializeStaff} from '../../core/src/forgottenCrystalMinesCombat';
+import {flStaffSpecializationCard} from './forgottenStaffSpecializationView';
 import {createCrystalTacticalDefense} from '../../core/src/forgottenCrystalTacticalDefense';
 import {mountCrystalTacticalDefense} from './forgottenCrystalTacticalView';
 import {cmContractGuide} from '../../core/src/forgottenCmContractGuide';
@@ -61,12 +65,12 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
  let contractGuideKey='',contractGuideMemo:Intent|null=null;
  function contractGoal():Intent|null{
   if(!s||!h||!activeContract())return null;
-  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
+  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(','),h.staffSpecialization??'neutral'].join(':');
   if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=cmContractGuide(s,h);}
   return contractGuideMemo;
  }
  const mission=():Intent|null=>s?(trackContract?contractGoal():null)??(trackGrotto?flCmGrottoGoal(s):null)??flCmMissionGoal(s):null;
- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'?0:1;
+ const range=(i:Intent)=>i.kind==='mob'?flEquippedRange(h!):i.kind==='ground'?0:1;
  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flCmPath(s,p,range(i),i.kind==='mob');}return preview;}
  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
  function nearby(id:CrystalMinesObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
@@ -184,6 +188,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
    const shop=nearby(cmId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(cmId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
    body.innerHTML+=flEarnedLegendaryCard(h,F);
    if(h.pet){body.innerHTML+='<article><b>'+F('Питомец: лесной дух','Pet: forest wisp')+'</b><small>'+F('Снаряжение питомца у торговца.','Pet equipment at merchant.')+'</small></article>'+rows(Object.entries(FL_PET_GEAR).map(([id,g])=>b('pet:'+id,F(g.ru,g.en),h!.pet!.gear===id?'✓':status.reason(),!shop||h!.pet!.gear===id)+b('petup:'+id,F('Улучшить · 8 кристаллов','Upgrade · 8 crystals'),h!.pet!.upgrades.includes(id as FlPetGear)?F('Улучшено','Upgraded'):h!.pet!.gear!==id?F('Сначала экипируйте','Equip first'):status.reason({crystals:8}),!shop||h!.pet!.gear!==id||h!.pet!.upgrades.includes(id as FlPetGear)||h!.crystals<8)).join(''));}
+   body.insertAdjacentHTML('afterbegin',flStaffSpecializationCard(h,F,callbacks.cycle?.()??'0',shop,s.raidActive));
   }
   if(panel==='stats')body.innerHTML='<article><b>'+F('Уровень ','Level ')+flLevel(h)+' · XP '+h.xp+'</b></article>'+rows(Object.entries(FL_STATS).map(([k,t])=>b('stat:'+k,(k==='lifesteal'&&callbacks.lifestealUnlocked?.()?F('Вампиризм','Lifesteal'):F(...t))+' · '+flEffective(h!,k as FlStat),k==='lifesteal'&&!callbacks.lifestealUnlocked?.()?F('Закрыто','Locked'):k==='lifesteal'&&h!.stats.lifesteal>=FL_LIFESTEAL_MAX_STAT?F('Максимум','Max rank'):F('+1 за 5 душ','+1 for 5 souls'),k==='lifesteal'&&!flCanSpendLifesteal(h!.stats.lifesteal,callbacks.lifestealUnlocked?.()===true)||h!.souls<5)).join(''));
   if(panel==='base'){const near=nearby(cmId('bastion'));body.innerHTML='<article><b>'+F('Шахтёрский дозор','Mine Watch')+' · '+Math.ceil(s.bastionHp)+'/'+s.bastionMax+'</b><small>'+F('Дозорные нападения доступны после победы над Титаном.','Patrol raids unlock after defeating the Titan.')+'</small></article>'+rows(b('basego',F('К дозору','Go to watch'))+(['hp','armor','towers','guards'] as const).map((k,i)=>b('fort:'+k,F(['Здоровье','Броня','Башни','Стражи'][i],['Health','Armor','Towers','Guards'][i])+' · '+s!.fort[k],(70+s!.fort[k]*35)+' ◉ / 1 '+F('руда','ore'),!near||s!.fort[k]>=3||h!.gold<70+s!.fort[k]*35||h!.ore<1)).join('')+b('fort:autoRepair',F('Авторемонт','Auto repair'),s.fort.autoRepair?'✓':'',!near)+b('patrol',F('Начать дозор','Start patrol'),F('Побед: ','Wins: ')+s.patrolRaids,!near||!s.completed||s.raidActive));}
@@ -209,6 +214,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
   if(a==='merchant'||a==='basego'||a==='home'){openPanel('');setIntent(a==='home'?{kind:'ground',p:map.home}:{kind:'object',id:cmId(a==='merchant'?'merchant':'bastion')});return;}
   if(a==='travel'||a==='marshtravel'){if(callbacks.leave(s,h,a==='marshtravel'?'marsh':'deadforest')){stop();return;}toast(F('Не удалось перейти. Сохранение не изменено.','Travel failed. Save not changed.'));return;}
   if(a==='buy')ok=flCmBuy(s,h,v as FlWeaponId|FlGear|'potion'|'repair');
+  if(a==='staffspecialize')ok=flCmSpecializeStaff(s,h,v as FlStaffChoice);
   if(a==='upgrade')ok=flCmUpgrade(s,h,v as FlWeaponId);
   if(a==='equip')ok=flCmEquip(h,Number(v),n as FlWeaponId);
   if(a==='stat')ok=flCmSpendSoul(h,v as FlStat,callbacks.lifestealUnlocked?.()===true);
