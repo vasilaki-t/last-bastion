@@ -1,0 +1,44 @@
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/classic-visual-coach-246/work
+
+ ✓ packages/core/test/classic-instance-upload.test.ts (1 test) 17ms
+ ✓ packages/core/test/combat-input.test.ts (4 tests) 16ms
+ ✓ packages/core/test/classic-farm-caption.test.ts (1 test) 10ms
+ ✓ packages/core/test/classic-plaza-art.test.ts (2 tests) 72ms
+ ✓ packages/core/test/classic-shop-art.test.ts (1 test) 60ms
+ ✓ packages/core/test/bastion-hp-quote.test.ts (4 tests) 115ms
+ ✓ packages/core/test/classic-local-hero-paint.test.ts (1 test) 15ms
+ ✓ packages/core/test/realm-skillbook.test.ts (12 tests) 188ms
+
+ Test Files  8 passed (8)
+      Tests  26 passed (26)
+   Start at  08:13:41
+   Duration  2.85s (transform 3.79s, setup 0ms, collect 8.55s, tests 494ms, environment 2ms, prepare 1.22s)
+
+===coach320
+tutorial geometry start {'heroHit': 'cv', 'tut': [306.8125, 429], 'dodge': [437, 481], 'skills': [510, 558]}
+tutorial geometry moved {'heroHit': 'cv', 'tut': [339.90625, 429], 'dodge': [437, 481], 'skills': [510, 558]}
+tutorial geometry learned {'heroHit': 'cv', 'tut': [307.90625, 429], 'dodge': [437, 481], 'skills': [510, 558]}
+tutorial geometry wave1 {'heroHit': 'cv', 'tut': [304.8125, 429], 'dodge': [437, 481], 'skills': [510, 558]}
+tutorial geometry enemy {'heroHit': 'cv', 'tut': [304.8125, 429], 'dodge': [437, 481], 'skills': [510, 558]}
+buy buy:dagger ['dagger']
+final {'wave': 1, 'tick': 1200, 'gold': 167, 'hp': 6900, 'max': 6900, 'onFarm': False, 'dist': 24.500553094057018, 'pos': [8.308804512023926, 6.608374118804932], 'spawn': {'x': 8, 'y': 6}, 'hold': False, 'heroHp': 805.3543701171875, 'heroAlive': 1, 'return': 0, 'channel': 0, 'canTP': False, 'autoRepair': {'cost': 95, 'shortfall': 0, 'cooldown': 0, 'enabled': True}, 'gear': None, 'reserve': 0, 'review': {'wallDamage': 0, 'worstWave': None, 'worstWaveDamage': 0, 'topEnemy': None, 'repairCount': 0, 'autoRepairs': 0, 'repairGold': 0, 'repairHp': 0, 'falls': 0}, 'state': 'playing'}
+progress {'items': ['dagger'], 'level': 3, 'skills': {'Q': 1, 'W': 0, 'E': 0, 'R': 0}, 'battle': {'wallDamage': 0, 'worstWave': None, 'worstWaveDamage': 0, 'topEnemy': None, 'repairCount': 0, 'autoRepairs': 0, 'repairGold': 0, 'repairHp': 0, 'falls': 0}}
+===coach393
+tutorial geometry start {'heroHit': 'cv', 'tut': [445.421875, 550.0625], 'dodge': [558.0625, 602.0625], 'skills': [631.0625, 690]}
+tutorial geometry moved {'heroHit': 'cv', 'tut': [460.96875, 550.0625], 'dodge': [558.0625, 602.0625], 'skills': [631.0625, 690]}
+tutorial geometry learned {'heroHit': 'cv', 'tut': [428.96875, 550.0625], 'dodge': [558.0625, 602.0625], 'skills': [631.0625, 690]}
+tutorial geometry wave1 {'heroHit': 'cv', 'tut': [443.421875, 550.0625], 'dodge': [558.0625, 602.0625], 'skills': [631.0625, 690]}
+tutorial geometry enemy {'heroHit': 'cv', 'tut': [443.421875, 550.0625], 'dodge': [558.0625, 602.0625], 'skills': [631.0625, 690]}
+buy buy:dagger ['dagger']
+final {'wave': 1, 'tick': 1218, 'gold': 167, 'hp': 6900, 'max': 6900, 'onFarm': False, 'dist': 25.066925518891207, 'pos': [7.7874321937561035, 6.383090496063232], 'spawn': {'x': 8, 'y': 6}, 'hold': False, 'heroHp': 807.8952026367188, 'heroAlive': 1, 'return': 0, 'channel': 0, 'canTP': False, 'autoRepair': {'cost': 95, 'shortfall': 0, 'cooldown': 0, 'enabled': True}, 'gear': None, 'reserve': 0, 'review': {'wallDamage': 0, 'worstWave': None, 'worstWaveDamage': 0, 'topEnemy': None, 'repairCount': 0, 'autoRepairs': 0, 'repairGold': 0, 'repairHp': 0, 'falls': 0}, 'state': 'playing'}
+progress {'items': ['dagger'], 'level': 3, 'skills': {'Q': 1, 'W': 0, 'E': 0, 'R': 0}, 'battle': {'wallDamage': 0, 'worstWave': None, 'worstWaveDamage': 0, 'topEnemy': None, 'repairCount': 0, 'autoRepairs': 0, 'repairGold': 0, 'repairHp': 0, 'falls': 0}}
+===coach3d320
+start3d {'wave': 0, 'tick': 2, 'gold': 150, 'hp': 6900, 'max': 6900, 'onFarm': False, 'dist': 25.059928172283335, 'pos': [8, 6], 'spawn': {'x': 8, 'y': 6}, 'hold': False, 'heroHp': 728, 'heroAlive': 1, 'return': 0, 'channel': 0, 'canTP': False, 'autoRepair': {'cost': 95, 'shortfall': 0, 'cooldown': 0, 'enabled': False}, 'gear': None, 'reserve': 0, 'review': {'wallDamage': 0, 'worstWave': None, 'worstWaveDamage': 0, 'topEnemy': None, 'repairCount': 0, 'autoRepairs': 0, 'repairGold': 0, 'repairHp': 0, 'falls': 0}, 'state': 'playing'}
+===legend320
+{"route": "crystal", "w": 320, "h": 568, "tag": "final", "boxes": {"#bigMapShade header": {"left": 0, "top": 0, "right": 320, "bottom": 84.46875, "w": 320, "h": 84.46875}, "#bigMapHint": {"left": 12, "top": 45.78125, "right": 183, "bottom": 75.46875, "w": 171, "h": 29.6875}, "#bigMapLegend": {"left": 12, "top": 88.46875, "right": 308, "bottom": 198.46875, "w": 296, "h": 110}, "#mm": {"left": 12, "top": 207, "right": 308, "bottom": 503, "w": 296, "h": 296}}, "errors": []}
+===lane320
+after native swipe {'top': 81, 'scrollHeight': 591, 'clientHeight': 509, 'close': {'x': 260.1875, 'y': 41.40625, 'width': 44, 'height': 44, 'top': 41.40625, 'right': 304.1875, 'bottom': 85.40625, 'left': 260.1875}, 'hit': 'laneClose'}
+actual bottom enabled lane 2 К рубежу обороны {'x': 32, 'y': 365.390625, 'width': 263.1875, 'height': 42}
+actual selected lane command and live map close [{'cmd': {'t': 'moveTo', 'x': -3.2491077284275813, 'y': 27.310492388962057}, 'tick': 400}] {'wave': 0, 'tick': 416, 'gold': 150, 'hp': 6900, 'max': 6900, 'onFarm': False, 'dist': 25.524133622778443, 'pos': [5.572532653808594, 10.5986328125], 'spawn': {'x': 8, 'y': 6}, 'hold': False, 'heroHp': 552, 'heroAlive': 1, 'return': 0, 'channel': 0, 'canTP': False, 'autoRepair': {'cost': 95, 'shortfall': 0, 'cooldown': 0, 'enabled': False}, 'gear': None, 'reserve': 0, 'review': {'wallDamage': 0, 'worstWave': None, 'worstWaveDamage': 0, 'topEnemy': None, 'repairCount': 0, 'autoRepairs': 0, 'repairGold': 0, 'repairHp': 0, 'falls': 0}, 'state': 'playing'}
+PASS errors []
