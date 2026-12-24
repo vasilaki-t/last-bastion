@@ -1,0 +1,242 @@
+--- /dev/null
++++ b/packages/core/src/forgottenFrostPractice.ts
+@@ -0,0 +1,63 @@
++// Short-lived boss practice: real Frost engine, no world-envelope or storage API.
++// The private clone is deliberately not a valid persistent region while the
++// already defeated boss is alive. Never pass it to any save/claim callback.
++import {FL_FROST_COMBAT_ADAPTER,FROST_MOBS,flReadFrostMountains,flFrostGrid,flFrostStep,flFrostDash,flFrostMove,flFrostPotion,flFrostAbility,frostId,type FrostMob,type FlFrostHero,type FlFrostMountainsCombatSnapshot} from './forgottenFrostMountainsCombat';
++import {dragonArena,DRAGON_PATTERNS} from './forgottenFrostMountainsBoss';
++import {flLevel,flMaxHp,flMoveInterval,FL_WEAPONS,type FlPoint,type FlStat,type FlWeaponId} from './forgottenLands';
++export const FROST_PRACTICE_TICK=135;
++export const FROST_PRACTICE_LIMIT=Math.floor(180000/FROST_PRACTICE_TICK);
++// Training has its own bounded difficulty, not the travelling world's cycle.
++const CYCLE='20',CAPS:Record<FlStat,number>={health:5,physical:5,magic:5,crush:5,armor:0,regen:0,attackSpeed:5,moveSpeed:8,critDamage:3,lifesteal:1};
++type Status='playing'|'won'|'lost'|'time';
++export type FrostPracticeSnapshot={status:Status;tick:number;hero:FlPoint;boss:FlPoint;hp:number;maxHp:number;bossHp:number;bossMax:number;pending:{cells:FlPoint[];ru:string;en:string;left:number;interruptible:boolean}|null;walkable:FlPoint[];pots:number;dodgeCd:number;abilityCd:number;abilityUnlocked:boolean;slots:FlWeaponId[];level:number;moveReady:boolean};
++export type FrostPracticeAction={kind:'move'|'dash';dx:number;dy:number}|{kind:'potion'|'ability'};
++export function frostPracticeAvailable(s:FlFrostMountainsCombatSnapshot){
++ const valid=flReadFrostMountains(s);return !!valid&&!valid.raidActive&&FL_FROST_COMBAT_ADAPTER.dragonClaimed(valid);
++}
++export function createFrostPractice(original:FlFrostMountainsCombatSnapshot,traveller:FlFrostHero){
++ if(!frostPracticeAvailable(original)||!traveller.slots[0]||traveller.unlockedSlots<4)return null;
++ const s=flReadFrostMountains(original)!;const h=structuredClone(traveller);
++ const earned=s.mobs.find(m=>m.id===frostId('frostDragon'))!;
++ // Use actual authored spawn and arena, not a synthetic training monster.
++ const boss:FrostMob={id:earned.id,kind:earned.kind,p:{...earned.home},home:{...earned.home},hp:FROST_MOBS.frostDragon.hp,cd:0,respawnAt:0,cycle:0};
++ s.mobs=[boss];s.tick=0;s.hero={x:boss.p.x-1,y:boss.p.y};s.raidActive=false;s.fort={hp:0,armor:0,towers:0,guards:0,autoRepair:false};
++ const grid=flFrostGrid(s);const walkable:FlPoint[]=[];
++ for(let y=2;y<=6;y++)for(let x=37;x<=46;x++){const p={x,y};if(dragonArena(p)&&grid.walkable(p))walkable.push(p);}
++ if(!walkable.some(p=>p.x===s.hero.x&&p.y===s.hero.y))return null;
++ // Retain equipped/owned identities and gear. Normalize all combat ranks and
++ // cooldowns; consumables are a separate fixed training allowance.
++ for(const k of Object.keys(CAPS) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAPS[k]);
++ for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);
++ h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
++ h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
++ const fixed=structuredClone(h),initialDeaths=h.deaths;
++ let status:Status='playing',moveAt=0;
++ function snapshot():FrostPracticeSnapshot{
++  const p=boss.pending;
++  return structuredClone({status,tick:s.tick,hero:s.hero,boss:boss.p,hp:status==='lost'?0:h.hp,maxHp:flMaxHp(fixed),bossHp:boss.hp,bossMax:FROST_MOBS.frostDragon.hp,pending:p?{cells:p.cells,...DRAGON_PATTERNS[p.id],left:p.left,interruptible:(boss.cycle??0)%2===1}:null,walkable,pots:h.pots,dodgeCd:h.dodgeCd,abilityCd:h.abilityCd,abilityUnlocked:h.abilityUnlocked,slots:h.slots.filter((id):id is FlWeaponId=>!!id),level:flLevel(h),moveReady:s.tick>=moveAt});
++ }
++ function resolve(){
++  if(h.deaths!==initialDeaths){status='lost';return;}
++  if(boss.hp<=0){status='won';return;}
++  if(s.tick>=FROST_PRACTICE_LIMIT)status='time';
++ }
++ function step(action?:FrostPracticeAction){
++  if(status!=='playing')return snapshot();
++  if(action?.kind==='move'&&s.tick>=moveAt&&Math.abs(action.dx)+Math.abs(action.dy)===1&&Number.isInteger(action.dx)&&Number.isInteger(action.dy)){
++   const p={x:s.hero.x+action.dx,y:s.hero.y+action.dy};if(walkable.some(q=>q.x===p.x&&q.y===p.y)&&flFrostMove(s,p))moveAt=s.tick+flMoveInterval(h);
++  }else if(action?.kind==='dash'&&Math.abs(action.dx)+Math.abs(action.dy)===1&&Number.isInteger(action.dx)&&Number.isInteger(action.dy)){
++   // The real dash advances up to two tiles; fence its entire path to the
++   // practice arena (never enter the gateway corridor).
++   const p={x:s.hero.x+action.dx,y:s.hero.y+action.dy},p2={x:p.x+action.dx,y:p.y+action.dy};
++   if(walkable.some(q=>q.x===p.x&&q.y===p.y)&&(!grid.walkable(p2)||walkable.some(q=>q.x===p2.x&&q.y===p2.y))&&flFrostDash(s,h,action.dx,action.dy))moveAt=s.tick+flMoveInterval(h);
++  }else if(action?.kind==='potion')flFrostPotion(h);
++  else if(action?.kind==='ability'&&h.abilityUnlocked)flFrostAbility(s,h,CYCLE);
++  // Ability may have killed before the next step; don't run extra combat.
++  resolve();if(status==='playing')flFrostStep(s,h, boss.id,h.stats.lifesteal>0,CYCLE);resolve();
++  // The real engine's kill reward is confined to this clone, not even shown
++  // in practice. Freeze XP/stats/currencies independently of its kill path.
++  if(boss.hp<=0&&h.deaths===initialDeaths){h.stats={...fixed.stats};h.xp=fixed.xp;h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;h.hp=Math.min(h.hp,flMaxHp(h));}
++  return snapshot();
++ }
++ return {snapshot,step};
++}
+--- /dev/null
++++ b/packages/debug-view/src/forgottenFrostPracticeView.ts
+@@ -0,0 +1,63 @@
++import {FROST_PRACTICE_LIMIT,FROST_PRACTICE_TICK,type FrostPracticeAction,type createFrostPractice} from '../../core/src/forgottenFrostPractice';
++import {FORGOTTEN_ART} from './forgottenArt';
++import {FROST_MOUNTAINS_ART} from './forgottenFrostMountainsArt';
++import {FL_WEAPONS,type FlPoint} from '../../core/src/forgottenLands';
++type Run=NonNullable<ReturnType<typeof createFrostPractice>>;
++type Localize=(ru:string,en:string)=>string;
++const equal=(a:FlPoint,b:FlPoint)=>a.x===b.x&&a.y===b.y;
++export function mountFrostPractice(body:HTMLElement,run:Run,F:Localize,exit:()=>void){
++ const wrap=document.createElement('section');wrap.className='frostPractice';wrap.tabIndex=0;
++ wrap.innerHTML=`<style>
++ .frostPractice{display:grid;gap:6px;max-width:550px;margin:auto;outline:none}
++ .frostPractice header{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap}
++ .frostPractice .fpBoard{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;background:#24374a;border:1px solid #adc1d6;padding:4px;border-radius:8px}
++ .frostPractice .fpTile{aspect-ratio:1;position:relative;background:#58798f;border-radius:2px;min-width:0}
++ .frostPractice .fpTile[data-wall=true]{background:#253a4b}
++ .frostPractice .fpTile[data-warning=true]{background:#ad503a;outline:2px solid #ffdc86;outline-offset:-2px}
++ .frostPractice .fpTile img{position:absolute;inset:-15% -5% 0;width:110%;height:115%;object-fit:contain;pointer-events:none}
++ .frostPractice .fpTile img[hidden]{display:none}
++ .frostPractice .fpControls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
++ .frostPractice button{min-height:43px;min-width:0;white-space:normal;padding:4px;color:#f5e8c5;background:#314f66;border:1px solid #a9c2d7;border-radius:6px}
++ .frostPractice button:disabled{opacity:.45}
++ .frostPractice .fpLabel{font-size:12px;line-height:1.3}
++ .frostPractice .fpStatus{color:#ffdb91;font-weight:700;min-height:20px}
++ </style><small class="fpLabel" data-fp-help></small><div class="fpLabel" data-fp-build></div><header><b data-fp-hp></b><b data-fp-boss></b></header><div class="fpBoard" aria-label="Arena"></div><div class="fpStatus" role="status" aria-live="polite" data-fp-status></div><small class="fpLabel" data-fp-time></small><div class="fpControls">
++ <button type="button" data-fp-dir="0,-1">↑</button><button type="button" data-fp-dir="-1,0">←</button><button type="button" data-fp-dir="0,1">↓</button><button type="button" data-fp-dir="1,0">→</button>
++ <button type="button" data-fp-action="dash"></button><button type="button" data-fp-action="potion"></button><button type="button" data-fp-action="ability"></button><button type="button" data-fp-action="exit"></button></div>`;
++ body.replaceChildren(wrap);body.scrollTop=0;
++ const $=<T extends HTMLElement=HTMLElement>(sel:string)=>wrap.querySelector<T>(sel)!;
++ const board=$('.fpBoard'),tiles:{p:FlPoint;el:HTMLElement;hero:HTMLImageElement;boss:HTMLImageElement}[]=[];
++ const initial=run.snapshot();
++ for(let y=2;y<=6;y++)for(let x=37;x<=46;x++){
++  const p={x,y},el=document.createElement('div');el.className='fpTile';el.dataset.x=String(x);el.dataset.y=String(y);el.dataset.wall=String(!initial.walkable.some(q=>equal(q,p)));
++  const hero=document.createElement('img'),boss=document.createElement('img');hero.src=FORGOTTEN_ART.hero??'';boss.src=FROST_MOUNTAINS_ART.frostDragon??FORGOTTEN_ART.rootMonster??'';hero.alt='';boss.alt='';hero.hidden=boss.hidden=true;el.append(hero,boss);board.append(el);tiles.push({p,el,hero,boss});
++ }
++ let lastDir={dx:1,dy:0},queued:FrostPracticeAction|undefined,stopped=false,raf=0,anchor:number|null=null;
++ const note=(sel:string,v:string)=>{const el=$(sel);if(el.textContent!==v)el.textContent=v;};
++ function draw(){
++  const s=run.snapshot();wrap.dataset.status=s.status;wrap.dataset.tick=String(s.tick);
++  note('[data-fp-help]',F('Отдельный бой: уровень до 8, оружие до 2, статы ограничены, без питомца. Два учебных зелья. Автоатаки рядом с боссом; уходи с опасных клеток. Без наград и сохранения.','Practice only: level up to 8, weapons up to 2, capped stats, no pet. Two training potions. Automatic attacks nearby; escape highlighted danger tiles. No rewards or saves.'));
++  note('[data-fp-build]',F('Ур. ','Lv. ')+s.level+' · '+s.slots.map(id=>F(FL_WEAPONS[id].name,FL_WEAPONS[id].en)).join(' · '));
++  note('[data-fp-hp]',F('Герой ','Hero ')+Math.ceil(s.hp)+'/'+s.maxHp);
++  note('[data-fp-boss]',F('Дракон ','Dragon ')+Math.ceil(s.bossHp)+'/'+s.bossMax);
++  note('[data-fp-status]',s.status==='won'?F('Победа! Прогресс мира не изменён.','Victory! World progress unchanged.'):s.status==='lost'?F('Поражение. Прогресс мира не изменён.','Defeat. World progress unchanged.'):s.status==='time'?F('Время вышло.','Time expired.'):s.pending?F(s.pending.ru,s.pending.en)+' · '+(s.pending.interruptible?F('можно прервать','interruptible'):F('под защитой','armored')):F('Следи за клетками предупреждения','Watch the warning tiles'));
++  note('[data-fp-time]',F('Осталось: ','Remaining: ')+Math.ceil((FROST_PRACTICE_LIMIT-s.tick)*FROST_PRACTICE_TICK/1000)+'s');
++  for(const t of tiles){t.el.dataset.warning=String(!!s.pending?.cells.some(p=>equal(p,t.p)));t.hero.hidden=!equal(t.p,s.hero);t.boss.hidden=!equal(t.p,s.boss);t.el.dataset.hero=String(!t.hero.hidden);t.el.dataset.boss=String(!t.boss.hidden);}
++  board.setAttribute('aria-label',F('Арена Ледяного дракона','Ice Dragon arena'));
++  const running=s.status==='playing';
++  for(const b of Array.from(wrap.querySelectorAll<HTMLButtonElement>('[data-fp-dir]'))){b.disabled=!running;b.setAttribute('aria-label',F(...({'0,-1':['Вверх','Up'],'0,1':['Вниз','Down'],'-1,0':['Влево','Left'],'1,0':['Вправо','Right']} as Record<string,[string,string]>)[b.dataset.fpDir!]!));}
++  for(const [key,txt,disabled] of [['dash',F('Уворот','Dodge')+(s.dodgeCd?' '+Math.ceil(s.dodgeCd*FROST_PRACTICE_TICK/1000)+'s':''),!running||s.dodgeCd>0],['potion',F('Зелье','Potion')+' '+s.pots,!running||!s.pots||s.hp>=s.maxHp],['ability',F('Умение','Ability'),!running||!s.abilityUnlocked||s.abilityCd>0],['exit',F('Выйти','Exit'),false]] as const){const b=$<HTMLButtonElement>('[data-fp-action='+key+']');b.textContent=txt;b.disabled=disabled;}
++ }
++ function move(dx:number,dy:number){lastDir={dx,dy};queued={kind:'move',dx,dy};}
++ wrap.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button');if(!b||b.disabled)return;if(b.dataset.fpDir){const [dx,dy]=b.dataset.fpDir.split(',').map(Number);move(dx,dy);}else{const kind=b.dataset.fpAction;if(kind==='exit'){exit();return;}if(kind==='dash')queued={kind,...lastDir};else if(kind==='potion'||kind==='ability')queued={kind};}};
++ wrap.onkeydown=e=>{if(e.target instanceof HTMLButtonElement&&(e.key==='Enter'||e.key===' '))return;const a=({ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]} as Record<string,number[]>)[e.key];if(a){e.preventDefault();move(a[0],a[1]);}else if(e.code==='Space'){e.preventDefault();queued={kind:'dash',...lastDir};}};
++ function frame(now:number){
++  if(stopped)return;if(document.hidden){anchor=null;queued=undefined;}else{
++   if(anchor===null)anchor=now;
++   const elapsed=Math.floor((now-anchor)/FROST_PRACTICE_TICK),n=Math.min(3,elapsed);
++   if(n>0){anchor+=elapsed*FROST_PRACTICE_TICK;for(let i=0;i<n&&run.snapshot().status==='playing';i++){let a=queued;if(a?.kind==='move'&&!run.snapshot().moveReady)a=undefined;else queued=undefined;run.step(a);}draw();}
++  }if(run.snapshot().status==='playing')raf=requestAnimationFrame(frame);
++ }
++ draw();wrap.focus();raf=requestAnimationFrame(frame);
++ return {dispose(){stopped=true;cancelAnimationFrame(raf);queued=undefined;wrap.remove();},refresh:draw};
++}
+--- a/packages/debug-view/src/forgottenFrostMountainsView.ts
++++ b/packages/debug-view/src/forgottenFrostMountainsView.ts
+@@ -1,3 +1,5 @@
++import {createFrostPractice} from '../../core/src/forgottenFrostPractice';
++import {mountFrostPractice} from './forgottenFrostPracticeView';
+ import {regionMapDestination} from './forgottenMapDestination';
+ import {regionalShopStatus} from './forgottenRegionalShop';
+ import {installRegionalTouchControls} from './forgottenRegionalTouch';
+@@ -25,7 +27,7 @@
+ import {ForgottenStepMotion} from './forgottenMotion';
+ import {ForgottenMobMotion} from './forgottenMobMotion';
+ type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:FrostMountainsObjectId};
+-type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
++type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport'|'practice';
+ type Callback={passport?:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;lifestealUnlocked:()=>boolean;save:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>boolean;leave:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,destination?:'marsh'|'fire')=>boolean;close:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>boolean};
+ const TICK=135;
+ const mobNames:Record<FrostMountainsSpecies,[string,string]>={frostWolf:['Морозный волк','Frost wolf'],iceBoar:['Ледяной кабан','Ice boar'],snowWisp:['Снежный дух','Snow wisp'],frostBandit:['Разбойник перевалов','Frost bandit'],frostRare:['Морозный йети','Frost yeti'],cavernWarden:['Страж пещеры','Cavern warden'],summitGuardian:['Страж вершины','Summit guardian'],frostDragon:['Ледяной дракон','Ice Dragon']};
+@@ -40,6 +42,7 @@
+  const canvas=el<HTMLCanvasElement>('Canvas'),mini=el<HTMLCanvasElement>('Mini'),ctx=canvas.getContext('2d')!,mctx=mini.getContext('2d')!,panelEl=el('Panel'),body=el('PanelBody'),fx=el<HTMLCanvasElement>('Fx');
+  const images=new Map<string,HTMLImageElement>();for(const [k,v] of Object.entries({...FORGOTTEN_ART,...FROST_MOUNTAINS_ART})){if(v){const im=new Image();im.src=v;images.set(k,im);}}
+  let lastPaint=0,hits:{x:number;y:number;w:number;h:number;foot:number;intent:Intent}[]=[];let s:FlFrostMountainsCombatSnapshot|null=null,h:FlFrostHero|null=null,current=false,trackContract=false,trackSide:null|'cache'|'cavern'=null,panel:Section='',paused=false,holding=false,intent:Intent|null=null,raf=0,moveAt=0,zoom=1,lastDir={x:1,y:0},projection:MapProjection|null=null,previewKey='',preview:FlPoint[]=[],messageUntil=0,saveFailed=false;
++ let practiceView:ReturnType<typeof mountFrostPractice>|null=null;
+  const frameClock=new ForgottenFrameClock(TICK,3);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),heroMotion=new ForgottenStepMotion(),mobMotion=new ForgottenMobMotion();
+  const keys=new Set<string>(),touches=new Map<number,{x:number;y:number}>();let joy:{id:number;x:number;y:number;far:boolean;dx:number;dy:number}|null=null,pinch:{d:number;z:number}|null=null,manual={x:0,y:0};
+@@ -142,12 +145,14 @@
+   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(frostId('portal'));const near=nearest(),interactBtn=el<HTMLButtonElement>('Interact');interactBtn.disabled=!near;if(near){const text='kind' in near?near.kind==='npc'?F('Диалог','Talk'):near.kind==='merchant'?F('Лавка','Shop'):near.kind==='fountain'?F('Лечить','Heal'):near.kind==='bastion'?F('Дозор','Watch'):near.kind==='rescue'?F('Спасти','Rescue'):near.kind==='gate'?F('Вход','Gate'):near.kind==='teleport'?F('Камень','Stone'):F('Взять','Take'):F('Осмотр','Inspect');interactBtn.textContent=text;interactBtn.setAttribute('aria-label',text+' · '+label(near));interactBtn.title=label(near);}el('Hold').setAttribute('aria-pressed',String(holding));
+   if(performance.now()>messageUntil)el('Toast').textContent='';const newStage=el('Stage').getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,root.getBoundingClientRect().bottom-newStage.bottom)+'px');
+  }
+- const sections:Record<Exclude<Section,''>,[string,string]>={contracts:['Контракты','Contracts'],journal:['Задания','Quests'],gear:['Оружие','Gear'],stats:['Статы','Stats'],base:['Дозор','Watch'],map:['Карта','Map'],regions:['Мир','World'],passport:['Паспорт экспедиции','Expedition passport']};
++ const sections:Record<Exclude<Section,''>,[string,string]>={contracts:['Контракты','Contracts'],journal:['Задания','Quests'],gear:['Оружие','Gear'],stats:['Статы','Stats'],base:['Дозор','Watch'],map:['Карта','Map'],regions:['Мир','World'],passport:['Паспорт экспедиции','Expedition passport'],practice:['Тренировка дракона','Dragon practice']};
+  function refreshMapCanvas(m:HTMLCanvasElement,force=false){const r=m.getBoundingClientRect(),w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));if(!force&&m.width===w&&m.height===h)return;m.width=w;m.height=h;renderScene(m.getContext('2d')!,w,h,'map');}
+  function renderPanel(){if(!s||!h||!panel)return;
+   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
+   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
+   if(panel==='journal'){const hud=frostHudModel(s,{active:true,completed:s.completed,side:null},F);body.innerHTML='<article><b>'+F('Пропуски на перевалы','Pass permits')+'</b>'+hud.permits.map(p=>'<small data-frost-permit="'+p.id+'">'+(p.unlocked?'✓ ':'🔒 ')+p.label+'</small>').join('')+'</article>'+FROST_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small>'+(i===s!.stage?'<small>'+frostGoalLabel(flFrostMissionGoal(s!),F)+'</small>':'')+'</article>').join('')+rows(b('guide',F('К текущей цели','Track objective'),'',s.completed));for(const k of ['cache','cavern'] as const){const side=flFrostOptionalGoal(s,k),title=k==='cavern'?F('Тайна пещеры','Cavern secret'):F('Снежный тайник','Snow cache');if(side)body.innerHTML+='<article><b>'+title+'</b><small>'+frostGoalLabel(side,F)+'</small></article>'+rows(b('side:'+k,F('К цели','Track optional quest')));else if(s.claimed.includes(frostId(k==='cavern'?'secretChest':'frozenCache')))body.innerHTML+='<article>✓ '+title+'</article>';}}
++  if(panel==='journal'&&s.completed&&!s.raidActive)body.innerHTML+=rows(b('practice',F('Тренировка: Ледяной дракон','Practice: Ice Dragon'),F('Отдельный бой, без наград и изменения прогресса','Separate fight, no rewards or progress changes')));
++  if(panel==='practice'){practiceView?.refresh();return;}
+   if(panel==='journal'&&s.completed&&FROST_CATALOG_READY)body.innerHTML+=rows(b('contracts',F('Контракты гор','Frost contracts'),s.contracts.claimed.length+'/'+FROST_CONTRACTS.length));
+   if(panel==='contracts'&&FROST_CATALOG_READY){const c=activeContract(),reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
+    body.innerHTML='<article><b>'+F('Контракты гор','Frost contracts')+' · '+s.contracts.claimed.length+'/'+FROST_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Хранителя перевалов.','Four offers. One active contract, rewards from the Pass keeper.')+'</small></article>';
+@@ -175,8 +180,9 @@
+   if(panel==='passport')body.innerHTML=rows(b('passportback',F('Назад к миру','Back to world')))+(callbacks.passport?.(s,h)??'<article>'+F('Паспорт недоступен','Passport unavailable')+'</article>');
+   if(panel==='map'){body.innerHTML='<canvas class="flMap" id="frostMapCanvas"></canvas><article>'+F('Выбери клетку на карте. Метка базы ведёт к её входу; препятствия непроходимы.','Select a tile. The base pin leads to its entrance; obstacles remain impassable.')+'</article>';const m=el<HTMLCanvasElement>('MapCanvas');refreshMapCanvas(m,true);m.onclick=e=>{if(!s)return;const r=m.getBoundingClientRect(),cs=getComputedStyle(m),l=parseFloat(cs.borderLeftWidth)||0,t=parseFloat(cs.borderTopWidth)||0,rr=parseFloat(cs.borderRightWidth)||0,bb=parseFloat(cs.borderBottomWidth)||0;const p=regionClientTile(regionProjection(map,m.width,m.height,'map',s.hero),{left:r.left+l,top:r.top+t,width:r.width-l-rr,height:r.height-t-bb},e.clientX,e.clientY);if(p){const destination=regionMapDestination(p,s.hero,q=>map.walkable(q,flFrostGates(s!)),(q,r)=>flFrostPath(s!,q,r),map.objects[0].p);if(destination){openPanel('');setIntent({kind:'ground',p:destination});}}};}
+  }
+- function openPanel(p:Section){if(p==='contracts'&&(!FROST_CATALOG_READY||!s?.completed))p='journal';const changed=panel!==p;if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p){renderPanel();if(changed)body.scrollTop=0;}else canvas.focus();}
++ function openPanel(p:Section){if(panel==='practice'&&p!=='practice'){practiceView?.dispose();practiceView=null;}if(p==='contracts'&&(!FROST_CATALOG_READY||!s?.completed))p='journal';const changed=panel!==p;if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p){renderPanel();if(changed)body.scrollTop=0;}else canvas.focus();}
+  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
++  if(a==='practice'){const run=createFrostPractice(s,h);if(!run){toast(F('Тренировка недоступна','Practice unavailable'));return;}openPanel('practice');practiceView?.dispose();practiceView=mountFrostPractice(body,run,F,()=>openPanel('journal'));return;}
+   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
+   if(a==='landmark'){const l=FL_FROST_LANDMARKS.find(l=>l.id===value);const gs=flFrostGates(s);if(l&&(!l.gate||gs.has(l.gate))&&map.walkable(l.p,gs)){trackContract=false;trackSide=null;missionKey='';openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+   if(a==='guide'){trackContract=false;trackSide=null;missionKey='';openPanel('');setIntent(mission());return;}
+@@ -219,7 +225,7 @@
+  document.addEventListener('keydown',e=>{if(!current)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(panel)openPanel('');else el<HTMLButtonElement>('Back').click();return;}if(e.target===mini&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openPanel('map');return;}if(e.target instanceof HTMLButtonElement&&(e.key===' '||e.key==='Enter'))return;if(panel)return;const k=e.key.length===1?e.key.toLowerCase():e.key;if(dirs[k]){e.preventDefault();e.stopImmediatePropagation();keys.add(k);moveTick(currentAxis());render();}else if([' ','q','e','f','r'].includes(k)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(k===' ')dash();if(k==='q')attack();if(k==='e')el<HTMLButtonElement>('Interact').click();if(k==='f')el<HTMLButtonElement>('Hold').click();if(k==='r')el<HTMLButtonElement>('Ability').click();}},true);
+  document.addEventListener('keyup',e=>keys.delete(e.key.length===1?e.key.toLowerCase():e.key),true);window.addEventListener('blur',resetInput);window.addEventListener('pagehide',()=>{if(current)save();});document.addEventListener('visibilitychange',()=>{if(current&&document.hidden){save();paused=true;frameClock.reset(performance.now(),true);resetInput();}});
+  function frame(now:number){if(!current)return;const n=frameClock.steps(now,paused||!!panel);if(n){for(let i=0;i<n&&!paused&&!panel&&current;i++)advance();render(n>1);lastPaint=now;}else if(s&&!paused&&!panel&&!reduced.matches&&now-lastPaint>=1000/30&&(heroMotion.needsFrame||projection&&mobMotion.needsFrame(projection.camX,projection.camY,projection.w/projection.sx,projection.h/projection.sy))){heroMotion.sample(now);mobMotion.sample(now);renderScene(ctx,canvas.width,canvas.height,'world');lastPaint=now;}raf=requestAnimationFrame(frame);}
+- function stop(){current=false;root.hidden=true;root.remove();mobMotion.clear();cancelAnimationFrame(raf);resetInput();intent=null;panel='';s=null;h=null;}
++ function stop(){practiceView?.dispose();practiceView=null;current=false;root.hidden=true;root.remove();mobMotion.clear();cancelAnimationFrame(raf);resetInput();intent=null;panel='';s=null;h=null;}
+  function refreshStaticLabels(){el('Back').setAttribute('aria-label',F('В главное меню','Main menu'));el('PanelClose').setAttribute('aria-label',F('Закрыть','Close'));mini.setAttribute('aria-label',F('Карта','Map'));canvas.setAttribute('aria-label',F('Ледяные горы','Frost Mountains'));root.setAttribute('aria-label',F('Ледяные горы','Frost Mountains'));el('Stick').setAttribute('aria-label',F('Джойстик движения','Movement joystick'));root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const names:Record<string,[string,string]>={'0,-1':['Вверх','Move up'],'0,1':['Вниз','Move down'],'-1,0':['Влево','Move left'],'1,0':['Вправо','Move right']};b.setAttribute('aria-label',F(...names[b.dataset.dir!]));});root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{const k=b.dataset.panel as Exclude<Section,''>;b.textContent=F(...sections[k]);b.setAttribute('aria-label',F(...sections[k]));});}
+  window.addEventListener('lb-language-change',()=>{if(current){refreshStaticLabels();render();if(panel)renderPanel();}});
+  function start(local:FlFrostMountainsCombatSnapshot,hero:FlFrostHero){if(!root.isConnected)document.body.append(root);s=local;h=hero;heroMotion.reset(s.hero);mobMotion.clear();current=true;trackContract=!!local.contracts.active;trackSide=null;missionKey='';root.hidden=false;paused=false;holding=false;zoom=1;intent=null;previewKey='';frameClock.reset(performance.now());moveAt=0;saveFailed=false;resetInput();openPanel('');refreshStaticLabels();canvas.focus();render();raf=requestAnimationFrame(frame);}
+--- /dev/null
++++ b/packages/core/test/frost-practice.test.ts
+@@ -0,0 +1,42 @@
++import {describe,it,expect} from 'vitest';
++import {readFileSync} from 'node:fs';
++import {createFrostPractice,frostPracticeAvailable,FROST_PRACTICE_LIMIT,type FrostPracticeAction} from '../src/forgottenFrostPractice';
++import {flCreateFrostMountains,type FlFrostHero,type FlFrostMountainsCombatSnapshot} from '../src/forgottenFrostMountainsCombat';
++const raw=readFileSync(new URL('fixtures/frost-practice-natural.json',import.meta.url),'utf8');
++const fixtures=JSON.parse(raw) as {hero:FlFrostHero;local:FlFrostMountainsCombatSnapshot}[];
++const dist=(a:{x:number;y:number},b:{x:number;y:number})=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
++describe('Frost practice (natural completed-region fixtures)',()=>{
++ it('rejects unfinished, forged, incomplete hero and active raid',()=>{
++  const f=fixtures[0];expect(frostPracticeAvailable(flCreateFrostMountains())).toBe(false);
++  const forged=structuredClone(f.local);forged.kills.frostDragon=0;expect(frostPracticeAvailable(forged)).toBe(false);
++  const raid=structuredClone(f.local);raid.raidActive=true;expect(frostPracticeAvailable(raid)).toBe(false);
++  expect(createFrostPractice(f.local,{...f.hero,unlockedSlots:3})).toBeNull();
++ });
++ for(const f of fixtures){
++  it('runs actual boss combat on '+f.hero.unlockedSlots+' earned weapons, independent of original world',()=>{
++   const original=JSON.stringify(f);const run=createFrostPractice(f.local,f.hero)!;
++   let s=run.snapshot();expect(s.status).toBe('playing');expect(s.bossHp).toBe(2400);
++   const copy=run.snapshot();copy.hero.x=99;copy.slots.length=0;expect(run.snapshot()).toEqual(s);
++   for(let i=0;i<5;i++)s=run.step();expect(JSON.stringify(f)).toBe(original);
++   while(s.status==='playing')s=run.step();
++   expect(s.status).toBe('lost');expect(s.tick).toBeLessThan(FROST_PRACTICE_LIMIT);expect(s.bossHp).toBeGreaterThan(0);
++   expect(run.step({kind:'potion'})).toEqual(s);expect(JSON.stringify(f)).toBe(original);
++   const replay=createFrostPractice(f.local,f.hero)!;s=replay.snapshot();let actions=0,warnings=0;
++   while(s.status==='playing'){
++    let action:FrostPracticeAction|undefined;
++    const opts=[{dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}].map(d=>({...d,p:{x:s.hero.x+d.dx,y:s.hero.y+d.dy},p2:{x:s.hero.x+d.dx*2,y:s.hero.y+d.dy*2}})).filter(d=>s.walkable.some(p=>dist(p,d.p)===0));
++    const unsafe=(p:{x:number;y:number})=>s.pending?.cells.some(q=>dist(p,q)===0);
++    if(s.pending&&unsafe(s.hero)){
++     warnings++;const d=opts.filter(o=>!unsafe(o.p)).sort((a,b)=>dist(a.p,s.boss)-dist(b.p,s.boss))[0];
++     if(d&&s.moveReady)action={kind:'move',dx:d.dx,dy:d.dy};
++     else if(!s.dodgeCd){const d2=opts.find(o=>s.walkable.some(p=>dist(p,o.p2)===0)&&!unsafe(o.p2));if(d2)action={kind:'dash',dx:d2.dx,dy:d2.dy};}
++    }else if(s.hp<s.maxHp*.5&&s.pots)action={kind:'potion'};
++    else if(s.moveReady&&dist(s.hero,s.boss)>1){const d=opts.filter(o=>!unsafe(o.p)).sort((a,b)=>dist(a.p,s.boss)-dist(b.p,s.boss))[0];if(d&&dist(d.p,s.boss)<dist(s.hero,s.boss))action={kind:'move',dx:d.dx,dy:d.dy};}
++    if(action)actions++;
++    s=replay.step(action);expect(s.walkable.some(p=>dist(p,s.hero)===0)||s.status==='lost').toBe(true);
++   }
++   expect(s.status).toBe('won');expect(actions).toBeGreaterThan(0);expect(warnings).toBeGreaterThan(0);
++   expect(s.hp).toBeGreaterThan(0);expect(replay.step()).toEqual(s);expect(JSON.stringify(f)).toBe(original);
++  });
++ }
++});
+--- /dev/null
++++ b/packages/core/test/fixtures/frost-practice-natural.json
+@@ -0,0 +1 @@
++[{"hero":{"hp":220.9500000000003,"stats":{"health":5,"physical":22,"magic":14,"crush":4,"armor":29,"regen":5,"attackSpeed":15,"moveSpeed":21,"critDamage":3,"lifesteal":1},"xp":8135,"gold":6862,"ore":1,"wood":0,"crystals":357,"souls":178,"shards":14,"pots":8,"weaponLevels":{"sword":1,"axe":1,"hammer":1,"staff":1,"hook":1},"gear":[],"abilityUnlocked":false,"abilityCd":0,"returnCd":0,"dodgeCd":0,"owned":["sword","staff","hammer","axe"],"slots":["staff","sword","hammer","axe",null],"unlockedSlots":4,"weaponCd":[0,0,0,2,0],"deaths":2,"pet":{"kind":"forestWisp","gear":"trailBell","cd":0,"upgrades":[]}},"local":{"schema":1,"landmarks":["frost:landmark:riverBridge2","frost:landmark:riverBridge1","frost:landmark:valleyCamp","frost:landmark:lowerPass","frost:landmark:mountainScout","frost:landmark:middlePass","frost:landmark:summitKeeper","frost:landmark:highPass"],"contracts":{"v":1,"claimed":[],"active":null},"tick":1193,"hero":{"x":10,"y":31},"mobs":[{"id":"frost:wolf1","kind":"frostWolf","p":{"x":16,"y":28},"home":{"x":15,"y":29},"hp":0,"cd":0,"respawnAt":1272,"heroCredit":true,"stun":1},{"id":"frost:wolf2","kind":"frostWolf","p":{"x":17,"y":33},"home":{"x":17,"y":33},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:boar1","kind":"iceBoar","p":{"x":23,"y":30},"home":{"x":23,"y":30},"hp":240.25,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"frost:bandit1","kind":"frostBandit","p":{"x":26,"y":28},"home":{"x":26,"y":28},"hp":470,"cd":0,"respawnAt":0},{"id":"frost:wolf3","kind":"frostWolf","p":{"x":35,"y":29},"home":{"x":35,"y":29},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:wisp1","kind":"snowWisp","p":{"x":38,"y":31},"home":{"x":38,"y":31},"hp":68.25,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"frost:boar2","kind":"iceBoar","p":{"x":45,"y":34},"home":{"x":45,"y":34},"hp":430,"cd":0,"respawnAt":0},{"id":"frost:wolf4","kind":"frostWolf","p":{"x":14,"y":18},"home":{"x":14,"y":18},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:bandit2","kind":"frostBandit","p":{"x":19,"y":20},"home":{"x":17,"y":20},"hp":0,"cd":0,"respawnAt":1275,"heroCredit":true,"stun":2},{"id":"frost:wisp2","kind":"snowWisp","p":{"x":26,"y":18},"home":{"x":25,"y":18},"hp":0,"cd":3,"respawnAt":1243,"heroCredit":true},{"id":"frost:boar3","kind":"iceBoar","p":{"x":26,"y":18},"home":{"x":29,"y":18},"hp":0,"cd":0,"respawnAt":1248,"heroCredit":true,"stun":0},{"id":"frost:bandit3","kind":"frostBandit","p":{"x":36,"y":19},"home":{"x":36,"y":19},"hp":430.25,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"frost:wisp3","kind":"snowWisp","p":{"x":41,"y":21},"home":{"x":41,"y":21},"hp":295,"cd":0,"respawnAt":0},{"id":"frost:wolf5","kind":"frostWolf","p":{"x":12,"y":11},"home":{"x":12,"y":11},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:wisp4","kind":"snowWisp","p":{"x":18,"y":10},"home":{"x":18,"y":10},"hp":295,"cd":0,"respawnAt":0},{"id":"frost:bandit4","kind":"frostBandit","p":{"x":26,"y":9},"home":{"x":26,"y":9},"hp":470,"cd":0,"respawnAt":0},{"id":"frost:wisp5","kind":"snowWisp","p":{"x":32,"y":10},"home":{"x":31,"y":10},"hp":0,"cd":2,"respawnAt":1216,"heroCredit":true,"stun":2},{"id":"frost:rare","kind":"frostRare","p":{"x":27,"y":3},"home":{"x":27,"y":3},"hp":950,"cd":0,"respawnAt":0},{"id":"frost:cavernWarden","kind":"cavernWarden","p":{"x":8,"y":21},"home":{"x":5,"y":21},"hp":0,"cd":3,"respawnAt":0,"heroCredit":true},{"id":"frost:guardian","kind":"summitGuardian","p":{"x":38,"y":9},"home":{"x":41,"y":8},"hp":0,"cd":3,"respawnAt":0,"heroCredit":true,"stun":0},{"id":"frost:dragonGuard1","kind":"snowWisp","p":{"x":43,"y":4},"home":{"x":43,"y":4},"hp":295,"cd":0,"respawnAt":0},{"id":"frost:dragonGuard2","kind":"frostBandit","p":{"x":44,"y":3},"home":{"x":44,"y":3},"hp":470,"cd":0,"respawnAt":0},{"id":"frost:frostDragon","kind":"frostDragon","p":{"x":41,"y":4},"home":{"x":42,"y":4},"hp":0,"cd":2,"respawnAt":0,"cycle":26,"heroCredit":true}],"kills":{"frostWolf":10,"iceBoar":5,"snowWisp":7,"frostBandit":6,"frostRare":0,"cavernWarden":1,"summitGuardian":1,"frostDragon":1},"stage":5,"claimed":["frost:frozenCache","frost:valleyCamp","frost:supplyToken","frost:secretGate","frost:secretChest","frost:mountainScout","frost:climber","frost:iceSeal","frost:summitKeeper","frost:bossGate"],"nodes":{},"raidActive":false,"raidKills":0,"patrolRaids":0,"bastionHp":600,"bastionMax":600,"fort":{"hp":0,"armor":0,"towers":0,"guards":0,"autoRepair":false},"completed":true,"log":["kill:snowWisp","kill:snowWisp","kill:frostDragon","kill:snowWisp","kill:snowWisp","kill:iceBoar","kill:frostBandit","kill:frostWolf"]}},{"hero":{"hp":287,"stats":{"health":7,"physical":23,"magic":19,"crush":6,"armor":31,"regen":7,"attackSpeed":15,"moveSpeed":33,"critDamage":3,"lifesteal":1},"xp":13404,"gold":11420,"ore":1,"wood":0,"crystals":558,"souls":249,"shards":20,"pots":8,"weaponLevels":{"sword":1,"axe":1,"hammer":1,"staff":1,"hook":1},"gear":["emberMantle"],"abilityUnlocked":false,"abilityCd":0,"returnCd":0,"dodgeCd":0,"owned":["sword","staff","hammer","axe","hook"],"slots":["staff","sword","hammer","axe","hook"],"unlockedSlots":5,"weaponCd":[0,0,0,0,2],"deaths":2,"pet":{"kind":"forestWisp","gear":"trailBell","cd":0,"upgrades":[]}},"local":{"schema":1,"landmarks":["frost:landmark:riverBridge2","frost:landmark:riverBridge1","frost:landmark:valleyCamp","frost:landmark:lowerPass","frost:landmark:mountainScout","frost:landmark:middlePass","frost:landmark:summitKeeper","frost:landmark:highPass"],"contracts":{"v":1,"claimed":[],"active":null},"tick":1193,"hero":{"x":10,"y":31},"mobs":[{"id":"frost:wolf1","kind":"frostWolf","p":{"x":16,"y":28},"home":{"x":15,"y":29},"hp":0,"cd":0,"respawnAt":1272,"heroCredit":true,"stun":1},{"id":"frost:wolf2","kind":"frostWolf","p":{"x":17,"y":33},"home":{"x":17,"y":33},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:boar1","kind":"iceBoar","p":{"x":23,"y":30},"home":{"x":23,"y":30},"hp":240.25,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"frost:bandit1","kind":"frostBandit","p":{"x":26,"y":28},"home":{"x":26,"y":28},"hp":470,"cd":0,"respawnAt":0},{"id":"frost:wolf3","kind":"frostWolf","p":{"x":35,"y":29},"home":{"x":35,"y":29},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:wisp1","kind":"snowWisp","p":{"x":38,"y":31},"home":{"x":38,"y":31},"hp":68.25,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"frost:boar2","kind":"iceBoar","p":{"x":45,"y":34},"home":{"x":45,"y":34},"hp":430,"cd":0,"respawnAt":0},{"id":"frost:wolf4","kind":"frostWolf","p":{"x":14,"y":18},"home":{"x":14,"y":18},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:bandit2","kind":"frostBandit","p":{"x":19,"y":20},"home":{"x":17,"y":20},"hp":0,"cd":0,"respawnAt":1275,"heroCredit":true,"stun":2},{"id":"frost:wisp2","kind":"snowWisp","p":{"x":26,"y":18},"home":{"x":25,"y":18},"hp":0,"cd":3,"respawnAt":1243,"heroCredit":true},{"id":"frost:boar3","kind":"iceBoar","p":{"x":26,"y":18},"home":{"x":29,"y":18},"hp":0,"cd":0,"respawnAt":1248,"heroCredit":true,"stun":0},{"id":"frost:bandit3","kind":"frostBandit","p":{"x":36,"y":19},"home":{"x":36,"y":19},"hp":430.25,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"frost:wisp3","kind":"snowWisp","p":{"x":41,"y":21},"home":{"x":41,"y":21},"hp":295,"cd":0,"respawnAt":0},{"id":"frost:wolf5","kind":"frostWolf","p":{"x":12,"y":11},"home":{"x":12,"y":11},"hp":330,"cd":0,"respawnAt":0},{"id":"frost:wisp4","kind":"snowWisp","p":{"x":18,"y":10},"home":{"x":18,"y":10},"hp":295,"cd":0,"respawnAt":0},{"id":"frost:bandit4","kind":"frostBandit","p":{"x":26,"y":9},"home":{"x":26,"y":9},"hp":470,"cd":0,"respawnAt":0},{"id":"frost:wisp5","kind":"snowWisp","p":{"x":32,"y":10},"home":{"x":31,"y":10},"hp":0,"cd":2,"respawnAt":1216,"heroCredit":true,"stun":2},{"id":"frost:rare","kind":"frostRare","p":{"x":27,"y":3},"home":{"x":27,"y":3},"hp":950,"cd":0,"respawnAt":0},{"id":"frost:cavernWarden","kind":"cavernWarden","p":{"x":8,"y":21},"home":{"x":5,"y":21},"hp":0,"cd":3,"respawnAt":0,"heroCredit":true},{"id":"frost:guardian","kind":"summitGuardian","p":{"x":38,"y":9},"home":{"x":41,"y":8},"hp":0,"cd":3,"respawnAt":0,"heroCredit":true,"stun":0},{"id":"frost:dragonGuard1","kind":"snowWisp","p":{"x":43,"y":4},"home":{"x":43,"y":4},"hp":295,"cd":0,"respawnAt":0},{"id":"frost:dragonGuard2","kind":"frostBandit","p":{"x":44,"y":3},"home":{"x":44,"y":3},"hp":470,"cd":0,"respawnAt":0},{"id":"frost:frostDragon","kind":"frostDragon","p":{"x":41,"y":4},"home":{"x":42,"y":4},"hp":0,"cd":2,"respawnAt":0,"cycle":26,"heroCredit":true}],"kills":{"frostWolf":10,"iceBoar":5,"snowWisp":7,"frostBandit":6,"frostRare":0,"cavernWarden":1,"summitGuardian":1,"frostDragon":1},"stage":5,"claimed":["frost:frozenCache","frost:valleyCamp","frost:supplyToken","frost:secretGate","frost:secretChest","frost:mountainScout","frost:climber","frost:iceSeal","frost:summitKeeper","frost:bossGate"],"nodes":{},"raidActive":false,"raidKills":0,"patrolRaids":0,"bastionHp":600,"bastionMax":600,"fort":{"hp":0,"armor":0,"towers":0,"guards":0,"autoRepair":false},"completed":true,"log":["kill:snowWisp","kill:snowWisp","kill:frostDragon","kill:snowWisp","kill:snowWisp","kill:iceBoar","kill:frostBandit","kill:frostWolf"]}}]
