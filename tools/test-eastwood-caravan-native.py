@@ -1,0 +1,59 @@
+"""Natural completed Green v1 save, real Scout route, private UI battles, exact save isolation."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from datetime import datetime,timezone,timedelta
+import json,os,sys
+ROOT=Path(__file__).resolve().parents[1]
+width,height=map(int,sys.argv[1:3]);locale=sys.argv[3];branch=sys.argv[4];ending=sys.argv[5]
+raw=(ROOT/'packages/core/test/fixtures/natural-green-complete-v1.json').read_text()
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE','/tmp/chromium'),args=['--no-sandbox','--disable-webgl','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':width,'height':height},locale=locale,is_mobile=width<500,has_touch=width<900,reduced_motion='reduce').new_page()
+ errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.set_default_timeout(15000)
+ pg.add_init_script("localStorage.setItem('lb_tut','1');localStorage.setItem('lb_settings',JSON.stringify({story:false,view:'2d'}));if(!localStorage.getItem('lb_forgotten_lands_v1'))localStorage.setItem('lb_forgotten_lands_v1',"+json.dumps(raw)+")")
+ t=datetime(2026,1,1,tzinfo=timezone.utc);pg.clock.install(time=t);pg.clock.pause_at(t+timedelta(seconds=1));pg.goto((ROOT/'dist/debug-view.html').as_uri())
+ pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible')
+ def openjournal():pg.locator('#flWorld [data-panel=journal]').click()
+ def host():return pg.evaluate('()=>JSON.stringify(__fl())')
+ def sav():return pg.evaluate("()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.includes('forgotten'))))")
+ openjournal();pg.locator('[data-act=caravanscout]').click()
+ for _ in range(40):
+  h=json.loads(host())['hero']
+  if abs(h['x']-24)+abs(h['y']-20)<=1:break
+  pg.clock.run_for(135)
+ else:raise AssertionError('Scout not reached')
+ openjournal();pg.locator('[data-act=caravanstart]').click();wrap=pg.locator('.eastCaravan');wrap.wait_for()
+ start_host=host();start_save=sav();act=lambda k:wrap.locator('[data-ec-action='+k+']')
+ phase=lambda:wrap.get_attribute('data-phase')
+ print('entered',branch,ending,'host',json.loads(start_host)['hero'],flush=True)
+ def drive(choice,end):
+  last=''
+  for i in range(1100):
+   ph=phase()
+   if ph!=last:print(wrap.get_attribute('data-tick'),ph,wrap.locator('[data-ec-cart]').inner_text(),flush=True);last=ph
+   if ph in ['won','lost','abandoned']:return ph
+   if ph=='choice' and act(choice).is_enabled():act(choice).click()
+   elif ph=='finalChoice' and act(end).is_enabled():act(end).click()
+   elif act('interact').is_visible() and act('interact').is_enabled():act('interact').click()
+   elif int(wrap.get_attribute('data-actors'))>0:
+    if act('intercept').get_attribute('aria-pressed')!='true':act('intercept').click()
+    if act('ability').is_enabled():act('ability').click()
+   elif act('follow').get_attribute('aria-pressed')!='true':act('follow').click()
+   pg.clock.run_for(405)
+   if i==60 and os.environ.get('QA_SCREENSHOTS'):pg.screenshot(path=str(Path(os.environ['QA_SCREENSHOTS'])/f'caravan-{width}-{choice}.png'))
+  raise AssertionError('timeout '+phase())
+ result=drive(branch,ending);assert result=='won',result
+ assert host()==start_host and sav()==start_save
+ print('win isolated',wrap.get_attribute('data-tick'),flush=True)
+ act('retry').click();assert phase()=='spring';pg.clock.run_for(600);act('exit').click();assert host()==start_host and sav()==start_save
+ print('retry and abandon exact host/save',flush=True)
+ # reload during a fresh trip; host survives, no private snapshot is persisted.
+ pg.locator('[data-act=caravanstart]').click();pg.clock.run_for(1200);assert host()==start_host and sav()==start_save
+ pg.reload();pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible');assert not wrap.is_visible()
+ actual_host=host();actual_save=sav();print('reload host eq',actual_host==start_host,'storage eq',actual_save==start_save,flush=True)
+ if actual_host!=start_host:print('host differences',[(k,v,json.loads(actual_host).get(k)) for k,v in json.loads(start_host).items() if json.loads(actual_host).get(k)!=v],flush=True)
+ if actual_save!=start_save:print('storage differences',[(k,len(v),len(json.loads(actual_save).get(k,''))) for k,v in json.loads(start_save).items() if json.loads(actual_save).get(k)!=v],flush=True)
+ assert actual_host==start_host and actual_save==start_save
+ assert not errors,errors
+ print('PASS private reload, host and storage exact',width,height,locale,branch,ending,flush=True)
+ b.close()
