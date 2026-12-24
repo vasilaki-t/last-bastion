@@ -1,0 +1,31 @@
+FIRE staff+sword+hammer+axe {
+  tick: 736,
+  deaths: 0,
+  min: 110.71857142857115,
+  winds: 16,
+  attacks: { emberMark: 4, magmaPool: 4, eruptionRing: 4, runeBurst: 4 },
+  checked: 13393,
+  slots: 4,
+  rank: 1,
+  hp: 154.883571428571,
+  kills: {
+    emberHound: 6,
+    magmaBoar: 1,
+    flameWisp: 2,
+    ashBandit: 1,
+    infernalRare: 0,
+    cinderWarden: 1,
+    forgeGuardian: 1,
+    demonLord: 1
+  },
+  goals: 21,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 149,
+  bossSpan: 148,
+  bossAttempted: 15,
+  bossResolved: 15,
+  bossHits: 4,
+  bossDamage: 80.22857142857143,
+  bossCancelled: 0
+}
+SIX REGION STORAGE NATURAL PASS 19 fire [ 'emberMantle' ] [ 'staff', 'sword', 'hammer', 'axe', null ] 6 forgeries rejected; portal canonical & return cooldown
