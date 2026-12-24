@@ -1,0 +1,94 @@
+CHAOS staff+sword+hammer+axe {
+  tick: 526,
+  deaths: 0,
+  min: 166.48357142857103,
+  winds: 16,
+  attacks: { voidSeed: 5, riftQuadrants: 4, riftBands: 5, collapse: 2 },
+  checked: 10131,
+  slots: 5,
+  rank: 1,
+  hp: 279,
+  kills: {
+    riftHound: 2,
+    voidBoar: 0,
+    chaosWisp: 2,
+    chaosBandit: 0,
+    chaosRare: 0,
+    riftWarden: 0,
+    chaosGuardian: 1,
+    chaosGod: 1
+  },
+  goals: 18,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 193,
+  bossSpan: 192,
+  bossAttempted: 16,
+  bossResolved: 16,
+  bossHits: 6,
+  bossDamage: 154.26666666666668,
+  bossCancelled: 0
+}
+CHAOS hook+staff+hammer+axe {
+  tick: 463,
+  deaths: 0,
+  min: 166.48357142857103,
+  winds: 7,
+  attacks: { voidSeed: 2, riftQuadrants: 2, riftBands: 2, collapse: 1 },
+  checked: 7812,
+  slots: 5,
+  rank: 1,
+  hp: 287,
+  kills: {
+    riftHound: 5,
+    voidBoar: 0,
+    chaosWisp: 3,
+    chaosBandit: 3,
+    chaosRare: 0,
+    riftWarden: 0,
+    chaosGuardian: 1,
+    chaosGod: 1
+  },
+  goals: 18,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 64,
+  bossSpan: 63,
+  bossAttempted: 7,
+  bossResolved: 4,
+  bossHits: 1,
+  bossDamage: 22.75,
+  bossCancelled: 3
+}
+CHAOS sword+hook+axe+staff {
+  tick: 435,
+  deaths: 0,
+  min: 166.48357142857103,
+  winds: 4,
+  attacks: { voidSeed: 1, riftQuadrants: 1, riftBands: 1, collapse: 1 },
+  checked: 7092,
+  slots: 5,
+  rank: 1,
+  hp: 287,
+  kills: {
+    riftHound: 5,
+    voidBoar: 1,
+    chaosWisp: 2,
+    chaosBandit: 3,
+    chaosRare: 0,
+    riftWarden: 0,
+    chaosGuardian: 1,
+    chaosGod: 1
+  },
+  goals: 18,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 47,
+  bossSpan: 46,
+  bossAttempted: 4,
+  bossResolved: 4,
+  bossHits: 2,
+  bossDamage: 49.5625,
+  bossCancelled: 0
+}
+optional vault 126
+CHAOS RAID 68 596
+CHAOS LEGENDARY actual helper + effective stats PASS
+CHAOS FIVE ACTUAL WEAPONS [ 'staff', 'sword', 'hammer', 'axe', 'hook' ] [ 54.75, 56.75, 44.5, 61.75, 55.75 ] portal+return valid
