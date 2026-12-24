@@ -209,6 +209,27 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   ground=cv;return cv;
  }
  const eastCliffVariant=(x:number,y:number)=>{const h=(Math.imul(x+71,374761393)^Math.imul(y+113,668265263))>>>0,roll=(h^(h>>>16))>>>0;const edge=[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>!['cliff','rock'].includes(flTerrain({x:x+dx,y:y+dy})));if(!edge&&roll%6!==0)return null;return {name:(edge&&roll%5!==0?'mossCliff':'rock') as ForgottenSprite,scale:edge?1.29+roll%9*.05:1+roll%7*.06,flip:!!((roll>>>13)&1),ox:((roll>>>8)%7-3)*.035,oy:((roll>>>12)%5-2)*.035};};
+ // The minimap's opaque terrain-and-gate layer is static between gate changes.
+ // Cache its dimensions; moving creatures, objectives and hero remain live overlays.
+ const mapGroundCache=new Map<string,HTMLCanvasElement>();let mapGateKey='';
+ function fullMapGround(w:number,h:number,s:FlState,z:number,dX:number,dY:number){
+  const gateKey=FL_WIDTH+'x'+FL_HEIGHT+'|green|'+s.quest+'|'+s.completed+'|'+s.claimed.join(',');
+  if(gateKey!==mapGateKey){mapGroundCache.clear();mapGateKey=gateKey;}
+  const key=w+'x'+h+'|'+z+'|'+dX+'|'+dY;const existing=mapGroundCache.get(key);if(existing)return existing;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d')!;
+  g.fillStyle='#14271e';g.fillRect(0,0,w,h);g.imageSmoothingEnabled=true;
+  g.drawImage(terrainTexture(),dX,dY,FL_WIDTH*z,FL_HEIGHT*z);
+  for(let y=0;y<FL_HEIGHT;y++)for(let x=0;x<FL_WIDTH;x++){
+   const px=x*z+dX,py=y*z+dY,t=flTerrain({x,y});
+   if(t==='bridge'){g.save();g.translate(px,py);drawTile(g,x,y,0,0,z);g.restore();}
+   if(t!=='rock'&&t!=='water'&&t!=='cliff'&&!flWalkable({x,y},s)){
+    g.fillStyle='#191a1ab0';g.fillRect(px,py,z,z);g.strokeStyle='#a7906455';
+    g.beginPath();g.moveTo(px,py);g.lineTo(px+z,py+z);g.stroke();
+   }
+  }
+  mapGroundCache.clear();
+  mapGroundCache.set(key,cv);return cv;
+ }
  function renderWorld(c:CanvasRenderingContext2D,w:number,h:number,s:FlState,full=false,circle=false){
   const heroWorld=full?s.hero:heroMotion.point;
   const z=full?(circle?(Math.min(w,h)-4)/Math.hypot(FL_WIDTH,FL_HEIGHT):Math.min(w/FL_WIDTH,h/FL_HEIGHT)):Math.max(14,Math.min(w/12,h/7)*cameraZoom),ratio=full?1:.73,zh=z*ratio;const cols=w/z,rows=h/zh,dX=full?(w-FL_WIDTH*z)/2:0,dY=full?(h-FL_HEIGHT*zh)/2:0;
@@ -217,10 +238,15 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
 
   const camX=full?0:Math.max(0,Math.min(FL_WIDTH-cols,heroWorld.x+.5-cols/2)),camY=full?0:Math.max(0,Math.min(FL_HEIGHT-rows,heroWorld.y+.5-rows/2));
   if(!full)view={x:camX,y:camY,scale:z,scaleY:zh,w,h};
-  c.clearRect(0,0,w,h);c.fillStyle='#14271e';c.fillRect(0,0,w,h);
+  c.clearRect(0,0,w,h);
   const point=(p:FlPoint)=>({x:(p.x-camX+.5)*z+dX,y:(p.y-camY+.5)*zh+dY});
+  c.imageSmoothingEnabled=true;
+  if(full&&circle&&c===mctx)c.drawImage(fullMapGround(w,h,s,z,dX,dY),0,0);
+  else {
+   c.fillStyle='#14271e';c.fillRect(0,0,w,h);
   {const tex=terrainTexture();c.imageSmoothingEnabled=true;c.drawImage(tex,-camX*z+dX,-camY*zh+dY,FL_WIDTH*z,FL_HEIGHT*zh);}
-  for(let y=Math.max(0,Math.floor(camY));y<Math.min(FL_HEIGHT,Math.ceil(camY+rows));y++)for(let x=Math.max(0,Math.floor(camX));x<Math.min(FL_WIDTH,Math.ceil(camX+cols));x++){const px=(x-camX)*z+dX,py=(y-camY)*zh+dY;const t=flTerrain({x,y});if(full&&t==='bridge'){c.save();c.translate(px,py);drawTile(c,x,y,0,0,z);c.restore();}if(t!=='rock'&&t!=='water'&&t!=='cliff'&&!flWalkable({x,y},s)){if(full){c.fillStyle='#191a1ab0';c.fillRect(px,py,z,zh);c.strokeStyle='#a7906455';c.beginPath();c.moveTo(px,py);c.lineTo(px+z,py+zh);c.stroke();}}}
+  if(full)for(let y=Math.max(0,Math.floor(camY));y<Math.min(FL_HEIGHT,Math.ceil(camY+rows));y++)for(let x=Math.max(0,Math.floor(camX));x<Math.min(FL_WIDTH,Math.ceil(camX+cols));x++){const px=(x-camX)*z+dX,py=(y-camY)*zh+dY;const t=flTerrain({x,y});if(full&&t==='bridge'){c.save();c.translate(px,py);drawTile(c,x,y,0,0,z);c.restore();}if(t!=='rock'&&t!=='water'&&t!=='cliff'&&!flWalkable({x,y},s)){if(full){c.fillStyle='#191a1ab0';c.fillRect(px,py,z,zh);c.strokeStyle='#a7906455';c.beginPath();c.moveTo(px,py);c.lineTo(px+z,py+zh);c.stroke();}}}
+  }
   // Trees, stones, bridges and settlements are world sprites anchored to walkable geometry.
   if(!full){
    const falls=point({x:16,y:4});sceneSprite('waterfall',falls.x,falls.y+zh*.4,z,3.4);if(falls.x>-z&&falls.x<w+z&&falls.y>-z&&falls.y<h+z){c.save();c.beginPath();c.rect(falls.x-z*1.45,falls.y-zh*.5,z*2.9,zh);c.clip();const g=c.createLinearGradient(0,falls.y-zh*.5,0,falls.y+zh*.5);g.addColorStop(0,'#b8e9e866');g.addColorStop(.6,'#70c8e966');g.addColorStop(1,'#e0fbefaa');c.fillStyle=g;c.fillRect(falls.x-z*1.45,falls.y-zh*.5,z*2.9,zh);c.strokeStyle='#dcfff0a0';c.lineWidth=z*.045;for(let i=0;i<7;i++){const xx=falls.x-z*1.3+i*z*.42;c.beginPath();c.moveTo(xx,falls.y-zh*.5);c.bezierCurveTo(xx-z*.15,falls.y-zh*.1,xx+z*.06,falls.y+zh*.15,xx,falls.y+zh*.45);c.stroke();}c.restore();}
