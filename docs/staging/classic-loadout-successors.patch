@@ -1,0 +1,123 @@
+--- a/packages/debug-view/src/quickBuy.ts
++++ b/packages/debug-view/src/quickBuy.ts
+@@ -1,6 +1,6 @@
+ import type { ItemDef } from '@lb/content';
+ import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/core';
+-import {purchasePreview} from './purchasePreview';
++import {purchasePreview,purchaseStatDelta} from './purchasePreview';
+ 
+ export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[]; delta: Partial<Stats>; keep?:string[] };
+ type Shop = 'forge' | 'arcane';
+@@ -127,18 +127,36 @@
+   return pickQuickBuy(g,shop,true,worn)??pickQuickBuy(g,other,true,worn);
+ }
+ 
++/** A deliberate chapter upgrade may consume exactly one authored earlier item in
++ * its own single-component chain. It must never quietly sacrifice another
++ * route item, an unrelated active skill, or paid levels. */
++function authoredChapterSuccessor(g:Game,item:ItemDef,id:string):boolean{
++ const source=g.item(id);if(!source||!g.hero.items.includes(id)||(item.chapter??1)<=(source.chapter??1))return false;
++ let step:ItemDef|undefined=item;const seen=new Set<string>();
++ while(step&&(step.chapter??1)>1&&step.recipe?.components.length===1&&!seen.has(step.id)){
++  seen.add(step.id);const parent=g.item(step.recipe.components[0]);if(!parent||(parent.chapter??1)>=(step.chapter??1))return false;
++  if(parent.id===id)return true;step=parent;
++ }
++ return false;
++}
++export type LoadoutReplacement={id:string;level:number;activeChange:'none'|'lost'|'replaced'};
+ /** One deliberate purchase of a missing final set goal. Protect other finished slots, including recipe ingredients. */
+ export function pickLoadoutBuy(g:Game,shop:Shop){
+  if(!g.atShop(shop,true))return null;
+  const route=g.equipmentRoute(),keep=route.map(i=>i.id);
+  const missing=route.filter(i=>!g.hero.items.includes(i.id)&&!g.hero.backpack.includes(i.id));
+  const candidates=missing.flatMap(item=>{
+-  if(!g.atShop(item.shop,true)||purchasePreview(g,item,keep).block)return [];
++  if(!g.atShop(item.shop,true))return [];
++  const preview=purchasePreview(g,item,keep);if(preview.block)return [];
+   const plan=g.recipePlan(item,keep),freed=plan.use.filter(id=>g.hero.items.includes(id)).length;
+-  if(g.hero.items.length-freed>=ITEM_SLOTS)return [];
+-  // Upgrading a worn family is OK only if it will not lose an active or paid item level.
+-  if(plan.use.some(id=>g.item(id)?.active&&!item.active||(g.hero.itemLevels[id]??1)>1))return [];
+-  return [{item,cost:plan.cost,consumed:plan.use,keep}];
++  if(g.hero.items.length-freed>=ITEM_SLOTS||plan.use.some(id=>keep.includes(id)||g.item(id)?.consumable))return [];
++  const successor=plan.use.length===1&&authoredChapterSuccessor(g,item,plan.use[0]);
++  if(!successor&&plan.use.some(id=>g.item(id)?.active&&!item.active||(g.hero.itemLevels[id]??1)>1))return [];
++  const old=successor?g.item(plan.use[0]):undefined;
++  const activeChange:LoadoutReplacement['activeChange']=old?.active&&JSON.stringify(old.active)!==JSON.stringify(item.active)?(item.active?'replaced':'lost'):'none';
++  const replacement:LoadoutReplacement|undefined=old?{id:old.id,level:g.hero.itemLevels[old.id]??1,activeChange}:undefined;
++  const signature=plan.use.map(id=>id+'@'+(g.hero.itemLevels[id]??1)).join(',')||'none';
++  return [{item,cost:plan.cost,consumed:plan.use,keep,replacement,signature,delta:purchaseStatDelta(g,item,preview)??{}}];
+  });
+  return candidates.find(c=>c.cost<=g.gold)??candidates.sort((a,b)=>a.cost-b.cost)[0]??null;
+ }
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -2124,8 +2124,9 @@
+     ${packedRow}
+     ${nextSlot?btn('raidGearNext:'+nextSlot.item.id+':'+nextSlot.cost,`<span class="irow">${itemIcon(nextSlot.item.id,nextSlot.item.tier)}<span>${F('Купить следующее','Buy next')}<em>${escapeHtml(t(nextSlot.item.name))} · ${nextSlot.kind==='component'?F('Свободный слот','Empty slot'):F('Улучшение','Upgrade')}</em></span></span>`,nextSlot.cost):'<small>'+F('Жду золота или безопасного слота; ни одной вещи не продам.','Waiting for gold or a safe slot; no gear will be sold.')+'</small>'}
+     <small>${F('Резерв на ремонт: ','Repair reserve: ')}${slotQuote?.reserve??0} ${F('з.','g')}</small></section>`:'';
++  const replacement=buildPick?.replacement,replaceNotice=replacement?'<em class="purchaseBreakdown">'+escapeHtml(F('Заменит: ','Replaces: ')+t(g.item(replacement.id)?.name??replacement.id))+'</em>'+(replacement.level>1?'<em class="purchaseBlock">'+escapeHtml(F('Оплаченный уровень '+replacement.level+' не переносится','Paid level '+replacement.level+' does not carry over'))+'</em>':'')+(replacement.activeChange==='lost'?'<em class="purchaseBlock">'+F('Пропадёт активное умение исходной вещи','The old active ability will be lost')+'</em>':replacement.activeChange==='replaced'?'<em class="purchaseBlock">'+F('Активное умение изменится','The active ability will change')+'</em>':''):'';
+   const buildRows=gearRoute.length?'<section class="loadoutChooser"><b>'+F('Сборка героя','Hero loadout')+'</b><div role="group">'+EQUIPMENT_STYLES.map(style=>`<button data-act="style:${style}" aria-pressed="${g.equipmentStyle===style}">${equipmentStyleName(style)}</button>`).join('')+'</div><small>'+equipmentStyleDetail(g.equipmentStyle,g.hero.def.primary)+'</small>'+
+-    (g.raidGear?'':buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${F('Собрать комплект','Build loadout')}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em></span></span>`,buildPick.cost):
++    (g.raidGear?'':buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost+':'+buildPick.signature,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${(replacement?F('Повысить ранг предмета','Upgrade item tier'):F('Собрать комплект','Build loadout'))}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em>${replaceNotice}${previewNet(buildPick.delta)}</span></span>`,buildPick.cost):
+       '<small>'+ (gearRoute.every(i=>owned(i.id))?F('Комплект собран. Улучшай надетое.','Loadout completed. Upgrade your gear.'):F('Нет свободного слота или безопасной замены. Вещи не продаются автоматически.','No free slot or safe replacement. Gear is never sold automatically.'))+'</small>')+'</section>':'';
+   const routeOpen = el.querySelector<HTMLDetailsElement>('.gearRoute')?.open ?? false;
+   const pathDetails=slotRows.length?`<details class="gearRoute" ${routeOpen?'open':''}><summary>${F('Девять путей улучшения','Nine upgrade paths')}</summary><ol>${slotRows.map(r=>`<li>${r.path.map((i,k)=>`<span class="${r.index===k?'raidGearWorn':''}">${escapeHtml(t(i.name))}</span>`).join(' → ')}</li>`).join('')}</ol></details>`:'';
+@@ -2191,7 +2192,7 @@
+ $('shop').addEventListener('click', e => {
+   const b = (e.target as HTMLElement).closest('button'),press=shopPress;shopPress=null;shopReleaseUntil=0;if(press)shopPointers.delete(press.pointerId);
+   if (!b || !game||!shopOpen||b.disabled) return;
+-  const [a, v, n] = b.dataset.act!.split(':');
++  const [a, v, n, signature] = b.dataset.act!.split(':');
+   if(e.detail>0&&press&&(press.game!==game||press.shop!==shopOpen||press.act!==b.dataset.act)){
+     tip(F('Предложение изменилось. Нажми нужную кнопку ещё раз.','Offer changed. Tap the intended button again.'),2);shopKey='';renderShop();return;
+   }
+@@ -2229,7 +2230,7 @@
+     b.disabled=true;sendCmd(pick.kind==='reforge'?{t:'reforge',item:v,plaza:true}:{t:'buy',item:v,plaza:true,keep:pick.keep});return;
+   }
+   if(a==='buildBuy'&&(shopOpen==='forge'||shopOpen==='arcane')){
+-    const pick=pickLoadoutBuy(game,shopOpen);if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.cost>game.gold){shopKey='';renderShop();return;}
++    const pick=pickLoadoutBuy(game,shopOpen);if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.signature!==signature||pick.cost>game.gold){shopKey='';renderShop();return;}
+     b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id,keep:pick.keep});
+   }
+   if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
+--- /dev/null
++++ b/packages/core/test/classic-loadout-successors.test.ts
+@@ -0,0 +1,37 @@
++import {expect,it} from 'vitest';
++import {Game,BOOTS,EQUIPMENT_STYLES,ITEM_SLOTS} from '../src';
++import {content} from '@lb/content';
++import {pickLoadoutBuy} from '../../debug-view/src/quickBuy';
++import {purchasePreview,purchaseStatDelta} from '../../debug-view/src/purchasePreview';
++function build(hero:string,chapter:number,carry?:ReturnType<Game['carryOut']>){const g=new Game(1541,hero,undefined,{chapter,carry,difficulty:'normal',waves:50,campaignHeroTuning:true,campaignDifficultyRevision:true,campaignSoloV5:true,campaignSoloV6:true});g.gold=1e7;return g;}
++for(const hero of Object.keys(content.heroes))it(hero+': all styles and five chapter goals complete using real deliberate quotes, even maxed prior items',()=>{
++ for(const style of EQUIPMENT_STYLES)for(const upgraded of [false,true]){
++  let carry:ReturnType<Game['carryOut']>|undefined;
++  for(let ch=1;ch<=5;ch++){
++   const g=build(hero,ch,carry);g.equipmentStyle=style;const route=g.equipmentRoute(),ids=route.map(x=>x.id),label=hero+'/'+style+'/'+ch+'/'+upgraded;
++   expect(new Set(ids).size,label).toBe(9);expect(route.filter(i=>BOOTS.has(i.id))).toHaveLength(1);expect(route.filter(i=>(i.mods?.[g.hero.def.primary]??0)>0).length).toBeGreaterThanOrEqual(2);
++   for(let k=0;k<12&&ids.some(id=>!g.hero.items.includes(id));k++){
++    const q=pickLoadoutBuy(g,'forge')??pickLoadoutBuy(g,'arcane');expect(q,label).toBeTruthy();if(!q)break;
++    const p=purchasePreview(g,q.item,q.keep),delta=purchaseStatDelta(g,q.item,p),before={...g.stats},gold=g.gold;expect(q.delta).toEqual(delta);expect(p.block).toBeUndefined();expect(p.use).toEqual(q.consumed);
++    if(q.replacement){expect(q.consumed).toEqual([q.replacement.id]);expect(g.hero.items.includes(q.replacement.id)).toBe(true);expect(q.replacement.level).toBe(g.hero.itemLevels[q.replacement.id]??1);}
++    expect(g.buy(q.item.id,true,q.keep),label).toBe(true);expect(gold-g.gold).toBe(q.cost);
++    for(const [key,v] of Object.entries(q.delta))expect(g.stats[key as keyof typeof g.stats]-before[key as keyof typeof before]).toBeCloseTo(v!,6);
++   }
++   expect([...g.hero.items].sort(),label).toEqual([...ids].sort());expect(g.hero.items).toHaveLength(ITEM_SLOTS);expect(g.hero.backpack).toHaveLength(0);
++   if(upgraded)for(const item of route.filter(x=>x.levels)){while((g.hero.itemLevels[item.id]??1)<item.levels!.max){const price=purchasePreview(g,item).cost,before=g.gold;expect(g.buy(item.id,true)).toBe(true);expect(before-g.gold).toBe(price);}const old=g.gold;expect(g.buy(item.id,true)).toBe(false);expect(g.gold).toBe(old);}
++   carry=g.carryOut();
++  }
++ }
++});
++it('explicit paid/active successor warning and revalidation signature; auto gear remains conservative',()=>{
++ const g=build('mage',1);for(const item of g.equipmentRoute()){expect(g.buy(item.id,true,g.equipmentRoute().map(x=>x.id))).toBe(true);}
++ expect(g.buy('eternity_staff',true)).toBe(true);expect(g.buy('eternity_staff',true)).toBe(true);
++ const next=build('mage',2,g.carryOut());const q=pickLoadoutBuy(next,'forge')!;expect(q.item.id).toBe('aurora_staff');expect(q.replacement).toEqual({id:'eternity_staff',level:3,activeChange:'lost'});expect(q.signature).toBe('eternity_staff@3');expect(q.delta.int).toBeGreaterThan(0);expect(q.delta.spellPower).toBeGreaterThan(0);
++ next.push({t:'autoGear',config:{style:'balanced',reserve:0}});next.run(100);expect(next.hero.items.includes('eternity_staff')).toBe(true);
++ const actual=pickLoadoutBuy(next,'forge')!;expect(actual.item.id).toBe('aurora_staff');expect(next.buy(actual.item.id,true,actual.keep)).toBe(true);expect(next.hero.items.includes('eternity_staff')).toBe(false);expect(next.hero.items).toHaveLength(9);
++});
++it('classic boots: same unique pair cannot be bought twice, effective movement is max pair, final authored recipe consumes both distinct ingredients',()=>{
++ const g=build('warrior',1);expect(g.buy('wind_boots',true)).toBe(true);const speed=g.stats.moveSpeed,gold=g.gold;expect(g.buy('wind_boots',true)).toBe(false);expect(g.gold).toBe(gold);
++ expect(g.buy('pilgrim_boots',true)).toBe(true);expect(g.stats.moveSpeed).toBe(speed);expect(g.hero.items.filter(id=>BOOTS.has(id))).toHaveLength(2);
++ expect(g.buy('tempest_boots',true)).toBe(true);expect(g.hero.items.filter(id=>BOOTS.has(id))).toEqual(['tempest_boots']);expect(g.stats.moveSpeed).toBeGreaterThanOrEqual(speed);
++});
