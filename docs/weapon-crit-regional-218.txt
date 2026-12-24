@@ -1,0 +1,7 @@
+deadforest 100 cases, all exactly 20/100 actual crit attacks across weapons/phase/speed
+crystal 100 cases, all exactly 20/100 actual crit attacks across weapons/phase/speed
+marsh 100 cases, all exactly 20/100 actual crit attacks across weapons/phase/speed
+winter 100 cases, all exactly 20/100 actual crit attacks across weapons/phase/speed
+fire 100 cases, all exactly 20/100 actual crit attacks across weapons/phase/speed
+chaos 100 cases, all exactly 20/100 actual crit attacks across weapons/phase/speed
+6 actual regional engines 600 cases 60000 hits, no phase lock
