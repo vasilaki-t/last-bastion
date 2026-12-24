@@ -1,0 +1,31 @@
+CHAOS staff+sword+hammer+axe {
+  tick: 679,
+  deaths: 0,
+  min: 116.32500000000044,
+  winds: 16,
+  attacks: { voidSeed: 5, riftQuadrants: 4, riftBands: 5, collapse: 2 },
+  checked: 13019,
+  slots: 5,
+  rank: 1,
+  hp: 287,
+  kills: {
+    riftHound: 3,
+    voidBoar: 0,
+    chaosWisp: 2,
+    chaosBandit: 0,
+    chaosRare: 0,
+    riftWarden: 1,
+    chaosGuardian: 1,
+    chaosGod: 1
+  },
+  goals: 22,
+  gear: [ 'emberMantle' ],
+  bossActiveTicks: 193,
+  bossSpan: 192,
+  bossAttempted: 16,
+  bossResolved: 16,
+  bossHits: 6,
+  bossDamage: 154.26666666666668,
+  bossCancelled: 0
+}
+SEVEN REGIONS V3 NATURAL ROUNDTRIP PASS 24 chaos [ 'staff', 'sword', 'hammer', 'axe', 'hook' ] [ 'emberMantle' ] 7 forgeries rejected; rebirth eligibility only no reset
