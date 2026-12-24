@@ -3,7 +3,7 @@ import {serializeForgottenLands,type FlState} from './forgottenLands';
 import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState,type FlWorldGreenSave,type FlWorldHero,type FlGreenSnapshot} from './forgottenWorldSave';
 
 /**
- * Inactive two-region envelope. This module is not wired to runtime/storage.
+ * Validated two-region envelope used by the runtime storage boundary.
  * A production DF adapter must supply validated local snapshots and report ready only
  * after map, combat, mission and browser playthrough are all integrated and verified.
  * A canonical Dead Forest final claim is required to carry a pet.

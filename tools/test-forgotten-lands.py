@@ -7,7 +7,7 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE','/tmp/chromium'),args=['--no-sandbox','--disable-webgl','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},locale=locale,is_mobile=w<500,has_touch=w<500,reduced_motion='reduce' if 'reduced' in sys.argv[4:] else 'no-preference').new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.set_default_timeout(30000)
  pg.add_init_script("localStorage.setItem('lb_tut','1');localStorage.setItem('lb_settings',JSON.stringify({story:false,view:'2d'}))")
- pg.goto(Path('docs/index.html').resolve().as_uri());pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible')
+ pg.goto(Path(os.environ.get('BASTION_HTML','docs/index.html')).resolve().as_uri());pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible')
  assert pg.locator('#flCanvas').bounding_box()['height']>100
  pg.screenshot(path='/tmp/fl-'+str(w)+'-initial.png')
  pg.locator('[data-panel="regions"]').click();assert pg.locator('#flPanelBody article').count()>=7;assert pg.locator('#flPanelBody article').nth(1).inner_text().startswith('🔒');pg.locator('#flPanelClose').click()

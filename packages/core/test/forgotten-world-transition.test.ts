@@ -86,7 +86,7 @@ it('candidate transition, reload, return and revisit carry one hero, freeze regi
 });
 it('rejects locked, unfinished, active raid, stale revision, wrong active capture and malformed local data atomically',()=>{
  const s=completed(),{adapter,count}=fixture(),locked=fixture(false).adapter,w=flMigrateWorld<Local>(serializeForgottenLands(s))!,raw=JSON.stringify(w);
- expect(DEAD_FOREST_MAP.ready).toBe(false);
+ expect(DEAD_FOREST_MAP.ready).toBe(true);
  expect(flPrepareWorldCandidate(w,0,{region:'green',state:s},locked,'deadforest')).toEqual({ok:false,reason:'locked'});
  expect(flPrepareWorldCandidate(w,9,{region:'green',state:s},adapter,'deadforest')).toEqual({ok:false,reason:'stale'});
  expect(flPrepareWorldCandidate(w,0,{region:'green',state:s},adapter,'green')).toEqual({ok:false,reason:'same'});

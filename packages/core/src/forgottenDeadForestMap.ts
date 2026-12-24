@@ -1,5 +1,5 @@
 import type {FlPoint,FlTerrain,FlObject} from './forgottenLands';
-/** The second region is a data-only locked configuration until its playable adapter is verified. */
+/** The second region uses its own verified geometry and runtime adapter. */
 export type DeadForestGate='crypt'|'ent';
 export type DeadForestObjectId=`deadforest:${string}`;
 export type DeadForestObject=Omit<FlObject,'id'>&{id:DeadForestObjectId;gate?:DeadForestGate};
@@ -48,4 +48,4 @@ function walkable(p:FlPoint,gates:ReadonlySet<DeadForestGate>){const {x,y}=p;if(
  if(!gates.has('ent')&&(x===39&&y===8||box(x,y,37,3,44,7)))return false;
  return true;
 }
-export const DEAD_FOREST_MAP={id:'deadforest',ready:false,width,height,home,terrain,walkable,trunk,roads,objects,sites,spawns,palette:{grass:'#404c36',forest:'#293b36',road:'#a29277',water:'#284c58',rock:'#696968',cliff:'#696968',ruin:'#766963',bridge:'#8d6b45'},bridgeAxis:'y'} as const;
+export const DEAD_FOREST_MAP={id:'deadforest',ready:true,width,height,home,terrain,walkable,trunk,roads,objects,sites,spawns,palette:{grass:'#404c36',forest:'#293b36',road:'#a29277',water:'#284c58',rock:'#696968',cliff:'#696968',ruin:'#766963',bridge:'#8d6b45'},bridgeAxis:'y'} as const;

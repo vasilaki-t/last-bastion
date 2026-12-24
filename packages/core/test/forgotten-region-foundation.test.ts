@@ -4,8 +4,8 @@ import {FL_MOBS,FL_GREEN_KILL_REWARDS,FL_REGIONS,FL_WIDTH,newForgottenLands,flPa
 import {flGridCombatReach,flGridPath,flResolveKillReward} from '../src/forgottenRegionalCombat';
 const key=(p:{x:number;y:number})=>p.x+','+p.y;
 function bfs(gates:ReadonlySet<DeadForestGate>,bridges=true){const q=[m.home],seen=new Set([key(m.home)]);for(let i=0;i<q.length;i++)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const p={x:q[i].x+dx,y:q[i].y+dy};if(!seen.has(key(p))&&m.walkable(p,gates)&&(bridges||m.terrain(p)!=='bridge')){seen.add(key(p));q.push(p);}}return seen;}
-it('locked Dead Forest data is distinct, exact gates/bridges and reachable local objectives, not a Green map alias',()=>{
- expect(m.ready).toBe(false);expect(FL_REGIONS.find(r=>r.id==='deadforest')?.ready).toBe(false);expect(FL_WIDTH).toBe(58);expect(m.width).toBe(48);expect(m.height).toBe(34);
+it('Dead Forest data is distinct, exact gates/bridges and reachable local objectives, not a Green map alias',()=>{
+ expect(m.ready).toBe(true);expect(FL_REGIONS.find(r=>r.id==='deadforest')?.ready).toBe(true);expect(FL_WIDTH).toBe(58);expect(m.width).toBe(48);expect(m.height).toBe(34);
  const all=[...m.objects,...m.sites,...m.spawns];expect(new Set(all.map(o=>o.id)).size).toBe(all.length);expect(all.every(o=>o.id.startsWith('deadforest:'))).toBe(true);
  let trunks=0;for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++)if(m.trunk({x,y}))trunks++;expect(trunks).toBe(99);
  const none=new Set<DeadForestGate>(),crypt=new Set<DeadForestGate>(['crypt']),both=new Set<DeadForestGate>(['crypt','ent']),a=bfs(none),b=bfs(crypt),c=bfs(both);

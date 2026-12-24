@@ -34,10 +34,10 @@ it('rejects fake, duplicated or unsupported region progress; locked region canno
  broken=parse();broken.activeRegion='deadforest';expect(flReadGreenWorldSave(JSON.stringify(broken))).toBeNull();
  broken=parse();broken.regions.deadforest={};expect(flReadGreenWorldSave(JSON.stringify(broken))).toBeNull();
  broken=parse();broken.hero.slots[1]='staff';expect(flReadGreenWorldSave(JSON.stringify(broken))).toBeNull();
- expect(flGreenRouteStatus(s,'deadforest')).toBe('locked');
+ expect(flGreenRouteStatus(s,'deadforest')).toBe('unfinished');
  expect(flCanLeaveGreen(s)).toBe('unfinished');
  const eligibility={...s,completed:true,quest:6,defense:3,kills:{...s.kills,king:1}} as FlState;
- expect(flCanLeaveGreen(eligibility)).toBe('ready');expect(flGreenRouteStatus(eligibility,'deadforest')).toBe('locked');
+ expect(flCanLeaveGreen(eligibility)).toBe('ready');expect(flGreenRouteStatus(eligibility,'deadforest')).toBe('ready');
  expect(flCanLeaveGreen({...eligibility,raidActive:true})).toBe('raid');
  expect(flCanLeaveGreen({...eligibility,hero:{x:FL_HOME.x+2,y:FL_HOME.y}})).toBe('bastion');
 });
@@ -56,5 +56,5 @@ it('preserves liberated Eastwood coordinate, claimed chest, codex and active cat
  expect(v2.regions.green.mobs.filter(m=>m.id.startsWith('east'))).toHaveLength(4);
  const restored=flRestoreGreenState(v2)!;
  expect(restored).toEqual(s);expect(flInteract(restored,'eastCache')).toBe(false);
- expect(flCanLeaveGreen(restored)).toBe('bastion');expect(flGreenRouteStatus(restored,'deadforest')).toBe('locked');
+ expect(flCanLeaveGreen(restored)).toBe('bastion');expect(flGreenRouteStatus(restored,'deadforest')).toBe('bastion');
 });

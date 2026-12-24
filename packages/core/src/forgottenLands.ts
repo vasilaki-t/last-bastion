@@ -6,7 +6,7 @@ import {FL_WATCH,flWatchSatisfied,flWatchActive} from './forgottenLandsWatch';
 export const FORGOTTEN_SAVE_KEY='lb_forgotten_lands_v1';
 export const FL_REGIONS=[
  {id:'green',name:'Зелёные земли',en:'Green Lands',boss:'Король гоблинов',bossEn:'Goblin King',unlock:'Второе оружие',unlockEn:'Second weapon',ready:true},
- {id:'deadforest',name:'Мёртвый лес',en:'Dead Forest',boss:'Древний энт',bossEn:'Ancient Ent',unlock:'Питомец',unlockEn:'Pet',ready:false},
+ {id:'deadforest',name:'Мёртвый лес',en:'Dead Forest',boss:'Древний энт',bossEn:'Ancient Ent',unlock:'Питомец',unlockEn:'Pet',ready:true},
  {id:'crystal',name:'Кристальные шахты',en:'Crystal Mines',boss:'Каменный титан',bossEn:'Stone Titan',unlock:'Третье оружие',unlockEn:'Third weapon',ready:false},
  {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:false},
  {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:false},
@@ -178,7 +178,7 @@ export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||!automat
 const standardKill:FlMobRewardPolicy={crystals:1,souls:1,shards:0};
 export const FL_GREEN_KILL_REWARDS:Record<FlMobKind,FlMobRewardPolicy>={wolf:standardKill,boar:standardKill,sprite:standardKill,goblin:standardKill,raider:standardKill,brute:standardKill,rare:{crystals:4,souls:1,shards:0},guard:{crystals:8,souls:1,shards:1},hidden:{crystals:8,souls:4,shards:1},king:{crystals:8,souls:8,shards:1,unlockSlots:2}};
 const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const d=FL_MOBS[m.kind],r=flResolveKillReward(d,FL_GREEN_KILL_REWARDS[m.kind],source==='hero'||m.heroCredit===true);m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=r.xp;s.gold+=r.gold;s.crystals+=r.crystals;s.souls+=r.souls;s.shards+=r.shards;if(r.stat!==null){s.stats[r.stat]++;if(r.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}if(r.unlockSlots!==undefined){s.unlockedSlots=Math.max(s.unlockedSlots,r.unlockSlots);msg(s,'slot:'+r.unlockSlots);}msg(s,'kill:'+m.kind);};
-export function flStep(s:FlState,target?:string){
+export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number){
  s.tick++;s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
  const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
@@ -192,10 +192,10 @@ export function flStep(s:FlState,target?:string){
  for(const m of live){if(m.hp<=0)continue;if(m.stun){m.stun--;if(m.windup){delete m.windup;m.cd=Math.max(m.cd,3);}continue;}const d=FL_MOBS[m.kind],dist=flDistance(s.hero,m.p);m.cd=Math.max(0,m.cd-1);
   if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m,'fort');continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
   const strike=FL_BOSS_STRIKES[m.kind];
-  if(m.windup&&strike){if(--m.windup.left<=0){if(flDistance(s.hero,m.windup.p)<=strike.radius)s.hp-=Math.max(1,d.atk*strike.scale/(1+flEffective(s,'armor')/12));delete m.windup;m.cd=strike.recovery;}continue;}
+  if(m.windup&&strike){if(--m.windup.left<=0){if(flDistance(s.hero,m.windup.p)<=strike.radius){const damage=Math.max(1,d.atk*strike.scale/(1+flEffective(s,'armor')/12));s.hp-=ward?ward(damage):damage;}delete m.windup;m.cd=strike.recovery;}continue;}
   const inReach=flCombatReach(s,m.p,s.hero,d.range);
   if(!inReach&&dist<=5&&flDistance(m.p,m.home)<6&&s.tick%3===0){const p=flPath(s,m.p,s.hero,d.range,true)[0];if(p)m.p=p;}
-  else if(inReach&&!m.cd){if(strike)m.windup={p:{...s.hero},left:strike.windup};else{s.hp-=Math.max(1,d.atk/(1+flEffective(s,'armor')/12));m.cd=5;}}
+  else if(inReach&&!m.cd){if(strike)m.windup={p:{...s.hero},left:strike.windup};else{const damage=Math.max(1,d.atk/(1+flEffective(s,'armor')/12));s.hp-=ward?ward(damage):damage;m.cd=5;}}
   else if(dist>7&&flDistance(m.p,m.home)>0&&s.tick%3===0){const p=flPath(s,m.p,m.home)[0];if(p)m.p=p;}
  }
  if(s.hp<=0){s.deaths++;s.hero={...FL_HOME};s.hp=max;s.gold=Math.floor(s.gold*.9);msg(s,'death');}

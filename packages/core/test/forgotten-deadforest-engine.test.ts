@@ -74,7 +74,7 @@ it('actual Green campaign then real Dead Forest five quests, all three unique bo
 
 it('actual world transition roundtrip, earned pet and local clocks survive Green return and revisit',()=>{
  const green=naturalGreen();walk(green,FL_HOME,1);const world=flMigrateWorld<ReturnType<typeof flCreateDeadForest>>(serializeForgottenLands(green))!;
- const adapter={...FL_DF_COMBAT_ADAPTER,ready:true}; // fixture only, production remains intentionally locked
+ const adapter=FL_DF_COMBAT_ADAPTER;
  const enter=flPrepareWorldCandidate(world,world.revision,{region:'green',state:green},adapter,'deadforest');
  expect(enter.ok).toBe(true);if(!enter.ok)throw Error(enter.reason);
  const prepared=enter.world;const {s,h}=route(flMigrateGreenSave(serializeForgottenLands(green))!);
@@ -89,7 +89,7 @@ it('actual world transition roundtrip, earned pet and local clocks survive Green
  expect(revisit.world.regions.deadforest).toEqual(s);expect(revisit.world.hero).toEqual(back.world.hero);
  expect(flReadWorld(JSON.stringify({...loaded,hero:{...loaded.hero,pet:null}}),adapter)).toBeNull();
  expect(flReadWorld(JSON.stringify({...prepared,hero:{...prepared.hero,pet:h.pet}}),adapter)).toBeNull();
- expect(flPrepareWorldCandidate(world,world.revision,{region:'green',state:green},FL_DF_COMBAT_ADAPTER,'deadforest')).toEqual({ok:false,reason:'locked'});
+ expect(flPrepareWorldCandidate(world,world.revision,{region:'green',state:green},{...FL_DF_COMBAT_ADAPTER,ready:false},'deadforest')).toEqual({ok:false,reason:'locked'});
 });
 it('finite autonomous patrol gives no hunt counters, stats or souls and cannot respawn attackers',()=>{
  const green=naturalGreen(),{s,h}=route(flMigrateGreenSave(serializeForgottenLands(green))!);

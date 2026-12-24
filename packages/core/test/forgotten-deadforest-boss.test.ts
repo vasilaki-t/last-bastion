@@ -18,5 +18,5 @@ it('Ent gate and saved attack validation, stun/dodge avoid actual damage; pendin
  expect(tickDeadForestEntStrike(pending,hero,4,true)).toEqual({pending:null,cd:3,damage:0});
  while(pending.left>1){const step=tickDeadForestEntStrike(pending,hero,4,false);expect(step.damage).toBe(0);pending=step.pending!;}
  expect(tickDeadForestEntStrike(pending,hero,4,false).damage).toBeCloseTo(DEAD_FOREST_ENT.atk*ENT_PATTERNS.rootNeedle.scale/(1+4/12));
- expect(tickDeadForestEntStrike(pending,{x:43,y:5},4,false).damage).toBe(0);expect(m.ready).toBe(false);
+ expect(tickDeadForestEntStrike(pending,{x:43,y:5},4,false).damage).toBe(0);expect(m.ready).toBe(true);
 });
