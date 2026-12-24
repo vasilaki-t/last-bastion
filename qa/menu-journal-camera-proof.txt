@@ -1,0 +1,10 @@
+Exact baseline #249 c9683a08f552e7fc4aa055fead7f7c0399243187.
+Combined patch SHA c085c6ffca96e07094952760da839d53fc5a977538d36f4e47af2823b788db14.
+Candidate SHA7865f407440463a4e7cb048b7e54db8616a67e096c5678fc2e15bbdd55c54b73.
+Strict TypeScript, build and root read-only git apply check passed; changed only main.ts/index.template.html/renderer3d.ts.
+Exact candidate actual native journal320 EN with six explicitly controlled valid historical rows: mode filters exp31/32/33 only solo Expedition, each remains separately rankable. English rows use exact rules keys without mixed RU. Actual revisit selected Lera/normal, current-rules notice; raw history byte-identical.
+Separate actual fresh no-fixture 320 Archer Hell expedition completed defeat wave6 tick6684 level10 kills66; one genuine exp33-hell record, review damage6900, worst wave6, falls5. Not a difficulty win-rate sample.
+Exact candidate actual entry393 RU no configured relay: Ready and public discovery disabled, localized no-public-server help, invalid/cleared URL cannot activate controls; valid local URL enables prior options. No outside service accessed.
+Actual local ephemeral TLS WSS classic320 guest + desktop host: invite included room/mode/WSS, both not ready until within room, rule37 selected by each, lobby reconnect preserved peer, match wave1 hash100. Disconnected guest froze tick130. Existing lockstep resumed same peer, shared hash200, no desync. No live public deployment or real invitation.
+Actual native 1280x900 3D: span38, flag y44.82 visible, hero45.94px, inverse error2.84e-14, +/- zoom and 2D->3D restoration checked, route tap reached farm (29.03,17.57) near target (30,18), no browser pageerrors.
+Drivers reused: agent/journal-ux-249 qa/test-journal-ux-native.py, agent/coop-entry-248 qa/test-coop-entry-native.py and qa/test-coop-entry-wss-native.py, staging/classic-desktop-framing-252 original final-qa.py from agent. Exact local QA logs/menu-journal-camera-249, screenshots.
