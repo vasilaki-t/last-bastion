@@ -10,7 +10,7 @@ export type CmContractHero=Reward&{ore:number};
 export type CmContractContext=CmMissionState&{completed:boolean};
 export type CmContract={id:string;npc:CrystalMinesObjectId;goals:readonly CmContractGoal[];reward:Reward;titleRu:string;titleEn:string;descRu:string;descEn:string};
 export type CmContractBook={v:1;claimed:string[];active:null|{id:string;startKills:Partial<Record<Repeat,number>>}};
-export const CM_CATALOG_READY=false;
+export const CM_CATALOG_READY=true;
 const regular:Repeat[]=['crystalCrawler','stoneBoar','prismWisp','oreBandit'],amounts=[3,5,7,9,11];
 const labels:Record<Repeat,{ru:string;en:string;weight:number}>={
  crystalCrawler:{ru:'Кристальные ползуны',en:'Crystal crawlers',weight:1.3},
