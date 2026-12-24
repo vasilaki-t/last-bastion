@@ -1,3 +1,4 @@
+import {renderFrostTerrainTexture} from './forgottenFrostTerrainTexture';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {FL_FROST_LANDMARKS,FL_FROST_PASS_SEAL,flFrostPassSeal} from '../../core/src/forgottenFrostMountainsLandmarks';
 import {FROST_CATALOG_READY,FROST_CONTRACTS,FROST_CONTRACT_BY_ID,frostContractAccept,frostContractBoard,frostContractCancel,frostContractClaim,frostContractProgress,frostContractObjectiveText} from '../../core/src/forgottenFrostMountainsContracts';
@@ -83,21 +84,8 @@ export function createFrostMountainsView(template:HTMLElement,css:string,F:(ru:s
  }
  let ground:HTMLCanvasElement|null=null;
  function terrainTexture(){
-  if(ground)return ground;
-  const n=26,cv=document.createElement('canvas');cv.width=map.width*n;cv.height=map.height*n;const g=cv.getContext('2d')!,im=g.createImageData(cv.width,cv.height);
-  const colors:Record<string,number[]>={grass:[185,204,211],forest:[130,157,180],road:[175,170,153],water:[41,79,121],rock:[114,136,159],ruin:[123,136,147],bridge:[142,120,100],cliff:[114,136,159]};
-  const hash=(x:number,y:number)=>{let v=Math.imul(x+77,374761393)+Math.imul(y+312,668265263);v=Math.imul(v^(v>>>13),1274126177);return ((v^(v>>>16))>>>0)/4294967295;};
-  const smooth=(v:number)=>v*v*(3-2*v),noise=(x:number,y:number)=>{const ix=Math.floor(x),iy=Math.floor(y),u=smooth(x-ix),v=smooth(y-iy);return (hash(ix,iy)*(1-u)+hash(ix+1,iy)*u)*(1-v)+(hash(ix,iy+1)*(1-u)+hash(ix+1,iy+1)*u)*v;};
-  const tiles=Array.from({length:map.height},(_,y)=>Array.from({length:map.width},(_,x)=>map.terrain({x,y})));const tile=(x:number,y:number)=>tiles[Math.max(0,Math.min(map.height-1,y))][Math.max(0,Math.min(map.width-1,x))];
-  for(let py=0;py<cv.height;py++)for(let px=0;px<cv.width;px++){
-   const x=px/n,y=py/n,tx=Math.floor(x),ty=Math.floor(y),t=tile(tx,ty),a=(px+py*cv.width)*4;
-   const warpX=x+(noise(x*1.8,y*1.8)-.5)*.3,warpY=y+(noise(x*1.8+11,y*1.8)-.5)*.3;
-   let rr=0,gg=0,bb=0,weight=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const tt=tile(tx+dx,ty+dy),d=Math.hypot(warpX-(tx+dx+.5),warpY-(ty+dy+.5));if(d>1.15)continue;const w=Math.pow(1.15-d,2);const cc=colors[tt];rr+=cc[0]*w;gg+=cc[1]*w;bb+=cc[2]*w;weight+=w;}
-   if(t==='water'||t==='bridge'){const cc=colors.water;rr=cc[0];gg=cc[1];bb=cc[2];weight=1;const wet=(tx:number,ty:number)=>['water','bridge'].includes(tile(tx,ty));let edge=1;if(!wet(tx-1,ty))edge=Math.min(edge,x-tx);if(!wet(tx+1,ty))edge=Math.min(edge,tx+1-x);if(!wet(tx,ty-1))edge=Math.min(edge,y-ty);if(!wet(tx,ty+1))edge=Math.min(edge,ty+1-y);const bank=Math.max(0,1-edge/.24+noise(x*8,y*8)*.24-.12);rr+=bank*26;gg+=bank*24;bb+=bank*16;if(edge>.08&&edge<.15){rr+=13;gg+=22;bb+=32;}}
-   const variation=(noise(x*1.1,y*1.1)-.5)*24+(noise(x*5.5,y*5.5)-.5)*16+(hash(px,py)-.5)*13+(t==='water'?Math.sin(y*19+Math.sin(x*2.6)*1.3)*4:0);
-   im.data[a]=rr/weight+variation;im.data[a+1]=gg/weight+variation;im.data[a+2]=bb/weight+variation;im.data[a+3]=255;
-  }
-  g.putImageData(im,0,0);ground=cv;return cv;
+  if(ground)return ground;const n=26,cv=document.createElement('canvas');cv.width=map.width*n;cv.height=map.height*n;const g=cv.getContext('2d')!,im=g.createImageData(cv.width,cv.height);
+  im.data.set(renderFrostTerrainTexture(n));g.putImageData(im,0,0);ground=cv;return cv;
  }
  function sprite(c:CanvasRenderingContext2D,id:string,fallback:string,x:number,y:number,z:number,size:number,alpha=1,hit?:Intent,flip=false){const im=images.get(id)?.complete&&images.get(id)?.naturalWidth?images.get(id):images.get(fallback);if(!im?.complete||!im.naturalWidth)return;
   const width=z*size,height=width*im.naturalHeight/im.naturalWidth;c.save();c.globalAlpha=alpha;c.fillStyle='#0b11157a';c.beginPath();c.ellipse(x,y,z*size*.30,z*.11,0,0,Math.PI*2);c.fill();const top=y-height+z*.12;if(flip){c.translate(x,0);c.scale(-1,1);c.drawImage(im,-width/2,top,width,height);}else c.drawImage(im,x-width/2,top,width,height);c.restore();if(hit)hits.push({x:x-width/2,y:top,w:width,h:height,foot:y,intent:hit});return top;
