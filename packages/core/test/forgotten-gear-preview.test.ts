@@ -22,12 +22,12 @@ it('cooldown is still recomputed only after actual kill increases attack speed',
  expect(s.souls).toBe(1);expect(s.stats.attackSpeed).toBe(14);expect(s.weaponCd[0]).toBe(1);
 });
 it('gear purchase previews match actual purchases without mutating the original or duplicating owned effects',()=>{
- for(const id of Object.keys(FL_GEAR) as FlGear[])for(let i=0;i<=30;i++){const s=newForgottenLands();for(const stat of ['moveSpeed','armor','regen'] as const)s.stats[stat]=i;s.gold=1000;s.hero={x:22,y:19};const old=JSON.stringify(s);const p=flGearPreview(s,id);expect(JSON.stringify(s)).toBe(old);expect(flBuy(s,id)).toBe(true);const q=flGearPreview(s,id);expect(q.before).toEqual(q.after);expect(q.before).toEqual(p.after);expect(flBuy(s,id)).toBe(false);}
+ for(const id of Object.keys(FL_GEAR) as FlGear[])for(let i=0;i<=30;i++){const s=newForgottenLands();for(const stat of ['moveSpeed','armor','regen'] as const)s.stats[stat]=i;s.gold=1000;s.hero={x:22,y:19};const old=JSON.stringify(s);const p=flGearPreview(s,id);expect(JSON.stringify(s)).toBe(old);if(id==='boots'&&p.before.moveInterval===1){expect(flBuy(s,id)).toBe(false);expect(JSON.stringify(s)).toBe(old);expect(p.before).toEqual(p.after);continue;}expect(flBuy(s,id)).toBe(true);const q=flGearPreview(s,id);expect(q.before).toEqual(q.after);expect(q.before).toEqual(p.after);expect(flBuy(s,id)).toBe(false);}
 });
 it('both localized shop displays show real movement thresholds, roles, ownership, and max-level status',()=>{
  const s=newForgottenLands();const en=(_:string,e:string)=>e,ru=(r:string)=>r;
  expect(flGearDisplay(s,'boots',en)).toContain('405 ms → 405 ms · No speed gain yet');
- expect(flGearDisplay(s,'boots',ru)).toContain('Пока без ускорения');
+ expect(flGearDisplay(s,'boots',ru)).toContain('Пока без ускорения');s.stats.moveSpeed=24;expect(flGearDisplay(s,'boots',en)).toContain('purchase unavailable');
  s.stats.moveSpeed=2;expect(flGearDisplay(s,'boots',en)).toContain('405 ms → 270 ms');s.weaponLevels.sword=5;
  expect(flWeaponDisplay(s,'sword',en).upgrade).toBe('Max level');expect(flWeaponDisplay(s,'sword',ru).status).toBe('Активно');
  expect(flWeaponDisplay(s,'axe',en).role).toContain('65%');expect(flWeaponDisplay(s,'hammer',en).role).toContain('Vulnerable');

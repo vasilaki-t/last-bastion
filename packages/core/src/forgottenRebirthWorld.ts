@@ -1,3 +1,4 @@
+import {FL_SPEED_REBIRTH_CAP,flIsSpeedStat,flSpeedRebirthCarry} from './forgottenSpeedEconomy';
 /** Inactive opt-in v4 rebirth wrapper. No UI activation, no reset without exact preview confirmation. */
 import {FL_STATS,FL_WEAPONS,newForgottenLands,serializeForgottenLands,flMaxHp,type FlStat,type FlState} from './forgottenLands';
 import {flMigrateWorld,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
@@ -8,7 +9,7 @@ import type {FlFireSaveAdapter} from './forgottenFireWorld';
 import {flReadChaosWorld,flPrepareChaosWorldCandidate,flChaosRebirthEligible,type FlChaosWorld,type FlChaosCapture,type FlChaosRegion,type FlChaosSaveAdapter,type FlChaosFailure} from './forgottenChaosWorld';
 import {flOpenStorageUsing,flCommitStorageUsing,type FlStorage,type FlStorageCodec,type FlStorageSession} from './forgottenWorldStorage';
 
-export const FL_REBIRTH_STAT_CAP:Record<FlStat,number>={health:30,physical:16,magic:16,crush:16,armor:12,regen:6,attackSpeed:12,moveSpeed:8,critDamage:12,lifesteal:0};
+export const FL_REBIRTH_STAT_CAP:Record<FlStat,number>={health:30,physical:16,magic:16,crush:16,armor:12,regen:6,attackSpeed:FL_SPEED_REBIRTH_CAP.attackSpeed,moveSpeed:FL_SPEED_REBIRTH_CAP.moveSpeed,critDamage:12,lifesteal:0};
 export const FL_REBIRTH_HISTORY_LIMIT=20;
 export const FL_REBIRTH_BOONS={vigor:'health',precision:'physical',resolve:'armor'} as const;
 export type FlRebirthBoon=keyof typeof FL_REBIRTH_BOONS;
@@ -69,7 +70,7 @@ export function flPreviewRebirth<D extends object,C extends object,M extends obj
  const active=flRebirthActive(canonical),adapter=a[5];
  if(active.activeRegion!=='chaos'||!active.regions.chaos||adapter.leaveStatus(active.regions.chaos)!=='ready'||!flChaosRebirthEligible(active,...a))return null;
  const cycle=flRebirthCycle(canonical),next=(BigInt(cycle)+1n).toString();if(!cycleValid(next))return null;
- const stats=Object.fromEntries(statKeys.map(k=>[k,k==='lifesteal'?0:Math.min(FL_REBIRTH_STAT_CAP[k],Math.floor(active.hero.stats[k]*.25)+(FL_REBIRTH_BOONS[boon]===k?3:0))])) as Stats;
+ const stats=Object.fromEntries(statKeys.map(k=>[k,k==='lifesteal'?0:flIsSpeedStat(k)?flSpeedRebirthCarry(k,active.hero.stats[k]):Math.min(FL_REBIRTH_STAT_CAP[k],Math.floor(active.hero.stats[k]*.25)+(FL_REBIRTH_BOONS[boon]===k?3:0))])) as Stats;
  return {revision:canonical.revision,cycle:next,boon,stats,backupRaw:JSON.stringify(canonical),reset:{unlockedSlots:1,lifesteal:0,gear:[],pet:null,regions:['green'] as const}};
 }
 export function flPrepareRebirthCandidate<D extends object,C extends object,M extends object,W extends object,F extends object,K extends object>(w:NoInfer<FlRebirthWorld<D,C,M,W,F,K>>,revision:number,capture:NoInfer<Capture<D,C,M,W,F,K>>,destination:FlChaosRegion|undefined,...a:Adapters<D,C,M,W,F,K>):{ok:true;world:FlRebirthWorld<D,C,M,W,F,K>}|{ok:false;reason:Failure}{
