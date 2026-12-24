@@ -1,0 +1,14 @@
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -1008,2 +1008,11 @@
+ <style>
++/* Before the first purchase the tutorial can use the empty inventory space.
++   Keep the camera-centered hero visible and let the movement gesture pass through
++   the instruction text, while the explicit tutorial buttons remain clickable. */
++@media(pointer:coarse) and (max-width:430px) and (min-height:550px) and (max-height:800px){
++ body:not(.fifthActive):not(:has(#inv .slot:not(.empty))):not(:has(#holdPosition:not([hidden]))) #tut:not([hidden]){
++  bottom:calc(var(--row) + 65px)!important;pointer-events:none;
++ }
++ body:not(.fifthActive):not(:has(#inv .slot:not(.empty))):not(:has(#holdPosition:not([hidden]))) #tut:not([hidden]) button{pointer-events:auto}
++}
+ /* The guide must never cover Hold/Dodge or let their buttons cover its actions.
