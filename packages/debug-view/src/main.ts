@@ -1,3 +1,4 @@
+import {drawClassicFarm2d} from './classicFarmArt';
 import {forgottenMenuPreview} from './forgottenMenuPreview';
 import {FORGOTTEN_WORLD_SAVE_KEY} from '../../core/src/forgottenWorldSave';
 import {installForgottenLands} from './forgottenLandsView';
@@ -1792,7 +1793,7 @@ function draw() {
   drawStoryObstacles(c,m,g.chapter.theme,hx,hy,W/(2*s),H/(2*s));
   drawFountain2d(c,m);
   c.font = '1.2px sans-serif'; c.textAlign = 'center';
-  if(!m.islands){c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
+  if(!m.islands){drawClassicFarm2d(c,g.farm.x,g.farm.y,farm.radius,g.farmLocked);c.strokeStyle = '#ffd452'; c.lineWidth = 0.25;
   c.beginPath(); c.arc(g.farm.x, g.farm.y, farm.radius, 0, 2 * Math.PI); c.stroke();
   c.fillStyle = '#ffe98a'; c.fillText(t(farmLabel(g)), g.farm.x, g.farm.y - farm.radius - 1);}
   for (const sh of m.shops) { const house=housePos(sh);drawShop2d(c, sh.id, house.x, house.y); c.fillStyle = '#ddd'; c.fillText(t({ xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Лавка' }[sh.id] ?? sh.id), sh.x, sh.y + 3.4); }
