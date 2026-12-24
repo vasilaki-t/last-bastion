@@ -1,3 +1,4 @@
+import {flWeaponHitPower,flWeaponCooldownTicks} from './forgottenCombatRules';
 import {flGridDistance,flGridPath,flGridCombatReach,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
 import {newFlContractBook,validateFlContractBook,type FlContractBook} from './forgottenLandsContracts';
 import {FL_LANDMARKS,flLandmarkAvailable,type FlLandmarkId} from './forgottenLandmarks';
@@ -183,12 +184,12 @@ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number){
  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
  const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
  for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,w.range));if(!m)continue;
-  const damage=w.power+(s.weaponLevels[id]-1)*4+flEffective(s,w.stat)*1.25+flLevel(s)+(s.tick%5===0?flEffective(s,'critDamage')*.75:0);
+  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),s.tick%5===0?flEffective(s,'critDamage'):0,s.tick);
   const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;x.hp=Math.max(0,x.hp-power);if(!x.hp)kill(s,x);};
   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flDistance(x.p,m.p)<=1)hit(x,damage*.65);
   if(w.kind==='stun'&&m.hp>0)m.stun=3;
   if(w.kind==='pull'&&m.hp>0&&flDistance(s.hero,m.p)>1){const next=flPath(s,m.p,s.hero,1)[0];if(next)m.p=next;}
-  s.weaponCd[i]=Math.max(1,w.interval-Math.min(w.interval-1,Math.floor(flEffective(s,'attackSpeed')/(flEffective(s,'attackSpeed')+14)*w.interval)));}
+  s.weaponCd[i]=flWeaponCooldownTicks(w.interval,flEffective(s,'attackSpeed'));}
  for(const m of live){if(m.hp<=0)continue;if(m.stun){m.stun--;if(m.windup){delete m.windup;m.cd=Math.max(m.cd,3);}continue;}const d=FL_MOBS[m.kind],dist=flDistance(s.hero,m.p);m.cd=Math.max(0,m.cd-1);
   if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m,'fort');continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
   const strike=FL_BOSS_STRIKES[m.kind];
