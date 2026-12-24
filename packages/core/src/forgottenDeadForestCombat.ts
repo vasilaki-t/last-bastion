@@ -1,3 +1,4 @@
+import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flIsStandardGear} from './forgottenLegendaryGear';
 import {flDfDiscoverLandmarks,validateFlDfLandmarks,type FlDfLandmarkId} from './forgottenDeadForestLandmarks';
 import {newDfContractBook,dfContractValidate,dfContractPreserves,type DfContractBook} from './forgottenDeadForestContracts';
@@ -48,27 +49,28 @@ const offsets=[{x:8,y:21},{x:13,y:5},{x:36,y:19},{x:30,y:6}];
 export function flDfStartRaid(s:FlDeadForestCombatSnapshot){if(s.raidActive||dist(s.hero,map.home)>4||!s.completed)return false;s.raidActive=true;const n=Math.min(15,9+s.patrolRaids);for(let i=0;i<n;i++){const p=offsets[i%4];if(!flDfGrid(s).walkable(p))throw Error('invalid raid spawn');s.mobs.push(mk(dfId('raid:'+s.patrolRaids+':'+i),i%3===2?'briarBoar':'rootBandit',p,true));}return true;}
 function applyDamage(h:FlDfHero,amount:number){const res=flPetWard(h.pet,'hero',amount,h.hp,flMaxHp(h));h.pet=res.pet;h.hp-=res.damage;}
 export function flDfPotion(h:FlDfHero){if(h.pots<=0||h.hp<=0||h.hp>=flMaxHp(h))return false;h.pots--;h.hp=Math.min(flMaxHp(h),h.hp+65);return true;}
-export function flDfStep(s:FlDeadForestCombatSnapshot,h:FlDfHero,target?:string,lifestealUnlocked=false){
+export function flDfStep(s:FlDeadForestCombatSnapshot,h:FlDfHero,target?:string,lifestealUnlocked=false,cycle='0'){
+ const scale=flRebirthCombatFactors(cycle);
  s.tick++;h.pet=flPetTick(h.pet);h.abilityCd=Math.max(0,h.abilityCd-1);h.returnCd=Math.max(0,h.returnCd-1);h.dodgeCd=Math.max(0,h.dodgeCd-1);
  for(let i=0;i<h.weaponCd.length;i++)h.weaponCd[i]=Math.max(0,h.weaponCd[i]-1);
  const max=flMaxHp(h),g=flDfGrid(s),ag=arena(s);
  if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)h.gold+=s.fort.towers+s.fort.guards;
  for(const m of s.mobs)if(!m.hp&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=DF_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.stun;delete m.heroCredit;delete m.pending;}
  const live=flDfAvailable(s);let weaponDamage=0;
- flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='ancientEnt'?ag:g,m=>m.kind==='ancientEnt'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='cryptWarden'||m.kind==='groveGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage);
+ flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='ancientEnt'?ag:g,m=>m.kind==='ancientEnt'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='cryptWarden'||m.kind==='groveGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage,scale.hero);
  if(lifestealUnlocked&&h.stats.lifesteal>0)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(weaponDamage,h.stats.lifesteal,flMaxHp(h)));
  for(const m of live){
   if(!m.hp)continue;if(m.stun){m.stun--;if(m.pending){delete m.pending;m.cd=Math.max(m.cd,3);}continue;}
   const d=DF_MOBS[m.kind];m.cd=Math.max(0,m.cd-1);
   if(m.raid){const b=map.objects[0].p;if(dist(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*12-s.fort.guards*7);if(!m.hp){kill(s,h,m,'fort');continue;}}
-   if(dist(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*3));m.cd=5;}}
+   if(dist(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk*scale.enemy-s.fort.armor*3));m.cd=5;}}
    else if(s.tick%3===0){const p=flGridPath(g,m.p,b,1)[0];if(p)m.p=p;}continue;}
   if(m.kind==='ancientEnt'){
-   if(m.pending){const r=tickDeadForestEntStrike(m.pending,s.hero,flEffective(h,'armor'),false);applyDamage(h,r.damage);if(r.pending)m.pending=r.pending;else{delete m.pending;m.cd=r.cd;}continue;}
+   if(m.pending){const r=tickDeadForestEntStrike(m.pending,s.hero,flEffective(h,'armor'),false);applyDamage(h,r.damage*scale.enemy);if(r.pending)m.pending=r.pending;else{delete m.pending;m.cd=r.cd;}continue;}
    if(!ag.walkable(s.hero))continue;const plan=flEnemyPlan(ag,m,s.hero,d.range,s.tick);
    if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){const p=planDeadForestEntStrike({...m,cycle:m.cycle??0,pending:m.pending??null},s.hero,flDfGates(s));if(p){m.pending=p;m.cycle=(m.cycle??0)+1;}}continue;
   }
-  const plan=flEnemyPlan(g,m,s.hero,d.range,s.tick);if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){applyDamage(h,Math.max(1,d.atk/(1+flEffective(h,'armor')/12)));m.cd=5;if(m.kind==='cryptWarden'||m.kind==='groveGuardian')delete m.stun;}
+  const plan=flEnemyPlan(g,m,s.hero,d.range,s.tick);if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){applyDamage(h,Math.max(1,d.atk/(1+flEffective(h,'armor')/12))*scale.enemy);m.cd=5;if(m.kind==='cryptWarden'||m.kind==='groveGuardian')delete m.stun;}
  }
  if(flPetPotionRequest(h.pet,h.hp,flMaxHp(h),h.pots))h.pet=flPetPotionResult(h.pet,flDfPotion(h));
  if(h.hp<=0){h.deaths++;s.hero={...map.home};h.hp=max;h.gold=Math.floor(h.gold*.9);for(const m of s.mobs)delete m.pending;msg(s,'death');}
@@ -78,7 +80,7 @@ export function flDfStep(s:FlDeadForestCombatSnapshot,h:FlDfHero,target?:string,
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
  s.landmarks=flDfDiscoverLandmarks(s.landmarks,s.hero,flDfGates(s));
 }
-export function flDfAbility(s:FlDeadForestCombatSnapshot,h:FlDfHero){const g=flDfGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flDfAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='ancientEnt'?ag:g);}
+export function flDfAbility(s:FlDeadForestCombatSnapshot,h:FlDfHero,cycle='0'){const g=flDfGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flDfAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='ancientEnt'?ag:g,flRebirthCombatFactors(cycle).hero);}
 export function flDfFortify(s:FlDeadForestCombatSnapshot,h:FlDfHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
 export function flDfInteractResource(s:FlDeadForestCombatSnapshot,h:FlDfHero,key:DeadForestObjectId){if(flDfIsMissionId(key)){const plan=flDfMissionPlan(s,key);if(!plan)return false;if(plan.petMilestone){if(s.completed||h.pet!==null||!flDfMissionValid(s))return false;const pet=flPetUnlock(true,null);if(!flPetValid(pet,true))return false;h.pet=pet;s.stage=5;s.completed=true;for(const k of ['gold','xp','crystals','souls'] as const)h[k]+=plan.reward[k];return true;}return flDfApplyMission(s,h,key);}const o=map.objects.find(o=>o.id===key);if(!o||dist(s.hero,o.p)>1||o.gate&&!flDfGates(s).has(o.gate))return false;
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[key]??0)>s.tick)return false;s.nodes[key]=s.tick+90;if(o.kind==='ore')h.ore++;else h.wood++;return true;}

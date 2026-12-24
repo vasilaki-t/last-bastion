@@ -23,7 +23,7 @@ import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
 type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:FrostMountainsObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions';
-type Callback={chaosAvailable?:()=>boolean;lifestealUnlocked:()=>boolean;save:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>boolean;leave:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,destination?:'marsh'|'fire')=>boolean;close:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>boolean};
+type Callback={cycle?:()=>string;chaosAvailable?:()=>boolean;lifestealUnlocked:()=>boolean;save:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>boolean;leave:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,destination?:'marsh'|'fire')=>boolean;close:(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero)=>boolean};
 const TICK=135;
 const mobNames:Record<FrostMountainsSpecies,[string,string]>={frostWolf:['Морозный волк','Frost wolf'],iceBoar:['Ледяной кабан','Ice boar'],snowWisp:['Снежный дух','Snow wisp'],frostBandit:['Разбойник перевалов','Frost bandit'],frostRare:['Морозный йети','Frost yeti'],cavernWarden:['Страж пещеры','Cavern warden'],summitGuardian:['Страж вершины','Summit guardian'],frostDragon:['Ледяной дракон','Ice Dragon']};
 const refs=[...map.objects,...map.sites],find=(id:FrostMountainsObjectId)=>refs.find(o=>o.id===id);
@@ -79,7 +79,7 @@ export function createFrostMountainsView(template:HTMLElement,css:string,F:(ru:s
    if(reached){if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
    else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};flFrostMove(s,next);moveAt=s.tick+flMoveInterval(h);}else intent=null;}
   }}
-  const deaths=h.deaths;flFrostStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.lifestealUnlocked());if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
+  const deaths=h.deaths;flFrostStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.lifestealUnlocked(),callbacks.cycle?.()??'0');if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
   if(s.tick%12===0)save();
  }
  let ground:HTMLCanvasElement|null=null;
@@ -192,7 +192,7 @@ export function createFrostMountainsView(template:HTMLElement,css:string,F:(ru:s
   if(ok){save();renderPanel();render();}
  };
  click('Guide',()=>{if(!s)return;const g=mission();if(g)setIntent(g);else if(s.completed)openPanel('map');});
- click('PanelClose',()=>openPanel(''));click('Attack',attack);click('Dodge',dash);click('Hold',()=>{holding=!holding;intent=null;resetInput();render();});click('Interact',()=>{const o=nearest();if(o)interact(o.id);render();});click('Potion',()=>{if(h&&flFrostPotion(h))save();render();});click('Ability',()=>{if(s&&h&&flFrostAbility(s,h))save();render();});click('Return',()=>{if(s&&h&&flFrostReturn(s,h)){setIntent(null);heroMotion.reset(s.hero);save();}render();});
+ click('PanelClose',()=>openPanel(''));click('Attack',attack);click('Dodge',dash);click('Hold',()=>{holding=!holding;intent=null;resetInput();render();});click('Interact',()=>{const o=nearest();if(o)interact(o.id);render();});click('Potion',()=>{if(h&&flFrostPotion(h))save();render();});click('Ability',()=>{if(s&&h&&flFrostAbility(s,h,callbacks.cycle?.()??'0'))save();render();});click('Return',()=>{if(s&&h&&flFrostReturn(s,h)){setIntent(null);heroMotion.reset(s.hero);save();}render();});
  click('Pause',()=>{paused=!paused;frameClock.reset(performance.now(),paused||!!panel);resetInput();render();});click('Back',()=>{if(!s||!h)return;if(!callbacks.close(s,h)){saveFailed=true;paused=true;resetInput();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stop();});
  mini.onclick=()=>openPanel(panel==='map'?'':'map');mini.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPanel('map');}};
  root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>b.onclick=()=>openPanel(panel===b.dataset.panel?'':b.dataset.panel as Section));

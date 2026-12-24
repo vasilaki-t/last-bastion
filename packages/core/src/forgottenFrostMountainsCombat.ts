@@ -1,3 +1,4 @@
+import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flIsStandardGear} from './forgottenLegendaryGear';
 import {flFrostDiscover,flFrostValidateLandmarks,type FlFrostLandmarkId} from './forgottenFrostMountainsLandmarks';
 import {newFrostContractBook,frostContractValidate,frostContractPreserves,type FrostContractBook} from './forgottenFrostMountainsContracts';
@@ -48,27 +49,28 @@ const offsets=[{x:15,y:29},{x:23,y:30},{x:35,y:29},{x:17,y:33}];
 export function flFrostStartRaid(s:FlFrostMountainsCombatSnapshot){if(s.raidActive||dist(s.hero,map.home)>4||!s.completed)return false;s.raidActive=true;const n=Math.min(15,9+s.patrolRaids);for(let i=0;i<n;i++){const p=offsets[i%4];if(!flFrostGrid(s).walkable(p))throw Error('invalid raid spawn');s.mobs.push(mk(frostId('raid:'+s.patrolRaids+':'+i),i%3===2?'iceBoar':'frostBandit',p,true));}return true;}
 function applyDamage(h:FlFrostHero,amount:number){const res=flPetWard(h.pet,'hero',amount,h.hp,flMaxHp(h));h.pet=res.pet;h.hp-=res.damage;}
 export function flFrostPotion(h:FlFrostHero){if(h.pots<=0||h.hp<=0||h.hp>=flMaxHp(h))return false;h.pots--;h.hp=Math.min(flMaxHp(h),h.hp+65);return true;}
-export function flFrostStep(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,target?:string,lifestealUnlocked=false){
+export function flFrostStep(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,target?:string,lifestealUnlocked=false,cycle='0'){
+ const scale=flRebirthCombatFactors(cycle);
  s.tick++;h.pet=flPetTick(h.pet);h.abilityCd=Math.max(0,h.abilityCd-1);h.returnCd=Math.max(0,h.returnCd-1);h.dodgeCd=Math.max(0,h.dodgeCd-1);
  for(let i=0;i<h.weaponCd.length;i++)h.weaponCd[i]=Math.max(0,h.weaponCd[i]-1);
  const max=flMaxHp(h),g=flFrostGrid(s),ag=arena(s);
  if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)h.gold+=s.fort.towers+s.fort.guards;
  for(const m of s.mobs)if(!m.hp&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FROST_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.stun;delete m.heroCredit;delete m.pending;}
  const live=flFrostAvailable(s);let weaponDamage=0;
- flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='frostDragon'?ag:g,m=>m.kind==='frostDragon'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='cavernWarden'||m.kind==='summitGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage);
+ flWeaponPhase(g,s.hero,h,live,FL_WEAPONS,s.tick,()=>flLevel(h),stat=>flEffective(h,stat),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),m=>kill(s,h,m),target,m=>m.kind==='frostDragon'?ag:g,m=>m.kind==='frostDragon'?!!m.pending&&(m.cycle??0)%2===1:m.kind==='cavernWarden'||m.kind==='summitGuardian'?m.stun===undefined:true,(_m,damage)=>weaponDamage+=damage,scale.hero);
  if(lifestealUnlocked&&h.stats.lifesteal>0)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(weaponDamage,h.stats.lifesteal,flMaxHp(h)));
  for(const m of live){
   if(!m.hp)continue;if(m.stun){m.stun--;if(m.pending){delete m.pending;m.cd=Math.max(m.cd,3);}continue;}
   const d=FROST_MOBS[m.kind];m.cd=Math.max(0,m.cd-1);
   if(m.raid){const b=map.objects[0].p;if(dist(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*12-s.fort.guards*7);if(!m.hp){kill(s,h,m,'fort');continue;}}
-   if(dist(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*3));m.cd=5;}}
+   if(dist(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk*scale.enemy-s.fort.armor*3));m.cd=5;}}
    else if(s.tick%3===0){const p=flGridPath(g,m.p,b,1)[0];if(p)m.p=p;}continue;}
   if(m.kind==='frostDragon'){
-   if(m.pending){const r=tickFrostDragonStrike(m.pending,s.hero,flEffective(h,'armor'),false,m.cycle??0);applyDamage(h,r.damage);if(r.pending)m.pending=r.pending;else{delete m.pending;m.cd=r.cd;}continue;}
+   if(m.pending){const r=tickFrostDragonStrike(m.pending,s.hero,flEffective(h,'armor'),false,m.cycle??0);applyDamage(h,r.damage*scale.enemy);if(r.pending)m.pending=r.pending;else{delete m.pending;m.cd=r.cd;}continue;}
    if(!ag.walkable(s.hero))continue;const plan=flEnemyPlan(ag,m,s.hero,d.range,s.tick);
    if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){const p=planFrostDragonStrike({...m,cycle:m.cycle??0,pending:m.pending??null},s.hero,flFrostGates(s));if(p){m.pending=p;m.cycle=(m.cycle??0)+1;}}continue;
   }
-  const plan=flEnemyPlan(g,m,s.hero,d.range,s.tick);if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){applyDamage(h,Math.max(1,d.atk/(1+flEffective(h,'armor')/12)));m.cd=5;if(m.kind==='cavernWarden'||m.kind==='summitGuardian')delete m.stun;}
+  const plan=flEnemyPlan(g,m,s.hero,d.range,s.tick);if(plan.kind==='move'&&plan.p)m.p=plan.p;else if(plan.kind==='attack'){applyDamage(h,Math.max(1,d.atk/(1+flEffective(h,'armor')/12))*scale.enemy);m.cd=5;if(m.kind==='cavernWarden'||m.kind==='summitGuardian')delete m.stun;}
  }
  if(flPetPotionRequest(h.pet,h.hp,flMaxHp(h),h.pots))h.pet=flPetPotionResult(h.pet,flFrostPotion(h));
  if(h.hp<=0){h.deaths++;s.hero={...map.home};h.hp=max;h.gold=Math.floor(h.gold*.9);for(const m of s.mobs)delete m.pending;msg(s,'death');}
@@ -78,7 +80,7 @@ export function flFrostStep(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,targe
  s.landmarks=flFrostDiscover(s.landmarks,s.hero,flFrostGates(s));
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
 }
-export function flFrostAbility(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero){const g=flFrostGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flFrostAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='frostDragon'?ag:g);}
+export function flFrostAbility(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,cycle='0'){const g=flFrostGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flFrostAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='frostDragon'?ag:g,flRebirthCombatFactors(cycle).hero);}
 export function flFrostFortify(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
 export function flFrostInteractResource(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,key:FrostMountainsObjectId,lifestealUnlocked=false){if(flFrostIsMissionId(key)){const plan=flFrostMissionPlan(s,key);if(!plan)return false;if(plan.slotMilestone===4){if(s.completed||h.unlockedSlots!==3||h.slots[3]!==null||lifestealUnlocked!==true||!Number.isInteger(h.stats.lifesteal)||h.stats.lifesteal<1||!flPetValid(h.pet,true)||!flFrostMissionValid(s)||!flReadFrostMountains(s))return false;h.unlockedSlots=4;s.stage=5;s.completed=true;for(const k of ['gold','xp','crystals','souls'] as const)h[k]+=plan.reward[k];return true;}return flFrostApplyMission(s,h,key);}const o=map.objects.find(o=>o.id===key);if(!o||dist(s.hero,o.p)>1||o.gate&&!flFrostGates(s).has(o.gate))return false;
  if(o.kind==='ore'||o.kind==='wood'){if((s.nodes[key]??0)>s.tick)return false;s.nodes[key]=s.tick+90;if(o.kind==='ore')h.ore++;else h.wood++;return true;}

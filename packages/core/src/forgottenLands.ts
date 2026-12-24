@@ -1,3 +1,4 @@
+import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flIsStandardGear,flLegendaryGearValid,flLegendaryGearBonus,type FlStandardGear,type FlLegendaryGear} from './forgottenLegendaryGear';
 export type {FlStandardGear,FlLegendaryGear} from './forgottenLegendaryGear';
 import {flWeaponHitPower,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
@@ -181,12 +182,13 @@ export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||!automat
 const standardKill:FlMobRewardPolicy={crystals:1,souls:1,shards:0};
 export const FL_GREEN_KILL_REWARDS:Record<FlMobKind,FlMobRewardPolicy>={wolf:standardKill,boar:standardKill,sprite:standardKill,goblin:standardKill,raider:standardKill,brute:standardKill,rare:{crystals:4,souls:1,shards:0},guard:{crystals:8,souls:1,shards:1},hidden:{crystals:8,souls:4,shards:1},king:{crystals:8,souls:8,shards:1,unlockSlots:2}};
 const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const d=FL_MOBS[m.kind],r=flResolveKillReward(d,FL_GREEN_KILL_REWARDS[m.kind],source==='hero'||m.heroCredit===true);m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=r.xp;s.gold+=r.gold;s.crystals+=r.crystals;s.souls+=r.souls;s.shards+=r.shards;if(r.stat!==null){s.stats[r.stat]++;if(r.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}if(r.unlockSlots!==undefined){s.unlockedSlots=Math.max(s.unlockedSlots,r.unlockSlots);msg(s,'slot:'+r.unlockSlots);}msg(s,'kill:'+m.kind);};
-export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,lifestealUnlocked=false){
+export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,lifestealUnlocked=false,cycle='0'){
+ const scale=flRebirthCombatFactors(cycle);
  s.tick++;s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
  let weaponDamage=0;const live=flAvailableMobs(s),ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flDistance(s.hero,a.p)-flDistance(s.hero,b.p));
  for(let i=0;i<s.unlockedSlots;i++){const id=s.slots[i];if(!id||s.weaponCd[i])continue;const w=FL_WEAPONS[id],m=ordered.find(x=>x.hp>0&&flCombatReach(s,s.hero,x.p,w.range));if(!m)continue;
-  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),s.tick%5===0?flEffective(s,'critDamage'):0,s.tick);
+  const damage=flWeaponHitPower(w.power,s.weaponLevels[id],flEffective(s,w.stat),flLevel(s),s.tick%5===0?flEffective(s,'critDamage'):0,s.tick)*scale.hero;
   const hit=(x:FlMob,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);weaponDamage+=before-x.hp;if(!x.hp)kill(s,x);};
   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flDistance(x.p,m.p)<=1)hit(x,damage*.65);
   if(w.kind==='stun'&&m.hp>0)m.stun=3;
@@ -194,12 +196,12 @@ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,li
   s.weaponCd[i]=flWeaponCooldownTicks(w.interval,flEffective(s,'attackSpeed'));}
  if(lifestealUnlocked&&s.stats.lifesteal>0)s.hp=Math.min(flMaxHp(s),s.hp+flLifestealHeal(weaponDamage,s.stats.lifesteal,flMaxHp(s)));
  for(const m of live){if(m.hp<=0)continue;if(m.stun){m.stun--;if(m.windup){delete m.windup;m.cd=Math.max(m.cd,3);}continue;}const d=FL_MOBS[m.kind],dist=flDistance(s.hero,m.p);m.cd=Math.max(0,m.cd-1);
-  if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m,'fort');continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
+  if(m.raid){const b=FL_OBJECTS[0].p;if(flDistance(m.p,b)<=4&&s.tick%4===0){m.hp=Math.max(0,m.hp-s.fort.towers*9-s.fort.guards*5);if(!m.hp){kill(s,m,'fort');continue;}}if(flDistance(m.p,b)<=1){if(!m.cd){s.bastionHp=Math.max(0,s.bastionHp-Math.max(1,d.atk*scale.enemy-s.fort.armor*2));m.cd=5;}}else if(s.tick%3===0){const p=flPath(s,m.p,b,1)[0];if(p)m.p=p;}continue;}
   const strike=FL_BOSS_STRIKES[m.kind];
-  if(m.windup&&strike){if(--m.windup.left<=0){if(flDistance(s.hero,m.windup.p)<=strike.radius){const damage=Math.max(1,d.atk*strike.scale/(1+flEffective(s,'armor')/12));s.hp-=ward?ward(damage):damage;}delete m.windup;m.cd=strike.recovery;}continue;}
+  if(m.windup&&strike){if(--m.windup.left<=0){if(flDistance(s.hero,m.windup.p)<=strike.radius){const damage=Math.max(1,d.atk*strike.scale/(1+flEffective(s,'armor')/12))*scale.enemy;s.hp-=ward?ward(damage):damage;}delete m.windup;m.cd=strike.recovery;}continue;}
   const inReach=flCombatReach(s,m.p,s.hero,d.range);
   if(!inReach&&dist<=5&&flDistance(m.p,m.home)<6&&s.tick%3===0){const p=flPath(s,m.p,s.hero,d.range,true)[0];if(p)m.p=p;}
-  else if(inReach&&!m.cd){if(strike)m.windup={p:{...s.hero},left:strike.windup};else{const damage=Math.max(1,d.atk/(1+flEffective(s,'armor')/12));s.hp-=ward?ward(damage):damage;m.cd=5;}}
+  else if(inReach&&!m.cd){if(strike)m.windup={p:{...s.hero},left:strike.windup};else{const damage=Math.max(1,d.atk/(1+flEffective(s,'armor')/12))*scale.enemy;s.hp-=ward?ward(damage):damage;m.cd=5;}}
   else if(dist>7&&flDistance(m.p,m.home)>0&&s.tick%3===0){const p=flPath(s,m.p,m.home)[0];if(p)m.p=p;}
  }
  if(s.hp<=0){s.deaths++;s.hero={...FL_HOME};s.hp=max;s.gold=Math.floor(s.gold*.9);msg(s,'death');}
@@ -212,7 +214,7 @@ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,li
 export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
 export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
 export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
-export function flAbility(s:FlState){if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,m.hp-20-flLevel(s)*3);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);return true;}
+export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);return true;}
 export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(!near(s,'bastion'))return false;
  if(key==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}
  const level=s.fort[key],cost=55+level*30;if(level>=3||s.gold<cost||s.wood<1)return false;s.gold-=cost;s.wood--;s.fort[key]++;
