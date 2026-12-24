@@ -1,0 +1,49 @@
+===green320
+actual same Gear panel potion purchase preserves scroll 970 970 25 7
+different panel resets to top
+===green393
+actual same Gear panel potion purchase preserves scroll 823 823 25 7
+different panel resets to top
+===panel320
+native panel switch from scrolled gear 956 to base 0 {'x': 10, 'y': 48, 'width': 300, 'height': 463} {'basehome': {'x': 19, 'y': 89.59375, 'width': 282, 'height': 38}, 'raid': {'x': 19, 'y': 131.59375, 'width': 282, 'height': 38}, 'fort:autoRepair': {'x': 19, 'y': 173.59375, 'width': 282, 'height': 42.4375}}
+===panel393
+native panel switch from scrolled gear 823 to base 0 {'x': 10, 'y': 48, 'width': 373, 'height': 595} {'basehome': {'x': 19, 'y': 90.890625, 'width': 355, 'height': 38}, 'raid': {'x': 19, 'y': 132.890625, 'width': 355, 'height': 38}, 'fort:autoRepair': {'x': 19, 'y': 174.890625, 'width': 355, 'height': 42.4375}}
+===df320
+NATURAL GREEN COMPLETE 6 ['staff', 'sword', None, None, None] {'sword': 1, 'axe': 1, 'hammer': 1, 'staff': 2, 'hook': 1} 1513 56
+DF entry stage 0 tick 0 pos {'x': 23, 'y': 18} hp 153 gold 1513 crystals 56 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Чужой лес · 1/5
+DF same-panel upgrade scroll 527 527
+DF actual staff upgrade cost8 56 48
+DF actual panel switch gear scroll 527 journal scroll 0
+DF stage0 stage 0 tick 5 pos {'x': 22, 'y': 19} hp 153 gold 1513 crystals 48 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Чужой лес · 1/5
+DF stage1 stage 1 tick 15 pos {'x': 21, 'y': 18} hp 153 gold 1513 crystals 48 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Свет сторожки · 2/5
+DF stage2 stage 2 tick 105 pos {'x': 21, 'y': 18} hp 153 gold 1607 crystals 50 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Пепел древних · 3/5
+DF stage3 stage 3 tick 315 pos {'x': 21, 'y': 18} hp 150.65217391304344 gold 1895 crystals 68 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Сломанный корень · 4/5
+DF stage4 stage 4 tick 455 pos {'x': 21, 'y': 16} hp 161 gold 2113 crystals 80 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Сердце Энта · 5/5
+DF stage5 stage 5 tick 625 pos {'x': 21, 'y': 16} hp 115.98333333333315 gold 2403 crystals 93 deaths 1 slots ['staff', 'sword', None, None, None] pet {'kind': 'forestWisp', 'gear': 'trailBell', 'cd': 0, 'upgrades': []} quest Мёртвый лес освобождён
+DF pet-unlocked stage 5 tick 625 pos {'x': 21, 'y': 16} hp 115.98333333333315 gold 2403 crystals 93 deaths 1 slots ['staff', 'sword', None, None, None] pet {'kind': 'forestWisp', 'gear': 'trailBell', 'cd': 0, 'upgrades': []} quest Мёртвый лес освобождён
+DF actual board header Контракты Мёртвого леса
+Выполнено: 0 · Каталог: 1000
+До четырёх предложений. Один активный контракт, награды у Хранителя. offers 4
+PASS natural Green→Dead Forest full story, real shop, pet unlock, return/revisit/reload
+===df393
+NATURAL GREEN COMPLETE 6 ['staff', 'sword', None, None, None] {'sword': 1, 'axe': 1, 'hammer': 1, 'staff': 2, 'hook': 1} 1513 56
+DF entry stage 0 tick 0 pos {'x': 23, 'y': 18} hp 153 gold 1513 crystals 56 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Unfamiliar forest · 1/5
+DF same-panel upgrade scroll 457 457
+DF actual staff upgrade cost8 56 48
+DF actual panel switch gear scroll 457 journal scroll 0
+DF stage0 stage 0 tick 5 pos {'x': 22, 'y': 19} hp 153 gold 1513 crystals 48 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Unfamiliar forest · 1/5
+DF stage1 stage 1 tick 15 pos {'x': 21, 'y': 18} hp 153 gold 1513 crystals 48 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Light at the camp · 2/5
+DF stage2 stage 2 tick 105 pos {'x': 21, 'y': 18} hp 153 gold 1607 crystals 50 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Ash of the ancients · 3/5
+DF stage3 stage 3 tick 315 pos {'x': 21, 'y': 18} hp 150.65217391304344 gold 1895 crystals 68 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Broken root · 4/5
+DF stage4 stage 4 tick 455 pos {'x': 21, 'y': 16} hp 161 gold 2113 crystals 80 deaths 1 slots ['staff', 'sword', None, None, None] pet None quest Heart of the Ent · 5/5
+DF stage5 stage 5 tick 625 pos {'x': 21, 'y': 16} hp 115.98333333333315 gold 2403 crystals 93 deaths 1 slots ['staff', 'sword', None, None, None] pet {'kind': 'forestWisp', 'gear': 'trailBell', 'cd': 0, 'upgrades': []} quest Dead Forest liberated
+DF pet-unlocked stage 5 tick 625 pos {'x': 21, 'y': 16} hp 115.98333333333315 gold 2403 crystals 93 deaths 1 slots ['staff', 'sword', None, None, None] pet {'kind': 'forestWisp', 'gear': 'trailBell', 'cd': 0, 'upgrades': []} quest Dead Forest liberated
+DF actual board header Dead Forest contracts
+Completed: 0 · Catalog: 1000
+Up to four offers. One active contract, rewards from the Keeper. offers 4
+PASS natural Green→Dead Forest full story, real shop, pet unlock, return/revisit/reload
+===green-full320
+ACTUAL DEATH respawn {'x': 45, 'y': 25} 12.922600619195123 743 -> {'x': 26, 'y': 18} 132 668 Возвращение к Бастиону. Потеряно 10% золота.
+ACTUAL smith upgrade 45 -> 41 {'sword': 1, 'axe': 1, 'hammer': 1, 'staff': 2, 'hook': 1}
+JOURNEY defense-done tick 1804 sim seconds 243.5 hero {'x': 21, 'y': 18} hp 151 gold 1513 deaths 1 slots ['staff', 'sword', None, None, None]
+PASS actual fresh full first five quest stages to King and second weapon, persisted progress
