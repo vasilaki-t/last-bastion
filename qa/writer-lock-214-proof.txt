@@ -1,0 +1,34 @@
+a4666ee76680632a65af7ee48360580a37d61760442b83e9908ea429f3d35a35  final-candidate.html
+03e810cc6199861e514ed2923221fc0b6a5cbbf7dbaadd709b620fe2d959e4e1  work/packages/debug-view/src/forgottenWriterLock.ts
+73b0e24918c9659ca3d41145f1e680d34cf603a33b7302e6c97d38d152685324  work/packages/debug-view/src/forgottenLandsView.ts
+463769ce981165136bc5d46435fba22c1e133f5a279bb6ff7398057397034e58  work/packages/core/test/forgotten-writer-lock.test.ts
+452e54235920ab2f7715493cc5bc195ace05b758242be7eabd01e4244cda593c  test-writer-lock-native.py
+8ec3740e4da0f447551f28577ff82752af4217ccde45f89fe7845edfb294d512  final320.log
+f0e55cccdf61bd6cc58fabf577d4c5103bfbd64480a2c5a572107d92bed30a6a  final1280.log
+82af7632b1475079597396cf0123bb17cbb2b1590614f0a82165153e4952cff8  unit.log
+4b86ef62fb8ed599374be166cd85ffc4fbc47b477b303214254fa83949c91235  writer214-1280-busy.png
+fb903bfed722bd6e33d84f515355b2ab0d68ce1bbaecca95e44a1028ee4b5663  writer214-1280-resumed.png
+237df22073d2d8bede47af63f0e7000bc2715071b5ea2ed78d3d3a30755d4821  writer214-320-busy.png
+eab283b0460caa134b01a6d9dab5a0615bc6064ad4ec1a680cccbfd902349a65  writer214-320-resumed.png
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/writer-lock-214/work
+
+ ✓ packages/core/test/forgotten-writer-lock.test.ts (4 tests) 13ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  05:22:16
+   Duration  359ms (transform 77ms, setup 0ms, collect 70ms, tests 13ms, environment 0ms, prepare 94ms)
+
+320 reload 1 revision 20
+320 reload 2 revision 21
+320 reload 3 revision 23
+320 reload 4 revision 24
+320 reload 5 revision 26
+320 ru PASS actual v4, second tab blocked, retry after permanent busy, transient auto-acquire with one click, five immediate reloads, one native writer, history preserved
+1280 reload 1 revision 19
+1280 reload 2 revision 21
+1280 reload 3 revision 22
+1280 reload 4 revision 24
+1280 reload 5 revision 25
+1280 en PASS actual v4, second tab blocked, retry after permanent busy, transient auto-acquire with one click, five immediate reloads, one native writer, history preserved
