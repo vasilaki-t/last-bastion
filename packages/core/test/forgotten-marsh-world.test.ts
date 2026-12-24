@@ -95,3 +95,21 @@ it('no malformed four-region fallback and no stale/rollback/forged milestone',()
  const store={getItem:(k:string)=>bytes.get(k)??null,setItem:(k:string,v:string)=>{bytes.set(k,v);}};
  expect(flOpenMarshStorage(store,df,cm,marsh)).toEqual({ok:false,reason:'invalid'});
 });
+import {FL_MARSH_LANDMARKS,flMarshFourCrossings} from '../src/forgottenCursedMarshLandmarks';
+import {flMarshPath,flMarshMove} from '../src/forgottenCursedMarshCombat';
+it('legacy #200 world migrates local absent chronicle only, saves all 8, Crystal return/revisit preserves discoveries and hero',()=>{
+ const {world}=setup();const enter=flPrepareMarshWorldCandidate(world,world.revision,{region:'crystal',local:world.regions.crystal!,hero:world.hero},df,cm,marsh,'marsh');if(!enter.ok)throw Error(enter.reason);
+ const old=structuredClone(enter.world),{landmarks,...preChronicle}=old.regions.marsh!;
+ const legacy=flReadMarshWorld(JSON.stringify({...old,regions:{...old.regions,marsh:preChronicle}}),df,cm,marsh)!;
+ expect(legacy.regions.marsh!.landmarks).toEqual([]);expect(legacy.hero).toEqual(old.hero);
+ const s=structuredClone(legacy.regions.marsh!);
+ for(const l of FL_MARSH_LANDMARKS)for(const p of flMarshPath(s,l.p))expect(flMarshMove(s,p)).toBe(true);
+ expect(flMarshFourCrossings(s.landmarks)).toBe(true);expect(s.landmarks).toHaveLength(8);expect(s.claimed).toEqual([]);
+ for(const p of flMarshPath(s,marshMap.home))expect(flMarshMove(s,p)).toBe(true);
+ const leave=flPrepareMarshWorldCandidate(legacy,legacy.revision,{region:'marsh',local:s,hero:legacy.hero},df,cm,marsh,'crystal');if(!leave.ok)throw Error(leave.reason);
+ expect(leave.world.hero).toEqual(legacy.hero);expect(leave.world.regions.crystal).toEqual(legacy.regions.crystal);
+ const reload=flReadMarshWorld(JSON.stringify(leave.world),df,cm,marsh)!;
+ const again=flPrepareMarshWorldCandidate(reload,reload.revision,{region:'crystal',local:reload.regions.crystal!,hero:reload.hero},df,cm,marsh,'marsh');if(!again.ok)throw Error(again.reason);
+ expect(again.world.regions.marsh!.landmarks).toEqual(s.landmarks);expect(again.world.hero).toEqual(legacy.hero);
+ expect(flPrepareMarshWorldCandidate(again.world,again.world.revision,{region:'marsh',local:{...s,landmarks:[]},hero:again.world.hero},df,cm,marsh)).toEqual({ok:false,reason:'invalid'});
+});

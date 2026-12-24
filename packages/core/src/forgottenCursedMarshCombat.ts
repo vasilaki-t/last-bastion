@@ -1,3 +1,5 @@
+import {newMarshContractBook,marshContractValidate,marshContractPreserves,type MarshContractBook} from './forgottenCursedMarshContracts';
+import {flMarshDiscover,flMarshValidateLandmarks,type FlMarshLandmarkId} from './forgottenCursedMarshLandmarks';
 import {CURSED_MARSH_MAP,type CursedMarshSpecies,type CursedMarshGate,type CursedMarshObjectId} from './forgottenCursedMarshMap';
 import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
 import {flGridDistance as dist,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
@@ -21,7 +23,7 @@ export const MARSH_MOBS:Record<CursedMarshSpecies,Def>={
  necromancer:{hp:1600,atk:36,stat:'health',xp:300,gold:275,respawn:0,range:3,reward:{crystals:8,souls:6,shards:1}}
 };
 export type MarshMob={id:CursedMarshObjectId;kind:CursedMarshSpecies;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;heroCredit?:true;raid?:true;cycle?:number;pending?:NecromancerPending};
-export type FlCursedMarshCombatSnapshot={schema:1;tick:number;hero:FlPoint;mobs:MarshMob[];kills:Record<CursedMarshSpecies,number>;stage:number;claimed:CursedMarshObjectId[];nodes:Partial<Record<CursedMarshObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
+export type FlCursedMarshCombatSnapshot={schema:1;contracts:MarshContractBook;tick:number;hero:FlPoint;mobs:MarshMob[];kills:Record<CursedMarshSpecies,number>;stage:number;landmarks:FlMarshLandmarkId[];claimed:CursedMarshObjectId[];nodes:Partial<Record<CursedMarshObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
 const map=CURSED_MARSH_MAP;
 export const marshId=(key:string):CursedMarshObjectId=>('marsh:'+key) as CursedMarshObjectId;
 const mk=(id:CursedMarshObjectId,kind:CursedMarshSpecies,p:FlPoint,raid=false):MarshMob=>({id,kind,p:{...p},home:{...p},hp:MARSH_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid:true as const}:{}),...(kind==='necromancer'?{cycle:0}:{})});
@@ -30,9 +32,9 @@ export const flMarshGrid=(s:FlCursedMarshCombatSnapshot)=>{const gs=flMarshGates
 const arena=(s:FlCursedMarshCombatSnapshot)=>{const gs=flMarshGates(s);return {width:map.width,height:map.height,walkable:(p:FlPoint)=>map.walkable(p,gs)&&necromancerArena(p)};};
 const msg=(s:FlCursedMarshCombatSnapshot,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 const species=Object.keys(MARSH_MOBS) as CursedMarshSpecies[];
-export function flCreateCursedMarsh():FlCursedMarshCombatSnapshot{return {schema:1,tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<CursedMarshSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:500,bastionMax:500,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
+export function flCreateCursedMarsh():FlCursedMarshCombatSnapshot{return {schema:1,contracts:newMarshContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<CursedMarshSpecies,number>,stage:0,landmarks:[],claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:500,bastionMax:500,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
 export const flMarshPath=(s:FlCursedMarshCombatSnapshot,to:FlPoint,range=0,combat=false)=>{const ent=s.mobs.find(m=>m.kind==='necromancer'&&m.hp>0&&m.p.x===to.x&&m.p.y===to.y);if(combat&&ent&&flMarshGates(s).has('necromancer')){const a=arena(s);if(!a.walkable(s.hero))return flGridPath(flMarshGrid(s),s.hero,{x:36,y:27});return flGridPath(a,s.hero,to,range,true);}return flGridPath(flMarshGrid(s),s.hero,to,range,combat);};
-export function flMarshMove(s:FlCursedMarshCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flMarshGrid(s).walkable(p))return false;s.hero={...p};return true;}
+export function flMarshMove(s:FlCursedMarshCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flMarshGrid(s).walkable(p))return false;s.hero={...p};s.landmarks=flMarshDiscover(s.landmarks,s.hero,flMarshGates(s));return true;}
 export function flMarshDash(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,dx:number,dy:number){if(h.dodgeCd||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;let moved=false;for(let i=0;i<2;i++){if(!flMarshMove(s,{x:s.hero.x+dx,y:s.hero.y+dy}))break;moved=true;}if(moved)h.dodgeCd=12;return moved;}
 export function flMarshAvailable(s:FlCursedMarshCombatSnapshot){const g=flMarshGates(s);return s.mobs.filter(m=>m.hp>0&&flMarshMissionMobAllowed(s,m.id)&&(!map.spawns.find(x=>x.id===m.id)?.gate||g.has(map.spawns.find(x=>x.id===m.id)!.gate!)));}
 const kill=(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,m:MarshMob,src:'hero'|'fort'='hero')=>{
@@ -73,6 +75,7 @@ export function flMarshStep(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,target?:
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&h.gold>=40){h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;h.gold=Math.floor(h.gold*.9);msg(s,'raidLost');}
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
+ s.landmarks=flMarshDiscover(s.landmarks,s.hero,flMarshGates(s));
 }
 export function flMarshAbility(s:FlCursedMarshCombatSnapshot,h:FlMarshHero){const g=flMarshGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flMarshAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='necromancer'?ag:g);}
 export function flMarshFortify(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,k:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(dist(s.hero,map.objects[0].p)>1)return false;if(k==='autoRepair'){s.fort.autoRepair=!s.fort.autoRepair;return true;}const l=s.fort[k],cost=70+l*35;if(l>=3||h.gold<cost||h.wood<1)return false;h.gold-=cost;h.wood--;s.fort[k]++;if(k==='hp'){s.bastionMax+=80;s.bastionHp+=80;}return true;}
@@ -91,7 +94,7 @@ const allowedClaims=new Set<CursedMarshObjectId>(['village','lostScout','herbali
 export function flReadCursedMarsh(raw:unknown):FlCursedMarshCombatSnapshot|null{
  try{
   if(!plain(raw))return null;const json=JSON.stringify(raw);if(json.length>150000)return null;
-  const s=JSON.parse(json) as FlCursedMarshCombatSnapshot,init=flCreateCursedMarsh();
+  const s=JSON.parse(json) as FlCursedMarshCombatSnapshot,init=flCreateCursedMarsh();if(!Object.hasOwn(s,'contracts'))s.contracts=newMarshContractBook();if(!Object.hasOwn(s,'landmarks'))s.landmarks=[];
   if(Object.keys(s).length!==Object.keys(init).length||Object.keys(init).some(k=>!Object.hasOwn(s,k))||
    s.schema!==1||!int(s.tick)||!int(s.stage,0,5)||!int(s.patrolRaids)||!int(s.raidKills)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.stage===5)||!point(s.hero)||
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
@@ -99,7 +102,7 @@ export function flReadCursedMarsh(raw:unknown):FlCursedMarshCombatSnapshot|null{
    !plain(s.nodes)||Object.entries(s.nodes).some(([k,v])=>!map.objects.some(o=>o.id===k&&(o.kind==='ore'||o.kind==='wood'))||!int(v,0,s.tick+90))||
    !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==500+80*s.fort.hp||!int(s.bastionHp,1,s.bastionMax)||
    !Array.isArray(s.log)||s.log.length>8||s.log.some(x=>typeof x!=='string'||x.length>80))return null;
-  const gs=flMarshGates(s);if(!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
+  const gs=flMarshGates(s);if(!flMarshValidateLandmarks(s.landmarks,gs)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
   if(!Array.isArray(s.mobs)||s.mobs.length<map.spawns.length||s.mobs.length>map.spawns.length+15||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length)return null;
   const n=Math.min(15,9+s.patrolRaids);let raids=0;
   const keys=new Set(['id','kind','p','home','hp','cd','respawnAt','stun','heroCredit','raid','cycle','pending']);
@@ -121,11 +124,11 @@ export function flReadCursedMarsh(raw:unknown):FlCursedMarshCombatSnapshot|null{
     else if(m.cycle!==undefined||m.pending!==undefined)return null;
    }
   }
-  if(!map.spawns.every(x=>s.mobs.some(m=>m.id===x.id))||raids!==(s.raidActive?n:0)||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0)||!flMarshMissionValid(s))return null;
+  if(!map.spawns.every(x=>s.mobs.some(m=>m.id===x.id))||raids!==(s.raidActive?n:0)||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0)||!flMarshMissionValid(s)||!marshContractValidate(s.contracts,s))return null;
   return s;
  }catch{return null;}
 }
-export function flCursedMarshPreservesProgress(a:FlCursedMarshCombatSnapshot,b:FlCursedMarshCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&flMarshMissionPreserved(a,b)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
+export function flCursedMarshPreservesProgress(a:FlCursedMarshCombatSnapshot,b:FlCursedMarshCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&a.landmarks.every(id=>b.landmarks.includes(id))&&flMarshMissionPreserved(a,b)&&marshContractPreserves(a,a.contracts,b.contracts)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
 export const FL_MARSH_COMBAT_ADAPTER={ready:true,create:flCreateCursedMarsh,read:flReadCursedMarsh,leaveStatus:flCursedMarshLeaveStatus,preservesProgress:flCursedMarshPreservesProgress,necromancerClaimed:(s:FlCursedMarshCombatSnapshot)=>s.completed&&s.stage===5&&s.kills.necromancer===1&&flMarshMissionValid(s)};
 
 const marshNear=(s:FlCursedMarshCombatSnapshot,id:CursedMarshObjectId,range=1)=>{const o=map.objects.find(o=>o.id===id);return !!o&&dist(s.hero,o.p)<=range;};
