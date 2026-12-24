@@ -1,0 +1,21 @@
+320 ru-RU synthetic old carry loaded actual {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} blocked reason Нет свободного слота для результата pack move controls 0
+BASELINE cannot move equipped gear to free backpack slot with shop open
+actual recipe 250 components consumed ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'] ['reaper_blade', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic', 'duelist_blade']
+actual reaper upgrade level3 {'wave': 0, 'gold': 3950, 'items': ['reaper_blade', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic', 'duelist_blade'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 3}, 'level': 8, 'chapter': 2}
+BASELINE 320 x4 actual transaction/reload
+320 ru-RU synthetic old carry loaded actual {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} blocked reason Нет свободного слота. Уберите предмет в рюкзак через меню выше. pack move controls 0
+actual free slot move tunic to backpack; gold unchanged 5000
+actual recipe 250 components consumed ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring'] ['reaper_blade', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'duelist_blade']
+actual reaper upgrade level3 {'wave': 0, 'gold': 3950, 'items': ['reaper_blade', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'duelist_blade'], 'pack': ['mana_stone', 'tunic'], 'levels': {'reaper_blade': 3}, 'level': 8, 'chapter': 2}
+actual recommended build purchase buildBuy:tempest_boots:2370 3950 → 1580
+PASS 320 x4 actual transaction/reload
+393 en-US synthetic old carry loaded actual {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} blocked reason No free slot. Move an item to backpack from the menu above. pack move controls 0
+actual free slot move tunic to backpack; gold unchanged 5000
+actual recipe 250 components consumed ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring'] ['reaper_blade', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'duelist_blade']
+actual reaper upgrade level3 {'wave': 0, 'gold': 3950, 'items': ['reaper_blade', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'duelist_blade'], 'pack': ['mana_stone', 'tunic'], 'levels': {'reaper_blade': 3}, 'level': 8, 'chapter': 2}
+actual recommended build purchase buildBuy:tempest_boots:2370 3950 → 1580
+PASS 393 x4 actual transaction/reload
+5a627b2ea9586ec44a508a8539f63e3980d24ced87955165014ab297cdb988ab  classic-full-237/candidate.html
+039e7a6fdbd91508f7a201e847ad5641af618ff4b6619806f9005f3aa1c5fd99  classic-full-237/patch.diff
+b99d31031846b5b045812f48021ae5faf78ea97566fd92ec7a97986a84b548f9  classic-full-237/synthetic-carry-320.json
+831d23776028c214010018bbf6c45691daf183b3fc76bbae4005d93444262737  classic-full-237/native.py
