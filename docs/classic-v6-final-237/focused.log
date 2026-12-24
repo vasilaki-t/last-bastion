@@ -1,0 +1,12 @@
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/classic-v6-final-237
+
+ ✓ packages/core/test/campaign-v4.test.ts (5 tests) 213ms
+ ✓ packages/core/test/campaign-v6-solo.test.ts (3 tests) 268ms
+ ✓ packages/core/test/campaign-v5-solo.test.ts (3 tests) 281ms
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Start at  07:07:39
+   Duration  1.34s (transform 661ms, setup 0ms, collect 2.34s, tests 762ms, environment 0ms, prepare 191ms)
+
