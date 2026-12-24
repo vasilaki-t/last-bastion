@@ -1,0 +1,79 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -3833,4 +3833,34 @@
+ 
+ $('ver').textContent = 'версия ' + __BUILD__;
++// A standalone app has no browser refresh button. Reload only on explicit menu action.
++const menuUpdateButton=$('menuUpdateBtn') as HTMLButtonElement;
++const menuUpdateStatus=$('menuUpdateStatus');
++let menuUpdateBusy=false;
++function localizeMenuUpdate(){
++ $('menuUpdate').setAttribute('aria-label',F('Обновление игры','Game update'));
++ menuUpdateButton.textContent=menuUpdateBusy?F('Проверяю связь…','Checking connection…'):F('Загрузить свежую версию','Load latest version');
++ $('menuUpdateVersion').textContent=F('Версия ','Version ')+__BUILD__;
++}
++const menuUpdateAllowed=()=>!game&&!$('start').hidden&&!$('start').inert&&
++ !Array.from(document.querySelectorAll<HTMLElement>('.ov:not([hidden])')).some(el=>el.id!=='start'&&el.getClientRects().length>0);
++menuUpdateButton.onclick=async()=>{
++ if(menuUpdateBusy||!menuUpdateAllowed())return;
++ if(navigator.onLine===false){menuUpdateStatus.textContent=F('Нет интернета. Текущая версия останется открытой.','Offline. The current version stays open.');return;}
++ const url=new URL(location.href);if(url.protocol!=='http:'&&url.protocol!=='https:'){menuUpdateStatus.textContent=F('Откройте игру на её сайте, чтобы обновить.','Open the game on its website to update.');return;}
++ // Keep the same origin, path, invite/launch query and fragment; bypass a cached document.
++ url.searchParams.set('refresh',String(Date.now()));
++ menuUpdateBusy=true;menuUpdateButton.disabled=true;menuUpdateStatus.textContent='';localizeMenuUpdate();
++ const abort=new AbortController(),timer=window.setTimeout(()=>abort.abort(),7000);
++ try{
++  const response=await fetch(url.href,{method:'HEAD',cache:'no-store',credentials:'same-origin',signal:abort.signal,redirect:'error'});
++  if(!response.ok)throw new Error('update unavailable');
++  // A player may have started a game or opened another panel while the request was in flight.
++  if(!menuUpdateAllowed())return;
++  location.replace(url.href);
++ }catch{if(menuUpdateAllowed())menuUpdateStatus.textContent=F('Не удалось загрузить обновление. Текущая версия не закрыта.','Could not reach the update. Current version stays open.');}
++ finally{window.clearTimeout(timer);menuUpdateBusy=false;menuUpdateButton.disabled=false;localizeMenuUpdate();}
++};
++addEventListener('lb-language-change',localizeMenuUpdate);localizeMenuUpdate();
++
+ // Opened from a friend's room link (outside claude.ai): go straight to that room.
+ 
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -238,5 +238,5 @@
+ <div id="chapterStorageWarning" role="status" hidden style="padding:8px 10px;margin:0 0 8px;border:1px solid #d8a652;border-radius:8px;color:#f6d795;font-size:13px">Сохранение недоступно: прогресс останется только в этой вкладке. Не закрывайте её.</div><div id="nextRun" hidden></div><div id="resume" hidden></div>
+ <label class="localeControl startLocale">Язык <select data-locale><option value="auto">Как на устройстве</option><option value="ru">Русский</option><option value="en">English</option></select></label>
+-<nav id="modePrimary" aria-label="Главные режимы"><button id="forgottenBtn" type="button" class="realmLaunch"></button><button id="defenseBtn" type="button"></button></nav>
++<nav id="modePrimary" aria-label="Главные режимы"><button id="forgottenBtn" type="button" class="realmLaunch"></button><button id="defenseBtn" type="button"></button></nav><section id="menuUpdate" aria-label="Обновление игры"><button id="menuUpdateBtn" type="button">Загрузить свежую версию</button><small id="menuUpdateVersion"></small><small id="menuUpdateStatus" role="status" aria-live="polite"></small></section><style>#menuUpdate{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;margin:4px 0 9px}#menuUpdate button{min-height:40px;font-size:12px;padding:6px 8px;text-align:left}#menuUpdateVersion,#menuUpdateStatus{font-size:11px;color:#d8c7a3;text-align:left}#menuUpdateStatus{grid-column:1/-1;line-height:1.4}#menuUpdateStatus:empty{display:none}</style>
+ <style>
+ #modePrimary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+--- a/packages/debug-view/src/renderer3d.ts
++++ b/packages/debug-view/src/renderer3d.ts
+@@ -355,7 +355,8 @@
+     gm.onBeforeCompile = sh => {
+       sh.uniforms.uTime = this.uTime; sh.uniforms.uBiome = { value: winter ? 1 : ash ? 2 : swamp ? 3 : desert ? 4 : 0 };
++      sh.uniforms.uMeadow = { value: m === maps.map ? 1 : 0 };
+       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vOffRoad; attribute float aVerge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xz; vOffRoad = aVerge;');
+       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+-        varying vec2 vW; varying float vOffRoad; uniform float uTime; uniform float uBiome;
++        varying vec2 vW; varying float vOffRoad; uniform float uTime; uniform float uBiome; uniform float uMeadow;
+         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+@@ -383,4 +384,20 @@
+           float tuft = smoothstep(0.65, 0.88, vn(vW * 2.05)) * vn(vW * 0.29);
+           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.16, 1.1, 0.78), tuft * vOffRoad);
++          if (uMeadow > 0.5) {
++            // World-space meadow cloth: irregular emerald patches and small, sparse
++            // strokes of bent grass. The real lane/plaza verge attribute masks
++            // them off the dirt; never adds geometry, decoration or collision.
++            float meadowPatch = smoothstep(0.28, 0.70, vn(vW * 0.24));
++            diffuseColor.rgb *= mix(vec3(0.82, 0.86, 0.76), vec3(1.10, 1.08, 0.94), meadowPatch) * vOffRoad + vec3(1.0 - vOffRoad);
++            vec2 cell = floor(vW * 0.56), f = fract(vW * 0.56);
++            float seed = h21(cell);
++            vec2 q = f - vec2(0.28 + fract(seed * 7.31) * 0.44, 0.30 + fract(seed * 13.71) * 0.40);
++            q.x += (seed - 0.5) * q.y * 0.7;
++            float aa = clamp(max(fwidth(q.x), fwidth(q.y)), 0.012, 0.095);
++            float stem = (1.0 - smoothstep(0.022, 0.022 + aa, abs(q.x + q.y * 0.16))) * smoothstep(-0.03, 0.0, q.y) * (1.0 - smoothstep(0.16, 0.19 + aa, q.y));
++            float side = (1.0 - smoothstep(0.021, 0.021 + aa, abs(abs(q.x) - q.y * 0.65))) * smoothstep(0.01, 0.045, q.y) * (1.0 - smoothstep(0.10, 0.14 + aa, q.y));
++            float clump = max(stem, side * 0.85) * step(0.53, seed) * vOffRoad * (1.0 - smoothstep(0.08, 0.15, aa));
++            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.70, 0.79, 0.61), clump * 0.75);
++          }
+         }`);
+     };
