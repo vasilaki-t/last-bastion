@@ -1,0 +1,17 @@
+--- a/packages/debug-view/src/forgottenDeadForestView.ts
++++ b/packages/debug-view/src/forgottenDeadForestView.ts
+@@ -150,3 +150,3 @@
+   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
+-  if(panel==='journal'){body.innerHTML=DF_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small>'+flDfMissionObjectives(s!,i).map(o=>'<small>'+(o.done?'✓ ':'○ ')+F(o.ru,o.en)+'</small>').join('')+'</article>').join('')+rows(b('guide',F('К текущей цели','Track objective'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000',!s.completed));}
++  if(panel==='journal'){body.innerHTML=rows(b('guide',F('К текущей цели','Track objective'),s.completed?'':F(DF_STORY[s.stage].ru,DF_STORY[s.stage].en),s.completed)+b('contracts',F('Доска контрактов','Contract board'),F('Выполнено: ','Completed: ')+s.contracts.claimed.length,!s.completed))+DF_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small>'+flDfMissionObjectives(s!,i).map(o=>'<small>'+(o.done?'✓ ':'○ ')+F(o.ru,o.en)+'</small>').join('')+'</article>').join('');}
+   if(panel==='journal'&&s.completed){
+@@ -155,3 +155,3 @@
+   if(panel==='contracts'){const c=activeContract();const reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
+-   body.innerHTML='<article><b>'+F('Контракты Мёртвого леса','Dead Forest contracts')+' · '+s.contracts.claimed.length+'/'+DF_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Хранителя.','Four offers. One active contract, rewards from the Keeper.')+'</small></article>';
++   body.innerHTML='<article><b>'+F('Контракты Мёртвого леса','Dead Forest contracts')+'</b><small>'+F('Выполнено: ','Completed: ')+s.contracts.claimed.length+' · '+F('Каталог: ','Catalog: ')+DF_CONTRACTS.length+'</small><small>'+F('До четырёх предложений. Один активный контракт, награды у Хранителя.','Up to four offers. One active contract, rewards from the Keeper.')+'</small></article>';
+    if(!s.completed){body.innerHTML+='<article>'+F('Откроется после освобождения леса.','Unlocks after liberating the forest.')+'</article>';}
+@@ -179,3 +179,3 @@
+  }
+- function openPanel(p:Section){if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p)renderPanel();else canvas.focus();}
++ function openPanel(p:Section){const changed=panel!==p;if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p){renderPanel();if(changed)body.scrollTop=0;}else canvas.focus();}
+  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
