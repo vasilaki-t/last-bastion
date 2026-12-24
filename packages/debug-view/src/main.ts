@@ -1477,6 +1477,7 @@ const inClaude = () => !!(window as unknown as { claude?: unknown }).claude;
 const peerServer = () => /peer=([\w.:-]+)/.exec(location.hash)?.[1];
 /** Without claude.ai (a page hosted elsewhere): rooms by code, players connect directly. */
 let roomAttempt=0, joining=false, inviteCode='',activeRelay='',invitePublic=false,roomListAttempt=0;
+let listedRuleBefore:boolean|null=null;
 const inviteRelay=()=>new URLSearchParams(location.hash.split('&').slice(1).join('&')).get('relay')??'';
 const parseInvite=()=>/^#room-([A-Z0-9]{4}(?:[A-Z0-9]{2})?)(?:&|$)/i.exec(location.hash)?.[1]?.toUpperCase();
 function syncRelayEntry(){
@@ -1495,6 +1496,7 @@ const setJoining=(on:boolean)=>{
   syncRelayEntry();
 };
 function leaveRoom() {
+  if(listedRuleBefore!==null){lobbyAura37=listedRuleBefore;listedRuleBefore=null;}
   roomAttempt++;roomListAttempt++;setJoining(false);$('relayRooms').hidden=true;($('relayPublic') as HTMLInputElement).checked=false;invitePublic=false;
   const previous=transport; transport=null; lobbyReady=false;lobbyAccepted=''; autoAt=0;autoRoster='';lobbyReconfirmUntil=0;
   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
@@ -1502,7 +1504,7 @@ function leaveRoom() {
   $('inviteLink').hidden=true; $('roomCopy').textContent=F('Копировать ссылку','Copy invite');
   inviteCode='';activeRelay='';resetRoomReady();
 }
-async function roomGo(raw: string, create: boolean) {
+async function roomGo(raw: string, create: boolean, listedClassicRules?:36|37) {
   if(joining || transport) return;
   const code=raw.trim().toUpperCase().replace(/[ -]/g,'');
   if (!/^(?:[A-Z0-9]{4}|[A-Z0-9]{6})$/.test(code)) { $('coopMsg').textContent = 'Введите код из 4 или 6 букв и цифр.'; return; }
@@ -1513,6 +1515,9 @@ async function roomGo(raw: string, create: boolean) {
   try {
     const t = relay?await relayTransport(relay,code,create):await p2pTransport(code, create, peerServer());
     if(seq!==roomAttempt){t.close?.();return;}
+    // Choosing a rule-labelled classic room is an explicit initial preference,
+    // not readiness. A changed/stale host plan still has to pass normal lobby checks.
+    if(!create&&!lobbyExpedition&&listedClassicRules!==undefined){listedRuleBefore=lobbyAura37;lobbyAura37=listedClassicRules===37;}
     inviteCode=code;activeRelay=relay??'';invitePublic=!!relay&&create&&($('relayPublic') as HTMLInputElement).checked; $('roomTxt').textContent = code; $('roomShow').hidden = false;
     $('roomCopy').textContent=F('Копировать ссылку','Copy invite'); $('inviteLink').hidden=true; lobbyUp(t);
   } catch (e) {
@@ -1530,8 +1535,8 @@ function localizeRelayList(){T('relayPublicLabel',F('Открыть мою ко�
 function renderRelayRooms(rows:ListedRelayRoom[],endpoint:string){
  const panel=$('relayRooms');panel.hidden=false;panel.replaceChildren();
  const status=document.createElement('small');status.textContent=rows.length?F('Открытые комнаты на этом сервере: ','Open rooms on this relay: ')+rows.length:F('Открытых комнат пока нет. Можно создать свою.','No open rooms yet. Create your own.');panel.append(status);
- for(const row of rows){const b=document.createElement('button');b.type='button';b.className='setrow';b.dataset.relayRoom=row.code;b.disabled=lobbyExpedition?row.rules!==36:![36,37].includes(row.rules);b.textContent=row.code+' · '+row.players+'/4'+(row.route?' · '+routeName(row.route):'')+(row.difficulty?' · '+t(content.difficulty[row.difficulty].name):'')+(b.disabled?F(' · другая версия',' · different version'):row.rules===37?F(' · правила 37',' · rules 37'):'');
-  b.onclick=()=>{const current=readRelayUrl(($('relayUrl') as HTMLInputElement).value);if(current!==endpoint||transport||joining)return;void roomGo(row.code,false);};panel.append(b);}
+ for(const row of rows){const b=document.createElement('button');b.type='button';b.className='setrow';b.dataset.relayRoom=row.code;b.disabled=lobbyExpedition?row.rules!==36:![36,37].includes(row.rules);b.textContent=row.code+' · '+row.players+'/4'+(row.route?' · '+routeName(row.route):'')+(row.difficulty?' · '+t(content.difficulty[row.difficulty].name):'')+(b.disabled?F(' · другая версия',' · different version'):!lobbyExpedition?F(' · правила ',' · rules ')+row.rules:'');
+  b.onclick=()=>{const current=readRelayUrl(($('relayUrl') as HTMLInputElement).value);if(current!==endpoint||transport||joining)return;const listedRules=!lobbyExpedition&&(row.rules===36||row.rules===37)?row.rules:undefined;void roomGo(row.code,false,listedRules);};panel.append(b);}
 }
 $('relayListBtn').onclick=async()=>{
  if(transport||joining)return;
