@@ -41,7 +41,10 @@ with sync_playwright() as p:
  assert new['history']['best']==prev['hero']['stats']
  page.locator('#flBack').click();assert page.locator('#forgottenBtn').is_visible()
  # Main menu resume must retain cycle and history. No further reset.
- page.reload();page.locator('#forgottenBtn').click();page.clock.run_for(300);page.locator('#flWorld').wait_for(state='visible')
+ page.reload()
+ # Wait for native navigator.locks release across document navigation (real async, not virtual game clock).
+ page.wait_for_function("async()=>{if(!navigator.locks?.query)return true;const x=await navigator.locks.query();return !x.held.some(l=>l.name==='lb-forgotten-world-exclusive')}")
+ page.locator('#forgottenBtn').click();page.clock.run_for(300);page.locator('#flWorld').wait_for(state='visible')
  current=world();assert current['v']==4 and current['cycle']=='1' and current['history']==new['history'] and current['active']['hero']['unlockedSlots']==1
  for section in ['gear','stats','journal','map','regions','base']:
   page.locator('#flWorld [data-panel='+section+']').click();assert page.locator('#flPanel').is_visible()
