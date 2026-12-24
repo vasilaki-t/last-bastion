@@ -85,7 +85,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  #flFloatingJoy{position:absolute;z-index:2;pointer-events:none;width:94px;height:94px;border:2px solid #e2d08890;border-radius:50%;background:#14271c38;transform:translate(-50%,-50%);box-shadow:inset 0 0 16px #0006}
  #flFloatingJoy i{position:absolute;left:50%;top:50%;width:37px;height:37px;border-radius:50%;background:#a8cf84b5;border:2px solid #eff6cc;transform:translate(-50%,-50%);box-shadow:0 2px 4px #0007}
  #flFloatingJoy[hidden]{display:none}
- @media(max-width:360px){#flActions{width:57vw;gap:3px}#flActions button{font-size:9px}#flMarker{bottom:95px}}
+ @media(max-width:360px){#flActions{width:57vw;gap:3px}#flActions button{font-size:9px;padding-inline:1px;overflow-wrap:anywhere}#flMarker{bottom:95px}}
  @media(max-height:490px) and (min-width:500px){#flWorld{grid-template-columns:minmax(0,1fr) 194px;grid-template-rows:auto auto minmax(130px,1fr) auto}
    #flControls{position:absolute;left:0;right:0;bottom:var(--fl-controls-bottom,35px);display:flex;justify-content:space-between;flex-wrap:nowrap;align-items:end;padding:5px 7px}
    #flActions{width:186px;gap:3px}#flActions button{font-size:9px}#flMarker{bottom:5px;left:104px}
