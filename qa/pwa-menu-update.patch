@@ -1,0 +1,46 @@
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -238,5 +238,5 @@
+ <div id="chapterStorageWarning" role="status" hidden style="padding:8px 10px;margin:0 0 8px;border:1px solid #d8a652;border-radius:8px;color:#f6d795;font-size:13px">Сохранение недоступно: прогресс останется только в этой вкладке. Не закрывайте её.</div><div id="nextRun" hidden></div><div id="resume" hidden></div>
+ <label class="localeControl startLocale">Язык <select data-locale><option value="auto">Как на устройстве</option><option value="ru">Русский</option><option value="en">English</option></select></label>
+-<nav id="modePrimary" aria-label="Главные режимы"><button id="forgottenBtn" type="button" class="realmLaunch"></button><button id="defenseBtn" type="button"></button></nav>
++<nav id="modePrimary" aria-label="Главные режимы"><button id="forgottenBtn" type="button" class="realmLaunch"></button><button id="defenseBtn" type="button"></button></nav><section id="menuUpdate" aria-label="Обновление игры"><button id="menuUpdateBtn" type="button">Загрузить свежую версию</button><small id="menuUpdateVersion"></small><small id="menuUpdateStatus" role="status" aria-live="polite"></small></section><style>#menuUpdate{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;margin:4px 0 9px}#menuUpdate button{min-height:40px;font-size:12px;padding:6px 8px;text-align:left}#menuUpdateVersion,#menuUpdateStatus{font-size:11px;color:#d8c7a3;text-align:left}#menuUpdateStatus{grid-column:1/-1;line-height:1.4}#menuUpdateStatus:empty{display:none}</style>
+ <style>
+ #modePrimary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -3833,4 +3833,34 @@
+ 
+ $('ver').textContent = 'версия ' + __BUILD__;
++// A standalone app has no browser refresh button. Reload only on explicit menu action.
++const menuUpdateButton=$('menuUpdateBtn') as HTMLButtonElement;
++const menuUpdateStatus=$('menuUpdateStatus');
++let menuUpdateBusy=false;
++function localizeMenuUpdate(){
++ $('menuUpdate').setAttribute('aria-label',F('Обновление игры','Game update'));
++ menuUpdateButton.textContent=menuUpdateBusy?F('Проверяю связь…','Checking connection…'):F('Загрузить свежую версию','Load latest version');
++ $('menuUpdateVersion').textContent=F('Версия ','Version ')+__BUILD__;
++}
++const menuUpdateAllowed=()=>!game&&!$('start').hidden&&!$('start').inert&&
++ !Array.from(document.querySelectorAll<HTMLElement>('.ov:not([hidden])')).some(el=>el.id!=='start'&&el.getClientRects().length>0);
++menuUpdateButton.onclick=async()=>{
++ if(menuUpdateBusy||!menuUpdateAllowed())return;
++ if(navigator.onLine===false){menuUpdateStatus.textContent=F('Нет интернета. Текущая версия останется открытой.','Offline. The current version stays open.');return;}
++ const url=new URL(location.href);if(url.protocol!=='http:'&&url.protocol!=='https:'){menuUpdateStatus.textContent=F('Откройте игру на её сайте, чтобы обновить.','Open the game on its website to update.');return;}
++ // Keep the same origin, path, invite/launch query and fragment; bypass a cached document.
++ url.searchParams.set('refresh',String(Date.now()));
++ menuUpdateBusy=true;menuUpdateButton.disabled=true;menuUpdateStatus.textContent='';localizeMenuUpdate();
++ const abort=new AbortController(),timer=window.setTimeout(()=>abort.abort(),7000);
++ try{
++  const response=await fetch(url.href,{method:'HEAD',cache:'no-store',credentials:'same-origin',signal:abort.signal,redirect:'error'});
++  if(!response.ok)throw new Error('update unavailable');
++  // A player may have started a game or opened another panel while the request was in flight.
++  if(!menuUpdateAllowed())return;
++  location.replace(url.href);
++ }catch{if(menuUpdateAllowed())menuUpdateStatus.textContent=F('Не удалось загрузить обновление. Текущая версия не закрыта.','Could not reach the update. Current version stays open.');}
++ finally{window.clearTimeout(timer);menuUpdateBusy=false;menuUpdateButton.disabled=false;localizeMenuUpdate();}
++};
++addEventListener('lb-language-change',localizeMenuUpdate);localizeMenuUpdate();
++
+ // Opened from a friend's room link (outside claude.ai): go straight to that room.
+ 
