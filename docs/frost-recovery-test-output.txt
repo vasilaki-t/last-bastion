@@ -1,0 +1,98 @@
+Recovered exact Frost core/world files. Strict TypeScript: PASS
+98f00a30a393f5c3d2e49ab14a659c4f56ef3a8df9476e0a1e9e641e40af4fbd  packages/core/src/forgottenFrostMountainsCombat.ts
+8e9abd16ae9df3d258441c20a7349815f7a6a2eac2304f7f31496358d9745020  packages/core/src/forgottenFrostMountainsMap.ts
+cef228eb62ecffdbe558358216ae1e8c8a91d93e2ad4785a1c2e75f3f8d7ef72  packages/core/src/forgottenFrostMountainsMissions.ts
+549c6534d802e79ae973f75f261a20cb7a3152868ddb281a6b5111d0a52f0cdd  packages/core/src/forgottenFrostMountainsBoss.ts
+bf0b90df7105881e1cc379a4b4b1a94b5d587ac888b5d653f4def030fac492f7  packages/core/src/forgottenWinterWorld.ts
+3ef483e860b522eb111456dbd7be784fa55ee78020352389050713f9199e739f  packages/core/src/forgottenWinterStorage.ts
+Optional route and return:
+NATURAL FIVE STORAGE [
+  {
+    id: 'deadforest',
+    tick: 788,
+    deaths: 0,
+    winds: 12,
+    ambush: 0,
+    checked: 10362,
+    rank: 0
+  },
+  {
+    id: 'crystal',
+    tick: 699,
+    deaths: 0,
+    winds: 9,
+    ambush: 0,
+    checked: 9716,
+    rank: 0
+  },
+  {
+    id: 'marsh',
+    tick: 841,
+    deaths: 0,
+    winds: 6,
+    ambush: 1,
+    checked: 10878,
+    rank: 1
+  },
+  {
+    id: 'winter',
+    tick: 1193,
+    deaths: 0,
+    winds: 26,
+    ambush: 0,
+    checked: 15486,
+    rank: 1
+  }
+]
+RETURN EQUIP/UPGRADE marsh axe 2 2 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE crystal staff 2 3 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE deadforest hammer 2 4 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE green 2 5 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE winter 3 6 [ 'staff', 'sword', 'hammer', 'axe' ] 4 independent hits [ 47.5, 54.5, 41, 63.5 ]
+FIVE REGION ROUNDTRIP 15 { sword: 2, axe: 3, hammer: 2, staff: 2, hook: 1 } [ 'staff', 'sword', 'hammer', 'axe', null ] forgery rejects 7 cases
+Mandatory-only route and return:
+FROST MANDATORY EXACT {"seen":["frost:keeper","frost:valleyCamp","frost:supplyToken","frost:keeper","frost:mountainScout","frost:climber","frost:keeper","frost:iceSeal","frost:summitKeeper","frost:guardian","frost:keeper","frost:bossGate","frost:frostDragon","frost:keeper"],"turnIns":[{"stage":1,"tick":7,"gates":[],"slots":3,"reward":{"gold":0,"xp":0,"crystals":0,"souls":0}},{"stage":2,"tick":127,"gates":["lowerPermit"],"slots":3,"reward":{"gold":75,"xp":65,"crystals":0,"souls":0}},{"stage":3,"tick":255,"gates":["lowerPermit","highPermit"],"slots":3,"reward":{"gold":100,"xp":85,"crystals":6,"souls":0}},{"stage":4,"tick":511,"gates":["lowerPermit","highPermit"],"slots":3,"reward":{"gold":125,"xp":110,"crystals":7,"souls":0}},{"stage":5,"tick":967,"gates":["lowerPermit","highPermit","boss"],"slots":4,"reward":{"gold":170,"xp":180,"crystals":10,"souls":7}}],"claims":["frost:valleyCamp","frost:supplyToken","frost:mountainScout","frost:climber","frost:iceSeal","frost:summitKeeper","frost:bossGate"],"nodes":[]}
+NATURAL FIVE STORAGE [
+  {
+    id: 'deadforest',
+    tick: 788,
+    deaths: 0,
+    winds: 12,
+    ambush: 0,
+    checked: 10362,
+    rank: 0
+  },
+  {
+    id: 'crystal',
+    tick: 699,
+    deaths: 0,
+    winds: 9,
+    ambush: 0,
+    checked: 9716,
+    rank: 0
+  },
+  {
+    id: 'marsh',
+    tick: 693,
+    deaths: 0,
+    winds: 10,
+    ambush: 2,
+    checked: 9037,
+    rank: 1
+  },
+  {
+    id: 'winter',
+    tick: 971,
+    deaths: 0,
+    winds: 29,
+    ambush: 0,
+    checked: 13828,
+    rank: 1
+  }
+]
+RETURN EQUIP/UPGRADE marsh axe 2 2 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE crystal staff 2 3 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE deadforest hammer 2 4 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE green 2 5 [ 'staff', 'sword', 'hammer', 'axe' ]
+RETURN EQUIP/UPGRADE winter 3 6 [ 'staff', 'sword', 'hammer', 'axe' ] 4 independent hits [ 45.25, 51, 37.5, 60 ]
+FIVE REGION ROUNDTRIP 15 { sword: 2, axe: 3, hammer: 2, staff: 2, hook: 1 } [ 'staff', 'sword', 'hammer', 'axe', null ] forgery rejects 7 cases
