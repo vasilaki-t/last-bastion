@@ -1,3 +1,4 @@
+import {flIsStandardGear} from './forgottenLegendaryGear';
 import {flFrostDiscover,flFrostValidateLandmarks,type FlFrostLandmarkId} from './forgottenFrostMountainsLandmarks';
 import {newFrostContractBook,frostContractValidate,frostContractPreserves,type FrostContractBook} from './forgottenFrostMountainsContracts';
 import {FROST_MOUNTAINS_MAP,type FrostMountainsSpecies,type FrostMountainsGate,type FrostMountainsObjectId} from './forgottenFrostMountainsMap';
@@ -137,7 +138,7 @@ export function flFrostBuy(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,id:FlW
  if(!frostNear(s,frostId('merchant'),2))return false;
  if(id==='potion'){if(h.gold<18||h.pots>=9)return false;h.gold-=18;h.pots++;return true;}
  if(id==='repair'){if(h.gold<40||s.bastionHp===s.bastionMax)return false;h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);return true;}
- if(Object.hasOwn(FL_GEAR,id)){const k=id as FlGear;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+ if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
 }
 export function flFrostUpgrade(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!frostNear(s,frostId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}

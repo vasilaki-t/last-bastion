@@ -1,3 +1,5 @@
+import {flIsStandardGear,flLegendaryGearValid,flLegendaryGearBonus,type FlStandardGear,type FlLegendaryGear} from './forgottenLegendaryGear';
+export type {FlStandardGear,FlLegendaryGear} from './forgottenLegendaryGear';
 import {flWeaponHitPower,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
 import {flGridDistance,flGridPath,flGridCombatReach,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
 import {newFlContractBook,validateFlContractBook,type FlContractBook} from './forgottenLandsContracts';
@@ -11,15 +13,15 @@ export const FL_REGIONS=[
  {id:'crystal',name:'Кристальные шахты',en:'Crystal Mines',boss:'Каменный титан',bossEn:'Stone Titan',unlock:'Третье оружие',unlockEn:'Third weapon',ready:true},
  {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:true},
  {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:true},
- {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:false},
+ {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:true},
  {id:'chaos',name:'Земли хаоса',en:'Chaos Lands',boss:'Бог хаоса',bossEn:'Chaos God',unlock:'Перерождение',unlockEn:'Rebirth',ready:false},
 ] as const;
 export const FL_WIDTH=58,FL_HEIGHT=34;
 export type FlPoint={x:number;y:number};
 export type FlStat='health'|'physical'|'magic'|'crush'|'armor'|'regen'|'attackSpeed'|'moveSpeed'|'critDamage'|'lifesteal';
 export const FL_STATS:Record<FlStat,[string,string]>={health:['Здоровье','Health'],physical:['Физ. урон','Physical damage'],magic:['Маг. урон','Magic damage'],crush:['Дробящий урон','Blunt damage'],armor:['Броня','Armor'],regen:['Регенерация','Regeneration'],attackSpeed:['Скорость атаки','Attack speed'],moveSpeed:['Скорость движения','Move speed'],critDamage:['Крит. урон','Critical damage'],lifesteal:['Вампиризм (закрыт)','Lifesteal (locked)']};
-export type FlGear='vest'|'boots'|'ring';
-export const FL_GEAR:Record<FlGear,{name:string;en:string;stat:FlStat;amount:number;price:number}>={vest:{name:'Кожаный жилет',en:'Leather vest',stat:'armor',amount:4,price:55},boots:{name:'Сапоги дозора',en:'Watch boots',stat:'moveSpeed',amount:4,price:75},ring:{name:'Кольцо жизни',en:'Life ring',stat:'regen',amount:3,price:100}};
+export type FlGear=FlStandardGear|FlLegendaryGear;
+export const FL_GEAR:Record<FlStandardGear,{name:string;en:string;stat:FlStat;amount:number;price:number}>={vest:{name:'Кожаный жилет',en:'Leather vest',stat:'armor',amount:4,price:55},boots:{name:'Сапоги дозора',en:'Watch boots',stat:'moveSpeed',amount:4,price:75},ring:{name:'Кольцо жизни',en:'Life ring',stat:'regen',amount:3,price:100}};
 
 export type FlWeaponId='sword'|'axe'|'hammer'|'staff'|'hook';
 export const FL_WEAPONS:Record<FlWeaponId,{name:string;en:string;stat:FlStat;power:number;range:number;interval:number;price:number;ore:number;kind:'fast'|'area'|'stun'|'magic'|'pull'}>={
@@ -135,7 +137,7 @@ export function flPath(s:FlState,from:FlPoint,to:FlPoint,range=0,combat=false):F
 /** Reveal real, reachable places near the hero. Exploration grants lore only, not power. */
 export function flVisitLandmarks(s:FlState){const visited:FlLandmarkId[]=[];for(const l of FL_LANDMARKS){if(s.landmarks.includes(l.id)||!flLandmarkAvailable(s,l.id)||flDistance(s.hero,l.p)>2||!flWalkable(l.p,s))continue;const d=flDistance(s.hero,l.p);if(d){const path=flPath(s,s.hero,l.p);if(!path.length||path.length>2)continue;}s.landmarks.push(l.id);visited.push(l.id);}return visited;}
 export const flLevel=(s:Pick<FlState,'xp'>)=>1+Math.floor(Math.sqrt(s.xp/35));
-export const flEffective=(s:Pick<FlState,'stats'|'gear'>,stat:FlStat)=>s.stats[stat]+s.gear.reduce((n,k)=>n+(FL_GEAR[k].stat===stat?FL_GEAR[k].amount:0),0);
+export const flEffective=(s:Pick<FlState,'stats'|'gear'>,stat:FlStat)=>s.stats[stat]+s.gear.reduce((n,k)=>n+(flIsStandardGear(k)&&FL_GEAR[k].stat===stat?FL_GEAR[k].amount:0),0)+flLegendaryGearBonus(s.gear,stat);
 export const flMaxHp=(s:Pick<FlState,'xp'|'stats'|'gear'>)=>100+flEffective(s,'health')*5+(flLevel(s)-1)*8;
 export const flMoveInterval=(s:Pick<FlState,'stats'|'gear'>)=>Math.max(1,3-Math.min(2,Math.floor(flEffective(s,'moveSpeed')/(flEffective(s,'moveSpeed')+12)*3)));
 
@@ -153,7 +155,7 @@ export function flBuy(s:FlState,id:FlWeaponId|FlGear|'potion'|'repair'){
  if(flDistance(s.hero,FL_OBJECTS.find(o=>o.id==='merchant')!.p)>2)return false;
  if(id==='potion'){if(s.gold<18||s.pots>=9)return false;s.gold-=18;s.pots++;return true;}
  if(id==='repair'){if(s.gold<40||s.bastionHp===s.bastionMax)return false;s.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);return true;}
- if(Object.hasOwn(FL_GEAR,id)){const k=id as FlGear;if(s.gear.includes(k)||s.gold<FL_GEAR[k].price)return false;s.gold-=FL_GEAR[k].price;s.gear.push(k);return true;}
+ if(flIsStandardGear(id)){const k=id;if(s.gear.includes(k)||s.gold<FL_GEAR[k].price)return false;s.gold-=FL_GEAR[k].price;s.gear.push(k);return true;}
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||s.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(s.gold<w.price||s.ore<w.ore)return false;s.gold-=w.price;s.ore-=w.ore;s.owned.push(wid);return true;
 }
 export function flPotion(s:FlState){if(s.pots<=0||s.hp>=flMaxHp(s))return false;s.pots--;s.hp=Math.min(flMaxHp(s),s.hp+65);return true;}
@@ -219,14 +221,14 @@ export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepa
 export function serializeForgottenLands(s:FlState){return JSON.stringify(s);}
 /** Shared hero milestone permits only globally earned slots and lifesteal. Do not derive
  * these from hero fields; callers must obtain them from canonical regional achievements. */
-export type FlHeroMilestones={unlockedSlots:1|2|3|4|5;lifestealUnlocked:boolean};
+export type FlHeroMilestones={unlockedSlots:1|2|3|4|5;lifestealUnlocked:boolean;legendaryUnlocked?:boolean};
 export function flValidateSharedHero(s:Pick<FlState,'stats'|'xp'|'gold'|'ore'|'wood'|'crystals'|'souls'|'shards'|'deaths'|'abilityCd'|'returnCd'|'dodgeCd'|'pots'|'hp'|'owned'|'slots'|'unlockedSlots'|'weaponCd'|'gear'|'weaponLevels'|'abilityUnlocked'>,milestones:FlHeroMilestones):boolean{
  const integer=(v:unknown,min=0,max=1e9)=>Number.isInteger(v)&&Number(v)>=min&&Number(v)<=max;
  try{
-  if(!integer(milestones.unlockedSlots,1,5)||typeof milestones.lifestealUnlocked!=='boolean'||s.unlockedSlots!==milestones.unlockedSlots||typeof s.abilityUnlocked!=='boolean')return false;
+  if(!integer(milestones.unlockedSlots,1,5)||typeof milestones.lifestealUnlocked!=='boolean'||milestones.legendaryUnlocked!==undefined&&typeof milestones.legendaryUnlocked!=='boolean'||s.unlockedSlots!==milestones.unlockedSlots||typeof s.abilityUnlocked!=='boolean')return false;
   if(!s.stats||!Object.keys(FL_STATS).every(k=>integer(s.stats[k as FlStat],0,1e6))||!milestones.lifestealUnlocked&&s.stats.lifesteal!==0||![s.xp,s.gold,s.ore,s.wood,s.crystals,s.souls,s.shards,s.deaths,s.abilityCd,s.returnCd].every(v=>integer(v))||!integer(s.dodgeCd,0,12)||!integer(s.pots,0,9)||!Number.isFinite(s.hp)||s.hp<=0||s.hp>flMaxHp(s))return false;
   if(!Array.isArray(s.owned)||s.owned.length>5||!s.owned.includes('sword')||new Set(s.owned).size!==s.owned.length||!s.owned.every(id=>Object.hasOwn(FL_WEAPONS,id))||!Array.isArray(s.slots)||s.slots.length!==5||!s.slots[0]||s.slots.some((x,i)=>x!==null&&(!s.owned.includes(x)||i>=s.unlockedSlots))||new Set(s.slots.filter(Boolean)).size!==s.slots.filter(Boolean).length||!Array.isArray(s.weaponCd)||s.weaponCd.length!==5||!s.weaponCd.every(n=>integer(n,0,5)))return false;
-  if(!Array.isArray(s.gear)||s.gear.length>3||new Set(s.gear).size!==s.gear.length||!s.gear.every(k=>Object.hasOwn(FL_GEAR,k))||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5)))return false;
+  if(!flLegendaryGearValid(s.gear,milestones.legendaryUnlocked===true)||!s.weaponLevels||!Object.keys(FL_WEAPONS).every(k=>integer(s.weaponLevels[k as FlWeaponId],1,5)))return false;
   return true;
  }catch{return false;}
 }
@@ -247,7 +249,7 @@ function readForgottenGreenState(raw:string|null,milestones?:FlHeroMilestones):F
   const point=(p:FlPoint)=>!!p&&integer(p.x,1,FL_WIDTH-2)&&integer(p.y,1,FL_HEIGHT-2);
   if(s.v!==1||!integer(s.tick)||!point(s.hero)||!flWalkable(s.hero,s)||!integer(s.quest,0,6)||!integer(s.watchQuest,0,FL_WATCH.length)||!integer(s.defense,0,3)||!integer(s.patrolRaids)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.quest===6)||s.quest===6&&(s.defense!==3||!s.kills.king))return null;
   const legacySlots=s.kills?.king?2:1,heroPolicy=milestones??{unlockedSlots:legacySlots as 1|2,lifestealUnlocked:false};
-  if(heroPolicy.unlockedSlots<legacySlots||heroPolicy.unlockedSlots!==legacySlots&&!s.completed||heroPolicy.lifestealUnlocked&&!s.completed||!flValidateSharedHero(s,heroPolicy)||!integer(s.nextRaidAt)||!integer(s.bastionMax,260,440)||!integer(s.bastionHp,1,s.bastionMax))return null;
+  if(heroPolicy.unlockedSlots<legacySlots||heroPolicy.unlockedSlots!==legacySlots&&!s.completed||(heroPolicy.lifestealUnlocked||heroPolicy.legendaryUnlocked)&&!s.completed||!flValidateSharedHero(s,heroPolicy)||!integer(s.nextRaidAt)||!integer(s.bastionMax,260,440)||!integer(s.bastionHp,1,s.bastionMax))return null;
 
   if(!s.fort||!['hp','armor','towers','guards'].every(k=>integer(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean')return null;
   if(!s.kills||!mobKinds.every(k=>integer(s.kills[k]))||!Array.isArray(s.mobs)||s.mobs.length>42||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length||!s.mobs.every(m=>typeof m.id==='string'&&Object.hasOwn(FL_MOBS,m.kind)&&point(m.p)&&point(m.home)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=FL_MOBS[m.kind].hp&&integer(m.cd,0,5)&&integer(m.respawnAt)&&(m.heroCredit===undefined||m.heroCredit===true)&&(m.windup===undefined||!!FL_BOSS_STRIKES[m.kind]&&!m.raid&&m.hp>0&&m.cd===0&&point(m.windup.p)&&flWalkable(m.windup.p,s)&&integer(m.windup.left,1,FL_BOSS_STRIKES[m.kind]!.windup))))return null;
