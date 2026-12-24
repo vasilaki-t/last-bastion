@@ -206,6 +206,32 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    default:return null;
   }
  }
+ // Compact live story objectives; readiness stays authoritative in flQuestReady.
+ function storyProgress(s:FlState):string{
+  const n=(ru:string,en:string,done:number,need:number)=>F(ru,en)+' '+Math.min(need,Math.max(0,done))+'/'+need;
+  const flag=(ru:string,en:string,done:boolean)=>n(ru,en,Number(done),1);
+  switch(s.quest){
+   case 0:return n('Волки','Wolves',s.kills.wolf,3);
+   case 1:return [n('Руда','Ore',s.ore,3),n('Дерево','Wood',s.wood,2)].join(' · ');
+   case 2:return [n('Гоблины','Goblins',s.kills.goblin,3),flag('Пленный','Prisoner',s.claimed.includes('prisoner')),flag('Тайник','Cache',s.claimed.includes('hiddenChest')),flag('Амулет','Amulet',s.claimed.includes('relic'))].join(' · ');
+   case 3:return [flag('Проход','Passage',s.claimed.includes('secretGate')),flag('Страж','Guardian',s.kills.guard>0)].join(' · ');
+   case 4:return flag('Король','King',s.kills.king>0);
+   case 5:return n('Нападения','Raids',s.defense,3);
+   default:return '';
+  }
+ }
+ function storyHud(s:FlState):string{
+  const q=FL_QUESTS[s.quest];if(!q||s.completed)return '';
+  const progress=storyProgress(s);
+  return flQuestReady(s)?progress+' · '+F('Сдать: ','Report to: ')+label(byId(q.npc)):progress;
+ }
+ function intentName(i:Intent|null,s:FlState):string{
+  if(i?.kind==='object')return label(byId(i.id));
+  if(i?.kind==='mob'){const m=s.mobs.find(m=>m.id===i.id);if(m)return label(FL_MOBS[m.kind]);}
+  // A ground fallback is a search area, not a live entity claim.
+  if(i?.kind==='ground'&&s.quest===5&&!trackWatch&&!trackContract)return F('Бастион','Bastion');
+  return F('Место поиска','Search area');
+ }
  function currentContract(s:FlState){return s.contracts.active?FL_CONTRACT_BY_ID.get(s.contracts.active.id):undefined;}
  function contractReady(s:FlState){const P=flContractProgress(s,s.contracts);return P.length>0&&P.every(p=>p.done>=p.need);}
  function contractTarget(s:FlState):Intent|null{
@@ -434,10 +460,10 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   const alertText=saveConflict?F('В другой вкладке сохранена новая версия. Открой режим заново.','A newer save exists in another tab. Reopen this mode.'):storageError?F('Сохранение недоступно, не закрывайте вкладку.','Save unavailable; keep this tab open.'):periodicActive?F('ДОЗОР АТАКОВАН! Врагов: ','PATROL UNDER ATTACK! Enemies: ')+s.mobs.filter(m=>m.raid&&m.hp>0).length:s.raidActive?F('НАПАДЕНИЕ! Вернись к Бастиону.','RAID! Return to Bastion.'):danger&&strike?label(FL_MOBS[danger.kind])+' · '+F(strike.ru,strike.en)+' · '+F('Выйди из отмеченных клеток!','Leave the marked tiles!'):periodicWarning?F('Нападение через ','Raid in ')+periodicSeconds(periodic.remaining):s.quest===5&&s.nextRaidAt?F('Следующее нападение через ','Next raid in ')+Math.max(0,Math.ceil((s.nextRaidAt-s.tick)*TICK/1000))+'s':'';
   renderRaidAlert(alertText,!saveConflict&&!storageError&&(periodicActive||periodicWarning&&!s.raidActive&&!(danger&&strike))&&flDistance(s.hero,byId('bastion').p)>1);
   el('flQuestTitle').textContent=contract?F(contract.titleRu,contract.titleEn):watch?F(watch.name,watch.en):s.completed?F('Зелёные земли освобождены','Green Lands liberated'):quest?F(quest.name,quest.en):'';
-  el('flQuestText').textContent=completedExplore?F('Мёртвый лес открыт. Переход через меню мира.','Dead Forest is open. Travel from the World menu.'):ready?F('Цель выполнена. Вернись к NPC.','Objective complete. Return to NPC.'):contract?flContractProgress(s,s.contracts).map(p=>F(flContractObjectiveText(p.goal,'ru'),flContractObjectiveText(p.goal,'en'))+' · '+p.done+'/'+p.need).join(' / '):watch?F(watch.description,watch.descEn):quest?F(quest.description,quest.descEn):F('Продолжай исследовать мир.','Keep exploring the world.');
-  const guideBtn=el<HTMLButtonElement>('flGuide');guideBtn.disabled=!target&&!completedExplore;guideBtn.textContent=completedExplore?F('Мир','World'):F('К цели','To goal');named(guideBtn,completedExplore?F('Открыть регионы мира','Open world regions'):F('К текущей цели','Track current objective'));
+  el('flQuestText').textContent=completedExplore?F('Мёртвый лес открыт. Переход через меню мира.','Dead Forest is open. Travel from the World menu.'):contract?(ready?F('Сдать: ','Report to: ')+label(byId(contract.npc)):flContractProgress(s,s.contracts).map(p=>F(flContractObjectiveText(p.goal,'ru'),flContractObjectiveText(p.goal,'en'))+' · '+p.done+'/'+p.need).join(' / ')):watch?(ready?F('Сдать: ','Report to: ')+label(byId(watch.npc)):F(watch.description,watch.descEn)):quest?storyHud(s):F('Продолжай исследовать мир.','Keep exploring the world.');
+  const guideBtn=el<HTMLButtonElement>('flGuide');guideBtn.disabled=!target&&!completedExplore;guideBtn.textContent=completedExplore?F('Мир','World'):ready?F('Сдать','Report'):F('К цели','To goal');named(guideBtn,completedExplore?F('Открыть регионы мира','Open world regions'):(ready?F('Сдать задание: ','Report quest: '):F('К текущей цели: ','Track current objective: '))+intentName(target,s));
   const selectedMob=intent?.kind==='mob'?s.mobs.find(m=>m.id===(intent as {kind:'mob';id:string}).id&&m.hp>0):undefined;
-  el('flMarker').textContent=selectedMob?label(FL_MOBS[selectedMob.kind])+' · '+Math.ceil(selectedMob.hp)+'/'+FL_MOBS[selectedMob.kind].hp+' ♥ · +'+F(...FL_STATS[FL_MOBS[selectedMob.kind].stat]):point?F('Цель: ','Goal: ')+flDistance(s.hero,point)+F(' кл.',' tiles'):F('Свободный мир','Free roam');
+  el('flMarker').textContent=selectedMob?label(FL_MOBS[selectedMob.kind])+' · '+Math.ceil(selectedMob.hp)+'/'+FL_MOBS[selectedMob.kind].hp+' ♥ · +'+F(...FL_STATS[FL_MOBS[selectedMob.kind].stat]):point?intentName(target,s)+' · '+flDistance(s.hero,point)+F(' кл.',' tiles'):F('Свободный мир','Free roam');
   const near=FL_OBJECTS.filter(o=>objectAvailable(s,o)&&flDistance(s.hero,o.p)<=1).sort((a,b)=>Number(a.id!==(target?.kind==='object'?target.id:undefined))-Number(b.id!==(target?.kind==='object'?target.id:undefined))||flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];const interactBtn=el<HTMLButtonElement>('flInteract');interactBtn.disabled=!near;const actionLabel=near?.kind==='npc'?F('Диалог','Talk'):near?.kind==='merchant'?F('Лавка','Shop'):near?.kind==='bastion'?F('База','Base'):near?.kind==='fountain'?F('Лечить','Heal'):near?.kind==='rescue'?F('Спасти','Rescue'):near?.kind==='gate'?F('Вход','Gate'):near?.kind==='teleport'?F('Камень','Stone'):near?F('Взять','Take'):F('Действ.','Interact');interactBtn.textContent=actionLabel;interactBtn.title=near?label(near):F('Действие','Interact');interactBtn.setAttribute('aria-label',near?actionLabel+' · '+label(near):F('Действие','Interact'));interactBtn.dataset.object=near?.id??'';if(near&&!selectedMob)el('flMarker').textContent=label(near)+' · '+F('Действие','Interact');
   el('flAttack').textContent=F('⚔ Удар','⚔ Attack');el<HTMLButtonElement>('flAttack').disabled=!nearestAttackable(s);
   el('flHold').textContent=holding?F('Стою ✓','Hold ✓'):F('Стоять','Hold');el('flHold').setAttribute('aria-pressed',String(holding));el('flHold').title=F('Остановить путь; оружие продолжает атаковать в радиусе.','Stop travel; weapons keep attacking in range.');
@@ -467,7 +493,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    body.innerHTML='<article><b>'+F('Контракты Зелёных земель','Green Lands contracts')+' · '+stats.claimed+'/'+stats.total+'</b><small>'+F('Доступно: ','Available: ')+stats.available+' · '+F('Один контракт одновременно; добыча после принятия.','One contract at a time; hunts count after accepting.')+'</small></article><div class="flRows">'+b('contractjournal',F('К журналу заданий','Back to quest journal'))+(s.quest<1?'<article>'+F('Откроется после первого задания старейшины.','Unlocks after the Elder’s first quest.')+'</article>':q?'<article data-contract-active="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b>'+progressText+'<small>'+F('Сдать: ','Report to: ')+label(byId(q.npc))+' · '+reward(q)+'</small>'+b('contractguide',F('Отметить цель','Track objective'))+b('contractclaim',F('Получить награду','Claim reward'),'',!isReady||flDistance(s.hero,byId(q.npc).p)>1)+b('contractcancel',F('Отменить контракт','Cancel contract'),F('Прогресс охоты сбросится','Hunt progress will reset'))+'</article>':flContractBoard(s,s.contracts).map(q=>'<article data-contract-offer="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b><small>'+F(q.descRu,q.descEn)+'</small><small>'+F('Сдать: ','Report to: ')+label(byId(q.npc))+' · '+reward(q)+'</small>'+b('contractaccept:'+q.id,F('Принять','Accept'))+'</article>').join(''))+'</div>';
    return;
   }
-  if(section==='journal'){body.innerHTML='<div class="flRows">'+b('guide',F('Отметить основное задание','Track main quest'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000'+(s.contracts.active?' · '+F('Активен контракт','Contract active'):''))+'</div>'+FL_QUESTS.map((q,i)=>`<article><b>${i<s.quest?'✓ ':i===s.quest?'➤ ':'🔒 '}${i+1}. ${F(q.name,q.en)}</b><small>${F(q.description,q.descEn)}</small>${i===s.quest?'<small>'+F('Волки: ','Wolves: ')+s.kills.wolf+F(' · гоблины: ',' · goblins: ')+s.kills.goblin+F(' · руды: ',' · ore: ')+s.ore+F(' · древесины: ',' · wood: ')+s.wood+'</small>':''}</article>`).join('')+'<article><b>'+F('Дозор рубежей','Frontier watch')+' · '+s.watchQuest+'/'+FL_WATCH.length+'</b><small>'+F('Побочная цепочка. Основной сюжет не изменяется.','Optional chain, independent of the main story.')+'</small></article><div class="flRows">'+FL_WATCH.map((q,i)=>{
+  if(section==='journal'){body.innerHTML='<div class="flRows">'+b('guide',F('Отметить основное задание','Track main quest'),'',s.completed)+b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000'+(s.contracts.active?' · '+F('Активен контракт','Contract active'):''))+'</div>'+FL_QUESTS.map((q,i)=>`<article><b>${i<s.quest?'✓ ':i===s.quest?'➤ ':'🔒 '}${i+1}. ${F(q.name,q.en)}</b><small>${F(q.description,q.descEn)}</small>${i===s.quest?'<small data-story-progress>'+esc(storyHud(s))+'</small>':''}</article>`).join('')+'<article><b>'+F('Дозор рубежей','Frontier watch')+' · '+s.watchQuest+'/'+FL_WATCH.length+'</b><small>'+F('Побочная цепочка. Основной сюжет не изменяется.','Optional chain, independent of the main story.')+'</small></article><div class="flRows">'+FL_WATCH.map((q,i)=>{
     const current=i===s.watchQuest&&flWatchEligible(s,i),done=i<s.watchQuest,ready=current&&flWatchSatisfied(s,i),npc=byId(q.npc);
     return '<article data-watch-stage="'+i+'" data-claimed="'+done+'"><b>'+(done?'✓ ':current?'➤ ':'🔒 ')+F(q.name,q.en)+'</b><small>'+F(q.description,q.descEn)+'</small>'+q.objectives.map(o=>'<small>'+F(o.ru,o.en)+' · '+Math.min(o.need,o.count(s))+'/'+o.need+'</small>').join('')+'<small>◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp+'</small>'+(current?b('watchguide',F('Отметить побочную цель','Mark side objective')):'')+(ready&&flDistance(s.hero,npc.p)<=1?b('watchclaim',F('Получить награду','Claim reward')):'')+'</article>';
    }).join('')+'</div>'+'<article><b>'+F('Бестиарий и награды','Bestiary and rewards')+'</b>'+Object.entries(FL_MOBS).map(([k,m])=>'<small>'+label(m)+' · +1 '+F(...FL_STATS[m.stat])+' · '+m.gold+' ◉ · '+m.xp+' XP'+(m.respawn?' · '+Math.ceil(m.respawn*TICK/1000)+'s':'')+'</small>').join('')+'</article>'+(s.completed?'<article>'+F('Зелёные земли пройдены. Путь в Мёртвый лес открыт у Бастиона.','Green Lands complete. Travel to Dead Forest near Bastion.')+'</article>':'');return;}
@@ -537,13 +563,59 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  canvas.addEventListener('wheel',e=>{if(!active||panel)return;e.preventDefault();cameraZoom=Math.max(.72,Math.min(1.65,cameraZoom*Math.exp(-e.deltaY*.0015)));render();},{passive:false});
  const dirKeys:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
  let dpadDir={x:0,y:0},stickDir={x:0,y:0},stickOn=false;
+ let padTouch:{id:number;x:number;y:number;initial:{x:number;y:number}}|null=null;
  function manualAxis(){if(fieldJoy?.eligible&&fieldJoy.far)return axisFor(fieldJoy.cx-fieldJoy.x,fieldJoy.cy-fieldJoy.y);if(stickOn)return stickDir;if(dpadDir.x||dpadDir.y)return dpadDir;let x=0,y=0;for(const k of keys){const d=dirKeys[k];if(d){x+=d[0];y+=d[1];}}return x||y?Math.abs(x)>Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)}:{x:0,y:0};}
  function stepDir(dx:number,dy:number){if(!active||panel||!state||state.tick<manualNext||!dx&&!dy)return;intent=null;holding=false;paused=false;lastDir={x:dx,y:dy};if(flMove(state,{x:state.hero.x+dx,y:state.hero.y+dy}))manualNext=state.tick+flMoveInterval(state);}
  function stopDpad(){dpadDir={x:0,y:0};}
- root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [dx,dy]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);dpadDir={x:dx,y:dy};stepDir(dx,dy);render();};b.onpointerup=stopDpad;b.onpointercancel=stopDpad;b.onlostpointercapture=stopDpad;b.onclick=e=>{if(e.detail===0){stepDir(dx,dy);render();}};});
+ root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [dx,dy]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{if(e.pointerType==='touch')return;e.preventDefault();b.setPointerCapture(e.pointerId);dpadDir={x:dx,y:dy};stepDir(dx,dy);render();};b.onpointerup=stopDpad;b.onpointercancel=stopDpad;b.onlostpointercapture=stopDpad;b.onclick=e=>{if(e.detail===0){stepDir(dx,dy);render();}};});
  const stick=el<HTMLButtonElement>('flStick');const steer=(e:PointerEvent)=>{const r=el('flDpad').getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;stickDir=axisFor(dx,dy);stick.style.transform='translate('+Math.max(-16,Math.min(16,dx))+'px,'+Math.max(-14,Math.min(14,dy))+'px)';};
- const stopStick=()=>{stickOn=false;stickDir={x:0,y:0};stick.style.transform='';};stick.onpointerdown=e=>{e.preventDefault();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);};stick.onpointermove=e=>{if(stickOn)steer(e);};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=stopStick;
- function clearMovement(){keys.clear();stopDpad();stopStick();hideFloating();fieldTouches.clear();fieldPinch=null;}
+ const stopStick=()=>{stickOn=false;padTouch=null;stickDir={x:0,y:0};stick.style.transform='';};
+ stick.onpointerdown=e=>{if(e.pointerType==='touch')return;e.preventDefault();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);};
+ stick.onpointermove=e=>{if(stickOn&&!padTouch)steer(e);};
+ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(!padTouch&&e.pointerType!=='touch')stopStick();};
+ // A finger can begin anywhere in the pad, including an arrow. Keep that
+ // finger's capture as it slides and update its direction, not the hit arrow.
+ const pad=el('flDpad');
+ const touchSteer=(dir:{x:number;y:number},dx:number,dy:number)=>{
+  stickDir=dir;stick.style.transform='translate('+Math.max(-16,Math.min(16,dx))+'px,'+Math.max(-14,Math.min(14,dy))+'px)';
+ };
+ pad.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'||!active||panel||!state||padTouch)return;
+  e.preventDefault();const r=pad.getBoundingClientRect(),arrow=(e.target as HTMLElement).closest<HTMLElement>('[data-dir]'),xy=arrow?.dataset.dir?.split(',').map(Number);
+  const initial=xy?{x:xy[0],y:xy[1]}:e.target===stick?{x:0,y:0}:axisFor(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
+  padTouch={id:e.pointerId,x:e.clientX,y:e.clientY,initial};stickOn=true;stopDpad();pad.setPointerCapture(e.pointerId);
+  touchSteer(initial,initial.x*16,initial.y*14);stepDir(initial.x,initial.y);render();
+ });
+ pad.addEventListener('pointermove',e=>{
+  const j=padTouch;if(!j||e.pointerId!==j.id)return;
+  const dx=e.clientX-j.x,dy=e.clientY-j.y,far=Math.hypot(dx,dy)>=9,dir=far?axisFor(dx,dy):j.initial;
+  touchSteer(dir,far?dx:dir.x*16,far?dy:dir.y*14);stepDir(dir.x,dir.y);render();
+ });
+ const endPadTouch=(e:PointerEvent)=>{if(padTouch?.id===e.pointerId)stopStick();};
+ pad.addEventListener('pointerup',endPadTouch);pad.addEventListener('pointercancel',endPadTouch);pad.addEventListener('lostpointercapture',endPadTouch);
+ // Mobile browsers do not synthesize click from a non-primary finger.
+ // While moving, turn a completed second-finger tap into the existing action.
+ const secondActions=new Map<number,HTMLButtonElement>();
+ const secondClick=new WeakMap<HTMLButtonElement,{id:number;until:number}>();
+ el('flActions').querySelectorAll<HTMLButtonElement>('button').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{
+   if(e.pointerType!=='touch'||e.isPrimary||!active||panel||b.disabled||!(padTouch||fieldJoy?.eligible&&fieldJoy.far))return;
+   e.preventDefault();secondActions.set(e.pointerId,b);b.setPointerCapture(e.pointerId);
+  });
+  b.addEventListener('pointerup',e=>{
+   if(secondActions.get(e.pointerId)!==b)return;
+   secondActions.delete(e.pointerId);e.preventDefault();const r=b.getBoundingClientRect();
+   if(!active||panel||b.disabled||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+   secondClick.set(b,{id:e.pointerId,until:performance.now()+500});b.click();
+  });
+  const cancel=(e:PointerEvent)=>secondActions.delete(e.pointerId);
+  b.addEventListener('pointercancel',cancel);b.addEventListener('lostpointercapture',cancel);
+  b.addEventListener('click',e=>{
+   const recent=secondClick.get(b);
+   if(e.isTrusted&&recent&&performance.now()<=recent.until&&e instanceof PointerEvent&&e.pointerId===recent.id){e.stopImmediatePropagation();e.preventDefault();secondClick.delete(b);}
+  },true);
+ });
+ function clearMovement(){keys.clear();stopDpad();stopStick();hideFloating();fieldTouches.clear();fieldPinch=null;secondActions.clear();}
  function nearestAttackable(s:FlState){const range=holding?Math.max(...s.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):8;return flAvailableMobs(s).filter(m=>holding?flCombatReach(s,s.hero,m.p,range):flDistance(s.hero,m.p)<=range).sort((a,b)=>flDistance(s.hero,a.p)-flDistance(s.hero,b.p))[0];}
  function attack(){if(!state||panel)return;const m=nearestAttackable(state);if(!m){toast(F('Рядом нет врага.','No enemy nearby.'));return;}if(holding){holdTarget=m.id;render();}else setIntent({kind:'mob',id:m.id});}
  function hold(){holding=!holding;holdTarget=null;intent=null;clearMovement();render();}
