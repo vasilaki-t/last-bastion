@@ -10,7 +10,7 @@ export const FL_REGIONS=[
  {id:'deadforest',name:'Мёртвый лес',en:'Dead Forest',boss:'Древний энт',bossEn:'Ancient Ent',unlock:'Питомец',unlockEn:'Pet',ready:true},
  {id:'crystal',name:'Кристальные шахты',en:'Crystal Mines',boss:'Каменный титан',bossEn:'Stone Titan',unlock:'Третье оружие',unlockEn:'Third weapon',ready:true},
  {id:'marsh',name:'Проклятые болота',en:'Cursed Marsh',boss:'Некромант',bossEn:'Necromancer',unlock:'Вампиризм',unlockEn:'Lifesteal',ready:true},
- {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:false},
+ {id:'winter',name:'Ледяные горы',en:'Frozen Mountains',boss:'Ледяной дракон',bossEn:'Ice Dragon',unlock:'Четвёртое оружие',unlockEn:'Fourth weapon',ready:true},
  {id:'fire',name:'Огненные земли',en:'Fire Lands',boss:'Повелитель демонов',bossEn:'Demon Lord',unlock:'Легендарная экипировка',unlockEn:'Legendary gear',ready:false},
  {id:'chaos',name:'Земли хаоса',en:'Chaos Lands',boss:'Бог хаоса',bossEn:'Chaos God',unlock:'Перерождение',unlockEn:'Rebirth',ready:false},
 ] as const;

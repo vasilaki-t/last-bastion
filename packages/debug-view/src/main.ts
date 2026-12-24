@@ -3700,7 +3700,7 @@ function refreshPrimaryModes(){
   let preview:ReturnType<typeof forgottenMenuPreview>;
   try{preview=forgottenMenuPreview(localStorage);}catch{preview={kind:'unavailable'};}
   b.textContent=preview.kind==='resume'?F('Продолжить Забытые земли','Resume Forgotten Lands'):F('Забытые земли','Forgotten Lands');
-  small.textContent=preview.kind==='resume'?F('Ур. ','Lv. ')+preview.level+' · '+(preview.region==='marsh'?F('Проклятые болота','Cursed Marsh'):preview.region==='crystal'?F('Кристальные шахты','Crystal Mines'):preview.region==='deadforest'?F('Мёртвый лес','Dead Forest'):preview.source.startsWith('v1')?F('задания','quests'):F('Зелёные земли','Green Lands'))+' '+preview.stage+'/'+preview.total:preview.kind==='invalid'?F('Проверь сохранение','Check save'):preview.kind==='unavailable'?F('Хранилище недоступно','Storage unavailable'):F('Открытый мир','Open world');
+  small.textContent=preview.kind==='resume'?F('Ур. ','Lv. ')+preview.level+' · '+(preview.region==='winter'?F('Ледяные горы','Frost Mountains'):preview.region==='marsh'?F('Проклятые болота','Cursed Marsh'):preview.region==='crystal'?F('Кристальные шахты','Crystal Mines'):preview.region==='deadforest'?F('Мёртвый лес','Dead Forest'):preview.source.startsWith('v1')?F('задания','quests'):F('Зелёные земли','Green Lands'))+' '+preview.stage+'/'+preview.total:preview.kind==='invalid'?F('Проверь сохранение','Check save'):preview.kind==='unavailable'?F('Хранилище недоступно','Storage unavailable'):F('Открытый мир','Open world');
   $('defenseBtn').querySelector('b')!.textContent=F('Оборона Бастиона','Bastion defense');
   $('defenseBtn').querySelector('small')!.textContent=F('Волны и боссы','Waves and bosses');
   $('modePrimary').setAttribute('aria-label',F('Главные режимы','Main modes'));
