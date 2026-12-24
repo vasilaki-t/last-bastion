@@ -1,3 +1,4 @@
+import {paintGreenShoreline} from './forgottenGreenShoreline';
 import {paintGreenHubPaving,paintGreenHubVerge} from './forgottenGreenHubPaving';
 import {acquireForgottenWriterLock} from './forgottenWriterLock';
 import {FL_CHAOS_COMBAT_ADAPTER,type FlChaosLandsCombatSnapshot,type FlChaosHero} from '../../core/src/forgottenChaosLandsCombat';
@@ -274,6 +275,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    else if(t==='road'){g.fillStyle=k%2?'#655c4040':'#e1c39760';g.beginPath();g.ellipse(px,py,1.8,1,0,0,7);g.fill();}
    else if(t==='water'){g.strokeStyle='#d0f3ee36';g.lineWidth=1;g.beginPath();g.moveTo(px,py);g.quadraticCurveTo(px+4,py-1,px+9,py);g.stroke();}
   }}
+  paintGreenShoreline(g,n);
   ground=cv;return cv;
  }
  const eastCliffVariant=(x:number,y:number)=>{const h=(Math.imul(x+71,374761393)^Math.imul(y+113,668265263))>>>0,roll=(h^(h>>>16))>>>0;const edge=[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>!['cliff','rock'].includes(flTerrain({x:x+dx,y:y+dy})));if(!edge&&roll%6!==0)return null;return {name:(edge&&roll%5!==0?'mossCliff':'rock') as ForgottenSprite,scale:edge?1.29+roll%9*.05:1+roll%7*.06,flip:!!((roll>>>13)&1),ox:((roll>>>8)%7-3)*.035,oy:((roll>>>12)%5-2)*.035};};
