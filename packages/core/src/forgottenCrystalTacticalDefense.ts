@@ -28,7 +28,7 @@ const equal=(a:FlPoint,b:FlPoint)=>a.x===b.x&&a.y===b.y;
 export function crystalDefenseAvailable(s:FlCrystalMinesCombatSnapshot){
  const valid=flReadCrystalMines(s);return !!valid&&valid.completed&&!valid.raidActive&&FL_CM_COMBAT_ADAPTER.titanClaimed(valid)&&dist(valid.hero,map.objects.find(o=>o.id===cmId('keeper'))!.p)<=1;
 }
-export function createCrystalTacticalDefense(original:FlCrystalMinesCombatSnapshot,traveller:FlCmHero){
+export function createCrystalTacticalDefense(original:FlCrystalMinesCombatSnapshot,traveller:FlCmHero,onWin?:()=>void){
  if(!crystalDefenseAvailable(original)||traveller.unlockedSlots<3||!traveller.slots[0])return null;
  const local=flReadCrystalMines(original)!,h=structuredClone(traveller),base=flCmGrid(local),z=CRYSTAL_DEFENSE_BOUNDS;
  const grid:FlCombatGrid={...base,walkable:p=>p.x>=z.x0&&p.x<=z.x1&&p.y>=z.y0&&p.y<=z.y1&&base.walkable(p)};
@@ -85,7 +85,7 @@ export function createCrystalTacticalDefense(original:FlCrystalMinesCombatSnapsh
   }
   if(!h.hp||objectives.some(o=>!o.hp))status='lost';
   else if(phases[phaseIndex].every(r=>queued.has(r.id))&&!mobs.some(m=>m.hp>0)){
-   if(phaseIndex===phases.length-1)status='won';
+   if(phaseIndex===phases.length-1){status='won';onWin?.();}
    else{phaseIndex++;phaseStart=tick;focus=null;mobs.length=0;}
   }else if(tick>=CRYSTAL_DEFENSE_LIMIT)status='time';
   if(status==='playing'&&tick%3===0)h.hp=Math.min(flMaxHp(h),h.hp+flEffective(h,'regen')*.35);

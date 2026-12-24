@@ -14,7 +14,7 @@ export type FrostPracticeAction={kind:'move'|'dash';dx:number;dy:number}|{kind:'
 export function frostPracticeAvailable(s:FlFrostMountainsCombatSnapshot){
  const valid=flReadFrostMountains(s);return !!valid&&!valid.raidActive&&FL_FROST_COMBAT_ADAPTER.dragonClaimed(valid);
 }
-export function createFrostPractice(original:FlFrostMountainsCombatSnapshot,traveller:FlFrostHero){
+export function createFrostPractice(original:FlFrostMountainsCombatSnapshot,traveller:FlFrostHero,onWin?:()=>void){
  if(!frostPracticeAvailable(original)||!traveller.slots[0]||traveller.unlockedSlots<4)return null;
  const s=flReadFrostMountains(original)!;const h=structuredClone(traveller);
  const earned=s.mobs.find(m=>m.id===frostId('frostDragon'))!;
@@ -38,7 +38,8 @@ export function createFrostPractice(original:FlFrostMountainsCombatSnapshot,trav
  }
  function resolve(){
   if(h.deaths!==initialDeaths){status='lost';return;}
-  if(boss.hp<=0){status='won';return;}
+  if(status!=='playing')return;
+  if(boss.hp<=0){status='won';onWin?.();return;}
   if(s.tick>=FROST_PRACTICE_LIMIT)status='time';
  }
  function step(action?:FrostPracticeAction){
