@@ -18,8 +18,8 @@ import {DEAD_FOREST_ART} from './forgottenDeadForestArt';
 import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
 type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:DeadForestObjectId};
-type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions';
-type Callback={cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero,destination?:'green'|'crystal')=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean};
+type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
+type Callback={passport?:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero,destination?:'green'|'crystal')=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean};
 const TICK=135,ALL=new Set<DeadForestGate>(['crypt','ent']);
 const mobNames:Record<DeadForestSpecies,[string,string,string,string]>={ashWolf:['Пепельный волк','Ash wolf','ashWolf','wolf'],briarBoar:['Терновый кабан','Briar boar','briarBoar','boar'],ashWisp:['Пепельный дух','Ash wisp','ashWisp','spirit'],rootBandit:['Корневой разбойник','Root bandit','rootBandit','goblin'],silverShade:['Серебряная тень','Silver shade','silverShade','wolf'],cryptWarden:['Страж склепа','Crypt warden','cryptWarden','guardian'],groveGuardian:['Страж рощи','Grove guardian','groveGuardian','brute'],ancientEnt:['Древний Энт','Ancient Ent','ancientEnt','rootMonster']};
 const refs=[...map.objects,...map.sites],find=(id:DeadForestObjectId)=>refs.find(o=>o.id===id);
@@ -138,7 +138,7 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(dfId('portal'));el<HTMLButtonElement>('Interact').disabled=!nearest();el('Hold').setAttribute('aria-pressed',String(holding));
   if(performance.now()>messageUntil)el('Toast').textContent='';
  }
- const sections:Record<Exclude<Section,''>,[string,string]>={contracts:['Контракты','Contracts'],journal:['Задания','Quests'],gear:['Оружие','Gear'],stats:['Статы','Stats'],base:['Дозор','Watch'],map:['Карта','Map'],regions:['Мир','World']};
+ const sections:Record<Exclude<Section,''>,[string,string]>={contracts:['Контракты','Contracts'],journal:['Задания','Quests'],gear:['Оружие','Gear'],stats:['Статы','Stats'],base:['Дозор','Watch'],map:['Карта','Map'],regions:['Мир','World'],passport:['Паспорт экспедиции','Expedition passport']};
  function renderPanel(){if(!s||!h||!panel)return;
   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
@@ -164,10 +164,13 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
    body.innerHTML+='<article><b>'+F('Летопись леса','Forest chronicle')+' · '+s.landmarks.length+'/'+FL_DF_LANDMARKS.length+'</b><small>'+F('Посети места, чтобы узнать их историю.','Visit places to learn their stories.')+'</small></article>'+rows(FL_DF_LANDMARKS.filter(l=>s!.landmarks.includes(l.id)).map(l=>'<article data-df-landmark="'+l.id+'"><b>'+label(l)+'</b><small>'+F(l.ru,l.descEn)+'</small>'+b('landmark:'+l.id,F('Проложить путь','Plot route'))+'</article>').join(''));
    if(flDfBridgeSeal(s.landmarks))body.innerHTML+='<article data-df-seal="'+FL_DF_BRIDGE_SEAL.id+'"><b>◆ '+label(FL_DF_BRIDGE_SEAL)+'</b><small>'+F(FL_DF_BRIDGE_SEAL.description,FL_DF_BRIDGE_SEAL.descEn)+'</small></article>';
   }
+  if(panel==='regions'&&callbacks.passport)body.insertAdjacentHTML('afterbegin',rows(b('passport',F('Паспорт экспедиции','Expedition passport'),F('Семь земель · памятный знак','Seven lands · keepsake'))));
+  if(panel==='passport')body.innerHTML=rows(b('passportback',F('Назад к миру','Back to world')))+(callbacks.passport?.(s,h)??'<article>'+F('Паспорт недоступен','Passport unavailable')+'</article>');
   if(panel==='map'){body.innerHTML='<canvas class="flMap" id="dfMapCanvas"></canvas><article>'+F('Выбери клетку на карте. Мосты и ворота соответствуют реальным путям.','Select a tile. Bridges and gates match real paths.')+'</article>';const m=el<HTMLCanvasElement>('MapCanvas'),r=m.getBoundingClientRect();m.width=Math.max(1,Math.round(r.width));m.height=Math.max(1,Math.round(r.height));renderScene(m.getContext('2d')!,m.width,m.height,'map');m.onclick=e=>{if(!s)return;const r=m.getBoundingClientRect(),cs=getComputedStyle(m),l=parseFloat(cs.borderLeftWidth)||0,t=parseFloat(cs.borderTopWidth)||0,rr=parseFloat(cs.borderRightWidth)||0,bb=parseFloat(cs.borderBottomWidth)||0;const p=regionClientTile(regionProjection(map,m.width,m.height,'map',s.hero),{left:r.left+l,top:r.top+t,width:r.width-l-rr,height:r.height-t-bb},e.clientX,e.clientY);if(p&&map.walkable(p,flDfGates(s))){openPanel('');setIntent({kind:'ground',p});}};}
  }
  function openPanel(p:Section){if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p)renderPanel();else canvas.focus();}
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
+  if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
   if(a==='landmark'){const l=FL_DF_LANDMARKS.find(l=>l.id===value);if(l&&s.landmarks.includes(l.id)&&map.walkable(l.p,flDfGates(s))){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
   if(a==='guide'){trackContract=false;openPanel('');setIntent(mission());return;}
   if(a==='contracts'||a==='journal'){openPanel(a);return;}
