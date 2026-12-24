@@ -1,0 +1,80 @@
+CYCLE1 GREEN 806 0 {
+  health: 2,
+  physical: 11,
+  magic: 4,
+  crush: 2,
+  armor: 16,
+  regen: 2,
+  attackSpeed: 18,
+  moveSpeed: 12,
+  critDamage: 1,
+  lifesteal: 0
+}
+CYCLE1 NATURAL [
+  {
+    id: 'deadforest',
+    tick: 565,
+    deaths: 0,
+    winds: 11,
+    slots: 2,
+    life: 0,
+    gear: []
+  },
+  {
+    id: 'crystal',
+    tick: 657,
+    deaths: 0,
+    winds: 13,
+    slots: 3,
+    life: 0,
+    gear: []
+  },
+  {
+    id: 'marsh',
+    tick: 677,
+    deaths: 0,
+    winds: 8,
+    slots: 3,
+    life: 1,
+    gear: []
+  },
+  {
+    id: 'winter',
+    tick: 652,
+    deaths: 0,
+    winds: 20,
+    slots: 4,
+    life: 1,
+    gear: []
+  },
+  {
+    id: 'fire',
+    tick: 564,
+    deaths: 0,
+    winds: 7,
+    slots: 4,
+    life: 1,
+    gear: [ 'emberMantle' ]
+  },
+  {
+    id: 'chaos',
+    tick: 647,
+    deaths: 0,
+    winds: 20,
+    slots: 5,
+    life: 1,
+    gear: [ 'emberMantle' ]
+  }
+]
+CYCLE2 VOLUNTARY CONFIRM 22 [ '0', '1' ] {
+  health: 5,
+  physical: 6,
+  magic: 4,
+  crush: 0,
+  armor: 8,
+  regen: 2,
+  attackSpeed: 4,
+  moveSpeed: 8,
+  critDamage: 0,
+  lifesteal: 0
+}
