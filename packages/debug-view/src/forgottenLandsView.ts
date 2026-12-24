@@ -538,8 +538,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   if(navigator.locks?.request){
    button.setAttribute('aria-busy','true');
    cancelPendingLock=acquireForgottenWriterLock((name,options,cb)=>navigator.locks.request(name,options,cb),{
-    acquired:release=>{clearPendingWriter();releaseLock=release;button.title='';try{launch();}catch{showMenu();}},
-    waiting:()=>writerStatus('Ожидаем освобождения сохранения…','Waiting for save access…'),
+    acquired:release=>{clearPendingWriter();if(home.hidden||home.inert){release();return;}releaseLock=release;button.title='';try{launch();}catch{showMenu();}},
+    waiting:()=>{if(home.hidden||home.inert){cancelPendingLock?.();clearPendingWriter();return;}writerStatus('Ожидаем освобождения сохранения…','Waiting for save access…');},
     busy:()=>{clearPendingWriter();writerStatus('Сохранение уже занято. Закрой другую вкладку или нажми повторно.','Save is busy. Close the other tab or tap to retry.');},
     failed:()=>{clearPendingWriter();writerStatus('Не удалось открыть сохранение. Нажми повторно.','Could not open save. Tap to retry.');}
    });
