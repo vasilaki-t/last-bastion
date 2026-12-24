@@ -1,3 +1,4 @@
+import {marshContractGuide} from '../../core/src/forgottenMarshContractGuide';
 import {installRegionalTouchControls} from './forgottenRegionalTouch';
 import {MARSH_REMEDY_STEPS,MARSH_REMEDY_REWARD,flMarshRemedyGoal,flMarshRemedyReady} from '../../core/src/forgottenMarshRemedy';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
@@ -56,9 +57,12 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
  return !!o&&(!s.claimed.includes(id)||id===marshId('portal'));};
  const intentId=(i:Intent|null)=>i&&i.kind!=='ground'?i.id:undefined;
  const activeContract=()=>MARSH_CATALOG_READY&&s?.completed&&s.contracts.active?MARSH_CONTRACT_BY_ID.get(s.contracts.active.id):undefined;
- function contractGoal():Intent|null{if(!s||!h||!activeContract())return null;const p=marshContractProgress(s,h,s.contracts).find(p=>p.done<p.need);if(!p)return {kind:'object',id:marshId('keeper')};const g=p.goal;
-  if(g.kind==='hunt'){const m=flMarshAvailable(s).filter(m=>!m.raid&&m.kind===g.species).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p))[0];if(m)return {kind:'mob',id:m.id};const gates=flMarshGates(s);const spawn=map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p))[0];return spawn?{kind:'ground',p:spawn.p}:null;}
-  const nodes=map.objects.filter(o=>o.kind===(g.resource==='wood'?'wood':'ore')).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p)),o=nodes.find(o=>available(o.id));return o?{kind:'object',id:o.id}:nodes[0]?{kind:'ground',p:nodes[0].p}:null;
+ let contractGuideKey='',contractGuideMemo:Intent|null=null;
+ function contractGoal():Intent|null{
+  if(!s||!h||!activeContract())return null;
+  const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
+  if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=marshContractGuide(s,h);}
+  return contractGuideMemo;
  }
  const mission=():Intent|null=>{const g=goals();return (trackContract?contractGoal():null)??(trackSide?g[trackSide]:null)??g.main;};
  const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'?0:1;
@@ -231,6 +235,6 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
  function stop(){current=false;root.hidden=true;root.remove();mobMotion.clear();cancelAnimationFrame(raf);resetInput();intent=null;panel='';s=null;h=null;}
  function refreshStaticLabels(){el('Back').setAttribute('aria-label',F('В главное меню','Main menu'));el('PanelClose').setAttribute('aria-label',F('Закрыть','Close'));mini.setAttribute('aria-label',F('Карта','Map'));canvas.setAttribute('aria-label',F('Проклятые болота','Cursed Marsh'));root.setAttribute('aria-label',F('Проклятые болота','Cursed Marsh'));el('Stick').setAttribute('aria-label',F('Джойстик движения','Movement joystick'));root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const names:Record<string,[string,string]>={'0,-1':['Вверх','Move up'],'0,1':['Вниз','Move down'],'-1,0':['Влево','Move left'],'1,0':['Вправо','Move right']};b.setAttribute('aria-label',F(...names[b.dataset.dir!]));});root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{const k=b.dataset.panel as Exclude<Section,''>;b.textContent=F(...sections[k]);b.setAttribute('aria-label',F(...sections[k]));});}
  window.addEventListener('lb-language-change',()=>{if(current){refreshStaticLabels();render();if(panel)renderPanel();}});
- function start(local:FlCursedMarshCombatSnapshot,hero:FlMarshHero){if(!root.isConnected)document.body.append(root);s=local;h=hero;heroMotion.reset(s.hero);mobMotion.clear();current=true;trackContract=!!local.contracts.active;trackSide=null;missionKey='';root.hidden=false;paused=false;holding=false;zoom=1;intent=null;previewKey='';frameClock.reset(performance.now());moveAt=0;saveFailed=false;resetInput();openPanel('');refreshStaticLabels();canvas.focus();render();raf=requestAnimationFrame(frame);}
+ function start(local:FlCursedMarshCombatSnapshot,hero:FlMarshHero){if(!root.isConnected)document.body.append(root);s=local;h=hero;heroMotion.reset(s.hero);mobMotion.clear();current=true;contractGuideKey='';contractGuideMemo=null;trackContract=!!local.contracts.active;trackSide=null;missionKey='';root.hidden=false;paused=false;holding=false;zoom=1;intent=null;previewKey='';frameClock.reset(performance.now());moveAt=0;saveFailed=false;resetInput();openPanel('');refreshStaticLabels();canvas.focus();render();raf=requestAnimationFrame(frame);}
  return {start,stop,active:()=>current,snapshot:()=>s&&h?JSON.parse(JSON.stringify({local:s,hero:h})) as {local:FlCursedMarshCombatSnapshot;hero:FlMarshHero}:null};
 }
