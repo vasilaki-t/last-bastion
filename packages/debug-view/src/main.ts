@@ -1,8 +1,7 @@
-import {FL_DF_COMBAT_ADAPTER} from '../../core/src/forgottenDeadForestCombat';
-import {flOpenWorldStorage} from '../../core/src/forgottenWorldStorage';
+import {forgottenMenuPreview} from './forgottenMenuPreview';
 import {FORGOTTEN_WORLD_SAVE_KEY} from '../../core/src/forgottenWorldSave';
 import {installForgottenLands} from './forgottenLandsView';
-import {FORGOTTEN_SAVE_KEY,readForgottenLands,flLevel,FL_QUESTS} from '../../core/src/forgottenLands';
+import {FORGOTTEN_SAVE_KEY} from '../../core/src/forgottenLands';
 import {realmRoster,ROSTER_FILTERS,type RosterFilter} from './realmRoster';
 import {COMPANION_RECORD_KEY,companionRecordId,companionResult,readCompanionRecords,mergeCompanionRecords,compareCompanion} from './companionRecords';
 import {newCompanionTraining,companionCommands,recommendedCompanion,type CompanionOrder,type CompanionPlan} from './companionTraining';
@@ -3679,16 +3678,10 @@ menuAction('forgottenBtn','map','Забытые земли','Открытый м
 // Primary mode cards expose the actual persisted RPG state; do not start or change a run.
 function refreshPrimaryModes(){
   const fl=$('forgottenBtn'),b=fl.querySelector('b')!,small=fl.querySelector('small')!;
-  let raw:string|null=null,s:ReturnType<typeof readForgottenLands>=null,unavailable=false,worldPreview:string|null=null;
-  try{
-    const opened=flOpenWorldStorage(localStorage,FL_DF_COMBAT_ADAPTER);
-    if(opened.ok&&(opened.session.source==='v2-primary'||opened.session.source==='v2-backup')){const w=opened.session.world;worldPreview=F('Ур. ','Lv. ')+flLevel(w.hero)+' · '+(w.activeRegion==='deadforest'?F('Мёртвый лес','Dead Forest')+' '+w.regions.deadforest!.stage+'/5':F('Зелёные земли','Green Lands')+' '+w.regions.green.quest+'/6');}
-    raw=localStorage.getItem(FORGOTTEN_SAVE_KEY);
-    s=readForgottenLands(raw);
-    if(raw&&!s)s=readForgottenLands(localStorage.getItem(FORGOTTEN_SAVE_KEY+'_backup'));
-  }catch{unavailable=true;}
-  b.textContent=s||worldPreview?F('Продолжить Забытые земли','Resume Forgotten Lands'):F('Забытые земли','Forgotten Lands');
-  small.textContent=worldPreview??(s?F('Ур. '+flLevel(s)+' · задания '+s.quest+'/'+FL_QUESTS.length,'Lv. '+flLevel(s)+' · quests '+s.quest+'/'+FL_QUESTS.length):raw?F('Проверь сохранение','Check save'):unavailable?F('Хранилище недоступно','Storage unavailable'):F('Открытый мир','Open world'));
+  let preview:ReturnType<typeof forgottenMenuPreview>;
+  try{preview=forgottenMenuPreview(localStorage);}catch{preview={kind:'unavailable'};}
+  b.textContent=preview.kind==='resume'?F('Продолжить Забытые земли','Resume Forgotten Lands'):F('Забытые земли','Forgotten Lands');
+  small.textContent=preview.kind==='resume'?F('Ур. ','Lv. ')+preview.level+' · '+(preview.region==='crystal'?F('Кристальные шахты','Crystal Mines'):preview.region==='deadforest'?F('Мёртвый лес','Dead Forest'):preview.source.startsWith('v1')?F('задания','quests'):F('Зелёные земли','Green Lands'))+' '+preview.stage+'/'+preview.total:preview.kind==='invalid'?F('Проверь сохранение','Check save'):preview.kind==='unavailable'?F('Хранилище недоступно','Storage unavailable'):F('Открытый мир','Open world');
   $('defenseBtn').querySelector('b')!.textContent=F('Оборона Бастиона','Bastion defense');
   $('defenseBtn').querySelector('small')!.textContent=F('Волны и боссы','Waves and bosses');
   $('modePrimary').setAttribute('aria-label',F('Главные режимы','Main modes'));
@@ -3696,7 +3689,7 @@ function refreshPrimaryModes(){
 refreshPrimaryModes();
 $('forgottenBtn').addEventListener('focus',refreshPrimaryModes);
 addEventListener('lb-language-change',refreshPrimaryModes);
-addEventListener('storage',e=>{if(e.key===FORGOTTEN_SAVE_KEY||e.key===FORGOTTEN_WORLD_SAVE_KEY||e.key===null)refreshPrimaryModes();});
+addEventListener('storage',e=>{if(e.key===FORGOTTEN_SAVE_KEY||e.key===FORGOTTEN_WORLD_SAVE_KEY||e.key===FORGOTTEN_SAVE_KEY+'_backup'||e.key===FORGOTTEN_WORLD_SAVE_KEY+'_backup'||e.key===null)refreshPrimaryModes();});
 
 menuAction('grandBtn','map','Великий поход','Шесть рубежей · один герой');refreshGrandLaunch();
 menuAction('academyBtn','arena','Академия героев','Испытай каждого героя · 17 боссов');
