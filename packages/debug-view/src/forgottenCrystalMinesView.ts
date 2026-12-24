@@ -1,3 +1,4 @@
+import {installRegionalTouchControls} from './forgottenRegionalTouch';
 import {CM_RELAY_STEPS,CM_RELAY_REWARD,flCmRelayGoal} from '../../core/src/forgottenCrystalRelaySurvey';
 import {flCmRelayInteract} from '../../core/src/forgottenCrystalMinesCombat';
 import {FL_CM_LANDMARKS,FL_CM_TUNNEL_SEAL,flCmTunnelSeal} from '../../core/src/forgottenCrystalMinesLandmarks';
@@ -44,7 +45,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
  const mobLabel=(kind:CrystalMinesSpecies)=>F(...mobNames[kind].slice(0,2) as [string,string]);
  const toast=(v:string)=>{el('Toast').textContent=v;messageUntil=performance.now()+2200;};
  const save=()=>{if(!s||!h)return false;const ok=callbacks.save(s,h);saveFailed=!ok;return ok;};
- function resetInput(){keys.clear();manual={x:0,y:0};joy=null;touches.clear();pinch=null;el('FloatingJoy').hidden=true;el('Stick').style.transform='';}
+ function resetInput(){keys.clear();manual={x:0,y:0};joy=null;touches.clear();pinch=null;el('FloatingJoy').hidden=true;regionalTouch.reset();}
  function target(i:Intent|null){if(!i||!s)return null;if(i.kind==='ground')return i.p;if(i.kind==='mob')return flCmAvailable(s).find(m=>m.id===i.id)?.p??null;return find(i.id)?.p??null;}
  const available=(id:CrystalMinesObjectId)=>{if(!s||cmMapOnlySite(id)||(s.nodes[id]??0)>s.tick)return false;const o=map.objects.find(o=>o.id===id);if(o?.gate&&!flCmGates(s).has(o.gate))return false;if(id===cmId('keeper'))return !s.completed||CM_CATALOG_READY;
   if(flCmIsMissionId(id)){const a=flCmMissionGoal(s),b=flCmGrottoGoal(s);return (a?.id===id&&a.kind!=='mob'||b?.id===id&&b.kind!=='mob')&&!s.claimed.includes(id);}
@@ -65,7 +66,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
  }
  function nearest(){if(!s)return null;return refs.filter(o=>available(o.id)&&dist(s!.hero,o.p)<=1).sort((a,b)=>Number(b.id===intentId(mission()))-Number(a.id===intentId(mission()))||dist(s!.hero,a.p)-dist(s!.hero,b.p))[0]??null;}
  function attack(){if(!s)return;const m=flCmAvailable(s).filter(m=>dist(s!.hero,m.p)<=8).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p))[0];if(m){if(holding)intent=null;else setIntent({kind:'mob',id:m.id});}else toast(F('Рядом нет врага','No enemy nearby'));}
- function dash(){if(!s||!h||panel)return;const d=manual.x||manual.y?manual:lastDir;if(flCmDash(s,h,d.x,d.y)){setIntent(null);moveAt=s.tick+flMoveInterval(h);heroMotion.reset(s.hero);save();render();}}
+ function dash(){if(!s||!h||panel)return;const input=currentAxis(),d=input.x||input.y?input:lastDir;if(flCmDash(s,h,d.x,d.y)){setIntent(null);moveAt=s.tick+flMoveInterval(h);heroMotion.reset(s.hero);save();render();}}
  function moveTick(d:FlPoint){if(!s||!h||s.tick<moveAt||!d.x&&!d.y)return;lastDir=d;setIntent(null);if(flCmMove(s,{x:s.hero.x+d.x,y:s.hero.y+d.y}))moveAt=s.tick+flMoveInterval(h);}
  function currentAxis(){if(joy?.far)return axis(joy.dx,joy.dy);if(manual.x||manual.y)return manual;let x=0,y=0;for(const k of keys){const d=dirs[k];if(d){x+=d[0];y+=d[1];}}return x||y?Math.abs(x)>Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)}:{x:0,y:0};}
  function advance(){if(!s||!h)return;const a=currentAxis();if(a.x||a.y)moveTick(a);
@@ -208,8 +209,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
  click('Pause',()=>{paused=!paused;frameClock.reset(performance.now(),paused||!!panel);resetInput();render();});click('Back',()=>{if(!s||!h)return;if(!callbacks.close(s,h)){saveFailed=true;paused=true;resetInput();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stop();});
  mini.onclick=()=>openPanel(panel==='map'?'':'map');mini.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPanel('map');}};
  root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>b.onclick=()=>openPanel(panel===b.dataset.panel?'':b.dataset.panel as Section));
- root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [x,y]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);manual={x,y};moveTick(manual);render();};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{manual={x:0,y:0};};b.onclick=e=>{if(!e.detail){moveTick({x,y});render();}};});
- const stick=el<HTMLButtonElement>('Stick');let stickOn=false;const steer=(e:PointerEvent)=>{const r=el('Dpad').getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;manual=axis(x,y);stick.style.transform='translate('+Math.max(-16,Math.min(16,x))+'px,'+Math.max(-14,Math.min(14,y))+'px)';};stick.onpointerdown=e=>{e.preventDefault();stickOn=true;stick.setPointerCapture(e.pointerId);steer(e);};stick.onpointermove=e=>{if(stickOn)steer(e);};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=()=>{stickOn=false;manual={x:0,y:0};stick.style.transform='';};
+ const regionalTouch=installRegionalTouchControls({pad:el('Dpad'),stick:el<HTMLButtonElement>('Stick'),actions:el('Actions'),active:()=>current&&!panel,fieldMoving:()=>!!joy?.far,axis,setManual:d=>{manual=d;},move:moveTick,render:()=>render()});
  function tap(x:number,y:number){if(!s||!projection)return;const r=canvas.getBoundingClientRect(),cx=(x-r.left)*canvas.width/r.width,cy=(y-r.top)*canvas.height/r.height,hit=hits.filter(v=>cx>=v.x&&cy>=v.y&&cx<=v.x+v.w&&cy<=v.y+v.h).sort((a,b)=>b.foot-a.foot)[0];if(hit){setIntent(hit.intent);return;}const p=regionClientTile(projection,r,x,y);if(!p)return;
   const m=flCmAvailable(s).filter(m=>dist(m.p,p)<=1).sort((a,b)=>dist(a.p,p)-dist(b.p,p))[0];if(m&&dist(m.p,p)===0){setIntent({kind:'mob',id:m.id});return;}
   const o=refs.find(o=>dist(o.p,p)===0&&available(o.id));if(o){setIntent({kind:'object',id:o.id});return;}
