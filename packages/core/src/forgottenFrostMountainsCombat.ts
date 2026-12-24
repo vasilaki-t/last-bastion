@@ -1,3 +1,5 @@
+import {flFrostDiscover,flFrostValidateLandmarks,type FlFrostLandmarkId} from './forgottenFrostMountainsLandmarks';
+import {newFrostContractBook,frostContractValidate,frostContractPreserves,type FrostContractBook} from './forgottenFrostMountainsContracts';
 import {FROST_MOUNTAINS_MAP,type FrostMountainsSpecies,type FrostMountainsGate,type FrostMountainsObjectId} from './forgottenFrostMountainsMap';
 import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
 import {flGridDistance as dist,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
@@ -21,7 +23,7 @@ export const FROST_MOBS:Record<FrostMountainsSpecies,Def>={
  frostDragon:{hp:2400,atk:43,stat:'health',xp:380,gold:340,respawn:0,range:3,reward:{crystals:10,souls:7,shards:1}}
 };
 export type FrostMob={id:FrostMountainsObjectId;kind:FrostMountainsSpecies;p:FlPoint;home:FlPoint;hp:number;cd:number;respawnAt:number;stun?:number;heroCredit?:true;raid?:true;cycle?:number;pending?:DragonPending};
-export type FlFrostMountainsCombatSnapshot={schema:1;tick:number;hero:FlPoint;mobs:FrostMob[];kills:Record<FrostMountainsSpecies,number>;stage:number;claimed:FrostMountainsObjectId[];nodes:Partial<Record<FrostMountainsObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
+export type FlFrostMountainsCombatSnapshot={schema:1;landmarks:FlFrostLandmarkId[];contracts:FrostContractBook;tick:number;hero:FlPoint;mobs:FrostMob[];kills:Record<FrostMountainsSpecies,number>;stage:number;claimed:FrostMountainsObjectId[];nodes:Partial<Record<FrostMountainsObjectId,number>>;raidActive:boolean;raidKills:number;patrolRaids:number;bastionHp:number;bastionMax:number;fort:{hp:number;armor:number;towers:number;guards:number;autoRepair:boolean};completed:boolean;log:string[]};
 const map=FROST_MOUNTAINS_MAP;
 export const frostId=(key:string):FrostMountainsObjectId=>('frost:'+key) as FrostMountainsObjectId;
 const mk=(id:FrostMountainsObjectId,kind:FrostMountainsSpecies,p:FlPoint,raid=false):FrostMob=>({id,kind,p:{...p},home:{...p},hp:FROST_MOBS[kind].hp,cd:0,respawnAt:0,...(raid?{raid:true as const}:{}),...(kind==='frostDragon'?{cycle:0}:{})});
@@ -30,9 +32,9 @@ export const flFrostGrid=(s:FlFrostMountainsCombatSnapshot)=>{const gs=flFrostGa
 const arena=(s:FlFrostMountainsCombatSnapshot)=>{const gs=flFrostGates(s);return {width:map.width,height:map.height,walkable:(p:FlPoint)=>map.walkable(p,gs)&&dragonArena(p)};};
 const msg=(s:FlFrostMountainsCombatSnapshot,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 const species=Object.keys(FROST_MOBS) as FrostMountainsSpecies[];
-export function flCreateFrostMountains():FlFrostMountainsCombatSnapshot{return {schema:1,tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<FrostMountainsSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:600,bastionMax:600,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
+export function flCreateFrostMountains():FlFrostMountainsCombatSnapshot{return {schema:1,landmarks:[],contracts:newFrostContractBook(),tick:0,hero:{...map.home},mobs:map.spawns.map(m=>mk(m.id,m.species,m.p)),kills:Object.fromEntries(species.map(k=>[k,0])) as Record<FrostMountainsSpecies,number>,stage:0,claimed:[],nodes:{},raidActive:false,raidKills:0,patrolRaids:0,bastionHp:600,bastionMax:600,fort:{hp:0,armor:0,towers:0,guards:0,autoRepair:false},completed:false,log:[]};}
 export const flFrostPath=(s:FlFrostMountainsCombatSnapshot,to:FlPoint,range=0,combat=false)=>{const ent=s.mobs.find(m=>m.kind==='frostDragon'&&m.hp>0&&m.p.x===to.x&&m.p.y===to.y);if(combat&&ent&&flFrostGates(s).has('boss')){const a=arena(s);if(!a.walkable(s.hero))return flGridPath(flFrostGrid(s),s.hero,{x:41,y:7});return flGridPath(a,s.hero,to,range,true);}return flGridPath(flFrostGrid(s),s.hero,to,range,combat);};
-export function flFrostMove(s:FlFrostMountainsCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flFrostGrid(s).walkable(p))return false;s.hero={...p};return true;}
+export function flFrostMove(s:FlFrostMountainsCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flFrostGrid(s).walkable(p))return false;s.hero={...p};s.landmarks=flFrostDiscover(s.landmarks,s.hero,flFrostGates(s));return true;}
 export function flFrostDash(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,dx:number,dy:number){if(h.dodgeCd||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;let moved=false;for(let i=0;i<2;i++){if(!flFrostMove(s,{x:s.hero.x+dx,y:s.hero.y+dy}))break;moved=true;}if(moved)h.dodgeCd=12;return moved;}
 export function flFrostAvailable(s:FlFrostMountainsCombatSnapshot){const g=flFrostGates(s);return s.mobs.filter(m=>m.hp>0&&flFrostMissionMobAllowed(s,m.id)&&(!map.spawns.find(x=>x.id===m.id)?.gate||g.has(map.spawns.find(x=>x.id===m.id)!.gate!)));}
 const kill=(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,m:FrostMob,src:'hero'|'fort'='hero')=>{
@@ -72,6 +74,7 @@ export function flFrostStep(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero,targe
  if(s.tick%3===0)h.hp=Math.min(flMaxHp(h),h.hp+flEffective(h,'regen')*.35+(dist(s.hero,map.home)<=3?3:0));
  if(s.raidActive&&s.fort.autoRepair&&s.bastionHp>0&&s.bastionHp<s.bastionMax*.5&&h.gold>=40){h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);}
  if(s.raidActive&&s.bastionHp<=0){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.bastionHp=s.bastionMax;h.gold=Math.floor(h.gold*.9);msg(s,'raidLost');}
+ s.landmarks=flFrostDiscover(s.landmarks,s.hero,flFrostGates(s));
  if(s.raidActive&&!s.mobs.some(m=>m.raid&&m.hp>0)){s.raidActive=false;s.mobs=s.mobs.filter(m=>!m.raid);s.patrolRaids++;h.gold+=100+Math.min(15,s.patrolRaids)*5;msg(s,'raidWin');}
 }
 export function flFrostAbility(s:FlFrostMountainsCombatSnapshot,h:FlFrostHero){const g=flFrostGrid(s),ag=arena(s);return flHeroAbility(g,s.hero,h,flFrostAvailable(s),()=>flLevel(h),()=>flMaxHp(h),m=>kill(s,h,m),m=>m.kind==='frostDragon'?ag:g);}
@@ -91,7 +94,7 @@ const allowedClaims=new Set<FrostMountainsObjectId>(['valleyCamp','supplyToken',
 export function flReadFrostMountains(raw:unknown):FlFrostMountainsCombatSnapshot|null{
  try{
   if(!plain(raw))return null;const json=JSON.stringify(raw);if(json.length>150000)return null;
-  const s=JSON.parse(json) as FlFrostMountainsCombatSnapshot,init=flCreateFrostMountains();
+  const s=JSON.parse(json) as FlFrostMountainsCombatSnapshot,init=flCreateFrostMountains();if(!Object.hasOwn(s,'contracts'))s.contracts=newFrostContractBook();if(!Object.hasOwn(s,'landmarks'))s.landmarks=[];
   if(Object.keys(s).length!==Object.keys(init).length||Object.keys(init).some(k=>!Object.hasOwn(s,k))||
    s.schema!==1||!int(s.tick)||!int(s.stage,0,5)||!int(s.patrolRaids)||!int(s.raidKills)||typeof s.raidActive!=='boolean'||typeof s.completed!=='boolean'||s.completed!==(s.stage===5)||!point(s.hero)||
    !plain(s.kills)||Object.keys(s.kills).length!==species.length||species.some(k=>!int(s.kills[k]))||
@@ -99,7 +102,7 @@ export function flReadFrostMountains(raw:unknown):FlFrostMountainsCombatSnapshot
    !plain(s.nodes)||Object.entries(s.nodes).some(([k,v])=>!map.objects.some(o=>o.id===k&&(o.kind==='ore'||o.kind==='wood'))||!int(v,0,s.tick+90))||
    !plain(s.fort)||Object.keys(s.fort).length!==5||!['hp','armor','towers','guards'].every(k=>int(s.fort[k as 'hp'],0,3))||typeof s.fort.autoRepair!=='boolean'||s.bastionMax!==600+80*s.fort.hp||!int(s.bastionHp,1,s.bastionMax)||
    !Array.isArray(s.log)||s.log.length>8||s.log.some(x=>typeof x!=='string'||x.length>80))return null;
-  const gs=flFrostGates(s);if(!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
+  const gs=flFrostGates(s);if(!flFrostValidateLandmarks(s.landmarks,gs)||!map.walkable(s.hero,gs)||!s.completed&&(s.raidActive||s.patrolRaids!==0||s.raidKills!==0))return null;
   if(!Array.isArray(s.mobs)||s.mobs.length<map.spawns.length||s.mobs.length>map.spawns.length+15||new Set(s.mobs.map(m=>m.id)).size!==s.mobs.length)return null;
   const n=Math.min(15,9+s.patrolRaids);let raids=0;
   const keys=new Set(['id','kind','p','home','hp','cd','respawnAt','stun','heroCredit','raid','cycle','pending']);
@@ -121,11 +124,11 @@ export function flReadFrostMountains(raw:unknown):FlFrostMountainsCombatSnapshot
     else if(m.cycle!==undefined||m.pending!==undefined)return null;
    }
   }
-  if(!map.spawns.every(x=>s.mobs.some(m=>m.id===x.id))||raids!==(s.raidActive?n:0)||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0)||!flFrostMissionValid(s))return null;
+  if(!map.spawns.every(x=>s.mobs.some(m=>m.id===x.id))||raids!==(s.raidActive?n:0)||s.raidActive!==s.mobs.some(m=>m.raid&&m.hp>0)||!flFrostMissionValid(s)||!frostContractValidate(s.contracts,s))return null;
   return s;
  }catch{return null;}
 }
-export function flFrostMountainsPreservesProgress(a:FlFrostMountainsCombatSnapshot,b:FlFrostMountainsCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&flFrostMissionPreserved(a,b)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
+export function flFrostMountainsPreservesProgress(a:FlFrostMountainsCombatSnapshot,b:FlFrostMountainsCombatSnapshot){return b.tick>=a.tick&&b.patrolRaids>=a.patrolRaids&&b.raidKills>=a.raidKills&&(!a.completed||b.completed)&&a.landmarks.every(id=>b.landmarks.includes(id))&&flFrostMissionPreserved(a,b)&&frostContractPreserves(a,a.contracts,b.contracts)&&species.every(k=>b.kills[k]>=a.kills[k])&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);}
 export const FL_FROST_COMBAT_ADAPTER={ready:true,create:flCreateFrostMountains,read:flReadFrostMountains,leaveStatus:flFrostMountainsLeaveStatus,preservesProgress:flFrostMountainsPreservesProgress,dragonClaimed:(s:FlFrostMountainsCombatSnapshot)=>s.completed&&s.stage===5&&s.kills.frostDragon===1&&flFrostMissionValid(s)};
 
 const frostNear=(s:FlFrostMountainsCombatSnapshot,id:FrostMountainsObjectId,range=1)=>{const o=map.objects.find(o=>o.id===id);return !!o&&dist(s.hero,o.p)<=range;};
