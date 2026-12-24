@@ -14,7 +14,7 @@ import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
 type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:DeadForestObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions';
-type Callback={save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>void};
+type Callback={save:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;leave:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean;close:(s:FlDeadForestCombatSnapshot,h:FlDfHero)=>boolean};
 const TICK=135,ALL=new Set<DeadForestGate>(['crypt','ent']);
 const mobNames:Record<DeadForestSpecies,[string,string,string,string]>={ashWolf:['Пепельный волк','Ash wolf','ashWolf','wolf'],briarBoar:['Терновый кабан','Briar boar','briarBoar','boar'],ashWisp:['Пепельный дух','Ash wisp','ashWisp','spirit'],rootBandit:['Корневой разбойник','Root bandit','rootBandit','goblin'],silverShade:['Серебряная тень','Silver shade','silverShade','wolf'],cryptWarden:['Страж склепа','Crypt warden','cryptWarden','guardian'],groveGuardian:['Страж рощи','Grove guardian','groveGuardian','brute'],ancientEnt:['Древний Энт','Ancient Ent','ancientEnt','rootMonster']};
 const refs=[...map.objects,...map.sites],find=(id:DeadForestObjectId)=>refs.find(o=>o.id===id);
@@ -176,7 +176,7 @@ export function createDeadForestView(template:HTMLElement,css:string,F:(ru:strin
  };
  click('Guide',()=>{if(!s)return;if(s.completed&&!trackContract)openPanel('map');else setIntent(mission());});
  click('PanelClose',()=>openPanel(''));click('Attack',attack);click('Dodge',dash);click('Hold',()=>{holding=!holding;intent=null;resetInput();render();});click('Interact',()=>{const o=nearest();if(o)interact(o.id);render();});click('Potion',()=>{if(h&&flDfPotion(h))save();render();});click('Ability',()=>{if(s&&h&&flDfAbility(s,h))save();render();});click('Return',()=>{if(s&&h&&flDfReturn(s,h)){setIntent(null);heroMotion.reset(s.hero);save();}render();});
- click('Pause',()=>{paused=!paused;resetInput();render();});click('Back',()=>{if(s&&h)callbacks.close(s,h);stop();});
+ click('Pause',()=>{paused=!paused;resetInput();render();});click('Back',()=>{if(!s||!h)return;if(!callbacks.close(s,h)){saveFailed=true;paused=true;resetInput();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stop();});
  mini.onclick=()=>openPanel(panel==='map'?'':'map');mini.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPanel('map');}};
  root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>b.onclick=()=>openPanel(panel===b.dataset.panel?'':b.dataset.panel as Section));
  root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const [x,y]=b.dataset.dir!.split(',').map(Number);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);manual={x,y};moveTick(manual);render();};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{manual={x:0,y:0};};b.onclick=e=>{if(!e.detail){moveTick({x,y});render();}};});

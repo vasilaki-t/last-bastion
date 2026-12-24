@@ -77,8 +77,14 @@ const retained=<T>(before:readonly T[],after:readonly T[])=>before.every(x=>afte
 function heroPreserved(a:FlTravellingHero,b:FlTravellingHero){
  return (!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
 }
+function greenContractsPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
+ if(!retained(a.contracts.claimed,b.contracts.claimed))return false;
+ const next=b.contracts.active;if(!next)return true;
+ const old=a.contracts.active?.id===next.id?a.contracts.active:null;
+ return next.startPatrol>=(old?.startPatrol??a.patrolRaids)&&Object.entries(next.startKills).every(([key,value])=>value>=(old?.startKills[key as keyof typeof next.startKills]??a.kills[key as keyof typeof a.kills]));
+}
 function greenPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
- return b.tick>=a.tick&&b.quest>=a.quest&&b.watchQuest>=a.watchQuest&&b.defense>=a.defense&&b.patrolRaids>=a.patrolRaids&&(!a.completed||b.completed)&&retained(a.claimed,b.claimed)&&retained(a.breaks,b.breaks)&&retained(a.landmarks,b.landmarks)&&retained(a.contracts.claimed,b.contracts.claimed)&&Object.entries(a.kills).every(([key,value])=>b.kills[key as keyof typeof b.kills]>=value)&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);
+ return b.tick>=a.tick&&b.quest>=a.quest&&b.watchQuest>=a.watchQuest&&b.defense>=a.defense&&b.patrolRaids>=a.patrolRaids&&(!a.completed||b.completed)&&retained(a.claimed,b.claimed)&&retained(a.breaks,b.breaks)&&retained(a.landmarks,b.landmarks)&&greenContractsPreserved(a,b)&&Object.entries(a.kills).every(([key,value])=>b.kills[key as keyof typeof b.kills]>=value)&&(['hp','armor','towers','guards'] as const).every(k=>b.fort[k]>=a.fort[k]);
 }
 const invalid=<D extends object>():FlWorldCandidate<D>=>({ok:false,reason:'invalid'});
 function copyCapture<D extends object>(world:FlWorldV2<D>,capture:FlActiveCapture<D>,adapter:FlDeadForestSaveAdapter<D>):FlWorldV2<D>|null{

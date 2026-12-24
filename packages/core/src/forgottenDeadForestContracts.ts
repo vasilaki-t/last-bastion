@@ -69,4 +69,14 @@ export function dfContractValidate(raw:unknown,s:FlDeadForestCombatSnapshot):raw
  const a=b.active,q=a&&DF_CONTRACT_BY_ID.get(a.id);if(!a||typeof a!=='object'||Object.keys(a).length!==2||!q||b.claimed.includes(a.id)||!a.startKills||typeof a.startKills!=='object'||Array.isArray(a.startKills))return false;
  const keys=q.goals.filter((g):g is Hunt=>g.kind==='hunt').map(g=>g.species);return Object.keys(a.startKills).length===keys.length&&keys.every(k=>Object.hasOwn(a.startKills,k)&&Number.isInteger(a.startKills[k])&&a.startKills[k]!>=0&&a.startKills[k]!<=s.kills[k]);
 }
-export const dfContractPreserves=(a:DfContractBook,b:DfContractBook)=>a.claimed.every(k=>b.claimed.includes(k));
+export function dfContractPreserves(a:FlDeadForestCombatSnapshot,b:FlDeadForestCombatSnapshot){
+ if(!a.contracts.claimed.every(k=>b.contracts.claimed.includes(k)))return false;
+ const prev=a.contracts.active,next=b.contracts.active;
+ if(!next)return true; // completed or explicitly cancelled
+ // A new acceptance starts from current kills; reaccepting the same contract
+ // may move the baseline forward, but never backward to credit pre-accept kills.
+ return Object.entries(next.startKills).every(([species,count])=>{
+  const k=species as Repeat;
+  return count>=(prev?.id===next.id?prev.startKills[k]!:a.kills[k]);
+ });
+}

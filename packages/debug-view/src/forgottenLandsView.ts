@@ -1,6 +1,6 @@
 import {createDeadForestView} from './forgottenDeadForestView';
 import {FL_DF_COMBAT_ADAPTER,type FlDeadForestCombatSnapshot,type FlDfHero} from '../../core/src/forgottenDeadForestCombat';
-import {flOpenWorldStorage,flCommitWorldStorage,type FlWorldStorageSession} from '../../core/src/forgottenWorldStorage';
+import {flOpenWorldStorage,flCommitWorldStorage,flWorldGreenTravelSession,type FlWorldStorageSession} from '../../core/src/forgottenWorldStorage';
 import {flRestoreWorldGreen} from '../../core/src/forgottenWorldTransition';
 import {FORGOTTEN_WORLD_SAVE_KEY,flCanLeaveGreen} from '../../core/src/forgottenWorldSave';
 import {flPetTick,flPetWard,flPetPotionRequest,flPetPotionResult,FL_PET_GEAR,flPetEquip,flPetUpgrade,type FlPetGear,type FlPet} from '../../core/src/forgottenPetEquipment';
@@ -126,10 +126,10 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  function load(){lastSaved=null;saveBlocked=saveConflict=false;storageError=false;let raw:string|null=null;try{raw=localStorage.getItem(FORGOTTEN_SAVE_KEY);lastSaved=raw;const current=readForgottenLands(raw);if(current)return current;if(raw){const backup=readForgottenLands(localStorage.getItem(backupKey));if(backup){toast(F('Восстановлена резервная копия сохранения.','Recovered backup save.'));return backup;}saveBlocked=storageError=true;}}catch{storageError=true;}return newForgottenLands();}
  const df=createDeadForestView(root,style.textContent!,F,{save:commitDf,leave:(local,hero)=>{
   if(!worldSession)return false;const r=flCommitWorldStorage(localStorage,worldSession,worldSession.world.revision,{region:'deadforest',local,hero},adapter,'green');if(!r.ok)return false;worldSession=r.session;const restored=flRestoreWorldGreen(r.session.world);if(!restored)return false;pet=r.session.world.hero.pet;startGreen(restored);return true;
- },close:(local,hero)=>{commitDf(local,hero);showMenu();}});
+ },close:(local,hero)=>{if(!commitDf(local,hero))return false;showMenu();return true;}});
  function travelDf(){if(!state||flCanLeaveGreen(state)!=='ready'){toast(F('Заверши главу и подойди к Бастиону.','Finish the chapter and approach Bastion.'));return;}if(!save())return;
-  const opened=flOpenWorldStorage(localStorage,adapter);if(!opened.ok){toast(F('Не удалось прочитать сохранение.','Could not read save.'));return;}
-  const r=flCommitWorldStorage(localStorage,opened.session,opened.session.world.revision,{region:'green',state,pet},adapter,'deadforest');if(!r.ok){toast(F('Переход не выполнен: сохранение защищено.','Travel failed: save protected.'));return;}
+  const lease=flWorldGreenTravelSession(localStorage,adapter,worldSession,lastSaved);if(!lease){toast(F('Сохранение изменилось. Переход остановлен.','Save changed. Travel stopped.'));return;}
+  const r=flCommitWorldStorage(localStorage,lease,lease.world.revision,{region:'green',state,pet},adapter,'deadforest');if(!r.ok){toast(F('Переход не выполнен: сохранение защищено.','Travel failed: save protected.'));return;}
   worldSession=r.session;const w=r.session.world;if(!w.regions.deadforest)return;stopGreen();df.start(JSON.parse(JSON.stringify(w.regions.deadforest)),JSON.parse(JSON.stringify(w.hero)));
  }
  const objectAvailable=(s:FlState,o:FlObject)=>(o.p.x<47||s.completed)&&(o.kind==='crate'?!s.breaks.includes(o.id):o.kind==='chest'?!s.claimed.includes(o.id)&&(o.id!=='hiddenChest'||s.breaks.includes('crate2'))&&(o.id!=='ruinCamp'||s.claimed.includes('secretGate')):o.kind==='ore'||o.kind==='wood'?(s.nodes[o.id]??0)<=s.tick:o.kind==='rescue'||o.kind==='relic'||o.id==='secretGate'?!s.claimed.includes(o.id):true);
@@ -479,7 +479,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  document.addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key);},true);window.addEventListener('blur',clearMovement);
  function stopGreen(){if(!active)return;active=false;clearMovement();mobMotion.clear();if(loop!==undefined)cancelAnimationFrame(loop);root.hidden=true;}
  function showMenu(){home.inert=false;home.hidden=false;releaseLock?.();releaseLock=null;button.focus();}
- function close(){if(!active)return;save();stopGreen();showMenu();}
+ function close(){if(!active)return;if(!save()){paused=true;clearMovement();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stopGreen();showMenu();}
  click('flBack',close);
  function startGreen(loaded:FlState){state=loaded;shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);mobMotion.clear();motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;tickTime=0;home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);}
 

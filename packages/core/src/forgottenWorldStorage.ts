@@ -40,6 +40,17 @@ export function flOpenWorldStorage<D extends object>(storage:FlStorage,adapter:F
  }catch{return {ok:false,reason:'unavailable'};}
 }
 const legacy=(s:FlWorldStorageSession<object>)=>s.source==='v1-primary'||s.source==='v1-backup';
+/** Reuse the exact lease from the immediately preceding Green save. For v1,
+ * compare the just-written primary bytes before adopting the migration lease.
+ * Never rebase unsaved gameplay on a newly opened v2 revision. The commit
+ * below still fences both keys again in case they changed after this call. */
+export function flWorldGreenTravelSession<D extends object>(storage:FlStorage,adapter:FlDeadForestSaveAdapter<D>,session:FlWorldStorageSession<D>|null,legacySaved:string|null):FlWorldStorageSession<D>|null{
+ if(session&&!legacy(session))return session;
+ if(legacySaved===null)return null;
+ const opened=flOpenWorldStorage(storage,adapter);
+ return opened.ok&&opened.session.source==='v1-primary'&&opened.session.legacyRaw===legacySaved?opened.session:null;
+}
+
 
 function unchanged<D extends object>(storage:FlStorage,session:FlWorldStorageSession<D>,backupRaw=session.backupRaw){
  return storage.getItem(FORGOTTEN_WORLD_SAVE_KEY)===session.primaryRaw&&storage.getItem(FL_WORLD_BACKUP_KEY)===backupRaw&&

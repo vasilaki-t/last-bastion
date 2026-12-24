@@ -114,7 +114,7 @@ it('strict pet equipment purchases, cooldown, ward and real potion gates',()=>{
  expect(flPetRouteOptions(flPetEquip(next,'trailBell',true),[{id:'secret',known:false,unlocked:true,steps:1},{id:'locked',known:true,unlocked:false,steps:1},{id:'near',known:true,unlocked:true,steps:2}])).toEqual(['near']);
 });
 
-import {DF_CONTRACTS,dfContractBoard,dfContractAccept,dfContractCancel,dfContractClaim,dfContractProgress,newDfContractBook} from '../src/forgottenDeadForestContracts';
+import {DF_CONTRACTS,dfContractBoard,dfContractAccept,dfContractCancel,dfContractClaim,dfContractProgress,dfContractPreserves,newDfContractBook} from '../src/forgottenDeadForestContracts';
 import {FL_GREEN_CONTRACTS} from '../src/forgottenLandsContracts';
 it('1000 distinct Forest orders, actual post-story gating, claims and exact local save migration',()=>{
  const fresh=flCreateDeadForest();expect(dfContractBoard(fresh,fresh.contracts)).toEqual([]);
@@ -150,4 +150,24 @@ it('actual new kills and actual stock gathering advance local orders only, cance
  const k=request.ore?'ore':'wood',o=map.objects.find(o=>o.kind===k)!;const before=h[k];
  for(const p of flDfPath(s,o.p,1))flDfMove(s,p);
  expect(flDfInteractResource(s,h,o.id)).toBe(true);expect(h[k]).toBe(before+1);expect(flDfInteractResource(s,h,o.id)).toBe(false);expect(flReadDeadForest(s)?.contracts).toEqual(s.contracts);
+});
+
+it('contract capture cannot lower acceptance baselines or credit historical kills while allowing a real cancellation',()=>{
+ const {s,h}=route(flMigrateGreenSave(serializeForgottenLands(naturalGreen()))!);
+ const q=dfContractBoard(s,s.contracts).find(q=>q.goals.some(g=>g.kind==='hunt'))!;
+ const g=q.goals.find(g=>g.kind==='hunt')!;if(g.kind!=='hunt')throw Error('missing hunt');
+ s.kills[g.species]+=5;
+ const before=structuredClone(s);
+ expect(dfContractAccept(s,s.contracts,q.id)).toBe(true);
+ const accepted=structuredClone(s);
+ expect(dfContractPreserves(before,accepted)).toBe(true);
+ s.contracts.active!.startKills[g.species]!--;
+ expect(flReadDeadForest(s)).not.toBeNull(); // structurally valid, but stale baseline
+ expect(dfContractPreserves(before,s)).toBe(false);
+ expect(dfContractPreserves(accepted,s)).toBe(false);
+ expect(dfContractCancel(s.contracts)).toBe(true);
+ expect(dfContractPreserves(accepted,s)).toBe(true);
+ expect(dfContractAccept(s,s.contracts,q.id)).toBe(true);
+ expect(dfContractProgress(s,h,s.contracts).find(p=>p.goal.kind==='hunt')?.done).toBe(0);
+ expect(dfContractPreserves(accepted,s)).toBe(true);
 });

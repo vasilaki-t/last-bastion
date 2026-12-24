@@ -44,7 +44,7 @@ function naturalGreen(){
 return s;}
 import {FORGOTTEN_SAVE_KEY} from '../src/forgottenLands';
 import {FORGOTTEN_WORLD_SAVE_KEY} from '../src/forgottenWorldSave';
-import {FL_WORLD_BACKUP_KEY,FL_LEGACY_BACKUP_KEY,flOpenWorldStorage,flCommitWorldStorage,type FlWorldStorageOpen,type FlWorldStorageCommit} from '../src/forgottenWorldStorage';
+import {FL_WORLD_BACKUP_KEY,FL_LEGACY_BACKUP_KEY,flOpenWorldStorage,flCommitWorldStorage,flWorldGreenTravelSession,type FlWorldStorageOpen,type FlWorldStorageCommit} from '../src/forgottenWorldStorage';
 type Local=ReturnType<typeof flCreateDeadForest>;
 const adapter={...FL_DF_COMBAT_ADAPTER,ready:true}; // isolation fixture only, real map/combat/mission engine
 class MemoryStorage{
@@ -154,4 +154,68 @@ it('verified legacy backup can migrate without overwriting corrupt v1 primary; r
  expect(flCommitWorldStorage(store,old,0,{region:'green',state:s},adapter,'deadforest')).toEqual({ok:false,reason:'verify'});
  expect(store.getItem(FORGOTTEN_SAVE_KEY)).toBe('broken v1');expect(store.getItem(FL_LEGACY_BACKUP_KEY)).toBe(raw);
  expect(flOpenWorldStorage(store,adapter)).toEqual({ok:false,reason:'invalid'}); // never silently reopen stale v1 after v2 exists
+});
+
+it('travel retains exact previous write lease; no rebase over an unseen concurrent save or v2 migration',()=>{
+ const {s,store,raw}=finished();
+ let lease=flWorldGreenTravelSession(store,adapter,null,raw)!;
+ expect(lease.source).toBe('v1-primary');
+ expect(flWorldGreenTravelSession(store,adapter,null,raw+' ')).toBeNull();
+ let a=commit(flCommitWorldStorage(store,lease,0,{region:'green',state:s},adapter,'deadforest'));
+ expect(flWorldGreenTravelSession(store,adapter,null,raw)).toBeNull();
+ const local=a.world.regions.deadforest!,hero=a.world.hero;
+ a=commit(flCommitWorldStorage(store,a,a.world.revision,{region:'deadforest',local,hero},adapter,'green'));
+ const stale=flRestoreWorldGreen(a.world)!;
+ const writer=open(flOpenWorldStorage(store,adapter)),newer=flRestoreWorldGreen(writer.world)!;
+ expect(newer.gold).toBeGreaterThan(0);newer.gold--;
+ const b=commit(flCommitWorldStorage(store,writer,writer.world.revision,{region:'green',state:newer},adapter));
+ lease=flWorldGreenTravelSession(store,adapter,a,null)!;
+ expect(lease).toBe(a);
+ expect(flCommitWorldStorage(store,lease,lease.world.revision,{region:'green',state:stale},adapter,'deadforest')).toEqual({ok:false,reason:'conflict'});
+ expect(open(flOpenWorldStorage(store,adapter)).world).toEqual(b.world);
+});
+
+import {dfContractAccept,dfContractBoard,newDfContractBook} from '../src/forgottenDeadForestContracts';
+it('pre-contract v2 saves migrate canonical hero, and active Forest contract survives return/revisit and backup recovery',()=>{
+ const {s,store,raw,backup}=finished();let session=open(flOpenWorldStorage(store,adapter));
+ session=commit(flCommitWorldStorage(store,session,0,{region:'green',state:s},adapter,'deadforest'));
+ let local=structuredClone(session.world.regions.deadforest!),hero=structuredClone(session.world.hero);
+ routeTo(local,hero,5);walkDf(local,hero,map.home);
+ session=commit(flCommitWorldStorage(store,session,session.world.revision,{region:'deadforest',local,hero},adapter));
+ const old=JSON.parse(session.primaryRaw!);delete old.regions.deadforest.contracts;
+ // Exact pre-contract format could remain in both old primary and backup.
+ store.data.set(FORGOTTEN_WORLD_SAVE_KEY,JSON.stringify(old));store.data.set(FL_WORLD_BACKUP_KEY,JSON.stringify(old));
+ session=open(flOpenWorldStorage(store,adapter));expect(session.world.hero).toEqual(hero);
+ expect(session.world.regions.deadforest!.contracts).toEqual(newDfContractBook());
+ local=structuredClone(session.world.regions.deadforest!);
+ const q=dfContractBoard(local,local.contracts).find(q=>q.goals.some(g=>g.kind==='hunt'))!;
+ expect(dfContractAccept(local,local.contracts,q.id)).toBe(true);
+ const accepted=structuredClone(local.contracts);
+ session=commit(flCommitWorldStorage(store,session,session.world.revision,{region:'deadforest',local,hero},adapter,'green'));
+ const green=flRestoreWorldGreen(session.world)!;
+ session=commit(flCommitWorldStorage(store,session,session.world.revision,{region:'green',state:green,pet:hero.pet},adapter,'deadforest'));
+ expect(session.world.hero).toEqual(hero);expect(session.world.regions.deadforest!.contracts).toEqual(accepted);
+ const bad=JSON.parse(session.primaryRaw!);bad.regions.deadforest.contracts.active.id='deadforest:invalid';
+ store.data.set(FORGOTTEN_WORLD_SAVE_KEY,JSON.stringify(bad));
+ const recovered=open(flOpenWorldStorage(store,adapter));expect(recovered.source).toBe('v2-backup');
+ expect(recovered.world.activeRegion).toBe('green');expect(recovered.world.hero).toEqual(hero);
+ expect(recovered.world.regions.deadforest!.contracts).toEqual(accepted);
+ expect(store.getItem(FORGOTTEN_SAVE_KEY)).toBe(raw);expect(store.getItem(FL_LEGACY_BACKUP_KEY)).toBe(backup);
+},30000);
+
+import {flContractBoard,flAcceptContract,flCancelContract} from '../src/forgottenLandsContracts';
+it('Green active contract baselines cannot be lowered across v2 captures while normal cancel and reaccept remains legal',()=>{
+ const {s,store}=finished();const q=flContractBoard(s,s.contracts).find(q=>q.goals.some(g=>g.kind==='hunt'))!;
+ expect(flAcceptContract(s,s.contracts,q.id)).toBe(true);
+ const goal=q.goals.find(g=>g.kind==='hunt')!;if(goal.kind!=='hunt')throw Error('hunt');
+ // Valid real completed snapshot has earned kills or may accrue a new kill before accepting.
+ const k=goal.mob;s.kills[k]+=5;flCancelContract(s.contracts);expect(flAcceptContract(s,s.contracts,q.id)).toBe(true);
+ store.setItem(FORGOTTEN_SAVE_KEY,serializeForgottenLands(s));
+ let session=open(flOpenWorldStorage(store,adapter));session=commit(flCommitWorldStorage(store,session,session.world.revision,{region:'green',state:s},adapter,'deadforest'));
+ session=commit(flCommitWorldStorage(store,session,session.world.revision,{region:'deadforest',local:session.world.regions.deadforest!,hero:session.world.hero},adapter,'green'));
+ const original=flRestoreWorldGreen(session.world)!;const stale=JSON.parse(JSON.stringify(original)) as typeof original;
+ stale.contracts.active!.startKills[k]!--;
+ expect(flCommitWorldStorage(store,session,session.world.revision,{region:'green',state:stale},adapter)).toMatchObject({ok:false,reason:'candidate'});
+ expect(flCancelContract(original.contracts)).toBe(true);expect(flAcceptContract(original,original.contracts,q.id)).toBe(true);
+ expect(flCommitWorldStorage(store,session,session.world.revision,{region:'green',state:original},adapter).ok).toBe(true);
 });
