@@ -14,7 +14,7 @@ const tickMs=135,fmt=(n:number)=>n.toFixed(2);
 export function flWeaponDisplay(s:ShopHero,id:FlWeaponId,F:F){
  const p=flWeaponPreview(s,id);
  return {status:s.slots.includes(id)?F('Активно','Equipped'):s.owned.includes(id)?F('Куплено','Owned'):F('Не куплено','Not owned'),
- detail:F('Урон за удар: ','Damage per hit: ')+fmt(p.normal)+(p.fifth!==p.normal?' · '+F('каждый 5-й такт: ','on every fifth tick: ')+fmt(p.fifth):'')+' · '+F('радиус ','range ')+p.range+' · '+F('интервал ','interval ')+fmt(p.interval*tickMs/1000)+'s',
+ detail:F('Урон за удар: ','Damage per hit: ')+fmt(p.normal)+(p.fifth!==p.normal?' · '+F('каждый 5-й удар: ','on every fifth hit: ')+fmt(p.fifth):'')+' · '+F('радиус ','range ')+p.range+' · '+F('интервал ','interval ')+fmt(p.interval*tickMs/1000)+'s',
  role:F(...roles[id]),upgrade:p.nextNormal===null?F('Макс. уровень','Max level'):F('Урон: ','Damage: ')+fmt(p.normal)+' → '+fmt(p.nextNormal)};
 }
 export function flGearDisplay(s:ShopHero,id:FlStandardGear,F:F){

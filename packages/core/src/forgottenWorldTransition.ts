@@ -1,6 +1,6 @@
 import {flPetValid,type FlPet} from './forgottenPetEquipment';
 import {serializeForgottenLands,type FlState} from './forgottenLands';
-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState,type FlWorldGreenSave,type FlWorldHero,type FlGreenSnapshot} from './forgottenWorldSave';
+import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenSave,flReadGreenWorldSave,flRestoreGreenState,type FlWorldGreenSave,type FlWorldHero,type FlGreenSnapshot} from './forgottenWorldSave';
 
 /**
  * Validated two-region envelope used by the runtime storage boundary.
@@ -53,7 +53,7 @@ export function flReadWorld<D extends object>(raw:string|null,adapter:FlDeadFore
   if(record(v)&&v.v===2&&!Object.hasOwn(v,'revision')){
    const old=flReadGreenWorldSave(raw);return old?migrate<D>(old):null;
   }
-  if(!record(v)||!hasKeys(v,blankKeys)||v.v!==2||!validRevision(v.revision)||(v.activeRegion!=='green'&&v.activeRegion!=='deadforest')||!record(v.hero)||!hasKeys(v.hero,heroKeys)||!record(v.regions))return null;
+  if(!record(v)||!hasKeys(v,blankKeys)||v.v!==2||!validRevision(v.revision)||(v.activeRegion!=='green'&&v.activeRegion!=='deadforest')||!record(v.hero)||!flWorldHeroKeysValid(v.hero,heroKeys)||!record(v.regions))return null;
   const hasDF=Object.hasOwn(v.regions,'deadforest');
   if(!hasKeys(v.regions,hasDF?['green','deadforest']:['green'])||!localOnly(v.regions.green)||v.activeRegion==='deadforest'&&!hasDF)return null;
   const green=greenCheck(v.hero as FlTravellingHero,v.regions.green as FlGreenSnapshot);
@@ -75,7 +75,7 @@ export function flRestoreWorldGreen<D extends object>(world:FlWorldV2<D>):FlStat
 }
 const retained=<T>(before:readonly T[],after:readonly T[])=>before.every(x=>after.includes(x));
 export function flWorldHeroPreserved(a:FlTravellingHero,b:FlTravellingHero){
- return (!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
+ return (!a.weaponCrit||!!b.weaponCrit)&&(!a.pet||!!b.pet&&retained(a.pet.upgrades,b.pet.upgrades))&&b.xp>=a.xp&&b.deaths>=a.deaths&&b.unlockedSlots>=a.unlockedSlots&&(!a.abilityUnlocked||b.abilityUnlocked)&&retained(a.owned,b.owned)&&retained(a.gear,b.gear)&&Object.entries(a.stats).every(([key,value])=>b.stats[key as keyof typeof b.stats]>=value)&&Object.entries(a.weaponLevels).every(([key,value])=>b.weaponLevels[key as keyof typeof b.weaponLevels]>=value);
 }
 function greenContractsPreserved(a:FlGreenSnapshot,b:FlGreenSnapshot){
  if(!retained(a.contracts.claimed,b.contracts.claimed))return false;
@@ -95,7 +95,7 @@ function copyCapture<D extends object>(world:FlWorldV2<D>,capture:FlActiveCaptur
  }
  if(!adapter.ready||!localOnly(capture.local))return null;
  const local=adapter.read(capture.local);
- if(!local||!localOnly(local)||!world.regions.deadforest||!adapter.preservesProgress(world.regions.deadforest,local)||!record(capture.hero)||!hasKeys(capture.hero,heroKeys)||!flPetValid(capture.hero.pet,adapter.entClaimed?.(local)===true))return null;
+ if(!local||!localOnly(local)||!world.regions.deadforest||!adapter.preservesProgress(world.regions.deadforest,local)||!record(capture.hero)||!flWorldHeroKeysValid(capture.hero,heroKeys)||!flPetValid(capture.hero.pet,adapter.entClaimed?.(local)===true))return null;
  // Validate shared hero against Green milestone; only two slots and locked lifesteal
  // are legal in the first two regions. For Crystal and beyond extract a standalone
  // shared hero validator from the existing Green-only reader before any unlock.

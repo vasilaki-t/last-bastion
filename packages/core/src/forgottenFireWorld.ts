@@ -2,7 +2,7 @@ import {FL_LIFESTEAL_MAX_STAT} from './forgottenCombatRules';
 /** Inactive sixth-region envelope: canonical Demon keeper award, no fifth weapon. */
 import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
 import {flPetValid} from './forgottenPetEquipment';
-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
 import {flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
 import {type FlCrystalSaveAdapter} from './forgottenCrystalWorld';
 import {type FlMarshSaveAdapter} from './forgottenMarshWorld';
@@ -38,7 +38,7 @@ export function flReadFireWorld<D extends object,C extends object,M extends obje
   // Existing five-region and all older worlds use the exact deployed reader/migration.
   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'fire'))return flReadWinterWorld(raw,df,crystal,marsh,winter);
   if(!df.ready||!crystal.ready||!marsh.ready||!winter.ready||!fire.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter'&&w.activeRegion!=='fire')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter','fire'])||
+   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh'&&w.activeRegion!=='winter'&&w.activeRegion!=='fire')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh','winter','fire'])||
    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal)||!localOnly(w.regions.marsh)||!localOnly(w.regions.winter)||!localOnly(w.regions.fire))return null;
   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal),swamp=marsh.read(w.regions.marsh),frost=winter.read(w.regions.winter),lava=fire.read(w.regions.fire);
   if(!forest||!mine||!swamp||!frost||!lava||!localOnly(lava)||!winter.dragonClaimed(frost)||!localOnly(frost)||!marsh.necromancerClaimed(swamp)||!localOnly(swamp)||!crystal.titanClaimed(mine)||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
@@ -70,7 +70,7 @@ export function flPrepareFireWorldCandidate<D extends object,C extends object,M 
    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
    green=current.regions.green;
   }else{
-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
    if(cap.region==='deadforest'){
     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
     regions.deadforest=local;

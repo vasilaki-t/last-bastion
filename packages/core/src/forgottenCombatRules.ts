@@ -1,10 +1,21 @@
 import {flGridCombatReach,flGridDistance,flGridPath,type FlCombatGrid,type FlGridPoint} from './forgottenRegionalCombat';
 export type FlFightActor={id:string;p:FlGridPoint;home:FlGridPoint;hp:number;cd:number;stun?:number;heroCredit?:true};
 type WDef<S extends string>={stat:S;power:number;range:number;interval:number;kind:'fast'|'area'|'stun'|'magic'|'pull'};
-export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[]};
+export type FlWeaponUser<K extends string>={slots:(K|null)[];unlockedSlots:number;weaponLevels:Record<K,number>;weaponCd:number[];weaponCrit?:Record<K,number>};
+/** Shared per-weapon phase: old saves start uncharged and only real attacks advance.
+ * It belongs to the travelling hero, never a slot or the local region clock. */
+export function flAdvanceWeaponCrit<K extends string>(user:{weaponCrit?:Record<K,number>},id:K,defs:Record<K,unknown>):1|5{
+ const counters=user.weaponCrit??(user.weaponCrit=Object.fromEntries(Object.keys(defs).map(k=>[k,0])) as Record<K,number>);
+ const phase=(counters[id]+1)%5;counters[id]=phase;return phase===0?5:1;
+}
+export function flWeaponCritValid<K extends string>(raw:unknown,defs:Record<K,unknown>):boolean{
+ if(raw===undefined)return true;
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
+ const r=raw as Record<string,unknown>,ids=Object.keys(defs);return Object.keys(r).length===ids.length&&ids.every(id=>Object.hasOwn(r,id)&&Number.isInteger(r[id])&&Number(r[id])>=0&&Number(r[id])<=4);
+}
 /** Shared arithmetic for regional combat and truthful shop previews. */
-export function flWeaponHitPower(power:number,weaponLevel:number,effective:number,heroLevel:number,crit:number,tick:number){
- return power+(weaponLevel-1)*4+effective*1.25+heroLevel+(tick%5===0?crit*.75:0);
+export function flWeaponHitPower(power:number,weaponLevel:number,effective:number,heroLevel:number,crit:number,hitPhase:number){
+ return power+(weaponLevel-1)*4+effective*1.25+heroLevel+(hitPhase%5===0?crit*.75:0);
 }
 export function flWeaponCooldownTicks(interval:number,speed:number){
  return Math.max(1,interval-Math.min(interval-1,Math.floor(speed/(speed+14)*interval)));
@@ -13,7 +24,7 @@ export function flWeaponPhase<K extends string,S extends string,M extends FlFigh
  const ordered=live.slice().sort((a,b)=>Number(b.id===target)-Number(a.id===target)||flGridDistance(hero,a.p)-flGridDistance(hero,b.p));
  for(let i=0;i<user.unlockedSlots;i++){
   const id=user.slots[i];if(!id||user.weaponCd[i])continue;const w=defs[id],m=ordered.find(x=>x.hp>0&&flGridCombatReach(attackGrid?.(x)??grid,hero,x.p,w.range));if(!m)continue;
-  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),tick%5===0?crit():0,tick)*heroFactor;
+  const damage=flWeaponHitPower(w.power,user.weaponLevels[id],effective(w.stat),level(),crit(),flAdvanceWeaponCrit(user,id,defs))*heroFactor;
   const hit=(x:M,power:number)=>{if(x.hp<=0||!(power>0))return;x.heroCredit=true;const before=x.hp;x.hp=Math.max(0,x.hp-power);onDamage?.(x,before-x.hp);if(!x.hp)kill(x);};
   hit(m,damage);if(w.kind==='area')for(const x of ordered)if(x!==m&&x.hp>0&&flGridDistance(x.p,m.p)<=1&&(!attackGrid||attackGrid(x).walkable(hero)))hit(x,damage*.65);
   if(w.kind==='stun'&&m.hp>0&&(!canStun||canStun(m)))m.stun=3;

@@ -2,7 +2,7 @@
  * until a real map + strict combat/mission adapter + browser gates are integrated. */
 import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
 import {flPetValid} from './forgottenPetEquipment';
-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
 import {flReadWorld,flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter,type FlActiveCapture} from './forgottenWorldTransition';
 export interface FlCrystalSaveAdapter<C extends object>{
  readonly ready:boolean;
@@ -35,7 +35,7 @@ export function flReadCrystalWorld<D extends object,C extends object>(raw:string
   // Existing two-region and old Green v2 use the exact deployed reader/migration.
   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'crystal'))return flReadWorld(raw,df);
   if(!df.ready||!crystal.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal'])||
+   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal'])||
    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal))return null;
   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal);
   if(!forest||!mine||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
@@ -67,7 +67,7 @@ export function flPrepareCrystalWorldCandidate<D extends object,C extends object
    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
    green=current.regions.green;
   }else{
-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
    if(cap.region==='deadforest'){
     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
     regions.deadforest=local;

@@ -2,7 +2,7 @@ import {FL_LIFESTEAL_MAX_STAT} from './forgottenCombatRules';
 /** Four-region envelope, with canonical quest proof and legacy v2 migration. */
 import {serializeForgottenLands,type FlHeroMilestones,type FlState} from './forgottenLands';
 import {flPetValid} from './forgottenPetEquipment';
-import {FL_WORLD_HERO_KEYS,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
+import {FL_WORLD_HERO_KEYS,flWorldHeroKeysValid,flCanLeaveGreen,flMigrateGreenForWorld,flReadGreenWorldSaveForWorld,flRestoreGreenStateForWorld,type FlGreenSnapshot} from './forgottenWorldSave';
 import {flWorldHeroPreserved,flWorldGreenPreserved,type FlWorldV2,type FlTravellingHero,type FlDeadForestSaveAdapter} from './forgottenWorldTransition';
 import {flReadCrystalWorld,type FlCrystalSaveAdapter,type FlCrystalCapture} from './forgottenCrystalWorld';
 export interface FlMarshSaveAdapter<M extends object>{
@@ -36,7 +36,7 @@ export function flReadMarshWorld<D extends object,C extends object,M extends obj
   // Existing three-region, two-region and old Green v2 use the exact deployed reader/migration.
   if(!record(w)||!record(w.regions)||!Object.hasOwn(w.regions,'marsh'))return flReadCrystalWorld(raw,df,crystal);
   if(!df.ready||!crystal.ready||!marsh.ready||!exact(w,['v','revision','activeRegion','hero','regions'])||w.v!==2||!revision(w.revision)||
-   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh')||!record(w.hero)||!exact(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh'])||
+   (w.activeRegion!=='green'&&w.activeRegion!=='deadforest'&&w.activeRegion!=='crystal'&&w.activeRegion!=='marsh')||!record(w.hero)||!flWorldHeroKeysValid(w.hero,heroKeys)||!exact(w.regions,['green','deadforest','crystal','marsh'])||
    !localOnly(w.regions.green)||!localOnly(w.regions.deadforest)||!localOnly(w.regions.crystal)||!localOnly(w.regions.marsh))return null;
   const forest=df.read(w.regions.deadforest),mine=crystal.read(w.regions.crystal),swamp=marsh.read(w.regions.marsh);
   if(!forest||!mine||!swamp||!localOnly(swamp)||!crystal.titanClaimed(mine)||!localOnly(forest)||!localOnly(mine)||df.entClaimed?.(forest)!==true||!flPetValid(w.hero.pet,true))return null;
@@ -68,7 +68,7 @@ export function flPrepareMarshWorldCandidate<D extends object,C extends object,M
    hero={...current.hero,pet:cap.pet===undefined?base.hero.pet:cap.pet};
    green=current.regions.green;
   }else{
-   if(!record(cap.hero)||!exact(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
+   if(!record(cap.hero)||!flWorldHeroKeysValid(cap.hero,heroKeys)||!localOnly(cap.local))return invalid;
    if(cap.region==='deadforest'){
     const local=df.read(cap.local);if(!local||!localOnly(local)||!regions.deadforest||!df.preservesProgress(regions.deadforest,local))return invalid;
     regions.deadforest=local;
