@@ -1,0 +1,327 @@
+--- /dev/null
++++ b/packages/core/src/forgottenCrystalTacticalDefense.ts
+@@ -0,0 +1,95 @@
++// Optional private Crystal defense challenge. No persistent schema, rewards,
++// ordinary patrol counters, contracts, or world-state write APIs are exposed.
++import {CM_MOBS,cmId,flReadCrystalMines,FL_CM_COMBAT_ADAPTER,flCmGrid,type FlCmHero,type FlCrystalMinesCombatSnapshot} from './forgottenCrystalMinesCombat';
++import {CRYSTAL_MINES_MAP as map,type CrystalMinesSpecies} from './forgottenCrystalMinesMap';
++import {FL_WEAPONS,flEffective,flLevel,flMaxHp,flMoveInterval,type FlStat,type FlPoint,type FlWeaponId} from './forgottenLands';
++import {flHeroAbility,flWeaponPhase,flLifestealHeal,type FlFightActor} from './forgottenCombatRules';
++import {flGridCombatReach,flGridDistance as dist,flGridPath,type FlCombatGrid} from './forgottenRegionalCombat';
++export const CRYSTAL_DEFENSE_TICK=135;
++export const CRYSTAL_DEFENSE_BOUNDS={x0:17,x1:42,y0:14,y1:23} as const;
++export const CRYSTAL_DEFENSE_LIMIT=2200;
++type Target='bastion'|'relay';
++const targets=['bastion','relay'] as const;
++const targetPoint=(id:Target)=>map.objects.find(o=>o.id===cmId(id))!.p;
++const objective=(id:Target,max:number)=>({id,p:{...targetPoint(id)},hp:max,max});
++type Spawn={id:string;kind:CrystalMinesSpecies;p:FlPoint;target:Target;at:number};
++type Raider=FlFightActor&{kind:CrystalMinesSpecies;target:Target};
++const spawn=(phase:number,index:number,kind:CrystalMinesSpecies,x:number,y:number,target:Target,at:number):Spawn=>({id:'tactical:'+phase+':'+index,kind,p:{x,y},target,at});
++const phases=[
++ [spawn(1,0,'oreBandit',17,18,'bastion',18),spawn(1,1,'stoneBoar',19,14,'bastion',24),spawn(1,2,'prismWisp',42,18,'relay',58),spawn(1,3,'oreBandit',35,23,'relay',64)],
++ [spawn(2,0,'oreBandit',37,15,'relay',18),spawn(2,1,'stoneBoar',40,20,'relay',25),spawn(2,2,'prismWisp',22,23,'bastion',56),spawn(2,3,'oreBandit',21,15,'bastion',62)],
++ [spawn(3,0,'geodeBeast',17,18,'bastion',18),spawn(3,1,'crystalCrawler',20,20,'bastion',24),spawn(3,2,'oreBandit',42,18,'relay',57),spawn(3,3,'geodeBeast',35,23,'relay',72),spawn(3,4,'prismWisp',37,15,'relay',80)]
++] as const;
++const CAPS:Record<FlStat,number>={health:12,physical:8,magic:8,crush:8,armor:4,regen:2,attackSpeed:8,moveSpeed:12,critDamage:4,lifesteal:1};
++type Status='playing'|'won'|'lost'|'time';
++export type CrystalDefenseAction={kind:'route';target:Target}|{kind:'tile';p:FlPoint}|{kind:'focus';id:string}|{kind:'move'|'dash';dx:number;dy:number}|{kind:'potion'|'ability'|'hold'};
++export type CrystalDefenseSnapshot={status:Status;tick:number;phase:number;phaseTick:number;hero:FlPoint;hp:number;maxHp:number;pots:number;abilityUnlocked:boolean;abilityCd:number;dodgeCd:number;slots:FlWeaponId[];level:number;objectives:ReturnType<typeof objective>[];mobs:{id:string;kind:CrystalMinesSpecies;p:FlPoint;target:Target;hp:number;maxHp:number}[];incoming:{id:string;kind:CrystalMinesSpecies;p:FlPoint;target:Target;inTicks:number}[];walkable:FlPoint[];route:FlPoint[];focus:string|null;moveReady:boolean};
++const equal=(a:FlPoint,b:FlPoint)=>a.x===b.x&&a.y===b.y;
++export function crystalDefenseAvailable(s:FlCrystalMinesCombatSnapshot){
++ const valid=flReadCrystalMines(s);return !!valid&&valid.completed&&!valid.raidActive&&FL_CM_COMBAT_ADAPTER.titanClaimed(valid)&&dist(valid.hero,map.objects.find(o=>o.id===cmId('keeper'))!.p)<=1;
++}
++export function createCrystalTacticalDefense(original:FlCrystalMinesCombatSnapshot,traveller:FlCmHero){
++ if(!crystalDefenseAvailable(original)||traveller.unlockedSlots<3||!traveller.slots[0])return null;
++ const local=flReadCrystalMines(original)!,h=structuredClone(traveller),base=flCmGrid(local),z=CRYSTAL_DEFENSE_BOUNDS;
++ const grid:FlCombatGrid={...base,walkable:p=>p.x>=z.x0&&p.x<=z.x1&&p.y>=z.y0&&p.y<=z.y1&&base.walkable(p)};
++ const walkable:FlPoint[]=[];for(let y=z.y0;y<=z.y1;y++)for(let x=z.x0;x<=z.x1;x++)if(grid.walkable({x,y}))walkable.push({x,y});
++ for(const phase of phases)for(const r of phase)if(!grid.walkable(r.p)||!flGridPath(grid,r.p,targetPoint(r.target),1).length)return null;
++ for(const k of Object.keys(CAPS) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAPS[k]);
++ for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);
++ h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
++ h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
++ const objectives=[objective('bastion',420),objective('relay',480)],hero={...map.home},mobs:Raider[]=[];
++ let status:Status='playing',tick=0,phaseIndex=0,phaseStart=0,moveAt=0,focus:string|null=null,destination:{p:FlPoint;range:number}|null=null,route:FlPoint[]=[];
++ const queued=new Set<string>();
++ function updateRoute(){
++  const target=focus?mobs.find(m=>m.id===focus&&m.hp>0):null;
++  if(focus&&!target)focus=null;
++  if(target){const range=Math.max(...h.slots.filter((k):k is FlWeaponId=>!!k).map(k=>FL_WEAPONS[k].range));route=flGridCombatReach(grid,hero,target.p,range)?[]:flGridPath(grid,hero,target.p,range,true);return;}
++  route=destination?flGridPath(grid,hero,destination.p,destination.range):[];
++  if(destination&&dist(hero,destination.p)<=destination.range)destination=null;
++ }
++ function snapshot():CrystalDefenseSnapshot{
++  return structuredClone({status,tick,phase:phaseIndex+1,phaseTick:tick-phaseStart,hero,hp:h.hp,maxHp:flMaxHp(h),pots:h.pots,abilityUnlocked:h.abilityUnlocked,abilityCd:h.abilityCd,dodgeCd:h.dodgeCd,slots:h.slots.filter((k):k is FlWeaponId=>!!k),level:flLevel(h),objectives,mobs:mobs.filter(m=>m.hp>0).map(m=>({id:m.id,kind:m.kind,p:m.p,target:m.target,hp:m.hp,maxHp:CM_MOBS[m.kind].hp})),incoming:phases[phaseIndex].filter(r=>!queued.has(r.id)).map(r=>({id:r.id,kind:r.kind,p:r.p,target:r.target,inTicks:Math.max(0,r.at-(tick-phaseStart))})),walkable,route,focus,moveReady:tick>=moveAt});
++ }
++ function move(dx:number,dy:number){
++  const p={x:hero.x+dx,y:hero.y+dy};if(!grid.walkable(p))return false;
++  hero.x=p.x;hero.y=p.y;return true;
++ }
++ function step(a?:CrystalDefenseAction):CrystalDefenseSnapshot{
++  if(status!=='playing')return snapshot();
++  tick++;h.abilityCd=Math.max(0,h.abilityCd-1);h.dodgeCd=Math.max(0,h.dodgeCd-1);for(let i=0;i<h.weaponCd.length;i++)h.weaponCd[i]=Math.max(0,h.weaponCd[i]-1);
++  for(const r of phases[phaseIndex])if(!queued.has(r.id)&&tick-phaseStart>=r.at){queued.add(r.id);mobs.push({id:r.id,kind:r.kind,p:{...r.p},home:{...r.p},target:r.target,hp:CM_MOBS[r.kind].hp,cd:0});}
++  if(a?.kind==='route'&&targets.includes(a.target)){focus=null;destination={p:{...targetPoint(a.target)},range:1};}
++  if(a?.kind==='tile'&&grid.walkable(a.p)){focus=null;destination={p:{...a.p},range:0};}
++  if(a?.kind==='focus'&&mobs.some(m=>m.id===a.id&&m.hp>0)){focus=a.id;destination=null;}
++  if(a?.kind==='hold'){focus=null;destination=null;route=[];}
++  if(a?.kind==='move'&&tick>=moveAt&&Number.isInteger(a.dx)&&Number.isInteger(a.dy)&&Math.abs(a.dx)+Math.abs(a.dy)===1){focus=null;destination=null;if(move(a.dx,a.dy))moveAt=tick+flMoveInterval(h);}
++  else if(a?.kind==='dash'&&!h.dodgeCd&&Number.isInteger(a.dx)&&Number.isInteger(a.dy)&&Math.abs(a.dx)+Math.abs(a.dy)===1){focus=null;destination=null;if(move(a.dx,a.dy)){move(a.dx,a.dy);h.dodgeCd=12;moveAt=tick+flMoveInterval(h);}}
++  else if(a?.kind==='potion'&&h.pots>0&&h.hp<flMaxHp(h)){h.pots--;h.hp=Math.min(flMaxHp(h),h.hp+65);}
++  const kill=(m:Raider)=>{m.hp=0;};
++  if(a?.kind==='ability'&&h.abilityUnlocked)flHeroAbility(grid,hero,h,mobs,()=>flLevel(h),()=>flMaxHp(h),kill);
++  updateRoute();if(tick>=moveAt&&route.length){const p=route[0];if(dist(hero,p)===1&&grid.walkable(p)){hero.x=p.x;hero.y=p.y;moveAt=tick+flMoveInterval(h);}}
++  let weaponDamage=0;
++  const live=mobs.filter(m=>m.hp>0);
++  flWeaponPhase(grid,hero,h,live,FL_WEAPONS,tick,()=>flLevel(h),k=>flEffective(h,k),()=>flEffective(h,'critDamage'),()=>flEffective(h,'attackSpeed'),kill,focus??undefined,undefined,undefined,(_m,loss)=>weaponDamage+=loss);
++  if(h.stats.lifesteal>0)h.hp=Math.min(flMaxHp(h),h.hp+flLifestealHeal(weaponDamage,h.stats.lifesteal,flMaxHp(h)));
++  for(const m of live){
++   if(!m.hp)continue;if(m.stun){m.stun--;continue;}m.cd=Math.max(0,m.cd-1);
++   const target=objectives.find(t=>t.id===m.target)!,d=CM_MOBS[m.kind];
++   // No attacks through walls: blocked Bastion footprint is approached to
++   // a legal orthogonal neighbor. Interceptors can be attacked only by
++   // actual terrain-bounded reach; otherwise pursue the assigned objective.
++   if(dist(m.p,target.p)<=1){if(!m.cd){target.hp=Math.max(0,target.hp-d.atk);m.cd=5;}}
++   else if(flGridCombatReach(grid,m.p,hero,d.range)){if(!m.cd){h.hp=Math.max(0,h.hp-Math.max(1,d.atk/(1+flEffective(h,'armor')/12)));m.cd=5;}}
++   else if(tick%3===0){const p=flGridPath(grid,m.p,target.p,1)[0];if(p)m.p={...p};}
++  }
++  if(!h.hp||objectives.some(o=>!o.hp))status='lost';
++  else if(phases[phaseIndex].every(r=>queued.has(r.id))&&!mobs.some(m=>m.hp>0)){
++   if(phaseIndex===phases.length-1)status='won';
++   else{phaseIndex++;phaseStart=tick;focus=null;mobs.length=0;}
++  }else if(tick>=CRYSTAL_DEFENSE_LIMIT)status='time';
++  if(status==='playing'&&tick%3===0)h.hp=Math.min(flMaxHp(h),h.hp+flEffective(h,'regen')*.35);
++  updateRoute();return snapshot();
++ }
++ return {snapshot,step};
++}
+--- /dev/null
++++ b/packages/debug-view/src/forgottenCrystalTacticalView.ts
+@@ -0,0 +1,89 @@
++import {CRYSTAL_DEFENSE_BOUNDS as box,CRYSTAL_DEFENSE_TICK,type CrystalDefenseAction,type CrystalDefenseSnapshot,type createCrystalTacticalDefense} from '../../core/src/forgottenCrystalTacticalDefense';
++import {CRYSTAL_MINES_MAP as map,type CrystalMinesSpecies} from '../../core/src/forgottenCrystalMinesMap';
++import {CM_MOB_ART} from './forgottenCrystalRenderData';
++import {FORGOTTEN_ART} from './forgottenArt';
++import {CRYSTAL_MINES_ART} from './forgottenCrystalMinesArt';
++import {FL_WEAPONS,type FlPoint} from '../../core/src/forgottenLands';
++type Run=NonNullable<ReturnType<typeof createCrystalTacticalDefense>>;
++type Fmt=(ru:string,en:string)=>string;
++const labels:Record<CrystalMinesSpecies,[string,string]>={crystalCrawler:['Кристальный ползун','Crystal crawler'],stoneBoar:['Каменный кабан','Stone boar'],prismWisp:['Призменный дух','Prism wisp'],oreBandit:['Рудный разбойник','Ore bandit'],geodeBeast:['Геодовый зверь','Geode beast'],shaftWarden:['Страж штольни','Shaft warden'],titanGuardian:['Страж титана','Titan guardian'],stoneTitan:['Каменный титан','Stone titan']};
++const equal=(a:FlPoint,b:FlPoint)=>a.x===b.x&&a.y===b.y;
++export function mountCrystalTacticalDefense(body:HTMLElement,run:Run,F:Fmt,exit:()=>void){
++ const wrap=document.createElement('section');wrap.className='crystalTactical';wrap.tabIndex=0;
++ wrap.innerHTML=`<style>
++ .crystalTactical{display:grid;gap:7px;max-width:630px;margin:auto;outline:none}
++ .crystalTactical .ctHud{position:sticky;top:0;background:#20303c;z-index:1;display:grid;gap:4px;padding:5px;border:1px solid #93a5cb;border-radius:7px}
++ .crystalTactical .ctObj{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;font-size:12px}
++ .crystalTactical .ctBar{height:7px;grid-column:1/-1;background:#171f2a;border:1px solid #8197b2;overflow:hidden;border-radius:4px}
++ .crystalTactical .ctBar i{display:block;height:100%;background:#71c6ff;transition:width .15s}
++ .crystalTactical [data-ct-objective=relay] .ctBar i{background:#f4bf62}
++ .crystalTactical .ctMap{width:100%;height:auto;display:block;aspect-ratio:26/10;background:#263347;border:1px solid #91a9c1;border-radius:6px;touch-action:manipulation}
++ .crystalTactical .ctHelp,.crystalTactical .ctWarning{font-size:12px;line-height:1.3}
++ .crystalTactical .ctWarning{color:#ffd58c;min-height:16px}
++ .crystalTactical .ctCommands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
++ .crystalTactical .ctTargets{display:grid;grid-template-columns:1fr 1fr;gap:4px}
++ .crystalTactical button{background:#29475d;border:1px solid #8fa8be;color:#f2edda;border-radius:6px;min-height:42px;min-width:0;padding:4px;white-space:normal;font-size:12px}
++ .crystalTactical button[aria-pressed=true]{outline:2px solid #ffdf82}
++ .crystalTactical button:disabled{opacity:.45}
++ .crystalTactical [data-ct-mob] small{display:block;color:#f9d48a;font-size:11px}
++ .crystalTactical [data-ct-status]{font-weight:bold;color:#ffda87;min-height:18px}
++ </style>
++ <div class="ctHud"><b data-ct-phase></b><div class="ctObj" data-ct-objective="bastion"><span></span><b></b><div class="ctBar"><i></i></div></div><div class="ctObj" data-ct-objective="relay"><span></span><b></b><div class="ctBar"><i></i></div></div><small data-ct-hero></small></div>
++ <small class="ctHelp" data-ct-help></small><canvas class="ctMap" width="650" height="250" tabindex="0"></canvas><div data-ct-status role="status" aria-live="polite"></div><small class="ctWarning" data-ct-warning></small>
++ <div class="ctTargets"><button type="button" data-ct-route="bastion"></button><button type="button" data-ct-route="relay"></button></div>
++ <div class="ctCommands"><button type="button" data-ct-dir="0,-1">↑</button><button type="button" data-ct-dir="-1,0">←</button><button type="button" data-ct-dir="0,1">↓</button><button type="button" data-ct-dir="1,0">→</button><button type="button" data-ct-action="hold"></button><button type="button" data-ct-action="dash"></button><button type="button" data-ct-action="potion"></button><button type="button" data-ct-action="ability"></button></div>
++ <div class="ctTargets" data-ct-threats></div><button type="button" data-ct-action="exit"></button>`;
++ body.replaceChildren(wrap);body.scrollTop=0;
++ const $=<T extends HTMLElement=HTMLElement>(q:string)=>wrap.querySelector<T>(q)!;
++ const canvas=$<HTMLCanvasElement>('canvas'),ctx=canvas.getContext('2d')!,threats=$('[data-ct-threats]'),tiles=run.snapshot().walkable;
++ const key=(p:FlPoint)=>p.x+':'+p.y;
++ const walk=new Set(tiles.map(key)),size=25;
++ const colors={grass:'#4b5c70',forest:'#384559',road:'#8193a6',water:'#162849',rock:'#34404e',cliff:'#293747',ruin:'#6c6173',bridge:'#92947b'};
++ const images=new Map<string,HTMLImageElement>();for(const [k,url] of Object.entries({...FORGOTTEN_ART,...CRYSTAL_MINES_ART})){if(url){const im=new Image();im.src=url;images.set(k,im);}}
++ const at=(p:FlPoint)=>({x:(p.x-box.x0+.5)*size,y:(p.y-box.y0+.5)*size});
++ const targetName=(id:'bastion'|'relay')=>id==='bastion'?F('Бастион','Bastion'):F('Ретранслятор','Relay');
++ function icon(art:string,fallback:string,p:FlPoint,r:number){
++  const im=images.get(art)?.naturalWidth?images.get(art):images.get(fallback),a=at(p);
++  if(im?.naturalWidth){ctx.drawImage(im,a.x-r/2,a.y-r*.72,r,r);return;}
++  ctx.beginPath();ctx.arc(a.x,a.y,r*.3,0,Math.PI*2);ctx.fill();
++ }
++ function drawMap(s:CrystalDefenseSnapshot){
++  ctx.clearRect(0,0,canvas.width,canvas.height);
++  for(let y=box.y0;y<=box.y1;y++)for(let x=box.x0;x<=box.x1;x++){const p={x,y};ctx.fillStyle=walk.has(key(p))?colors[map.terrain(p)]:'#253347';ctx.fillRect((x-box.x0)*size,(y-box.y0)*size,size-1,size-1);}
++  ctx.fillStyle='#e7d086';for(const p of s.route){const a=at(p);ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();}
++  for(const o of s.objectives){const a=at(o.p);ctx.fillStyle=o.id==='bastion'?'#7ed4ff':'#ffcf75';ctx.fillRect(a.x-12,a.y-12,24,24);ctx.fillStyle='#12263d';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(o.id==='bastion'?'B':'R',a.x,a.y+4);}
++  for(const q of s.incoming){const a=at(q.p);ctx.strokeStyle=q.target==='bastion'?'#7ed4ff':'#ffce73';ctx.setLineDash([4,2]);ctx.strokeRect(a.x-10,a.y-10,20,20);ctx.setLineDash([]);}
++  for(const m of s.mobs){const p=at(m.p);ctx.strokeStyle=m.target==='bastion'?'#7ed4ff':'#ffcf75';ctx.lineWidth=m.id===s.focus?3:1.5;ctx.strokeRect(p.x-10,p.y-10,20,20);ctx.fillStyle='#ef7064';const art=CM_MOB_ART[m.kind];icon(art.art,art.fallback,m.p,25);ctx.fillRect(p.x-10,p.y+8,20*m.hp/m.maxHp,3);}
++  const a=at(s.hero);ctx.strokeStyle='#b9ffae';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a.x,a.y,10,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#b9ffae';icon('hero','hero',s.hero,27);
++ }
++ let qa:CrystalDefenseAction|undefined; // intentionally no world state reference
++ let stopped=false,raf=0,anchor:number|null=null,lastDir={dx:1,dy:0};
++ const txt=(q:string,value:string)=>{const el=$(q);if(el.textContent!==value)el.textContent=value;};
++ function draw(){
++  const s=run.snapshot();wrap.dataset.status=s.status;wrap.dataset.tick=String(s.tick);wrap.dataset.heroX=String(s.hero.x);wrap.dataset.heroY=String(s.hero.y);wrap.dataset.focus=s.focus??'';wrap.dataset.route=String(s.route.length);
++  txt('[data-ct-phase]',F('Этап ','Phase ')+s.phase+'/3 · '+F('Врагов ','Threats ')+s.mobs.length);
++  for(const o of s.objectives){const el=$('[data-ct-objective='+o.id+']');el.dataset.hp=String(o.hp);el.querySelector('span')!.textContent=targetName(o.id);el.querySelector('b')!.textContent=Math.ceil(o.hp)+'/'+o.max;el.querySelector<HTMLElement>('i')!.style.width=o.hp/o.max*100+'%';}
++  txt('[data-ct-hero]',F('Герой ','Hero ')+Math.ceil(s.hp)+'/'+s.maxHp+' · '+F('Ур. ','Lv. ')+s.level+' · '+s.slots.map(id=>F(FL_WEAPONS[id].name,FL_WEAPONS[id].en)).join(' / '));
++  txt('[data-ct-help]',F('Защити оба объекта. Нажми цель или врага на карте; атаки автоматические. Учебные характеристики ограничены, без питомца, два зелья. Без наград и сохранения.','Defend both objectives. Tap a tile or enemy to route; attacks are automatic. Capped training stats, no pet, two potions. No rewards or saves.'));
++  txt('[data-ct-status]',s.status==='won'?F('Оба объекта спасены!','Both objectives survived!'):s.status==='lost'?F('Оборона потеряна. Мир не изменён.','Defense failed. World unchanged.'):s.status==='time'?F('Время вышло.','Time expired.'):F('Синяя цель B · золотая цель R','Blue target B · gold target R'));
++  const incoming=s.incoming.slice().sort((a,b)=>a.inTicks-b.inTicks);txt('[data-ct-warning]',incoming.length?incoming.slice(0,3).map(q=>targetName(q.target)+' '+Math.ceil(q.inTicks*CRYSTAL_DEFENSE_TICK/1000)+F('с','s')).join(' · '):F('Новых врагов в этапе нет','No more enemies this phase'));
++  const running=s.status==='playing';for(const id of ['bastion','relay'] as const){const b=$<HTMLButtonElement>('[data-ct-route='+id+']');b.textContent=F('К цели: ','Route: ')+targetName(id);b.disabled=!running;}
++  for(const b of Array.from(wrap.querySelectorAll<HTMLButtonElement>('[data-ct-dir]'))){b.disabled=!running;b.setAttribute('aria-label',F(...({'0,-1':['Вверх','Up'],'0,1':['Вниз','Down'],'-1,0':['Влево','Left'],'1,0':['Вправо','Right']} as Record<string,[string,string]>)[b.dataset.ctDir!]!));}
++  for(const [k,label,disabled] of [['hold',F('Стоять','Hold'),!running],['dash',F('Уворот','Dodge'),!running||s.dodgeCd>0],['potion',F('Зелье ','Potion ')+s.pots,!running||!s.pots||s.hp>=s.maxHp],['ability',F('Умение','Ability'),!running||!s.abilityUnlocked||s.abilityCd>0],['exit',F('Выйти без изменений','Exit without changes'),false]] as const){const b=$<HTMLButtonElement>('[data-ct-action='+k+']');b.textContent=label;b.disabled=disabled;}
++  const existing=new Map(Array.from(threats.querySelectorAll<HTMLButtonElement>('button')).map(b=>[b.dataset.ctMob??b.dataset.ctIncoming,b]));
++  for(const m of s.mobs){let b=existing.get(m.id);if(!b){b=document.createElement('button');b.type='button';b.dataset.ctMob=m.id;threats.append(b);}existing.delete(m.id);delete b.dataset.ctIncoming;delete b.dataset.inTicks;b.dataset.ctMob=m.id;b.dataset.x=String(m.p.x);b.dataset.y=String(m.p.y);b.dataset.target=m.target;b.textContent=F(...labels[m.kind])+' '+Math.ceil(m.hp);b.append(Object.assign(document.createElement('small'),{textContent:targetName(m.target)}));b.setAttribute('aria-pressed',String(m.id===s.focus));b.disabled=!running;}
++  for(const m of incoming.slice(0,2)){let b=existing.get(m.id);if(!b){b=document.createElement('button');b.type='button';b.dataset.ctIncoming=m.id;threats.append(b);}existing.delete(m.id);b.dataset.x=String(m.p.x);b.dataset.y=String(m.p.y);b.dataset.target=m.target;b.dataset.inTicks=String(m.inTicks);b.textContent=F('Перехват: ','Intercept: ')+targetName(m.target)+' '+Math.ceil(m.inTicks*CRYSTAL_DEFENSE_TICK/1000)+'s';b.disabled=!running;}
++  existing.forEach(b=>b.remove());drawMap(s);
++ }
++ wrap.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button');if(!b||b.disabled)return;if(b.dataset.ctRoute)qa={kind:'route',target:b.dataset.ctRoute as 'bastion'|'relay'};else if(b.dataset.ctMob)qa={kind:'focus',id:b.dataset.ctMob};else if(b.dataset.ctIncoming)qa={kind:'tile',p:{x:Number(b.dataset.x),y:Number(b.dataset.y)}};else if(b.dataset.ctDir){const [dx,dy]=b.dataset.ctDir.split(',').map(Number);lastDir={dx,dy};qa={kind:'move',dx,dy};}else{const k=b.dataset.ctAction;if(k==='exit'){exit();return;}if(k==='dash')qa={kind:'dash',...lastDir};else if(k==='potion'||k==='ability'||k==='hold')qa={kind:k};}};
++ canvas.onclick=e=>{const s=run.snapshot(),r=canvas.getBoundingClientRect(),p={x:box.x0+Math.floor((e.clientX-r.left)*canvas.width/r.width/size),y:box.y0+Math.floor((e.clientY-r.top)*canvas.height/r.height/size)};if(s.status!=='playing')return;const m=s.mobs.find(m=>equal(m.p,p)),o=s.objectives.find(o=>equal(o.p,p));qa=m?{kind:'focus',id:m.id}:o?{kind:'route',target:o.id}:walk.has(key(p))?{kind:'tile',p}:undefined;};
++ canvas.setAttribute('aria-label',F('Тактическая карта двух целей','Two-objective tactical map'));
++ wrap.onkeydown=e=>{if(e.target instanceof HTMLButtonElement&&(e.key==='Enter'||e.key===' '))return;const d=({ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]} as Record<string,number[]>)[e.key];if(d){e.preventDefault();lastDir={dx:d[0],dy:d[1]};qa={kind:'move',...lastDir};}else if(e.code==='Space'){e.preventDefault();qa={kind:'dash',...lastDir};}};
++ function frame(now:number){
++  if(stopped)return;
++  if(document.hidden){anchor=null;qa=undefined;}else{if(anchor===null)anchor=now;const elapsed=Math.floor((now-anchor)/CRYSTAL_DEFENSE_TICK),n=Math.min(3,elapsed);if(n>0){anchor+=elapsed*CRYSTAL_DEFENSE_TICK;for(let i=0;i<n&&run.snapshot().status==='playing';i++){let a=qa;if(a?.kind==='move'&&!run.snapshot().moveReady)a=undefined;else qa=undefined;run.step(a);}draw();}}
++  if(run.snapshot().status==='playing')raf=requestAnimationFrame(frame);
++ }
++ draw();wrap.focus({preventScroll:true});body.scrollTop=0;raf=requestAnimationFrame(frame);
++ return {dispose(){stopped=true;cancelAnimationFrame(raf);qa=undefined;wrap.remove();},refresh:draw};
++}
+--- a/packages/debug-view/src/forgottenCrystalMinesView.ts
++++ b/packages/debug-view/src/forgottenCrystalMinesView.ts
+@@ -1,3 +1,5 @@
++import {createCrystalTacticalDefense} from '../../core/src/forgottenCrystalTacticalDefense';
++import {mountCrystalTacticalDefense} from './forgottenCrystalTacticalView';
+ import {cmContractGuide} from '../../core/src/forgottenCmContractGuide';
+ import {regionMapDestination} from './forgottenMapDestination';
+ import {regionalShopStatus} from './forgottenRegionalShop';
+@@ -26,7 +28,7 @@
+ import {ForgottenStepMotion} from './forgottenMotion';
+ import {ForgottenMobMotion} from './forgottenMobMotion';
+ type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob'|'relay';id:CrystalMinesObjectId};
+-type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
++type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport'|'tactical';
+ type Callback={passport?:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;lifestealUnlocked?:()=>boolean;marshAvailable?:()=>boolean;winterAvailable?:()=>boolean;save:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero)=>boolean;leave:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero,destination?:'deadforest'|'marsh')=>boolean;close:(s:FlCrystalMinesCombatSnapshot,h:FlCmHero)=>boolean};
+ const TICK=135;
+ const mobNames:Record<CrystalMinesSpecies,[string,string]>={crystalCrawler:['Кристальный ползун','Crystal crawler'],stoneBoar:['Каменный кабан','Stone boar'],prismWisp:['Призматический дух','Prism wisp'],oreBandit:['Разбойник шахт','Ore bandit'],geodeBeast:['Геодовый зверь','Geode beast'],shaftWarden:['Страж грота','Shaft warden'],titanGuardian:['Страж титана','Titan guardian'],stoneTitan:['Каменный титан','Stone Titan']};
+@@ -40,6 +42,7 @@
+  const canvas=el<HTMLCanvasElement>('Canvas'),mini=el<HTMLCanvasElement>('Mini'),ctx=canvas.getContext('2d')!,mctx=mini.getContext('2d')!,panelEl=el('Panel'),body=el('PanelBody'),fx=el<HTMLCanvasElement>('Fx');
+  const images=new Map<string,HTMLImageElement>();for(const [k,v] of Object.entries({...FORGOTTEN_ART,...CRYSTAL_MINES_ART})){if(v){const im=new Image();im.src=v;images.set(k,im);}}
+  let lastPaint=0,hits:{x:number;y:number;w:number;h:number;foot:number;intent:Intent}[]=[];let s:FlCrystalMinesCombatSnapshot|null=null,h:FlCmHero|null=null,current=false,trackGrotto=false,trackContract=false,panel:Section='',paused=false,holding=false,intent:Intent|null=null,raf=0,moveAt=0,zoom=1,lastDir={x:1,y:0},projection:MapProjection|null=null,previewKey='',preview:FlPoint[]=[],messageUntil=0,saveFailed=false;
++ let tacticalView:ReturnType<typeof mountCrystalTacticalDefense>|null=null;
+  const frameClock=new ForgottenFrameClock(TICK,3);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),heroMotion=new ForgottenStepMotion(),mobMotion=new ForgottenMobMotion();
+  const keys=new Set<string>(),touches=new Map<number,{x:number;y:number}>();let joy:{id:number;x:number;y:number;far:boolean;dx:number;dy:number}|null=null,pinch:{d:number;z:number}|null=null,manual={x:0,y:0};
+@@ -155,7 +158,7 @@
+   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(cmId('portal'));el<HTMLButtonElement>('Interact').disabled=!nearest();el('Hold').setAttribute('aria-pressed',String(holding));
+   if(performance.now()>messageUntil)el('Toast').textContent='';const newStage=el('Stage').getBoundingClientRect();root.style.setProperty('--fl-controls-bottom',Math.max(0,root.getBoundingClientRect().bottom-newStage.bottom)+'px');
+  }
+- const sections:Record<Exclude<Section,''>,[string,string]>={contracts:['Контракты','Contracts'],journal:['Задания','Quests'],gear:['Оружие','Gear'],stats:['Статы','Stats'],base:['Дозор','Watch'],map:['Карта','Map'],regions:['Мир','World'],passport:['Паспорт экспедиции','Expedition passport']};
++ const sections:Record<Exclude<Section,''>,[string,string]>={contracts:['Контракты','Contracts'],journal:['Задания','Quests'],gear:['Оружие','Gear'],stats:['Статы','Stats'],base:['Дозор','Watch'],map:['Карта','Map'],regions:['Мир','World'],passport:['Паспорт экспедиции','Expedition passport'],tactical:['Защита ретранслятора','Relay defense']};
+  function refreshMapCanvas(m:HTMLCanvasElement,force=false){const r=m.getBoundingClientRect(),w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));if(!force&&m.width===w&&m.height===h)return;m.width=w;m.height=h;renderScene(m.getContext('2d')!,w,h,'map');}
+  function renderPanel(){if(!s||!h||!panel)return;
+   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
+@@ -169,11 +172,13 @@
+    body.innerHTML+='<article data-cm-chronicle><b>'+F('Летопись шахт','Mine chronicle')+' · '+s.landmarks.length+'/'+FL_CM_LANDMARKS.length+'</b><small>'+F('Исследование необязательно, не влияет на сюжет или награды.','Exploration is optional and grants no story progress or resources.')+'</small>'+(next?b('landmarknext:'+next.id,F('Исследовать: ','Explore: ')+label(next)):'')+'</article>'+rows(FL_CM_LANDMARKS.filter(l=>s!.landmarks.includes(l.id)).map(l=>'<article data-cm-landmark="'+l.id+'"><b>'+label(l)+'</b><small>'+F(l.ru,l.descEn)+'</small>'+b('landmark:'+l.id,F('Проложить путь','Plot route'))+'</article>').join(''));
+    if(flCmTunnelSeal(s.landmarks))body.innerHTML+='<article data-cm-seal="'+FL_CM_TUNNEL_SEAL.id+'"><b>◆ '+label(FL_CM_TUNNEL_SEAL)+'</b><small>'+F('Посещены три настоящих тоннеля. Памятный знак без бонуса к характеристикам.','Visited all three real tunnels. A keepsake without stat bonuses.')+'</small></article>';
+   }
++  if(panel==='tactical'){tacticalView?.refresh();return;}
+   if(panel==='contracts'&&CM_CATALOG_READY){const c=activeContract(),reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
+    body.innerHTML='<article><b>'+F('Контракты Кристальных шахт','Crystal Mines contracts')+' · '+s.contracts.claimed.length+'/'+CM_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Мастера шахт.','Four offers. One active contract, rewards from the Mine master.')+'</small></article>';
+    if(!s.completed){body.innerHTML+='<article>'+F('Откроется после освобождения шахт.','Unlocks after liberating the mines.')+'</article>';}
+    else if(c){body.innerHTML+='<article data-cm-contract-active="'+c.id+'"><b>'+F(c.titleRu,c.titleEn)+'</b>'+cmContractProgress(s,h,s.contracts).map(p=>'<small data-cm-contract-progress>'+F(cmContractObjectiveText(p.goal,'ru'),cmContractObjectiveText(p.goal,'en'))+' · '+p.done+'/'+p.need+(p.goal.kind==='supply'?' · '+F('Руда в наличии: ','Ore in stock: ')+h!.ore:'')+'</small>').join('')+'<small>'+reward(c)+'</small></article>'+rows(b('contractguide',F('К цели','Track contract'))+b('contractclaim',F('Получить награду','Claim reward'),'',!nearby(cmId('keeper'))||cmContractProgress(s,h,s.contracts).some(p=>p.done<p.need))+b('contractcancel',F('Отменить контракт','Cancel contract')));}
+    else body.innerHTML+=rows(cmContractBoard(s,s.contracts).map(q=>'<article data-cm-contract-id="'+q.id+'"><b>'+F(q.titleRu,q.titleEn)+'</b><small>'+F(q.descRu,q.descEn)+'</small><small>'+reward(q)+'</small>'+b('contractaccept:'+q.id,F('Принять','Accept'))+'</article>').join(''))+(s.contracts.claimed.length===CM_CONTRACTS.length?'<article>'+F('Все контракты выполнены!','All contracts completed!')+'</article>':'');body.innerHTML+=rows(b('contractjournal',F('К журналу','Back to journal')));
++   if(s.completed&&!s.raidActive)body.insertAdjacentHTML('afterbegin',rows(b('tactical',F('Учебная оборона двух целей','Two-objective defense practice'),nearby(cmId('keeper'))?F('Бастион и ретранслятор · без наград','Bastion and relay · no rewards'):F('Подойди к Мастеру шахт','Approach the Mine master'),!nearby(cmId('keeper')))));
+   }
+   if(panel==='gear'){
+    const shop=nearby(cmId('merchant'),2),status=regionalShopStatus(dist(s.hero,find(cmId('merchant'))!.p),shop,h,F);body.innerHTML='<article><b>'+F('Торговец','Merchant')+'</b><small>'+F('Покупки и улучшения рядом с торговцем.','Buy and upgrade near the merchant.')+'</small></article>'+rows(b('merchant',F('К торговцу','To merchant')+' · '+status.distance)+b('buy:potion',F('Зелье · 18 золота','Potion · 18 gold'),h.pots>=9?F('Пояс заполнен','Potion belt full'):status.reason({gold:18}),!shop||h.gold<18||h.pots>=9)+Object.entries(FL_WEAPONS).map(([id,w])=>{const wid=id as FlWeaponId,owned=h!.owned.includes(wid),d=flWeaponDisplay(h!,wid,F,callbacks.cycle?.()??'0');return '<article data-weapon-guide="'+id+'"><b>'+label(w)+' · '+F('ур. ','lv. ')+h!.weaponLevels[wid]+' · '+d.status+'</b><small>'+d.detail+'</small><small>'+d.role+'</small>'+d.progressHtml+(owned?b('upgrade:'+id,h!.weaponLevels[wid]>=5?F('Макс. уровень','Max level'):F('Улучшить · ','Upgrade · ')+h!.weaponLevels[wid]*4+' ◆',status.withReason(d.upgrade,h!.weaponLevels[wid]>=5?'':status.reason({crystals:h!.weaponLevels[wid]*4})),!shop||h!.weaponLevels[wid]>=5||h!.crystals<h!.weaponLevels[wid]*4)+Array.from({length:h!.unlockedSlots},(_,i)=>b('equip:'+i+':'+id,F('В слот ','Equip slot ')+(i+1),h!.slots[i]===wid?'✓':'',h!.slots.includes(wid)) ).join(''):b('buy:'+id,F('Купить · ','Buy · ')+w.price+' ◉ / '+w.ore+' ▧',status.reason({gold:w.price,ore:w.ore}),!shop||h!.gold<w.price||h!.ore<w.ore))+'</article>';}).join('')+Object.entries(FL_GEAR).map(([id,g])=>'<article data-gear-guide="'+id+'">'+b('buy:'+id,label(g)+' +'+g.amount+' '+F(...FL_STATS[g.stat])+' · '+g.price+' ◉',h!.gear.includes(id as FlGear)?F('Куплено','Owned'):status.reason({gold:g.price}),!shop||h!.gear.includes(id as FlGear)||h!.gold<g.price)+'<small>'+flGearDisplay(h!,id as keyof typeof FL_GEAR,F)+'</small></article>').join(''));
+@@ -187,8 +192,9 @@
+   if(panel==='passport')body.innerHTML=rows(b('passportback',F('Назад к миру','Back to world')))+(callbacks.passport?.(s,h)??'<article>'+F('Паспорт недоступен','Passport unavailable')+'</article>');
+   if(panel==='map'){body.innerHTML='<canvas class="flMap" id="cmMapCanvas"></canvas><article>'+F('Выбери клетку на карте. Метка базы ведёт к её входу; препятствия непроходимы.','Select a tile. The base pin leads to its entrance; obstacles remain impassable.')+'</article>';const m=el<HTMLCanvasElement>('MapCanvas');refreshMapCanvas(m,true);m.onclick=e=>{if(!s)return;const r=m.getBoundingClientRect(),cs=getComputedStyle(m),l=parseFloat(cs.borderLeftWidth)||0,t=parseFloat(cs.borderTopWidth)||0,rr=parseFloat(cs.borderRightWidth)||0,bb=parseFloat(cs.borderBottomWidth)||0;const p=regionClientTile(regionProjection(map,m.width,m.height,'map',s.hero),{left:r.left+l,top:r.top+t,width:r.width-l-rr,height:r.height-t-bb},e.clientX,e.clientY);if(p){const destination=regionMapDestination(p,s.hero,q=>map.walkable(q,flCmGates(s!)),(q,r)=>flCmPath(s!,q,r),map.objects[0].p);if(destination){openPanel('');setIntent({kind:'ground',p:destination});}}};}
+  }
+- function openPanel(p:Section){if(p==='contracts'&&(!CM_CATALOG_READY||!s?.completed))p='journal';if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p)renderPanel();else canvas.focus();}
++ function openPanel(p:Section){if(panel==='tactical'&&p!=='tactical'){tacticalView?.dispose();tacticalView=null;}if(p==='contracts'&&(!CM_CATALOG_READY||!s?.completed))p='journal';if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p)renderPanel();else canvas.focus();}
+  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
++  if(a==='tactical'){const run=createCrystalTacticalDefense(s,h);if(!run){toast(F('Оборона недоступна','Defense unavailable'));return;}openPanel('tactical');tacticalView?.dispose();tacticalView=mountCrystalTacticalDefense(body,run,F,()=>openPanel('contracts'));return;}
+   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
+   if(a==='relaysurvey'){const goal=flCmRelayGoal(s);if(goal){openPanel('');setIntent({kind:'relay',id:goal.id});}return;}
+   if(a==='landmark'||a==='landmarknext'){const l=FL_CM_LANDMARKS.find(l=>l.id===value);if(l&&(a==='landmark'?s.landmarks.includes(l.id):FL_CM_LANDMARKS.find(l=>!s!.landmarks.includes(l.id))?.id===l.id)&&map.walkable(l.p,flCmGates(s))){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+@@ -232,7 +238,7 @@
+  document.addEventListener('keydown',e=>{if(!current)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(panel)openPanel('');else el<HTMLButtonElement>('Back').click();return;}if(e.target===mini&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openPanel('map');return;}if(e.target instanceof HTMLButtonElement&&(e.key===' '||e.key==='Enter'))return;if(panel)return;const k=e.key.length===1?e.key.toLowerCase():e.key;if(dirs[k]){e.preventDefault();e.stopImmediatePropagation();keys.add(k);moveTick(currentAxis());render();}else if([' ','q','e','f','r'].includes(k)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(k===' ')dash();if(k==='q')attack();if(k==='e')el<HTMLButtonElement>('Interact').click();if(k==='f')el<HTMLButtonElement>('Hold').click();if(k==='r')el<HTMLButtonElement>('Ability').click();}},true);
+  document.addEventListener('keyup',e=>keys.delete(e.key.length===1?e.key.toLowerCase():e.key),true);window.addEventListener('blur',resetInput);window.addEventListener('pagehide',()=>{if(current)save();});document.addEventListener('visibilitychange',()=>{if(current&&document.hidden){save();paused=true;frameClock.reset(performance.now(),true);resetInput();}});
+  function frame(now:number){if(!current)return;const n=frameClock.steps(now,paused||!!panel);if(n){for(let i=0;i<n&&!paused&&!panel&&current;i++)advance();render(n>1);lastPaint=now;}else if(s&&!paused&&!panel&&!reduced.matches&&now-lastPaint>=1000/30&&(heroMotion.needsFrame||projection&&mobMotion.needsFrame(projection.camX,projection.camY,projection.w/projection.sx,projection.h/projection.sy))){heroMotion.sample(now);mobMotion.sample(now);renderScene(ctx,canvas.width,canvas.height,'world');lastPaint=now;}raf=requestAnimationFrame(frame);}
+- function stop(){current=false;root.hidden=true;root.remove();mobMotion.clear();cancelAnimationFrame(raf);resetInput();intent=null;panel='';s=null;h=null;}
++ function stop(){tacticalView?.dispose();tacticalView=null;current=false;root.hidden=true;root.remove();mobMotion.clear();cancelAnimationFrame(raf);resetInput();intent=null;panel='';s=null;h=null;}
+  function refreshStaticLabels(){el('Back').setAttribute('aria-label',F('В главное меню','Main menu'));el('PanelClose').setAttribute('aria-label',F('Закрыть','Close'));mini.setAttribute('aria-label',F('Карта','Map'));canvas.setAttribute('aria-label',F('Кристальные шахты','Crystal Mines'));root.setAttribute('aria-label',F('Кристальные шахты','Crystal Mines'));el('Stick').setAttribute('aria-label',F('Джойстик движения','Movement joystick'));root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const names:Record<string,[string,string]>={'0,-1':['Вверх','Move up'],'0,1':['Вниз','Move down'],'-1,0':['Влево','Move left'],'1,0':['Вправо','Move right']};b.setAttribute('aria-label',F(...names[b.dataset.dir!]));});root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{const k=b.dataset.panel as Exclude<Section,''>;b.textContent=F(...sections[k]);b.setAttribute('aria-label',F(...sections[k]));});}
+  window.addEventListener('lb-language-change',()=>{if(current){refreshStaticLabels();render();if(panel)renderPanel();}});
+  function start(local:FlCrystalMinesCombatSnapshot,hero:FlCmHero){if(!root.isConnected)document.body.append(root);s=local;h=hero;heroMotion.reset(s.hero);mobMotion.clear();current=true;contractGuideKey='';contractGuideMemo=null;trackGrotto=false;trackContract=!!local.contracts.active;root.hidden=false;paused=false;holding=false;zoom=1;intent=null;previewKey='';frameClock.reset(performance.now());moveAt=0;saveFailed=false;resetInput();openPanel('');refreshStaticLabels();canvas.focus();render();raf=requestAnimationFrame(frame);}
+--- /dev/null
++++ b/packages/core/test/crystal-tactical-defense.test.ts
+@@ -0,0 +1,62 @@
++import {expect,it,describe} from 'vitest';
++import {readFileSync} from 'node:fs';
++import {createCrystalTacticalDefense,crystalDefenseAvailable,type CrystalDefenseAction} from '../src/forgottenCrystalTacticalDefense';
++import {flReadCrystalMines,flCreateCrystalMines,flCmMove,flCmPath,flCmStartRaid,flCmStep,flCmGrid,type FlCmHero,type FlCrystalMinesCombatSnapshot} from '../src/forgottenCrystalMinesCombat';
++import {cmContractAccept,cmContractBoard} from '../src/forgottenCrystalMinesContracts';
++import {flGridPath,flGridDistance as dist} from '../src/forgottenRegionalCombat';
++import {CRYSTAL_MINES_MAP as map} from '../src/forgottenCrystalMinesMap';
++const fixtures=JSON.parse(readFileSync(new URL('fixtures/crystal-defense-natural.json',import.meta.url),'utf8')) as {local:FlCrystalMinesCombatSnapshot;hero:FlCmHero}[];
++const keeper={x:21,y:17};
++function source(i:number){
++ const a=structuredClone(fixtures[i]);a.local=flReadCrystalMines(a.local)!;
++ for(const p of flCmPath(a.local,keeper,1))expect(flCmMove(a.local,p)).toBe(true);
++ expect(dist(a.local.hero,keeper)).toBeLessThanOrEqual(1);
++ return a;
++}
++describe('private tactical Crystal relay defense',()=>{
++ it('requires canonical completed mine, no active raid and actual Keeper proximity',()=>{
++  const a=source(0);expect(crystalDefenseAvailable(a.local)).toBe(true);
++  expect(crystalDefenseAvailable(flCreateCrystalMines())).toBe(false);
++  const bad=structuredClone(a.local);bad.kills.stoneTitan=0;expect(crystalDefenseAvailable(bad)).toBe(false);
++  const far=structuredClone(a.local);far.hero={...map.home};expect(crystalDefenseAvailable(far)).toBe(false);
++  const raid=structuredClone(a.local);raid.hero={...map.home};expect(flCmStartRaid(raid)).toBe(true);expect(crystalDefenseAvailable(raid)).toBe(false);
++ });
++ it.each([0,1,2])('actual natural %i build: idle loses and active routing defends both with no mutation',i=>{
++  const a=source(i);if(!a.local.contracts.active){const c=cmContractBoard(a.local,a.local.contracts)[0];if(c)expect(cmContractAccept(a.local,a.local.contracts,c.id)).toBe(true);}
++  const before=JSON.stringify(a),idle=createCrystalTacticalDefense(a.local,a.hero)!;
++  let s=idle.snapshot();expect(s.objectives.map(o=>o.p)).toEqual([{x:24,y:17},{x:34,y:18}]);expect(s.walkable).toHaveLength(221);
++  const real=flCmGrid(a.local);const grid={...real,walkable:(p:{x:number;y:number})=>s.walkable.some(q=>dist(p,q)===0)&&real.walkable(p)};
++  expect(s.walkable.every(p=>real.walkable(p))).toBe(true);
++  expect(s.walkable.every(p=>dist(p,map.home)===0||flGridPath(grid,map.home,p).length>0)).toBe(true);
++  const corrupt=idle.snapshot();corrupt.objectives[0].hp=0;corrupt.hero.x=100;expect(idle.snapshot()).toEqual(s);
++  while(s.status==='playing')s=idle.step();expect(s.status).toBe('lost');expect(s.objectives.find(o=>o.id==='relay')!.hp).toBe(0);
++  expect(idle.step({kind:'potion'})).toEqual(s);expect(JSON.stringify(a)).toBe(before);
++  const campRelay=createCrystalTacticalDefense(a.local,a.hero)!;s=campRelay.step({kind:'route',target:'relay'});while(s.status==='playing')s=campRelay.step();
++  expect(s.status).toBe('lost');expect(s.objectives.find(o=>o.id==='bastion')!.hp).toBe(0);expect(s.objectives.find(o=>o.id==='relay')!.hp).toBeGreaterThan(0);expect(JSON.stringify(a)).toBe(before);
++  const run=createCrystalTacticalDefense(a.local,a.hero)!;s=run.snapshot();
++  const ids=new Set<string>(),phases=new Set<number>(),targets=new Set<string>();
++  let commands=0;
++  while(s.status==='playing'){
++   phases.add(s.phase);for(const m of s.mobs){ids.add(m.id);targets.add(m.target);expect(grid.walkable(m.p)).toBe(true);}
++   for(const m of s.incoming){ids.add(m.id);targets.add(m.target);const goal=s.objectives.find(o=>o.id===m.target)!;expect(grid.walkable(m.p)).toBe(true);expect(flGridPath(grid,m.p,goal.p,1).length).toBeGreaterThan(0);}
++   let act:CrystalDefenseAction|undefined;
++   if(s.hp<s.maxHp*.5&&s.pots)act={kind:'potion'};
++   else if(s.abilityUnlocked&&!s.abilityCd&&s.mobs.some(m=>dist(m.p,s.hero)<=3))act={kind:'ability'};
++   else if(s.mobs.length){const m=s.mobs.slice().sort((a,b)=>{const score=(m:typeof a)=>dist(m.p,s.objectives.find(o=>o.id===m.target)!.p)*2+dist(m.p,s.hero)*.5;return score(a)-score(b);})[0];if(s.focus!==m.id)act={kind:'focus',id:m.id};}
++   else if(s.incoming.length){const m=s.incoming.slice().sort((a,b)=>a.inTicks-b.inTicks)[0];if(dist(s.hero,m.p)>2&&!s.route.length)act={kind:'tile',p:m.p};}
++   if(act)commands++;
++   const p=s.hero;s=run.step(act);expect(grid.walkable(s.hero)).toBe(true);expect(dist(p,s.hero)).toBeLessThanOrEqual(1);
++   let prev=s.hero;for(const q of s.route){expect(grid.walkable(q)).toBe(true);expect(dist(prev,q)).toBe(1);prev=q;}
++  }
++  expect(s.status).toBe('won');expect(s.objectives.every(o=>o.hp>0)).toBe(true);expect(s.hp).toBeGreaterThan(0);
++  expect(ids.size).toBe(13);expect(phases.size).toBe(3);expect(targets.size).toBe(2);expect(commands).toBeGreaterThan(10);
++  expect(run.step({kind:'hold'})).toEqual(s);expect(JSON.stringify(a)).toBe(before);
++ });
++ it('normal patrol is byte-identical after private training and abandonment',()=>{
++  const a=source(2),b=structuredClone(a),run=createCrystalTacticalDefense(a.local,a.hero)!;
++  for(let i=0;i<50;i++)run.step(); // abandon; no claim or commit available.
++  expect(a).toEqual(b);
++  for(const x of [a,b]){for(const p of flCmPath(x.local,map.home))expect(flCmMove(x.local,p)).toBe(true);expect(flCmStartRaid(x.local)).toBe(true);}
++  for(let i=0;i<150;i++){flCmStep(a.local,a.hero,undefined,true);flCmStep(b.local,b.hero,undefined,true);expect(JSON.stringify(a)).toBe(JSON.stringify(b));}
++ });
++});
+--- /dev/null
++++ b/packages/core/test/fixtures/crystal-defense-natural.json
+@@ -0,0 +1 @@
++[{"local":{"schema":1,"contracts":{"v":1,"claimed":[],"active":null},"tick":699,"hero":{"x":22,"y":18},"mobs":[{"id":"crystal:crawler1","kind":"crystalCrawler","p":{"x":5,"y":7},"home":{"x":5,"y":7},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:crawler2","kind":"crystalCrawler","p":{"x":7,"y":10},"home":{"x":7,"y":10},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:crawler3","kind":"crystalCrawler","p":{"x":10,"y":11},"home":{"x":10,"y":11},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:stoneBoar1","kind":"stoneBoar","p":{"x":12,"y":14},"home":{"x":12,"y":14},"hp":215,"cd":0,"respawnAt":0},{"id":"crystal:stoneBoar2","kind":"stoneBoar","p":{"x":8,"y":16},"home":{"x":8,"y":16},"hp":215,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit1","kind":"oreBandit","p":{"x":14,"y":19},"home":{"x":14,"y":19},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit2","kind":"oreBandit","p":{"x":12,"y":25},"home":{"x":12,"y":25},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit3","kind":"oreBandit","p":{"x":6,"y":28},"home":{"x":6,"y":28},"hp":31.75,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:stoneBoar3","kind":"stoneBoar","p":{"x":14,"y":28},"home":{"x":14,"y":28},"hp":129,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:prismWisp1","kind":"prismWisp","p":{"x":25,"y":8},"home":{"x":25,"y":8},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:prismWisp2","kind":"prismWisp","p":{"x":27,"y":10},"home":{"x":27,"y":10},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:prismWisp3","kind":"prismWisp","p":{"x":34,"y":6},"home":{"x":34,"y":6},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit4","kind":"oreBandit","p":{"x":37,"y":13},"home":{"x":37,"y":15},"hp":0,"cd":0,"respawnAt":765,"heroCredit":true},{"id":"crystal:stoneBoar4","kind":"stoneBoar","p":{"x":40,"y":10},"home":{"x":40,"y":16},"hp":0,"cd":0,"respawnAt":734,"heroCredit":true},{"id":"crystal:prismWisp4","kind":"prismWisp","p":{"x":42,"y":18},"home":{"x":42,"y":18},"hp":51.75,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:rare","kind":"geodeBeast","p":{"x":36,"y":18},"home":{"x":35,"y":21},"hp":0,"cd":3,"respawnAt":747,"heroCredit":true},{"id":"crystal:shaftWarden","kind":"shaftWarden","p":{"x":41,"y":29},"home":{"x":41,"y":29},"hp":560,"cd":0,"respawnAt":0},{"id":"crystal:grottoGuard","kind":"prismWisp","p":{"x":38,"y":29},"home":{"x":38,"y":29},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:titanGuard1","kind":"oreBandit","p":{"x":40,"y":6},"home":{"x":40,"y":6},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:titanGuard2","kind":"prismWisp","p":{"x":42,"y":5},"home":{"x":42,"y":5},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:guardian","kind":"titanGuardian","p":{"x":40,"y":14},"home":{"x":40,"y":10},"hp":0,"cd":2,"respawnAt":0,"heroCredit":true},{"id":"crystal:stoneTitan","kind":"stoneTitan","p":{"x":44,"y":5},"home":{"x":41,"y":5},"hp":0,"cd":0,"respawnAt":0,"cycle":9,"heroCredit":true}],"kills":{"crystalCrawler":3,"stoneBoar":5,"prismWisp":1,"oreBandit":7,"geodeBeast":1,"shaftWarden":0,"titanGuardian":1,"stoneTitan":1},"stage":5,"claimed":["crystal:collapsedShaft","crystal:minerRescue","crystal:westVein","crystal:eastVein","crystal:relay","crystal:crystalRelic","crystal:bossGate"],"nodes":{"crystal:ore1":293,"crystal:ore2":307,"crystal:ore3":345},"raidActive":false,"raidKills":0,"patrolRaids":0,"bastionHp":420,"bastionMax":420,"fort":{"hp":0,"armor":0,"towers":0,"guards":0,"autoRepair":false},"completed":true,"log":["kill:prismWisp","kill:stoneBoar","kill:oreBandit","kill:titanGuardian","kill:oreBandit","kill:stoneTitan","kill:stoneBoar","kill:oreBandit"]},"hero":{"hp":135.8763025210085,"stats":{"health":4,"physical":17,"magic":7,"crush":3,"armor":23,"regen":4,"attackSpeed":15,"moveSpeed":11,"critDamage":3,"lifesteal":1},"xp":5334,"gold":4659,"ore":1,"wood":0,"crystals":244,"souls":130,"shards":11,"pots":6,"weaponLevels":{"sword":1,"axe":1,"hammer":1,"staff":1,"hook":1},"gear":[],"abilityUnlocked":false,"abilityCd":0,"returnCd":0,"dodgeCd":0,"owned":["sword","staff","hammer"],"slots":["staff","sword","hammer",null,null],"unlockedSlots":3,"weaponCd":[0,0,0,0,0],"deaths":2,"pet":{"kind":"forestWisp","gear":"trailBell","cd":0,"upgrades":[]}}},{"local":{"schema":1,"contracts":{"v":1,"claimed":[],"active":null},"tick":699,"hero":{"x":22,"y":18},"mobs":[{"id":"crystal:crawler1","kind":"crystalCrawler","p":{"x":5,"y":7},"home":{"x":5,"y":7},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:crawler2","kind":"crystalCrawler","p":{"x":7,"y":10},"home":{"x":7,"y":10},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:crawler3","kind":"crystalCrawler","p":{"x":10,"y":11},"home":{"x":10,"y":11},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:stoneBoar1","kind":"stoneBoar","p":{"x":12,"y":14},"home":{"x":12,"y":14},"hp":215,"cd":0,"respawnAt":0},{"id":"crystal:stoneBoar2","kind":"stoneBoar","p":{"x":8,"y":16},"home":{"x":8,"y":16},"hp":215,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit1","kind":"oreBandit","p":{"x":14,"y":19},"home":{"x":14,"y":19},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit2","kind":"oreBandit","p":{"x":12,"y":25},"home":{"x":12,"y":25},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit3","kind":"oreBandit","p":{"x":6,"y":28},"home":{"x":6,"y":28},"hp":31.75,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:stoneBoar3","kind":"stoneBoar","p":{"x":14,"y":28},"home":{"x":14,"y":28},"hp":129,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:prismWisp1","kind":"prismWisp","p":{"x":25,"y":8},"home":{"x":25,"y":8},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:prismWisp2","kind":"prismWisp","p":{"x":27,"y":10},"home":{"x":27,"y":10},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:prismWisp3","kind":"prismWisp","p":{"x":34,"y":6},"home":{"x":34,"y":6},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit4","kind":"oreBandit","p":{"x":37,"y":13},"home":{"x":37,"y":15},"hp":0,"cd":0,"respawnAt":765,"heroCredit":true},{"id":"crystal:stoneBoar4","kind":"stoneBoar","p":{"x":40,"y":10},"home":{"x":40,"y":16},"hp":0,"cd":0,"respawnAt":734,"heroCredit":true},{"id":"crystal:prismWisp4","kind":"prismWisp","p":{"x":42,"y":18},"home":{"x":42,"y":18},"hp":51.75,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:rare","kind":"geodeBeast","p":{"x":36,"y":18},"home":{"x":35,"y":21},"hp":0,"cd":3,"respawnAt":747,"heroCredit":true},{"id":"crystal:shaftWarden","kind":"shaftWarden","p":{"x":41,"y":29},"home":{"x":41,"y":29},"hp":560,"cd":0,"respawnAt":0},{"id":"crystal:grottoGuard","kind":"prismWisp","p":{"x":38,"y":29},"home":{"x":38,"y":29},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:titanGuard1","kind":"oreBandit","p":{"x":40,"y":6},"home":{"x":40,"y":6},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:titanGuard2","kind":"prismWisp","p":{"x":42,"y":5},"home":{"x":42,"y":5},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:guardian","kind":"titanGuardian","p":{"x":40,"y":14},"home":{"x":40,"y":10},"hp":0,"cd":2,"respawnAt":0,"heroCredit":true},{"id":"crystal:stoneTitan","kind":"stoneTitan","p":{"x":44,"y":5},"home":{"x":41,"y":5},"hp":0,"cd":0,"respawnAt":0,"cycle":9,"heroCredit":true}],"kills":{"crystalCrawler":3,"stoneBoar":5,"prismWisp":1,"oreBandit":7,"geodeBeast":1,"shaftWarden":0,"titanGuardian":1,"stoneTitan":1},"stage":5,"claimed":["crystal:collapsedShaft","crystal:minerRescue","crystal:westVein","crystal:eastVein","crystal:relay","crystal:crystalRelic","crystal:bossGate"],"nodes":{"crystal:ore1":293,"crystal:ore2":307,"crystal:ore3":345},"raidActive":false,"raidKills":0,"patrolRaids":0,"bastionHp":420,"bastionMax":420,"fort":{"hp":0,"armor":0,"towers":0,"guards":0,"autoRepair":false},"completed":true,"log":["kill:prismWisp","kill:stoneBoar","kill:oreBandit","kill:titanGuardian","kill:oreBandit","kill:stoneTitan","kill:stoneBoar","kill:oreBandit"]},"hero":{"hp":220.9500000000003,"stats":{"health":5,"physical":22,"magic":14,"crush":4,"armor":29,"regen":5,"attackSpeed":15,"moveSpeed":21,"critDamage":3,"lifesteal":1},"xp":8135,"gold":6862,"ore":1,"wood":0,"crystals":357,"souls":178,"shards":14,"pots":8,"weaponLevels":{"sword":1,"axe":1,"hammer":1,"staff":1,"hook":1},"gear":[],"abilityUnlocked":false,"abilityCd":0,"returnCd":0,"dodgeCd":0,"owned":["sword","staff","hammer","axe"],"slots":["staff","sword","hammer","axe",null],"unlockedSlots":4,"weaponCd":[0,0,0,2,0],"deaths":2,"pet":{"kind":"forestWisp","gear":"trailBell","cd":0,"upgrades":[]}}},{"local":{"schema":1,"contracts":{"v":1,"claimed":[],"active":null},"tick":699,"hero":{"x":22,"y":18},"mobs":[{"id":"crystal:crawler1","kind":"crystalCrawler","p":{"x":5,"y":7},"home":{"x":5,"y":7},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:crawler2","kind":"crystalCrawler","p":{"x":7,"y":10},"home":{"x":7,"y":10},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:crawler3","kind":"crystalCrawler","p":{"x":10,"y":11},"home":{"x":10,"y":11},"hp":170,"cd":0,"respawnAt":0},{"id":"crystal:stoneBoar1","kind":"stoneBoar","p":{"x":12,"y":14},"home":{"x":12,"y":14},"hp":215,"cd":0,"respawnAt":0},{"id":"crystal:stoneBoar2","kind":"stoneBoar","p":{"x":8,"y":16},"home":{"x":8,"y":16},"hp":215,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit1","kind":"oreBandit","p":{"x":14,"y":19},"home":{"x":14,"y":19},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit2","kind":"oreBandit","p":{"x":12,"y":25},"home":{"x":12,"y":25},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit3","kind":"oreBandit","p":{"x":6,"y":28},"home":{"x":6,"y":28},"hp":31.75,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:stoneBoar3","kind":"stoneBoar","p":{"x":14,"y":28},"home":{"x":14,"y":28},"hp":129,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:prismWisp1","kind":"prismWisp","p":{"x":25,"y":8},"home":{"x":25,"y":8},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:prismWisp2","kind":"prismWisp","p":{"x":27,"y":10},"home":{"x":27,"y":10},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:prismWisp3","kind":"prismWisp","p":{"x":34,"y":6},"home":{"x":34,"y":6},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:oreBandit4","kind":"oreBandit","p":{"x":37,"y":13},"home":{"x":37,"y":15},"hp":0,"cd":0,"respawnAt":765,"heroCredit":true},{"id":"crystal:stoneBoar4","kind":"stoneBoar","p":{"x":40,"y":10},"home":{"x":40,"y":16},"hp":0,"cd":0,"respawnAt":734,"heroCredit":true},{"id":"crystal:prismWisp4","kind":"prismWisp","p":{"x":42,"y":18},"home":{"x":42,"y":18},"hp":51.75,"cd":0,"respawnAt":0,"heroCredit":true},{"id":"crystal:rare","kind":"geodeBeast","p":{"x":36,"y":18},"home":{"x":35,"y":21},"hp":0,"cd":3,"respawnAt":747,"heroCredit":true},{"id":"crystal:shaftWarden","kind":"shaftWarden","p":{"x":41,"y":29},"home":{"x":41,"y":29},"hp":560,"cd":0,"respawnAt":0},{"id":"crystal:grottoGuard","kind":"prismWisp","p":{"x":38,"y":29},"home":{"x":38,"y":29},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:titanGuard1","kind":"oreBandit","p":{"x":40,"y":6},"home":{"x":40,"y":6},"hp":235,"cd":0,"respawnAt":0},{"id":"crystal:titanGuard2","kind":"prismWisp","p":{"x":42,"y":5},"home":{"x":42,"y":5},"hp":145,"cd":0,"respawnAt":0},{"id":"crystal:guardian","kind":"titanGuardian","p":{"x":40,"y":14},"home":{"x":40,"y":10},"hp":0,"cd":2,"respawnAt":0,"heroCredit":true},{"id":"crystal:stoneTitan","kind":"stoneTitan","p":{"x":44,"y":5},"home":{"x":41,"y":5},"hp":0,"cd":0,"respawnAt":0,"cycle":9,"heroCredit":true}],"kills":{"crystalCrawler":3,"stoneBoar":5,"prismWisp":1,"oreBandit":7,"geodeBeast":1,"shaftWarden":0,"titanGuardian":1,"stoneTitan":1},"stage":5,"claimed":["crystal:collapsedShaft","crystal:minerRescue","crystal:westVein","crystal:eastVein","crystal:relay","crystal:crystalRelic","crystal:bossGate"],"nodes":{"crystal:ore1":293,"crystal:ore2":307,"crystal:ore3":345},"raidActive":false,"raidKills":0,"patrolRaids":0,"bastionHp":420,"bastionMax":420,"fort":{"hp":0,"armor":0,"towers":0,"guards":0,"autoRepair":false},"completed":true,"log":["kill:prismWisp","kill:stoneBoar","kill:oreBandit","kill:titanGuardian","kill:oreBandit","kill:stoneTitan","kill:stoneBoar","kill:oreBandit"]},"hero":{"hp":287,"stats":{"health":7,"physical":23,"magic":19,"crush":6,"armor":31,"regen":7,"attackSpeed":15,"moveSpeed":33,"critDamage":3,"lifesteal":1},"xp":13404,"gold":11420,"ore":1,"wood":0,"crystals":558,"souls":249,"shards":20,"pots":8,"weaponLevels":{"sword":1,"axe":1,"hammer":1,"staff":1,"hook":1},"gear":["emberMantle"],"abilityUnlocked":false,"abilityCd":0,"returnCd":0,"dodgeCd":0,"owned":["sword","staff","hammer","axe","hook"],"slots":["staff","sword","hammer","axe","hook"],"unlockedSlots":5,"weaponCd":[0,0,0,0,2],"deaths":2,"pet":{"kind":"forestWisp","gear":"trailBell","cd":0,"upgrades":[]}}}]
