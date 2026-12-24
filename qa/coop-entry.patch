@@ -1,0 +1,111 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -1377,5 +1377,5 @@
+   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
+   $('coopReady').textContent = lobbyReady ? F('Не готов','Not ready') : F('Готов','Ready');
+-  ($('coopReady') as HTMLButtonElement).disabled=!auraPlanOK || launchBlock==='offline' || blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
++  $('coopReady').removeAttribute('title');($('coopReady') as HTMLButtonElement).disabled=!auraPlanOK || launchBlock==='offline' || blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
+   $('roomLeave').hidden = false;
+   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
+@@ -1433,4 +1433,5 @@
+ }
+ function lobbyUp(t: Transport) {
++  lobbyReady=false;lobbyAccepted='';autoAt=0;autoRoster='';
+   transport = t; $('coopRoom').hidden = true;
+   transport.onPeers(peers=>{if(transport===t)onPeers(peers);}); lobbyPublish(); renderLobby();
+@@ -1443,7 +1444,18 @@
+ const inviteRelay=()=>new URLSearchParams(location.hash.split('&').slice(1).join('&')).get('relay')??'';
+ const parseInvite=()=>/^#room-([A-Z0-9]{4}(?:[A-Z0-9]{2})?)(?:&|$)/i.exec(location.hash)?.[1]?.toUpperCase();
++function syncRelayEntry(){
++ const endpoint=readRelayUrl(($('relayUrl') as HTMLInputElement).value),disabled=joining||!!transport||!endpoint;
++ const listing=$('relayPublic') as HTMLInputElement;listing.disabled=disabled;
++ ($('relayListBtn') as HTMLButtonElement).disabled=disabled;
++ T('relayPublicHint',endpoint?F('По умолчанию комната закрыта. В списке будут только код, состав по численности и параметры режима.','Rooms are private by default. The list displays only the code, player count and mode settings.'):F('Для списка открытых комнат нужен адрес действующего WSS-сервера. Встроенного публичного сервера нет.','Public room discovery needs an existing WSS relay address. No public relay is built in.'));
++}
++function resetRoomReady(){
++ const ready=$('coopReady') as HTMLButtonElement;ready.disabled=true;ready.textContent=F('Готов','Ready');ready.title=F('Сначала создайте комнату или войдите в неё','Create or join a room first');
++ $('coopStart').hidden=true;
++}
+ const setJoining=(on:boolean)=>{
+   joining=on;
+-  for(const id of ['roomNew','roomJoin','roomCode','relayUrl','relayListBtn','relayPublic'])($(id) as HTMLButtonElement).disabled=on;
++  for(const id of ['roomNew','roomJoin','roomCode','relayUrl'])($(id) as HTMLButtonElement).disabled=on;
++  syncRelayEntry();
+ };
+ function leaveRoom() {
+@@ -1452,6 +1464,6 @@
+   previous?.set({lobby:null}); previous?.close?.(); clearInterval(lobbyTimer);
+   $('coopList').replaceChildren(); $('roomShow').hidden=true; $('roomLeave').hidden=true;
+-  $('inviteLink').hidden=true; $('roomCopy').textContent='Ссылка';
+-  inviteCode='';activeRelay='';
++  $('inviteLink').hidden=true; $('roomCopy').textContent=F('Копировать ссылку','Copy invite');
++  inviteCode='';activeRelay='';resetRoomReady();
+ }
+ async function roomGo(raw: string, create: boolean) {
+@@ -1467,10 +1479,10 @@
+     if(seq!==roomAttempt){t.close?.();return;}
+     inviteCode=code;activeRelay=relay??'';invitePublic=!!relay&&create&&($('relayPublic') as HTMLInputElement).checked; $('roomTxt').textContent = code; $('roomShow').hidden = false;
+-    $('roomCopy').textContent='Ссылка'; $('inviteLink').hidden=true; lobbyUp(t);
++    $('roomCopy').textContent=F('Копировать ссылку','Copy invite'); $('inviteLink').hidden=true; lobbyUp(t);
+   } catch (e) {
+     if(seq!==roomAttempt)return;
+     const ty = String((e as { type?: string }).type ?? (e as Error).message ?? e);
+     $('coopMsg').textContent = (ty==='unavailable-id'||ty==='room-exists')?F('Такая комната уже есть. Создайте ещё раз.','Room exists. Create another.'):(ty==='peer-unavailable'||ty==='room-not-found'||ty==='host-offline')?F('Комната не найдена или ведущий не в сети.','Room not found or host offline.'):ty==='room-full'?F('Комната заполнена.','Room is full.'):ty==='match-in-progress'?F('В комнате уже идёт матч.','A match is already in progress.'):F('Связь не установилась. Проверьте адрес сервера и интернет.','Connection failed. Check the server URL and internet.');
+-    $('coopNet').textContent = `Версия ${__BUILD__} · ${relay?F('сервер','relay'):F('напрямую','direct')} · ${ty}`;
++    $('coopNet').textContent = `${F('Версия','Version')} ${__BUILD__} · ${relay?F('сервер','relay'):F('напрямую','direct')} · ${ty}`;
+     if(!relay&&(ty==='network'||ty==='timeout'||ty==='server-error')){
+       ($('relayOptions') as HTMLDetailsElement).open=true;
+@@ -1479,5 +1491,5 @@
+   } finally { if(seq===roomAttempt)setJoining(false); }
+ }
+-function localizeRelayList(){T('relayPublicLabel',F('Открыть мою комнату в списке','List my room publicly'));T('relayPublicHint',F('По умолчанию комната закрыта. В списке будут только код, состав по численности и параметры режима.','Rooms are private by default. The list displays only the code, player count and mode settings.'));T('relayListBtn',F('Найти открытые комнаты','Find open rooms'));}
++function localizeRelayList(){T('relayPublicLabel',F('Открыть мою комнату в списке','List my room publicly'));T('relayListBtn',F('Найти открытые комнаты','Find open rooms'));syncRelayEntry();}
+ function renderRelayRooms(rows:ListedRelayRoom[],endpoint:string){
+  const panel=$('relayRooms');panel.hidden=false;panel.replaceChildren();
+@@ -1494,5 +1506,5 @@
+  catch{if(seq===roomListAttempt&&!transport)panel.textContent=F('Список недоступен. Проверьте сервер; вход по коду остаётся доступен.','Room list unavailable. Check the relay; joining with a code is still available.');}
+ };
+-$('relayUrl').addEventListener('input',()=>{roomListAttempt++;$('relayRooms').hidden=true;});
++$('relayUrl').addEventListener('input',()=>{roomListAttempt++;$('relayRooms').hidden=true;($('relayPublic') as HTMLInputElement).checked=false;syncRelayEntry();});
+ addEventListener('lb-language-change',localizeRelayList);
+ const newCode = () => {
+@@ -1506,8 +1518,8 @@
+   if(!inviteCode)return;
+   const url=new URL(location.href);url.hash='room-'+inviteCode+(lobbyExpedition?'&expedition':'')+(activeRelay?'&relay='+encodeURIComponent(activeRelay):'');url.search='';
+-  try { await navigator.clipboard.writeText(url.href); $('roomCopy').textContent = 'Скопировано'; }
++  try { await navigator.clipboard.writeText(url.href); $('roomCopy').textContent = F('Скопировано','Copied'); }
+   catch {
+     const field=$('inviteLink') as HTMLInputElement;field.value=url.href;field.hidden=false;field.focus();field.select();
+-    $('roomCopy').textContent='Копировать ссылку';
++    $('roomCopy').textContent=F('Копировать ссылку','Copy invite');
+   }
+ };
+@@ -1527,7 +1539,8 @@
+   $('coopOv').hidden = false; $('coopList').innerHTML = ''; $('roomLeave').hidden=!transport;
+   if (transport) { lobbyPublish(); renderLobby(); return; }
++  resetRoomReady();
+   if (!inClaude() && !location.hash.includes('coop-local')) {
+-    $('coopRoom').hidden = false;localizeRelayList(); $('coopMsg').textContent = 'Создайте комнату или войдите по коду приглашения. Аккаунт не нужен.'; $('coopNet').textContent = `Версия ${__BUILD__} · напрямую`;
+-    const relay=readRelayUrl(inviteRelay());if(relay){($('relayUrl') as HTMLInputElement).value=relay;($('relayOptions') as HTMLDetailsElement).open=true;}
++    $('coopRoom').hidden = false;localizeRelayList(); $('coopMsg').textContent = F('Создайте комнату или войдите по коду. Прямое соединение зависит от сети; аккаунт не нужен.','Create a room or join by code. Direct connections depend on your network; no account needed.'); $('coopNet').textContent = F('Версия ','Version ')+__BUILD__+F(' · ещё не подключено',' · not connected yet');
++    const relay=readRelayUrl(inviteRelay());if(relay){($('relayUrl') as HTMLInputElement).value=relay;($('relayOptions') as HTMLDetailsElement).open=true;}syncRelayEntry();
+     const code=parseInvite(); if(code) { ($('roomCode') as HTMLInputElement).value = code; $('coopMsg').textContent='Приглашение в комнату '+code+'. Нажмите «Войти».'; }
+     return;
+@@ -1548,5 +1561,5 @@
+ });
+ $('coopAura37').onchange=()=>{if(lobbyExpedition||game)return;lobbyAura37=($('coopAura37') as HTMLInputElement).checked;lobbyReady=false;autoAt=0;autoRoster='';lobbyPublish();renderLobby();};
+-$('coopReady').onclick = () => {const plan=hostGroupPlan(),size=lobbyPeers().length;if(lobbyExpedition&&(size<2||!canAcceptPlan(plan)))return;lobbyReady = !lobbyReady;lobbyReconfirmUntil=0;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan,size):''; lobbyPublish(); renderLobby(); };
++$('coopReady').onclick = () => {if(!transport||($('coopReady') as HTMLButtonElement).disabled)return;const plan=hostGroupPlan(),size=lobbyPeers().length;if(lobbyExpedition&&(size<2||!canAcceptPlan(plan)))return;lobbyReady = !lobbyReady;lobbyReconfirmUntil=0;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan,size):''; lobbyPublish(); renderLobby(); };
+ $('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
+ $('coopStart').onclick = () => doCoopStart();
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -228,6 +228,6 @@
+ </style>
+ <div class="ov" id="coopOv" hidden><div class="card"><h1 id="coopTitle">Кооператив</h1><p id="coopMsg" class="legend" role="status" aria-atomic="true"></p><p id="coopNet" class="legend" style="font-size:12px;color:#ffd36a;border:1px dashed rgba(242,193,78,.5);border-radius:8px;padding:6px 8px"></p><div id="coopMission" hidden class="legend" style="padding:8px 10px;border:1px solid #8b7049;border-radius:8px;color:#f6d69d"></div><div id="coopClassicSettings" hidden style="margin:8px 0;padding:8px;border:1px solid #8c7352;border-radius:8px"><small id="coopClassicSummary"></small><div id="coopClassicHost"><label><span id="coopClassicDiffLabel">Сложность</span> <select id="coopClassicDiff" aria-label="Co-op difficulty"></select></label><label><span id="coopClassicWavesLabel">Волн</span> <select id="coopClassicWaves" aria-label="Co-op waves"><option>20</option><option>30</option><option>50</option><option>75</option><option>100</option></select></label><label><input id="coopClassicEndless" type="checkbox"><span id="coopClassicEndlessLabel">Бесконечный режим</span></label><label><input id="coopClassicAdaptive" type="checkbox"><span id="coopClassicAdaptiveLabel">Подстройка сложности</span></label></div><label style="display:block;margin-top:8px"><input id="coopAura37" type="checkbox"><span id="coopAura37Label">Общая аура брони • правила 37</span></label></div><style>#coopClassicHost{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}#coopClassicHost label{display:block;font-size:11px}#coopClassicHost select{display:block;width:100%;min-height:34px;color:inherit;background:#272b31;border:1px solid #8d7150;border-radius:6px}#coopClassicHost[hidden],#coopClassicSettings[hidden]{display:none}</style><div id="coopList"></div>
+-<div id="coopRoom" hidden><details id="relayOptions" style="margin:8px 0;padding:8px;border:1px solid #8b7049;border-radius:8px"><summary>Свой сервер (необязательно)</summary><label for="relayUrl" style="display:block;font-size:12px;margin-top:6px">Адрес сервера, wss://</label><input id="relayUrl" type="url" placeholder="wss://relay.example.com" autocomplete="off" spellcheck="false" style="min-height:44px;width:100%;box-sizing:border-box;color:inherit;background:#252b36;border:1px solid #8f7551;border-radius:6px;padding:6px"><small style="display:block;margin-top:4px">Если оставить пустым, используется прямое соединение.</small><label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="relayPublic" type="checkbox"><span id="relayPublicLabel"></span></label><small id="relayPublicHint"></small><button id="relayListBtn" type="button" style="display:block;margin:8px 0"></button><section id="relayRooms" hidden aria-live="polite"></section></details><div class="setrow"><button id="roomNew" class="go">Создать комнату</button></div><div class="setrow"><input id="roomCode" placeholder="Код друга" maxlength="6" autocomplete="off" autocapitalize="characters"><button id="roomJoin">Войти</button></div></div><div id="roomShow" hidden>Код комнаты: <b id="roomTxt"></b> <button id="roomCopy" type="button">Ссылка</button> <button id="roomShare" type="button">Поделиться</button><input id="inviteLink" aria-label="Ссылка приглашения" readonly hidden></div><div class="setrow"><span>Ваш герой</span><select id="coopHero"></select></div>
+-<div class="setrow"><button id="coopReady">Готов</button><button id="coopStart" class="go" hidden>Начать игру</button></div>
++<div id="coopRoom" hidden><details id="relayOptions" style="margin:8px 0;padding:8px;border:1px solid #8b7049;border-radius:8px"><summary>Свой сервер (необязательно)</summary><label for="relayUrl" style="display:block;font-size:12px;margin-top:6px">Адрес сервера, wss://</label><input id="relayUrl" type="url" placeholder="wss://relay.example.com" autocomplete="off" spellcheck="false" style="min-height:44px;width:100%;box-sizing:border-box;color:inherit;background:#252b36;border:1px solid #8f7551;border-radius:6px;padding:6px"><small style="display:block;margin-top:4px">Если оставить пустым, используется прямое соединение.</small><label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="relayPublic" type="checkbox"><span id="relayPublicLabel"></span></label><small id="relayPublicHint"></small><button id="relayListBtn" type="button" style="display:block;margin:8px 0"></button><section id="relayRooms" hidden aria-live="polite"></section></details><div class="setrow"><button id="roomNew" class="go">Создать комнату</button></div><div class="setrow"><input id="roomCode" placeholder="Код друга" maxlength="6" autocomplete="off" autocapitalize="characters"><button id="roomJoin">Войти</button></div></div><div id="roomShow" hidden>Код комнаты: <b id="roomTxt"></b> <button id="roomCopy" type="button">Копировать ссылку</button> <button id="roomShare" type="button">Поделиться</button><input id="inviteLink" aria-label="Ссылка приглашения" readonly hidden></div><div class="setrow"><span>Ваш герой</span><select id="coopHero"></select></div>
++<div class="setrow"><button id="coopReady" disabled>Готов</button><button id="coopStart" class="go" hidden>Начать игру</button></div>
+ <button id="coopBack">Назад</button> <button id="roomLeave" hidden type="button">Покинуть комнату</button></div></div><div id="netWait" hidden><div id="netStatus" role="status">Ожидание игроков…</div><small id="netHelp"></small><button id="netLeave" type="button">Выйти из матча</button></div><div id="banner"></div><div id="pauseOv" class="pauseOv" hidden><div>Пауза<small>Коснитесь, чтобы продолжить</small></div></div>
+ <div id="skills"></div><button id="dodge" type="button" hidden title="Уворот на 5 метров (пробел), без защиты от урона">Уворот</button><button id="holdPosition" type="button" hidden>Стоять</button><div id="tip"></div><div id="itemCard" hidden></div><div id="boonOv" hidden></div><div class="ov" id="storyOv" hidden><div class="stCard"><div id="stWho"></div><p id="stText"></p><div class="stBar"><span id="stDots"></span><button id="stSkip" type="button">Пропустить</button><button id="stNext" type="button" class="go">Дальше</button></div></div></div>
