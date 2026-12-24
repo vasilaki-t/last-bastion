@@ -1316,12 +1316,17 @@ function renderClassicLobby(ps:NetPeer[],host:string){
  $('coopClassicHost').hidden=!own;T('coopClassicSummary',plan?F('Оборона · ','Defense · ')+t(content.difficulty[plan.difficulty]?.name??'')+' · '+(plan.endless?F('Бесконечный режим','Endless'):plan.waves+F(' волн',' waves'))+(plan.adaptive?F(' · подстройка',' · adaptive'):''):F('Ведущий выбирает условия боя.','Host sets the battle conditions.'));
  if(own){const d=$('coopClassicDiff') as HTMLSelectElement;if(!d.options.length)d.innerHTML=diffOptions;const current=classicLobbyPlan(),w=$('coopClassicWaves') as HTMLSelectElement;if(d.value!==current.difficulty)d.value=current.difficulty;if(w.value!==String(current.waves))w.value=String(current.waves);($('coopClassicEndless') as HTMLInputElement).checked=classicLobbyPlan().endless;($('coopClassicAdaptive') as HTMLInputElement).checked=classicLobbyPlan().adaptive;for(const id of ['coopClassicDiff','coopClassicWaves','coopClassicEndless','coopClassicAdaptive'])($(id) as HTMLInputElement).disabled=lock;}
 }
-type LobbyLaunchBlock='offline'|'reconnecting'|'joining';
+type LobbyLaunchBlock='offline'|'reconnecting'|'joining'|'busy';
 function lobbyLaunchBlock(t:Transport):LobbyLaunchBlock|undefined{
  if(!t.connected())return 'offline';
  if(t.kind!=='relay')return;
  if((t.connectionInfo?.().waiting?.length??0)>0)return 'reconnecting';
  if(t.peers().some(p=>!p.state.lobby))return 'joining';
+}
+/** A fresh match cannot reuse readiness from a participant's previous match.
+ * A net frame is still advertised until that participant returns to the menu. */
+function freshLobbyLaunchBlock(t:Transport):LobbyLaunchBlock|undefined{
+ return lobbyLaunchBlock(t)??(t.peers().some(p=>p.state.net)?'busy':undefined);
 }
 function lobbyLaunchMessage(t:Transport,block:LobbyLaunchBlock):string{
  const info=t.connectionInfo?.();
@@ -1336,11 +1341,12 @@ function lobbyLaunchMessage(t:Transport,block:LobbyLaunchBlock):string{
    const seconds=Math.max(0,...waiting.map(w=>Number.isFinite(w.seconds)?Math.ceil(w.seconds):0));
    return F('Ожидаем игроков: ','Waiting for players: ')+waiting.length+' · '+seconds+F(' с. Старт приостановлен.','s. Start paused.');
  }
+ if(block==='busy')return F('Союзники ещё в предыдущем матче. Дождитесь их возвращения в лобби.','Allies are still in the previous match. Wait until they return to the lobby.');
  return F('Игрок подключается — ждём готовности.','A player is joining — waiting for readiness.');
 }
 function renderLobby() {
   if (!transport) return;
-  const ps = lobbyPeers().sort(byLead), host = hostId();const launchBlock=lobbyLaunchBlock(transport);renderClassicLobby(ps,host);
+  const ps = lobbyPeers().sort(byLead), host = hostId();const launchBlock=freshLobbyLaunchBlock(transport);renderClassicLobby(ps,host);
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
     return `<div>Игрок ${i + 1}${p.me ? ' <b>(вы)</b>' : ''}${p.id === host ? ' · ведущий' : ''} — ${h ? escapeHtml(h.name) + ' · ' + (ROLE[l.hero!]?.[0] ?? '')+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">✓ готов</span>' : '<span>не готов</span>'}</div>`; }).join('') || '<div>Пока никого — подождите друга</div>';
   const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
@@ -1401,6 +1407,8 @@ function beginCoop(st: Start) {
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
   game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true,campaignDifficultyRevision:st.campaignDifficultyRevision===true, expedition:realm }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
+  // Readiness is a one-match consent and must be confirmed anew after returning.
+  lobbyReady=false;lobbyAccepted='';autoAt=0;lobbyPublish();
   r3d?.setPlayer(me);
   $('coopOv').hidden = true; $('start').hidden = true; $('end').hidden = true; buildSkills(); setPaused(false);
   if(!realm)storyOnStart(st.chapter ?? 1, st.heroes[me] ?? st.heroes[0], !!st.endless); else tut.step=-1;
@@ -1526,7 +1534,7 @@ $('coopReady').onclick = () => {const plan=hostGroupPlan(),size=lobbyPeers().len
 $('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
 $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
-  if (!transport || transport.me !== hostId() || game || lobbyLaunchBlock(transport)) return;
+  if (!transport || transport.me !== hostId() || game || freshLobbyLaunchBlock(transport)) return;
   const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan,ps.length);
   if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
   const classic=readClassicLobbyPlan((ps.find(p=>p.id===hostId())?.state.lobby as {classic?:unknown}|undefined)?.classic)??classicLobbyPlan();

@@ -54,16 +54,16 @@ def drop(pg, ctx):
     ctx.set_offline(True)
 
 
-def start_lobby(browser, url):
+def start_lobby(browser, url, cached_guest=None):
     sizes = [(1280, 800), (320, 568), (844, 390)]
     contexts = [browser.new_context(viewport={"width": w, "height": h}, locale=("ru-RU" if i == 0 else "en-US")) for i, (w, h) in enumerate(sizes)]
     pages = [ctx.new_page() for ctx in contexts]
     errors = []
-    for pg in pages:
+    for index,pg in enumerate(pages):
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.add_init_script(INIT)
         pg.set_default_timeout(20000)
-        pg.goto((ROOT / "docs/index.html").as_uri())
+        pg.goto((Path(cached_guest).resolve() if cached_guest and index==2 else ROOT / "docs/index.html").as_uri())
         pg.locator("#coopBtn").click()
         pg.locator("#relayOptions summary").click()
         pg.locator("#relayUrl").fill(url)
@@ -248,6 +248,42 @@ def solo_record_case(browser):
     ctx.close()
 
 
+def fresh_lobby_result_case(browser,cached_guest=None):
+    contexts,pages,errors=start_lobby(browser,relay_url(20),cached_guest)
+    host,guest,third=pages
+    assert_started(pages,3)
+    # A deterministic result event fixture; no claim of a played full battle.
+    tick=max(pg.evaluate("()=>__g().tick") for pg in pages)+35
+    for pg in pages:
+        pg.evaluate('''tick=>{const g=__g(),step=g.step.bind(g);g.step=()=>{if(g.tick>=tick){g.state='won';g.events.push({t:'gameOver',won:true,wave:g.lastWave});return;}step();};}''',tick)
+        if pg.locator("#storyOv").is_visible():pg.locator("#stSkip").click()
+    for pg in pages:
+        pg.wait_for_function("()=>__g().state==='won'&&!document.querySelector('#end').hidden",timeout=40000)
+    old=host.evaluate("()=>__net().start.gid")
+    host.locator("#again").click();host.locator("#coopBtn").click();host.locator("#coopReady").click()
+    host.wait_for_function("()=>document.querySelector('#coopStart').disabled&&document.querySelector('#coopMsg').textContent.includes('предыдущем матче')")
+    host.evaluate("()=>document.querySelector('#coopStart').onclick()")
+    assert host.evaluate("()=>!__g()&&!__net()")
+    # One guest returns and explicitly consents; third stays on result.
+    guest.locator("#again").focus();guest.locator("#again").press("Enter");guest.locator("#coopBtn").click();guest.locator("#coopReady").click()
+    host.wait_for_timeout(3600)
+    assert host.locator("#coopStart").is_disabled()
+    assert host.evaluate("()=>!__g()&&!__net()")
+    assert third.evaluate("()=>__net().start.gid")==old
+    third.locator("#again").focus();third.locator("#again").press("Enter");third.locator("#coopBtn").click()
+    host.wait_for_function("()=>document.querySelector('#coopStart').disabled&&!document.querySelector('#coopMsg').textContent.includes('предыдущем матче')")
+    assert host.evaluate("()=>!__g()")
+    third.locator("#coopReady").click()
+    for pg in pages:
+        pg.wait_for_function("old=>__g()?.playerCount===3&&__net().start.gid!==old",arg=old,timeout=20000)
+        assert not pg.evaluate("()=>__net().desync")
+    ids=[pg.evaluate("()=>__net().start.gid") for pg in pages]
+    assert len(set(ids))==1 and ids[0]!=old
+    assert not errors,errors
+    print("fresh match: every prior member returned/re-ready; identical new gid, no stale consent"+(" (cached old guest)" if cached_guest else ""),flush=True)
+    for ctx in contexts:ctx.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(
         executable_path=os.environ.get("CHROMIUM", "/tmp/chromium"),
@@ -258,6 +294,8 @@ with sync_playwright() as p:
             resume_case(browser)
             expiry_case(browser)
         chapter_result_case(browser)
+        fresh_lobby_result_case(browser)
+        if os.environ.get('COOP_CACHED_HTML'):fresh_lobby_result_case(browser,os.environ['COOP_CACHED_HTML'])
         solo_record_case(browser)
     finally:
         browser.close()
