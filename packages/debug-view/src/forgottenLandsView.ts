@@ -1,3 +1,4 @@
+import {GreenWaterClock,paintGreenWaterSurface} from './forgottenGreenWaterMotion';
 import {paintGreenShoreline} from './forgottenGreenShoreline';
 import {flReadExpeditionPassport} from '../../core/src/forgottenExpeditionPassport';
 import {renderExpeditionPassport} from './forgottenExpeditionPassportView';
@@ -100,6 +101,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  const sprite=(c:CanvasRenderingContext2D,name:ForgottenSprite,x:number,y:number,z:number,scale=1.5)=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const w=z*scale,h=w*img.naturalHeight/img.naturalWidth;c.drawImage(img,x-w/2,y-h+z*.25,w,h);return true;};
  const heroMotion=new ForgottenStepMotion(),mobMotion=new ForgottenMobMotion(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let lastMotionPaint=-Infinity,motionDeaths=-1,motionDodge=-1,motionReturn=-1;
+ const waterClock=new GreenWaterClock();
  const combatFx=new ForgottenCombatFx(),hitMotion:HitMotion={rise:0,drift:0,alpha:0,impact:0};
  let lastFxPaint=-Infinity,fxPainted=false;
  const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>('#'+id)!;
@@ -325,6 +327,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   {const tex=terrainTexture();c.imageSmoothingEnabled=true;c.drawImage(tex,-camX*z+dX,-camY*zh+dY,FL_WIDTH*z,FL_HEIGHT*zh);}
   if(full)for(let y=Math.max(0,Math.floor(camY));y<Math.min(FL_HEIGHT,Math.ceil(camY+rows));y++)for(let x=Math.max(0,Math.floor(camX));x<Math.min(FL_WIDTH,Math.ceil(camX+cols));x++){const px=(x-camX)*z+dX,py=(y-camY)*zh+dY;const t=flTerrain({x,y});if(full&&t==='bridge'){c.save();c.translate(px,py);drawTile(c,x,y,0,0,z);c.restore();}if(t!=='rock'&&t!=='water'&&t!=='cliff'&&!flWalkable({x,y},s)){if(full){c.fillStyle='#191a1ab0';c.fillRect(px,py,z,zh);c.strokeStyle='#a7906455';c.beginPath();c.moveTo(px,py);c.lineTo(px+z,py+zh);c.stroke();}}}
   }
+  if(!full){const reduced=reduceMotion.matches,phase=waterClock.sample(lastMotionPaint,paused||!!panel||document.hidden||reduced);paintGreenWaterSurface(c,{x:camX,y:camY,scale:z,scaleY:zh,w,h},phase,reduced);}
   // Trees, stones, bridges and settlements are world sprites anchored to walkable geometry.
   if(!full){
    const falls=point({x:16,y:4});sceneSprite('waterfall',falls.x,falls.y+zh*.4,z,3.4);if(falls.x>-z&&falls.x<w+z&&falls.y>-z&&falls.y<h+z){c.save();c.beginPath();c.rect(falls.x-z*1.45,falls.y-zh*.5,z*2.9,zh);c.clip();const g=c.createLinearGradient(0,falls.y-zh*.5,0,falls.y+zh*.5);g.addColorStop(0,'#b8e9e866');g.addColorStop(.6,'#70c8e966');g.addColorStop(1,'#e0fbefaa');c.fillStyle=g;c.fillRect(falls.x-z*1.45,falls.y-zh*.5,z*2.9,zh);c.strokeStyle='#dcfff0a0';c.lineWidth=z*.045;for(let i=0;i<7;i++){const xx=falls.x-z*1.3+i*z*.42;c.beginPath();c.moveTo(xx,falls.y-zh*.5);c.bezierCurveTo(xx-z*.15,falls.y-zh*.1,xx+z*.06,falls.y+zh*.15,xx,falls.y+zh*.45);c.stroke();}c.restore();}
@@ -450,7 +453,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    lastMotionPaint=now;syncHeroMotion(state,now,false,true);renderWorld(ctx,canvas.width,canvas.height,state);paintCombatFx(now);
   }else if(!reduceMotion.matches&&(combatFx.hits.length||fxPainted)&&now-lastFxPaint>=1000/30)paintCombatFx(now);
   loop=requestAnimationFrame(frame);}
- function openPanel(kind:Panel){if(!!panel!==!!kind)frameClock.reset(performance.now(),paused||!!kind);if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;updatePanelAccessibility();if(!kind)return;uiKey='';renderPanel();}
+ function openPanel(kind:Panel){if(!!panel!==!!kind)frameClock.reset(performance.now(),paused||!!kind);if(kind)waterClock.sample(performance.now(),true);if(kind)clearMovement();panel=kind;panelEl.hidden=!kind;updatePanelAccessibility();if(!kind)return;uiKey='';renderPanel();}
  function renderPanel(){
   if(!state||!panel)return;const s=state,section=panel;
   const titles={contracts:F('Доска контрактов','Contract board'),journal:F('Журнал заданий','Quest journal'),gear:F('Оружие и лавки','Weapons and shops'),stats:F('Характеристики героя','Hero stats'),base:F('Оборона Бастиона','Bastion defense'),map:F('Карта Зелёных земель','Map of Green Lands'),regions:F('Регионы мира','World regions'),passport:F('Паспорт экспедиции','Expedition passport')};el('flPanelTitle').textContent=titles[section];
@@ -500,7 +503,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  window.addEventListener('lb-language-change',()=>{refreshStaticLabels();if(active){render();if(panel){uiKey='';renderPanel();}}});
  body.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(b&&!b.disabled)handleAction(b.dataset.act!);});
  body.addEventListener('change',e=>{const se=e.target as HTMLSelectElement;if(se.dataset.slot!==undefined&&state){flEquip(state,Number(se.dataset.slot),se.value?se.value as FlWeaponId:null);save();renderPanel();}});
- click('flPanelClose',()=>openPanel(''));click('flPause',()=>{paused=!paused;frameClock.reset(performance.now(),paused||!!panel);if(paused)clearMovement();updatePauseLabel();});click('flGuide',()=>{if(!state)return;const goal=questTarget(state);if(goal)setIntent(goal);else if(state.completed&&!trackContract&&!trackWatch)openPanel('regions');});click('flInteract',()=>{const id=el('flInteract').dataset.object as FlObjectId;if(id)interaction(byId(id));});
+ click('flPanelClose',()=>openPanel(''));click('flPause',()=>{paused=!paused;frameClock.reset(performance.now(),paused||!!panel);waterClock.sample(performance.now(),true);if(paused)clearMovement();updatePauseLabel();});click('flGuide',()=>{if(!state)return;const goal=questTarget(state);if(goal)setIntent(goal);else if(state.completed&&!trackContract&&!trackWatch)openPanel('regions');});click('flInteract',()=>{const id=el('flInteract').dataset.object as FlObjectId;if(id)interaction(byId(id));});
  click('flPotion',()=>{if(state&&flPotion(state))save();});click('flAbility',()=>{if(state&&flAbility(state,currentCycle()))save();});click('flReturn',()=>{if(state&&flTeleport(state)){intent=null;save();}});
  mini.onclick=()=>openPanel('map');
  function captureAt(cx:number,cy:number):Intent|null{
@@ -552,7 +555,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  function showMenu(){setAudioRegionQuiet(false);home.inert=false;home.hidden=false;releaseLock?.();releaseLock=null;button.focus();}
  function close(){if(!active)return;if(!save()){paused=true;clearMovement();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stopGreen();showMenu();}
  click('flBack',close);
- function startGreen(loaded:FlState){state=loaded;shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);mobMotion.clear();motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;frameClock.reset(performance.now());home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);}
+ function startGreen(loaded:FlState){waterClock.reset();state=loaded;shownLandmarks=state.landmarks.length;trackWatch=false;trackContract=false;heroMotion.reset(state.hero);mobMotion.clear();motionDeaths=state.deaths;motionDodge=state.dodgeCd;motionReturn=state.returnCd;clearMovement();holding=false;holdTarget=null;cameraZoom=1;lastDir={x:1,y:0};combatFx.clear();paintCombatFx(performance.now());manualNext=0;intent=null;panel='';paused=false;active=true;frameClock.reset(performance.now());home.inert=true;root.hidden=false;refreshStaticLabels();openPanel('');canvas.focus();render();loop=requestAnimationFrame(frame);}
 
  function launch(){setAudioRegionQuiet(true);worldSession=null;pet=null;legacyLease=null;lastSaved=null;saveBlocked=saveConflict=storageError=false;const opened=flOpenRebirthStorage(localStorage,...worldAdapters);
   if(opened.ok&&(opened.session.source==='v2-primary'||opened.session.source==='v2-backup')){worldSession=opened.session;const w=flRebirthActive(worldSession.world);pet=w.hero.pet;home.inert=true;if(w.activeRegion==='chaos'&&w.regions.chaos){chaos.start(structuredClone(w.regions.chaos),structuredClone(w.hero));return;}if(w.activeRegion==='fire'&&w.regions.fire){fire.start(structuredClone(w.regions.fire),structuredClone(w.hero));return;}if(w.activeRegion==='winter'&&w.regions.winter){frost.start(structuredClone(w.regions.winter),structuredClone(w.hero));return;}if(w.activeRegion==='marsh'&&w.regions.marsh){marsh.start(structuredClone(w.regions.marsh),structuredClone(w.hero));return;}if(w.activeRegion==='crystal'&&w.regions.crystal){cm.start(structuredClone(w.regions.crystal),structuredClone(w.hero));return;}if(w.activeRegion==='deadforest'&&w.regions.deadforest){df.start(JSON.parse(JSON.stringify(w.regions.deadforest)),JSON.parse(JSON.stringify(w.hero)));return;}const restored=flRestoreChaosWorldGreen(w,adapter,cmAdapter,marshAdapter,winterAdapter,fireAdapter,chaosAdapter);if(restored){startGreen(restored);return;}}
@@ -572,7 +575,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
    });
   }else{clearPendingWriter();try{launch();}catch{showMenu();}}
  };
- window.addEventListener('pagehide',()=>{if(launching){cancelPendingLock?.();clearPendingWriter();}if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;frameClock.reset(performance.now(),true);}});
+ window.addEventListener('pagehide',()=>{if(launching){cancelPendingLock?.();clearPendingWriter();}if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;frameClock.reset(performance.now(),true);waterClock.sample(performance.now(),true);}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
  (globalThis as unknown as {__df:()=>unknown}).__df=()=>df.snapshot();
  (globalThis as unknown as {__cm:()=>unknown}).__cm=()=>cm.snapshot();
