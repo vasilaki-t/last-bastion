@@ -99,7 +99,7 @@ import {parseBuildCode,encodeBuildCode,buildCodeBudget,applyBuildCode} from './b
 import { getRecord, submitRecord, syncRecords, reloadLocalRecords } from './records';
 import { chapterEntry, chapterMatches, nextChapterCheckpoint, checkpointMeta, readChapterCheckpoint, writeChapterCheckpoint, clearChapterCheckpoint, type ChapterCheckpoint } from './campaignCheckpoint';
 import { HISTORY_KEY, readHistory, appendRun, localRanking, balanceRankId, expeditionBalanceRankId, rankDifficultyName, classicCoopMode, runReviewForHistory, skillUsageForHistory, runGearForHistory, type RunEntry, type Mode } from './history';
-import {readClassicLobbyPlan} from './classicLobby';
+import {readClassicLobbyPlan,classicAuraEligible,classicCoopRule,classicStartRuleValid,CLASSIC_COOP_AURA_RULE} from './classicLobby';
 import {relayTransport,readRelayUrl,listRelayRooms,type ListedRelayRoom} from './relayTransport';
 import { DELAY, Lockstep, claudeTransport, localTransport, p2pTransport, roomWhy, type NetPeer, type Start, type Transport } from './net';
 import {FRIEND_CHALLENGE_KEY,parseChallenge,challengeCode,challengeRun,challengeSpecFromRun,parseChallengeResult,challengeResultCode,readChallengeRecords,recordChallenge,compareChallenge,LEAGUE_TRIALS,leagueTrial,leagueMedal,leagueProgress,leagueSpotlight,type FriendChallenge,type ChallengeScore} from './friendChallenge';
@@ -324,6 +324,7 @@ const diffOptions=DIFFICULTY_IDS.map(id=>`<option value="${id}"${id==='normal'?'
 $('journalDiff').innerHTML=DIFFICULTY_IDS.filter(id=>id!=='easy').map(id=>`<option value="${balanceRankId(id,false,true,true,true,true)}"${id==='normal'?' selected':''}>${rankDifficultyName(balanceRankId(id,false,true,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true,true)}">${rankDifficultyName(balanceRankId(id,false,true,true,true))}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="${balanceRankId(id,false,true,true)}">${rankDifficultyName(balanceRankId(id,false,true,true))}</option>`).join('')
+   +DIFFICULTY_IDS.map(id=>`<option value="coop37-${id}">${rankDifficultyName('coop37-'+id)}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="exp30-${id}">${rankDifficultyName('exp30-'+id)}</option>`).join('')
    +DIFFICULTY_IDS.map(id=>`<option value="exp31-${id}">${rankDifficultyName('exp31-'+id)}</option>`).join('')
     +(['hard','hell'] as const).map(id=>`<option value="exp33-${id}">${rankDifficultyName('exp33-'+id)}</option>`).join('')
@@ -399,8 +400,8 @@ function renderJournal(){
   extra.textContent=F('Затопленная крепость','Sunken Keep');extra.hidden=extra.disabled=!expMode;crystal.textContent=F('Хрустальный перевал','Crystal Pass');crystal.hidden=crystal.disabled=!expMode;
   if(['6','7'].includes(mapSelect.value)&&!expMode)mapSelect.value='1';
 
-  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value),groupOnly=/^exp(?:8|9|10|13)-/.test(o.value);o.hidden=o.disabled=/^v[56]-/.test(o.value)&&mode!=='solo'||expedition&&!expMode||groupOnly&&!groupMode||/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value)&&groupMode||o.value==='exp15-hell'&&!['1','4'].includes(mapSelect.value)||o.value.startsWith('exp29-')&&mapSelect.value!=='7';}
-  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(v[23456]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode,true,!groupMode,!groupMode&&['1','4'].includes(mapSelect.value),false,false,!groupMode&&id!=='hell',!groupMode&&id==='hell',false,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop',mode==='solo',mode==='solo');}
+  for(const o of Array.from(diffSelect.options)){const expedition=/^exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value),groupOnly=/^exp(?:8|9|10|13)-/.test(o.value);o.hidden=o.disabled=/^coop37-/.test(o.value)&&mode!=='coop'||/^v[56]-/.test(o.value)&&mode!=='solo'||expedition&&!expMode||groupOnly&&!groupMode||/^exp(?:11|12|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-/.test(o.value)&&groupMode||o.value==='exp15-hell'&&!['1','4'].includes(mapSelect.value)||o.value.startsWith('exp29-')&&mapSelect.value!=='7';}
+  if(diffSelect.selectedOptions[0]?.disabled){const id=diffSelect.value.replace(/^(coop37-|v[23456]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diffSelect.value=expMode?expeditionBalanceRankId(id,true,true,true,true,true,groupMode,groupMode,groupMode,!groupMode,true,!groupMode,!groupMode&&['1','4'].includes(mapSelect.value),false,false,!groupMode&&id!=='hell',!groupMode&&id==='hell',false,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode,!groupMode&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop',mode==='solo',mode==='solo');}
   const diff=diffSelect.value,classicGroup=classicCoopMode(mode),teamRank=classicGroup||groupMode&&/^exp(?:10|13)-/.test(diff);
   $('journalTeamLabel').firstChild!.textContent=F('Отряд ','Party ');
   const team=$('journalTeam') as HTMLSelectElement;
@@ -439,7 +440,7 @@ $('journalBest').onclick=()=>{rankMode=true;renderJournal();};
 for(const id of ['journalMode','journalDiff','journalMap','journalTeam'])$(id).addEventListener('change',()=>{
   if(id==='journalMode'){
     const mode=selectValue('journalMode'),diff=$('journalDiff') as HTMLSelectElement;
-    if(/^(v[23456]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/.test(diff.value)){const id=diff.value.replace(/^(v[23456]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition',true,mode==='expedition',mode==='expedition'&&['1','4'].includes(selectValue('journalMap')),false,false,mode==='expedition'&&id!=='hell',mode==='expedition'&&id==='hell',false,mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition'&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop',mode==='solo',mode==='solo');}
+    if(/^(coop37-|v[23456]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/.test(diff.value)){const id=diff.value.replace(/^(coop37-|v[23456]-|exp(?:[2-9]|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)-)/,'');diff.value=mode==='expedition'||mode==='expedition-coop'?expeditionBalanceRankId(id,true,true,true,true,true,mode==='expedition-coop',mode==='expedition-coop',mode==='expedition-coop',mode==='expedition',true,mode==='expedition',mode==='expedition'&&['1','4'].includes(selectValue('journalMap')),false,false,mode==='expedition'&&id!=='hell',mode==='expedition'&&id==='hell',false,mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition',mode==='expedition'&&id==='hard'):balanceRankId(id,false,mode==='solo'||mode==='coop',mode==='solo'||mode==='coop',mode==='solo',mode==='solo');}
   }renderJournal();
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('journal').hidden){e.preventDefault();e.stopImmediatePropagation();journalClose();}},{capture:true});
@@ -1123,7 +1124,7 @@ function handle(ev: GameEvent[]) {
       }
       persist(true); // keep the entry checkpoint even when the finished command log is cleared
       const cls = g.heroClassOf(g.cur) || 'warrior', mins = Math.round((performance.now() - run.start) / 60000);
-      const diffId = g.difficultyId, rankDiff=g.expedition?.archerKit===1?'exp33-'+diffId:g.expedition?.assassinKit===1?'exp32-'+diffId:g.expedition?.frostKit===1?'exp31-'+diffId:g.expedition?.leraKit===1?'exp30-'+diffId:g.expedition?.crystalWardens===1?'exp29-'+diffId:g.expedition?.alchemistCurve===1?'exp28-'+diffId:g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,(g.expedition.heroBalance===2||g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===4||g.expedition.heroBalance===5),g.expedition.heroBalance===5):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision,g.campaignSoloV5,g.campaignSoloV6);
+      const diffId = g.difficultyId, rankDiff=g.classicCoopAura37?'coop37-'+diffId:g.expedition?.archerKit===1?'exp33-'+diffId:g.expedition?.assassinKit===1?'exp32-'+diffId:g.expedition?.frostKit===1?'exp31-'+diffId:g.expedition?.leraKit===1?'exp30-'+diffId:g.expedition?.crystalWardens===1?'exp29-'+diffId:g.expedition?.alchemistCurve===1?'exp28-'+diffId:g.expedition?.balance===2?expeditionBalanceRankId(diffId,g.expedition.curve===1,g.expedition.support===1,g.expedition.roles===1,g.expedition.gear===1,g.expedition.aim===1,g.partyRescue,g.partyBond,g.groupCurve,!!g.expedition.soloBalance,g.scrollBelt,g.expedition.soloBalance===2,g.regionalHell,g.expedition.frontierOrders===1,g.expedition.fieldWorks===1,g.regionalBalance,g.hellBalance,g.expedition.bossHunt===1,g.expedition.heroBalance!==undefined,g.manaBelt,g.manaBeltLimited,(g.expedition.heroBalance===2||g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===3||g.expedition.heroBalance===4||g.expedition.heroBalance===5),(g.expedition.heroBalance===4||g.expedition.heroBalance===5),g.expedition.heroBalance===5):balanceRankId(diffId,g.legacyBalance,g.campaignHeroTuning,g.campaignDifficultyRevision,g.campaignSoloV5,g.campaignSoloV6);
       const historyMode:Mode=g.expedition?(net?'expedition-coop':'expedition'):net?(g.endless?'coop-endless':'coop'):(g.endless?'endless':'solo');
       const completedContract=g.expeditionContract();
       saveJournal({id:historyMode+'-'+cls+'-'+(g.expedition?.id??g.seed)+'-'+g.chapter.id+'-'+(net?.start.gid??'solo'),hero:cls,mode:historyMode,chapter:g.expedition?routeInfo(g.expedition.route).chapter:g.chapter.id,difficulty:rankDiff,wave:e.wave,level:g.hero.level,kills:g.kills,won:e.won,at:Date.now(),seconds:Math.floor(g.tick*g.dt),review:runReviewForHistory(g.battleReview(),e.wave),skillUsage:skillUsageForHistory(g.skillUsage(me)),gear:runGearForHistory(g),...(g.partyBond?{protected:g.partyProtected(me)}:{}),...((g.groupCurve||net&&!g.expedition)?{partySize:g.playerCount as 2|3|4}:{}),...(completedContract?{contract:{id:completedContract.id,tier:completedContract.tier,completed:completedContract.completed}}:{})});
@@ -1282,7 +1283,8 @@ function pumpGroundGuide(){
 /** Events that concern one player only (tips, sounds, numbers): in co-op show only mine. */
 const PERSONAL = new Set(['levelUp', 'castFailed', 'learned', 'talentPicked', 'bought', 'buyFailed', 'sold', 'used', 'upgraded', 'reforged', 'gold', 'heroDied', 'heroRespawned', 'returnStarted', 'returnCancelled', 'returnArrived', 'autoRepaired','autoBuilt']);
 const mineOnly = (ev: GameEvent[]) => net||game===companionMatch ? ev.filter(e => e.p === undefined || e.p === me || !PERSONAL.has(e.t)) : ev;
-const COOP_RULES = 36;
+let lobbyAura37=false;
+const coopRules=()=>classicCoopRule(lobbyAura37,lobbyExpedition);
 let lobbyExpedition=false, lobbyExpeditionDiff='normal';
 let lobbyExpeditionRoute:ExpeditionRouteId='meadow', lobbyExpeditionContract:ContractId|undefined, lobbyAccepted='';
 type GroupPlan={route:ExpeditionRouteId;contract?:ContractId;difficulty:string};
@@ -1318,6 +1320,7 @@ function groupDefenseLabel(id:string){
 function classicLobbyPlan(){return readClassicLobbyPlan({difficulty:selectValue('diff'),waves:wavesOn(),endless:($('endless') as HTMLInputElement).checked,adaptive:adaptOn()})??{difficulty:'normal' as const,waves:50 as const,endless:false,adaptive:false};}
 function renderClassicLobby(ps:NetPeer[],host:string){
  const box=$('coopClassicSettings');box.hidden=lobbyExpedition;if(box.hidden)return;const own=transport?.me===host,lock=ps.some(p=>!!(p.state.lobby as {ready?:boolean})?.ready),remote=ps.find(p=>p.id===host)?.state.lobby as {classic?:ReturnType<typeof classicLobbyPlan>}|undefined,plan=own?classicLobbyPlan():readClassicLobbyPlan(remote?.classic);
+ const aura=$('coopAura37') as HTMLInputElement;aura.checked=lobbyAura37;aura.disabled=!classicAuraEligible(plan)&&!lobbyAura37;T('coopAura37Label',F('Общая аура брони: новые правила 37 (50 волн, без подстройки). Все игроки должны выбрать одинаково.','Shared armor aura: rules 37 (50 fixed waves). All players must agree.'));
  $('coopClassicHost').hidden=!own;T('coopClassicSummary',plan?F('Оборона · ','Defense · ')+t(content.difficulty[plan.difficulty]?.name??'')+' · '+(plan.endless?F('Бесконечный режим','Endless'):plan.waves+F(' волн',' waves'))+(plan.adaptive?F(' · подстройка',' · adaptive'):''):F('Ведущий выбирает условия боя.','Host sets the battle conditions.'));
  if(own){const d=$('coopClassicDiff') as HTMLSelectElement;if(!d.options.length)d.innerHTML=diffOptions;const current=classicLobbyPlan(),w=$('coopClassicWaves') as HTMLSelectElement;if(d.value!==current.difficulty)d.value=current.difficulty;if(w.value!==String(current.waves))w.value=String(current.waves);($('coopClassicEndless') as HTMLInputElement).checked=classicLobbyPlan().endless;($('coopClassicAdaptive') as HTMLInputElement).checked=classicLobbyPlan().adaptive;for(const id of ['coopClassicDiff','coopClassicWaves','coopClassicEndless','coopClassicAdaptive'])($(id) as HTMLInputElement).disabled=lock;}
 }
@@ -1354,7 +1357,7 @@ function renderLobby() {
   const ps = lobbyPeers().sort(byLead), host = hostId();const launchBlock=freshLobbyLaunchBlock(transport);renderClassicLobby(ps,host);
   $('coopList').innerHTML = ps.map((p, i) => { const l = p.state.lobby as { hero?: string; ready?: boolean }; const h = content.heroes[l.hero ?? ''];
     return `<div>${F('Игрок ','Player ')}${i + 1}${p.me ? ' <b>'+F('(вы)','(you)')+'</b>' : ''}${p.id === host ? F(' · ведущий',' · host') : ''} — ${h ? escapeHtml(t(h.name)) + ' · ' + escapeHtml(t(ROLE[l.hero!]?.[0] ?? ''))+(lobbyExpedition&&groupDefenseLabel(l.hero!)?' · <b class="party-role">'+groupDefenseLabel(l.hero!)+'</b>':'') : '?'} ${l.ready ? '<span class="rdy">'+F('✓ готов','✓ ready')+'</span>' : '<span>'+F('не готов','not ready')+'</span>'}</div>`; }).join('') || '<div>'+F('Пока никого — подождите друга','Waiting for a friend')+'</div>';
-  const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== COOP_RULES);
+  const mixed = ps.some(p => (p.state.lobby as { rules?: number }).rules !== coopRules());
   const wrongMode=ps.some(p=>!!(p.state.lobby as {expedition?:boolean}).expedition!==lobbyExpedition);
   const activeStart=ps.find(p=>p.id===host)?.state.start as Start | undefined;
   const blockedByGame=!!activeStart && (!Array.isArray(activeStart.players)||!activeStart.players.includes(transport.me));
@@ -1367,11 +1370,12 @@ function renderLobby() {
     if(plan)mission.textContent+=F(' · Павшего союзника можно поднять за 3 с. Защитные умения делятся щитом с ближайшим раненым товарищем в 6 м.',' · Revive a fallen ally in 3s. Shield skills protect a nearby wounded ally within 6m.');
     if(plan&&!canAcceptPlan(plan))mission.textContent+=F(' · Сначала откройте испытание чемпиона этим героем.',' · Unlock Champion Trial for this hero first.');
   }
-  const allReady = !launchBlock && !blockedByGame && !mixed && !wrongMode && ps.length > 1 && (!lobbyExpedition||!!key) && ps.every(p => {const l=p.state.lobby as {ready?:boolean;accepted?:string};return l.ready&&(!lobbyExpedition||l.accepted===key);});
+  const auraPlanOK=coopRules()!==CLASSIC_COOP_AURA_RULE||classicAuraEligible(iAmHost?classicLobbyPlan():readClassicLobbyPlan((ps.find(p=>p.id===host)?.state.lobby as {classic?:unknown}|undefined)?.classic));
+  const allReady = auraPlanOK && !launchBlock && !blockedByGame && !mixed && !wrongMode && ps.length > 1 && (!lobbyExpedition||!!key) && ps.every(p => {const l=p.state.lobby as {ready?:boolean;accepted?:string};return l.ready&&(!lobbyExpedition||l.accepted===key);});
 
   $('coopStart').hidden = !iAmHost; ($('coopStart') as HTMLButtonElement).disabled = !allReady || ps.length > 4;
   $('coopReady').textContent = lobbyReady ? F('Не готов','Not ready') : F('Готов','Ready');
-  ($('coopReady') as HTMLButtonElement).disabled=launchBlock==='offline' || blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
+  ($('coopReady') as HTMLButtonElement).disabled=!auraPlanOK || launchBlock==='offline' || blockedByGame || ps.length>4 || (lobbyExpedition&&(ps.length<2||!canAcceptPlan(plan)));
   $('roomLeave').hidden = false;
   // Auto-start: with 2-4 players all ready, the host starts after a 3 s countdown that everyone sees.
   const canAuto = allReady && ps.length >= 2 && ps.length <= 4;
@@ -1382,7 +1386,7 @@ function renderLobby() {
   else if (!autoAt||autoRoster!==roster){autoRoster=roster;autoAt=performance.now()+3000;}
   const left = autoAt ? Math.max(0, Math.ceil((autoAt - performance.now()) / 1000)) : 0;
   const conn = transport.connected() ? F('связь есть','connected') : F('нет связи — подождите','disconnected — please wait');
-  let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? F('Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.','Match already in progress. Ask the host to start a new game to join.') : mixed ? F('Разные версии игры. Перед новым матчем обновите страницы у всех. Во время матча не обновляйте.','Different game versions. Refresh all pages before a new match; never reload during a match.') : wrongMode ? F('Это комната другого режима. Откройте полную ссылку ведущего.','This room uses another mode. Open the full invite link from the host.') : ps.length > 4 ? F('Не больше 4 игроков.','Maximum 4 players.')
+  let lobbyMessage = launchBlock ? lobbyLaunchMessage(transport,launchBlock) : blockedByGame ? F('Матч уже идёт. Попросите ведущего начать новую игру, чтобы присоединиться.','Match already in progress. Ask the host to start a new game to join.') : mixed ? F('Разные правила комнаты. Выберите одинаковые правила 36 или 37. Во время матча не обновляйте страницу.','Different room rules. Agree on rules 36 or 37. Never reload during a match.') : wrongMode ? F('Это комната другого режима. Откройте полную ссылку ведущего.','This room uses another mode. Open the full invite link from the host.') : ps.length > 4 ? F('Не больше 4 игроков.','Maximum 4 players.')
     : canAuto ? F(`Все готовы — старт через ${left}…`,`Everyone ready — starting in ${left}…`)
     : ps.length <= 1 ? ((transport.kind === 'p2p'||transport.kind==='relay') ? F(`Вы пока один (${conn}). Скажите другу код комнаты или пришлите ссылку.`,`You're alone (${conn}). Share the room code or invite link with a friend.`) : F(`Вы пока один (${conn}). Второй игрок должен открыть эту же страницу в claude.ai, войти в аккаунт и нажать «👥 Кооператив». Если он нажал, а здесь его нет — страница ему не открыта для совместной игры.`,`You're alone (${conn}). Ask your friend to open this same page in claude.ai, sign in and choose Co-op. If they do not appear, this page may not be shared with them.`))
     : F(`Игроков: ${ps.length}. Выберите героя и нажмите «Готов» — игра начнётся сама, когда все готовы.`,`Players: ${ps.length}. Pick a hero and select Ready. The match starts automatically when everyone is ready.`);
@@ -1392,15 +1396,17 @@ function renderLobby() {
   if (canAuto && iAmHost && left <= 0 && !game && !$('coopOv').hidden) doCoopStart();
 }
 function escapeHtml(t: string) { return t.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`); }
-function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: COOP_RULES, expedition:lobbyExpedition,...(transport?.kind==='relay'&&transport.me===hostId()&&invitePublic?{listed:true}:{}),...(!lobbyExpedition&&transport?.me===hostId()?{classic:classicLobbyPlan()}:{}), ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
+function lobbyPublish() { transport?.set({ lobby: { hero: lobbyHero, ready: lobbyReady, rules: coopRules(), expedition:lobbyExpedition,...(transport?.kind==='relay'&&transport.me===hostId()&&invitePublic?{listed:true}:{}),...(!lobbyExpedition&&transport?.me===hostId()?{classic:classicLobbyPlan()}:{}), ...(lobbyExpedition?{bonus:heroBuild(loadExpedition(),lobbyHero).bonus,plan:ownGroupPlan(),accepted:lobbyAccepted}:{}) } }); }
 function onPeers(peers: NetPeer[]) {
   if (net && game?.state === 'playing') { net.receive(peers); return; }
   renderLobby();
   // A start from the host that lists me begins the game here too.
   const host = peers.find(p => p.id === hostId()), st = host?.state.start as Start | undefined;
-  if (st?.rules === COOP_RULES && st.gid !== startedGid && Array.isArray(st.players) && st.players.includes(transport!.me) && (!$('coopOv').hidden || (st.carryFrom === startedGid && game?.state === 'won'))) beginCoop(st);
+  if (st?.rules === coopRules() && st.gid !== startedGid && Array.isArray(st.players) && st.players.includes(transport!.me) && (!$('coopOv').hidden || (st.carryFrom === startedGid && game?.state === 'won'))) beginCoop(st);
 }
 function beginCoop(st: Start) {
+  if(!classicStartRuleValid(st)||st.rules!==coopRules())return;
+  if(st.rules===CLASSIC_COOP_AURA_RULE){const peers=lobbyPeers();if(!Array.isArray(st.players)||new Set(st.players).size!==st.players.length||st.players.some(id=>!peers.some(p=>p.id===id&&(p.state.lobby as {rules?:number}).rules===st.rules)))return;}
   if(!Array.isArray(st.heroes)||st.heroes.length!==st.players.length||st.heroes.some(id=>!Object.prototype.hasOwnProperty.call(content.heroes,id)))return;
   const realm=readExpedition(st.expedition,st.players.length);
   if (!!realm!==lobbyExpedition || !!st.expedition!==!!realm) return;
@@ -1414,7 +1420,7 @@ function beginCoop(st: Start) {
   startedGid = st.gid; desyncShown=false; waitT=0;$('netWait').hidden=true;$('netLeave').textContent=F('Выйти из матча','Leave match');lastMove=''; netPub=0; me = st.players.indexOf(transport!.me);
   unlockAudio(); run.dmg = 0; run.gold = 0; run.deaths = 0; run.start = performance.now();
   const carry = st.carryFrom && game?.state === 'won' ? game.carryOut() : undefined; // every page holds the same finished game
-  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true,campaignDifficultyRevision:st.campaignDifficultyRevision===true, expedition:realm }); game.view(me); float = [];
+  game = new Game(st.seed, st.heroes[0], undefined, { difficulty: st.diff, endless: st.endless, coop: st.heroes, chapter: st.chapter, carry, adaptive: st.adaptive, waves: st.waves,campaignHeroTuning:st.campaignHeroTuning===true,campaignDifficultyRevision:st.campaignDifficultyRevision===true, classicCoopAura37:st.rules===CLASSIC_COOP_AURA_RULE, expedition:realm }); game.view(me); float = [];
   net = new Lockstep(game, st, me, transport!); acc = 0; speed = 1; $('spd').textContent = '×1';
   // Readiness is a one-match consent and must be confirmed anew after returning.
   lobbyReady=false;lobbyAccepted='';autoAt=0;autoRoster='';lobbyPublish();
@@ -1475,7 +1481,7 @@ function localizeRelayList(){T('relayPublicLabel',F('Открыть мою ко�
 function renderRelayRooms(rows:ListedRelayRoom[],endpoint:string){
  const panel=$('relayRooms');panel.hidden=false;panel.replaceChildren();
  const status=document.createElement('small');status.textContent=rows.length?F('Открытые комнаты на этом сервере: ','Open rooms on this relay: ')+rows.length:F('Открытых комнат пока нет. Можно создать свою.','No open rooms yet. Create your own.');panel.append(status);
- for(const row of rows){const b=document.createElement('button');b.type='button';b.className='setrow';b.dataset.relayRoom=row.code;b.disabled=row.rules!==COOP_RULES;b.textContent=row.code+' · '+row.players+'/4'+(row.route?' · '+routeName(row.route):'')+(row.difficulty?' · '+t(content.difficulty[row.difficulty].name):'')+(b.disabled?F(' · другая версия',' · different version'):'');
+ for(const row of rows){const b=document.createElement('button');b.type='button';b.className='setrow';b.dataset.relayRoom=row.code;b.disabled=lobbyExpedition?row.rules!==36:![36,37].includes(row.rules);b.textContent=row.code+' · '+row.players+'/4'+(row.route?' · '+routeName(row.route):'')+(row.difficulty?' · '+t(content.difficulty[row.difficulty].name):'')+(b.disabled?F(' · другая версия',' · different version'):row.rules===37?F(' · правила 37',' · rules 37'):'');
   b.onclick=()=>{const current=readRelayUrl(($('relayUrl') as HTMLInputElement).value);if(current!==endpoint||transport||joining)return;void roomGo(row.code,false);};panel.append(b);}
 }
 $('relayListBtn').onclick=async()=>{
@@ -1514,7 +1520,7 @@ $('roomLeave').onclick=()=>{leaveRoom();void openCoop(lobbyExpedition);};
 const inviteIsExpedition=()=>!!parseInvite() && location.hash.split('&').includes('expedition');
 async function openCoop(realm:boolean) {
   if(transport && realm!==lobbyExpedition)leaveRoom();
-  lobbyExpedition=realm;
+  lobbyExpedition=realm;if(realm)lobbyAura37=false;
   $('coopMission').hidden=!realm;$('coopMission').textContent=realm?F('Выберите комнату. План задаёт ведущий.','Choose a room. The host selects the mission.'):'';
   $('coopTitle').textContent=realm?'Поход с друзьями':'Кооператив';$('coopClassicSettings').hidden=true;
   $('coopOv').hidden = false; $('coopList').innerHTML = ''; $('roomLeave').hidden=!transport;
@@ -1539,15 +1545,17 @@ for(const [local,main] of [['coopClassicDiff','diff'],['coopClassicWaves','waves
  if(!transport||transport.me!==hostId()||lobbyExpedition||lobbyPeers().some(p=>!!(p.state.lobby as {ready?:boolean})?.ready)){renderLobby();return;}
  const a=$(local) as HTMLInputElement,b=$(main) as HTMLInputElement;if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change'));lobbyPublish();renderLobby();
 });
+$('coopAura37').onchange=()=>{if(lobbyExpedition||game)return;lobbyAura37=($('coopAura37') as HTMLInputElement).checked;lobbyReady=false;autoAt=0;autoRoster='';lobbyPublish();renderLobby();};
 $('coopReady').onclick = () => {const plan=hostGroupPlan(),size=lobbyPeers().length;if(lobbyExpedition&&(size<2||!canAcceptPlan(plan)))return;lobbyReady = !lobbyReady;lobbyReconfirmUntil=0;lobbyAccepted=lobbyReady&&lobbyExpedition?planKey(plan,size):''; lobbyPublish(); renderLobby(); };
 $('coopBack').onclick = () => { $('coopOv').hidden = true; leaveRoom(); };
 $('coopStart').onclick = () => doCoopStart();
 function doCoopStart() {
   if (!transport || transport.me !== hostId() || game || freshLobbyLaunchBlock(transport)) return;
   const ps = lobbyPeers().sort(byLead), plan=lobbyExpedition?ownGroupPlan():undefined,key=planKey(plan,ps.length);
-  if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==COOP_RULES || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
+  if (ps.length < 2 || ps.length > 4 || ps.some(p => {const l=p.state.lobby as {rules?:number;ready?:boolean};return l.rules!==coopRules() || !l.ready || !!(l as {expedition?:boolean}).expedition!==lobbyExpedition||(lobbyExpedition&&(!key||(l as {accepted?:string}).accepted!==key));})) return;
   const classic=readClassicLobbyPlan((ps.find(p=>p.id===hostId())?.state.lobby as {classic?:unknown}|undefined)?.classic)??classicLobbyPlan();
-  const st: Start = { rules: COOP_RULES, gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff:classic.difficulty,endless:classic.endless,adaptive:classic.adaptive,waves:classic.waves,campaignHeroTuning:true,campaignDifficultyRevision:true,
+  if(coopRules()===CLASSIC_COOP_AURA_RULE&&!classicAuraEligible(classic))return;
+  const st: Start = { rules: coopRules(), gid: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 1e9) | 0, diff:classic.difficulty,endless:classic.endless,adaptive:classic.adaptive,waves:classic.waves,campaignHeroTuning:true,campaignDifficultyRevision:true,
     players: ps.map(p => p.id), heroes: ps.map(p => (p.state.lobby as { hero: string }).hero) };
   if(lobbyExpedition){
     if(!plan)return;st.expedition={id:expeditionId(),tactics:1,balance:2,curve:1,support:1,roles:1,gear:1,aim:1,party:1,bond:1,groupCurve:1,scrollBelt:1,bonus:ps.map(p=>readBonus((p.state.lobby as {bonus?:unknown}).bonus)),route:plan.route,...(plan.contract?{contract:plan.contract}:{})};

@@ -7,3 +7,10 @@ export function readClassicLobbyPlan(raw:unknown):ClassicLobbyPlan|undefined{
  if(!difficulty||!waves||typeof v.endless!=='boolean'||typeof v.adaptive!=='boolean')return;
  return {difficulty:difficulty as ClassicLobbyPlan['difficulty'],waves:waves as ClassicLobbyPlan['waves'],endless:v.endless,adaptive:v.adaptive};
 }
+
+export const CLASSIC_COOP_LEGACY_RULE=36,CLASSIC_COOP_AURA_RULE=37;
+export function classicAuraEligible(plan:ClassicLobbyPlan|undefined):boolean{return !!plan&&plan.waves===50&&!plan.endless&&!plan.adaptive;}
+export function classicCoopRule(aura:boolean,expedition:boolean){return aura&&!expedition?CLASSIC_COOP_AURA_RULE:CLASSIC_COOP_LEGACY_RULE;}
+export function classicStartRuleValid(st:{rules?:number;waves?:number;endless?:boolean;adaptive?:boolean;campaignDifficultyRevision?:boolean;expedition?:unknown;players?:unknown[]}):boolean{
+ return st.rules===CLASSIC_COOP_LEGACY_RULE||st.rules===CLASSIC_COOP_AURA_RULE&&st.waves===50&&st.endless===false&&st.adaptive===false&&!st.expedition&&st.campaignDifficultyRevision===true&&Array.isArray(st.players)&&[2,3,4].includes(st.players.length);
+}

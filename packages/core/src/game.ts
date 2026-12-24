@@ -448,9 +448,10 @@ export class Game {
   readonly campaignDifficultyRevision:boolean;
   readonly campaignSoloV5:boolean;
   readonly campaignSoloV6:boolean;
+  readonly classicCoopAura37:boolean;
   readonly academy: boolean;
   readonly titanPractice:boolean;
-  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; campaignSoloV5?:boolean; campaignSoloV6?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
+  constructor(readonly seed: number, heroClass: string, c: Content = defaultContent, opts: { autoLearn?: boolean; endless?: boolean; difficulty?: string; coop?: string[]; chapter?: number; carry?: Carry[]; adaptive?: boolean; waves?: number; mobilityThroughTick?: number; expedition?: ExpeditionRun; legacyBalance?: boolean; expeditionHeroTuning?: boolean; campaignHeroTuning?:boolean; campaignDifficultyRevision?:boolean; campaignSoloV5?:boolean; campaignSoloV6?:boolean; classicCoopAura37?:boolean; academy?:boolean; titanPractice?:boolean; storyMap?: Content['map'] } = {}) {
     this.expedition = readExpedition(opts.expedition, opts.coop?.length || 1);
     if(this.expedition?.alchemistCurve===1&&heroClass!=='alchemist')delete this.expedition.alchemistCurve;
     if(this.expedition?.leraKit===1&&heroClass!=='lera')delete this.expedition.leraKit;
@@ -466,6 +467,7 @@ export class Game {
     this.campaignDifficultyRevision=this.campaignHeroTuning&&opts.campaignDifficultyRevision===true&&c.difficulty===defaultContent.difficulty;
     this.campaignSoloV5=this.campaignDifficultyRevision&&opts.campaignSoloV5===true&&!opts.coop?.length&&!opts.adaptive&&!this.academy;
     this.campaignSoloV6=this.campaignSoloV5&&opts.campaignSoloV6===true&&newDifficultyId(opts.difficulty)!=='easy';
+    this.classicCoopAura37=opts.classicCoopAura37===true&&this.campaignDifficultyRevision&&!opts.expedition&&!this.expedition&&!this.academy&&!opts.storyMap&&!opts.endless&&!opts.adaptive&&opts.waves===50&&[2,3,4].includes(opts.coop?.length??0);
     if(this.expeditionHeroTuning) c={...c,heroes:this.expedition?.archerKit===1?(opts.difficulty==='hell'?expeditionHeroesArcherHell:expeditionHeroesArcherHard):this.expedition?.assassinKit===1?expeditionHeroesAssassin:this.expedition?.frostKit===1?expeditionHeroesFrost:this.expedition?.leraKit===1?expeditionHeroesLera:(this.expedition?.heroBalance===4||this.expedition?.heroBalance===5)?expeditionHeroesV8:(this.expedition?.heroBalance===2||this.expedition?.heroBalance===3)?expeditionHeroesV7:this.expedition?.heroBalance===1?expeditionHeroesV6:this.expedition?.soloBalance===2?expeditionHeroesV5:this.expedition?.soloBalance===1?expeditionHeroesV4:this.raidRoles?expeditionHeroesV3:this.expedition?.balance===2?expeditionHeroesV2:expeditionHeroes};
     else if(this.campaignHeroTuning)c={...c,heroes:this.campaignDifficultyRevision?campaignHeroesV4:campaignHeroes};
     if(this.expedition?.bossHunt===1||this.titanPractice)c={...c,enemies:{...c.enemies,...huntBossRoster(c.enemies)}};
@@ -940,6 +942,7 @@ export class Game {
     if(this.campaignDifficultyRevision){mix(40261222);mix(this.repairWave);mix(this.repairUses);}
     if(this.campaignSoloV5)mix(50261224);
     if(this.campaignSoloV6)mix(60261224);
+    if(this.classicCoopAura37){mix(37261224);put(this.w.armor[this.bastionId]);}
     mix(this.wave); mix(this.tick); put(this.adapt);
     return (h >>> 0).toString(16);
   }
@@ -1769,7 +1772,12 @@ export class Game {
   }
   private bastionUpdate(id: number) {
     const w = this.w, h = this.heroId;
-    const aura = w.alive[h] && w.dist(h, id) - w.r[id] <= 8 ? this.stats.bastionArmorAura : 0;
+    let aura = w.alive[h] && w.dist(h, id) - w.r[id] <= 8 ? this.stats.bastionArmorAura : 0;
+    // Only negotiated classic 50-wave rule 37 shares the strongest living nearby aura.
+    if(this.classicCoopAura37){this.saveSlot(this.cur);for(const slot of this.slots){
+      const hero=slot.heroId as number;
+      if(w.alive[hero]&&w.dist(hero,id)-w.r[id]<=8) aura=Math.max(aura,(slot.stats as typeof this.stats).bastionArmorAura);
+    }}
     w.armor[id] = this.c.bastion.armor + this.bastionLevels.armor * this.c.bastion.upgrades.armor + aura;
     w.atkCd[id] -= this.stormT > 0 ? this.dt / this.chapter.storm!.bastionSlow : this.dt; // sand in the eyes of the archers
     if (w.atkCd[id] > 0) return;
