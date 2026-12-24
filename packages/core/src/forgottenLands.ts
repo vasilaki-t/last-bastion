@@ -1,3 +1,4 @@
+import {flCanSpendSpeedSoul} from './forgottenSpeedEconomy';
 import {flStaffPowerFactor,flStaffRange,flStaffSpecializationValid,flChooseStaffSpecialization,type FlStaffChoice,type FlStaffSpecialization} from './forgottenStaffSpecialization';
 import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flIsStandardGear,flLegendaryGearValid,flLegendaryGearBonus,type FlStandardGear,type FlLegendaryGear} from './forgottenLegendaryGear';
@@ -145,6 +146,8 @@ export const flLevel=(s:Pick<FlState,'xp'>)=>1+Math.floor(Math.sqrt(s.xp/35));
 export const flEffective=(s:Pick<FlState,'stats'|'gear'>,stat:FlStat)=>s.stats[stat]+s.gear.reduce((n,k)=>n+(flIsStandardGear(k)&&FL_GEAR[k].stat===stat?FL_GEAR[k].amount:0),0)+flLegendaryGearBonus(s.gear,stat);
 export const flMaxHp=(s:Pick<FlState,'xp'|'stats'|'gear'>)=>100+flEffective(s,'health')*5+(flLevel(s)-1)*8;
 export const flMoveInterval=(s:Pick<FlState,'stats'|'gear'>)=>Math.max(1,3-Math.min(2,Math.floor(flEffective(s,'moveSpeed')/(flEffective(s,'moveSpeed')+12)*3)));
+/** Boots cannot improve a hero already at the actual minimum step interval. */
+export const flGearHasBenefit=(s:Pick<FlState,'stats'|'gear'>,id:FlGear)=>id!=='boots'||flMoveInterval(s)>1;
 
 const msg=(s:FlState,v:string)=>{s.log.push(v);s.log=s.log.slice(-8);};
 export function flMove(s:FlState,p:FlPoint){if(flDistance(s.hero,p)!==1||!flWalkable(p,s))return false;s.hero={...p};flVisitLandmarks(s);return true;}
@@ -160,7 +163,7 @@ export function flBuy(s:FlState,id:FlWeaponId|FlGear|'potion'|'repair'){
  if(flDistance(s.hero,FL_OBJECTS.find(o=>o.id==='merchant')!.p)>2)return false;
  if(id==='potion'){if(s.gold<18||s.pots>=9)return false;s.gold-=18;s.pots++;return true;}
  if(id==='repair'){if(s.gold<40||s.bastionHp===s.bastionMax)return false;s.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);return true;}
- if(flIsStandardGear(id)){const k=id;if(s.gear.includes(k)||s.gold<FL_GEAR[k].price)return false;s.gold-=FL_GEAR[k].price;s.gear.push(k);return true;}
+ if(flIsStandardGear(id)){const k=id;if(s.gear.includes(k)||!flGearHasBenefit(s,k)||s.gold<FL_GEAR[k].price)return false;s.gold-=FL_GEAR[k].price;s.gear.push(k);return true;}
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||s.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(s.gold<w.price||s.ore<w.ore)return false;s.gold-=w.price;s.ore-=w.ore;s.owned.push(wid);return true;
 }
 export function flPotion(s:FlState){if(s.pots<=0||s.hp>=flMaxHp(s))return false;s.pots--;s.hp=Math.min(flMaxHp(s),s.hp+65);return true;}
@@ -255,7 +258,7 @@ export function flStep(s:FlState,target?:string,ward?:(damage:number)=>number,li
 }
 export function flUpgradeWeapon(s:FlState,id:FlWeaponId){if(!s.owned.includes(id)||s.weaponLevels[id]>=5||!near(s,'smith'))return false;const price=s.weaponLevels[id]*4;if(s.crystals<price)return false;s.crystals-=price;s.weaponLevels[id]++;return true;}
 export function flSpecializeStaff(s:FlState,mode:FlStaffChoice){return flChooseStaffSpecialization(s,mode,near(s,'smith'),s.raidActive);}
-export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
+export function flSpendSoul(s:FlState,stat:FlStat,lifestealUnlocked=false){if(!Object.hasOwn(s.stats,stat)||!flCanSpendSpeedSoul(s.stats,stat)||stat==='lifesteal'&&!flCanSpendLifesteal(s.stats.lifesteal,lifestealUnlocked)||s.souls<5)return false;s.souls-=5;s.stats[stat]++;if(stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);return true;}
 export function flTeleport(s:FlState){if(!s.claimed.includes('portal')||s.returnCd>0)return false;s.hero={...FL_HOME};s.returnCd=45;return true;}
 export function flAbility(s:FlState,cycle='0'){const factor=flRebirthCombatFactors(cycle).hero;if(s.abilityCd>0||!s.abilityUnlocked&&s.shards<1)return false;if(!s.abilityUnlocked){s.shards--;s.abilityUnlocked=true;}s.abilityCd=18;for(const m of flAvailableMobs(s))if(flCombatReach(s,s.hero,m.p,3)){m.heroCredit=true;m.hp=Math.max(0,factor===1?m.hp-20-flLevel(s)*3:m.hp-(20+flLevel(s)*3)*factor);if(!m.hp)kill(s,m);}s.hp=Math.min(flMaxHp(s),s.hp+18);flFinishGreenRaidVictory(s);return true;}
 export function flFortify(s:FlState,key:'hp'|'armor'|'towers'|'guards'|'autoRepair'){if(!near(s,'bastion'))return false;

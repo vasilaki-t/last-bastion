@@ -1,3 +1,4 @@
+import {flCanSpendSpeedSoul} from './forgottenSpeedEconomy';
 import {flChooseStaffSpecialization,type FlStaffChoice} from './forgottenStaffSpecialization';
 import {flMarshFerrymanInteract,flMarshFerrymanValid,type MarshFerrymanStage} from './forgottenMarshFerryman';
 import {flCompleteRegionalRaid} from './forgottenRaidCompletion';
@@ -7,7 +8,7 @@ import {flIsStandardGear} from './forgottenLegendaryGear';
 import {newMarshContractBook,marshContractValidate,marshContractPreserves,type MarshContractBook} from './forgottenCursedMarshContracts';
 import {flMarshDiscover,flMarshValidateLandmarks,type FlMarshLandmarkId} from './forgottenCursedMarshLandmarks';
 import {CURSED_MARSH_MAP,type CursedMarshSpecies,type CursedMarshGate,type CursedMarshObjectId} from './forgottenCursedMarshMap';
-import {FL_WEAPONS,FL_GEAR,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
+import {FL_WEAPONS,FL_GEAR,flGearHasBenefit,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
 import {flGridDistance as dist,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
 import {flWeaponPhase,flEnemyPlan,flHeroAbility,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
 import {flMarshMissionMobAllowed,flMarshMissionValid,flMarshApplyMission,flMarshIsMissionId,flMarshMissionPreserved,flMarshMissionPlan} from './forgottenCursedMarshMissions';
@@ -146,10 +147,10 @@ export function flMarshBuy(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,id:FlWeap
  if(!marshNear(s,marshId('merchant'),2))return false;
  if(id==='potion'){if(h.gold<18||h.pots>=9)return false;h.gold-=18;h.pots++;return true;}
  if(id==='repair'){if(h.gold<40||s.bastionHp===s.bastionMax)return false;h.gold-=40;s.bastionHp=Math.min(s.bastionMax,s.bastionHp+90);return true;}
- if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
+ if(flIsStandardGear(id)){const k=id;if(h.gear.includes(k)||!flGearHasBenefit(h,k)||h.gold<FL_GEAR[k].price)return false;h.gold-=FL_GEAR[k].price;h.gear.push(k);return true;}
  const wid=id as FlWeaponId;if(!Object.hasOwn(FL_WEAPONS,wid)||h.owned.includes(wid))return false;const w=FL_WEAPONS[wid];if(h.gold<w.price||h.ore<w.ore)return false;h.gold-=w.price;h.ore-=w.ore;h.owned.push(wid);return true;
 }
 export function flMarshSpecializeStaff(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,mode:FlStaffChoice){return flChooseStaffSpecialization(h,mode,marshNear(s,marshId('merchant'),2),s.raidActive);}
 export function flMarshUpgrade(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,id:FlWeaponId){if(!h.owned.includes(id)||h.weaponLevels[id]>=5||!marshNear(s,marshId('merchant'),2))return false;const price=h.weaponLevels[id]*4;if(h.crystals<price)return false;h.crystals-=price;h.weaponLevels[id]++;return true;}
-export function flMarshSpendSoul(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,stat:FlStat){if(!Object.hasOwn(h.stats,stat)||stat==='lifesteal'&&(!s.completed||s.stage!==5||!flMarshMissionValid(s)||!flReadCursedMarsh(s)||!flCanSpendLifesteal(h.stats.lifesteal,true))||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
+export function flMarshSpendSoul(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,stat:FlStat){if(!Object.hasOwn(h.stats,stat)||!flCanSpendSpeedSoul(h.stats,stat)||stat==='lifesteal'&&(!s.completed||s.stage!==5||!flMarshMissionValid(s)||!flReadCursedMarsh(s)||!flCanSpendLifesteal(h.stats.lifesteal,true))||h.souls<5)return false;h.souls-=5;h.stats[stat]++;if(stat==='health')h.hp=Math.min(flMaxHp(h),h.hp+5);return true;}
 export function flMarshReturn(s:FlCursedMarshCombatSnapshot,h:FlMarshHero){if(!s.claimed.includes(marshId('portal'))||h.returnCd>0)return false;s.hero={...map.home};h.returnCd=45;return true;}

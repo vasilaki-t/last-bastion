@@ -13,3 +13,15 @@ export function flGearPreview(s:GearHero,id:FlGear){
  const measure=(x:GearHero)=>({moveInterval:flMoveInterval(x),hit12:Math.max(1,12/(1+flEffective(x,'armor')/12)),regenPer3:flEffective(x,'regen')*.35});
  return {before:measure(s),after:measure(next)};
 }
+
+import {flCanSpendSpeedSoul,flSpeedRebirthCarry,FL_SPEED_SOUL_CAP,FL_SPEED_REBIRTH_CAP,type FlSpeedStat} from './forgottenSpeedEconomy';
+/** All five actual weapon intervals, not only currently equipped. A paid rank may
+ * widen later gear choices or rebirth carry even if this immediate tick is unchanged. */
+export function flSpeedStatPreview(s:Pick<FlState,'stats'|'gear'>,stat:FlSpeedStat){
+ const raw=s.stats[stat],effective=flEffective(s,stat),canBuy=flCanSpendSpeedSoul(s.stats,stat);
+ const next=canBuy?{...s,stats:{...s.stats,[stat]:raw+1}}:s;
+ const nextEffective=flEffective(next,stat);
+ const measure=(x:Pick<FlState,'stats'|'gear'>)=>stat==='moveSpeed'?[flMoveInterval(x)]:Object.values(FL_WEAPONS).map(w=>flWeaponCooldownTicks(w.interval,flEffective(x,'attackSpeed')));
+ const intervals=measure(s),nextIntervals=measure(next);
+ return {raw,effective,canBuy,paidLimit:FL_SPEED_SOUL_CAP[stat],intervals,nextIntervals,carry:flSpeedRebirthCarry(stat,raw),nextCarry:flSpeedRebirthCarry(stat,next.stats[stat]),carryCap:FL_SPEED_REBIRTH_CAP[stat],nextEffective};
+}
