@@ -1,0 +1,47 @@
+4dfb77b8ec8fd460ac3c95b283654f9ce1948f2b01259ba2d1b6ca9304a45c05  work/packages/debug-view/src/forgottenRebirthUi.ts
+91001e03a93b4dc45259e0c380fc0c46bef43850ff83c107e4f886649e652dea  work/packages/debug-view/src/forgottenChaosLandsView.ts
+db51c828c272da6c055fb9d1e8123726a55a78d979210e4ee76adfe8a2e96942  natural-chaos-complete-v3.json
+36d7c43469f0425485b05657d368747bec4bfb5fffb6f37243dc22782173a2c1  test-rebirth-native.py
+c76806ecb6826177239b8d1b5393f745d497dab34ada54c3223594613cdee4fd  320.log
+8bf824765b6e3435be0b36c7e3e02ebaf9d37412a9a327fe71357e2ded348381  1280.log
+bbc0b874de9fd73ca76cf018ae730ba42bab64f39fb9cf165b02b89e761721b8  rebirth213-1280-preview.png
+4cb28d5083a8b75032e8657cc3b6c58c0b23fa647c734aec6cf1acfacaf62598  rebirth213-320-preview.png
+320 ru PASS actual v3 preview/cancel bytes, export exactly, boon change invalidates acknowledgment, explicit confirmation v4 atomic reset/history/reload
+1280 en PASS actual v3 preview/cancel bytes, export exactly, boon change invalidates acknowledgment, explicit confirmation v4 atomic reset/history/reload
+NATURAL STORAGE [
+  {
+    id: 'deadforest',
+    tick: 788,
+    deaths: 0,
+    winds: 12,
+    ambush: 0,
+    checked: 10362,
+    rank: 0
+  },
+  {
+    id: 'crystal',
+    tick: 699,
+    deaths: 0,
+    winds: 9,
+    ambush: 0,
+    checked: 9716,
+    rank: 0
+  },
+  {
+    id: 'marsh',
+    tick: 841,
+    deaths: 0,
+    winds: 6,
+    ambush: 1,
+    checked: 10878,
+    rank: 1
+  }
+]
+returned region crystal real heal delta 1.269999999999996 rank 2
+returned region deadforest real heal delta 1.9050000000000011 rank 3
+returned region green real heal delta 1.1400000000000006 rank 4
+RETURN REVISIT STORAGE OK 10 marsh 4 14922
+NATURAL FROST CONTRACT/LANDMARK PRESERVATION: {"ticks":1048,"deaths":0,"landmarks":10,"seal":true,"contract":"frost:v1:h-frostWolf-3","progress":{"goal":{"kind":"hunt","species":"frostWolf","need":3},"done":1,"need":3},"revision":13,"exactFrozen":true,"forgedRollbackRejected":true}
+NATURAL CHAPTER flFire 543 0 14
+NATURAL CHAPTER flChaos 529 0 15
+NATURAL SEVEN v3 ROUNDTRIP 29 [ 'staff', 'sword', 'hammer', 'axe', 'hook' ] 4 rebirth eligible only
