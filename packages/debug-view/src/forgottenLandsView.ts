@@ -1,3 +1,4 @@
+import {greenContactShadowPlan,makeGreenContactShadowStamp,paintGreenContactShadows,type GreenContactShadow} from './forgottenGreenContactShadow';
 import {GreenWaterClock,paintGreenWaterSurface} from './forgottenGreenWaterMotion';
 import {paintGreenShoreline} from './forgottenGreenShoreline';
 import {flReadExpeditionPassport} from '../../core/src/forgottenExpeditionPassport';
@@ -261,6 +262,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  }
  // Build a continuous textured ground once, preserving the actual river and path tile geometry.
  let ground:HTMLCanvasElement|null=null;
+ let contactShadowStamp:HTMLCanvasElement|null=null;
  function terrainTexture(){
   if(ground)return ground;
   const n=36,cv=document.createElement('canvas');cv.width=FL_WIDTH*n;cv.height=FL_HEIGHT*n;const g=cv.getContext('2d')!,im=g.createImageData(cv.width,cv.height);
@@ -313,8 +315,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  function renderWorld(c:CanvasRenderingContext2D,w:number,h:number,s:FlState,full=false,circle=false){
   const heroWorld=full?s.hero:heroMotion.point;
   const z=full?(circle?(Math.min(w,h)-4)/Math.hypot(FL_WIDTH,FL_HEIGHT):Math.min(w/FL_WIDTH,h/FL_HEIGHT)):Math.max(14,Math.min(w/12,h/7)*cameraZoom),ratio=full?1:.73,zh=z*ratio;const cols=w/z,rows=h/zh,dX=full?(w-FL_WIDTH*z)/2:0,dY=full?(h-FL_HEIGHT*zh)/2:0;
-  const scene:{foot:number;draw:()=>void}[]=[],labels:(()=>void)[]=[];if(!full)hits=[];
-  const sceneSprite=(name:ForgottenSprite,x:number,y:number,_z:number,scale=1.5,target?:Intent,opt:{flip?:boolean;fadeNearHero?:boolean}={})=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const ww=z*scale,hh=ww*img.naturalHeight/img.naturalWidth,top=y-hh+z*.25;scene.push({foot:y,draw:()=>{const plant=['pine','oak','firCluster','broadleaf'].includes(name),hr=point(heroWorld);c.save();if((plant||opt.fadeNearHero)&&Math.abs(hr.x-x)<ww*.48&&hr.y>top&&hr.y<y+z*.25)c.globalAlpha=.44;if(name!=='bridge'){c.fillStyle='#1c251b32';c.beginPath();c.ellipse(x,y+z*.14,ww*.33,z*.18,0,0,Math.PI*2);c.fill();}if(opt.flip){c.translate(x,y);c.scale(-1,1);c.drawImage(img,-ww/2,top-y,ww,hh);}else c.drawImage(img,x-ww/2,top,ww,hh);c.restore();}});if(target)hits.push({x:x-ww/2,y:top,w:ww,h:hh,foot:y,intent:target});return true;};
+  const scene:{foot:number;draw:()=>void}[]=[],groundShadows:GreenContactShadow[]=[],groundPins:(()=>void)[]=[],labels:(()=>void)[]=[];if(!full)hits=[];
+  const sceneSprite=(name:ForgottenSprite,x:number,y:number,_z:number,scale=1.5,target?:Intent,opt:{flip?:boolean;fadeNearHero?:boolean}={})=>{const img=art.get(name);if(!img?.complete||!img.naturalWidth)return false;const ww=z*scale,hh=ww*img.naturalHeight/img.naturalWidth,top=y-hh+z*.25,plant=['pine','oak','firCluster','broadleaf'].includes(name),hr=point(heroWorld),fade=(plant||opt.fadeNearHero)&&Math.abs(hr.x-x)<ww*.48&&hr.y>top&&hr.y<y+z*.25?.44:1;const shadow=greenContactShadowPlan(name,x,y,z,ww,w,h,fade);if(shadow)groundShadows.push(shadow);scene.push({foot:y,draw:()=>{c.save();if(fade<1)c.globalAlpha=fade;if(opt.flip){c.translate(x,y);c.scale(-1,1);c.drawImage(img,-ww/2,top-y,ww,hh);}else c.drawImage(img,x-ww/2,top,ww,hh);c.restore();}});if(target)hits.push({x:x-ww/2,y:top,w:ww,h:hh,foot:y,intent:target});return true;};
 
   const camX=full?0:Math.max(0,Math.min(FL_WIDTH-cols,heroWorld.x+.5-cols/2)),camY=full?0:Math.max(0,Math.min(FL_HEIGHT-rows,heroWorld.y+.5-rows/2));
   if(!full)view={x:camX,y:camY,scale:z,scaleY:zh,w,h};
@@ -347,8 +349,8 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   }
   const ring=(p:FlPoint,color:string,r:number)=>{const v=point(p);c.strokeStyle=color;c.lineWidth=Math.max(1,z*.08);c.beginPath();c.arc(v.x,v.y,circle?Math.max(2.4,z*r):z*r,0,Math.PI*2);c.stroke();};
   const pin=(p:FlPoint,color:string,shape:string,name:string,hp?:number,hasArt=false)=>{const v=point(p);if(v.x<-z||v.y<-z||v.x>w+z||v.y>h+z)return;
-   c.fillStyle='#0b160f99';c.beginPath();c.ellipse(v.x,v.y+z*.24,z*.35,z*.16,0,0,Math.PI*2);c.fill();c.fillStyle=color;c.strokeStyle='#111c16';c.lineWidth=Math.max(1,z*.045);
-   if(!full&&hasArt){c.fillStyle='#c2ad6b44';c.beginPath();c.ellipse(v.x,v.y+z*.08,z*.35,z*.23,0,0,7);c.fill();}
+   if(full||!hasArt){c.fillStyle='#0b160f99';c.beginPath();c.ellipse(v.x,v.y+z*.24,z*.35,z*.16,0,0,Math.PI*2);c.fill();}c.fillStyle=color;c.strokeStyle='#111c16';c.lineWidth=Math.max(1,z*.045);
+   if(!full&&hasArt){groundPins.push(()=>{c.fillStyle='#c2ad6b24';c.beginPath();c.ellipse(v.x,v.y+z*.08,z*.35,z*.23,0,0,7);c.fill();});}
    else if(shape==='diamond'){c.beginPath();c.moveTo(v.x,v.y-z*.4);c.lineTo(v.x+z*.35,v.y);c.lineTo(v.x,v.y+z*.4);c.lineTo(v.x-z*.35,v.y);c.closePath();c.fill();c.stroke();}
    else if(shape==='square'){c.fillRect(v.x-z*.3,v.y-z*.3,z*.6,z*.6);c.strokeRect(v.x-z*.3,v.y-z*.3,z*.6,z*.6);}
    else{c.beginPath();c.arc(v.x,v.y,z*.31,0,Math.PI*2);c.fill();c.stroke();}
@@ -373,7 +375,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   }
   const goal=targetPoint(questTarget(s),s);if(goal)ring(goal,'#ffde73',.55);const path=targetPoint(intent,s);if(path)ring(path,'#95eced',.47);
   if(full&&z>5){for(const [x,y,ru,en] of [[12,6,'Волчья роща','Wolf grove'],[10,22,'Кабаньи угодья','Boar grove'],[39,6,'Рудник','Mine'],[36,30,'Гоблины','Goblins'],[25,15,'Бастион','Bastion'],[43,24,'Руины','Ruins'],[52,5,'Восточная роща','Eastwood']] as [number,number,string,string][]){const v=point({x,y});c.font='600 '+Math.max(7,z*.66)+'px system-ui';c.fillStyle='#f5e5ae';c.textAlign='center';c.strokeStyle='#19231a';c.lineWidth=2;const text=F(ru,en),maxW=Math.max(1,FL_WIDTH*z-6),tw=Math.min(c.measureText(text).width,maxW),cx=Math.max(dX+tw/2+3,Math.min(dX+FL_WIDTH*z-tw/2-3,v.x));c.strokeText(text,cx,v.y,maxW);c.fillText(text,cx,v.y,maxW);}}
-  const hero=point(heroWorld);if(full||!sceneSprite('hero',hero.x,hero.y,z,1.55)){c.fillStyle='#e3d8b9';c.beginPath();c.arc(hero.x,hero.y,z*.3,0,Math.PI*2);c.fill();c.fillStyle='#2f789f';c.fillRect(hero.x-z*.2,hero.y-z*.1,z*.4,z*.37);c.fillStyle='#d7c292';c.beginPath();c.arc(hero.x,hero.y-z*.22,z*.15,0,Math.PI*2);c.fill();c.fillStyle='#e6e9cd';c.fillRect(hero.x+z*.25,hero.y-z*.27,z*.07,z*.55);c.fillStyle='#ab884e';c.fillRect(hero.x+z*.18,hero.y+z*.09,z*.2,z*.06);}if(pet&&!full)sceneSprite('spirit',hero.x-z*.65,hero.y+z*.25,z,.78);scene.sort((a,b)=>a.foot-b.foot);for(const v of scene)v.draw();
+  const hero=point(heroWorld);if(full||!sceneSprite('hero',hero.x,hero.y,z,1.55)){c.fillStyle='#e3d8b9';c.beginPath();c.arc(hero.x,hero.y,z*.3,0,Math.PI*2);c.fill();c.fillStyle='#2f789f';c.fillRect(hero.x-z*.2,hero.y-z*.1,z*.4,z*.37);c.fillStyle='#d7c292';c.beginPath();c.arc(hero.x,hero.y-z*.22,z*.15,0,Math.PI*2);c.fill();c.fillStyle='#e6e9cd';c.fillRect(hero.x+z*.25,hero.y-z*.27,z*.07,z*.55);c.fillStyle='#ab884e';c.fillRect(hero.x+z*.18,hero.y+z*.09,z*.2,z*.06);}if(pet&&!full)sceneSprite('spirit',hero.x-z*.65,hero.y+z*.25,z,.78);if(!full&&groundShadows.length){contactShadowStamp??=makeGreenContactShadowStamp();paintGreenContactShadows(c,contactShadowStamp,groundShadows);}for(const draw of groundPins)draw();scene.sort((a,b)=>a.foot-b.foot);for(const v of scene)v.draw();
   if(!full){c.save();for(const m of flAvailableMobs(s)){const hit=m.windup,rule=FL_BOSS_STRIKES[m.kind];if(!hit||!rule)continue;c.fillStyle='#ec502c48';c.strokeStyle='#ffca79';c.lineWidth=Math.max(1.5,z*.045);for(let dx=-rule.radius;dx<=rule.radius;dx++)for(let dy=-rule.radius;dy<=rule.radius;dy++){if(Math.abs(dx)+Math.abs(dy)>rule.radius)continue;const cell={x:hit.p.x+dx,y:hit.p.y+dy};if(!flWalkable(cell,s))continue;const p=point(cell);if(p.x<-z||p.x>w+z||p.y<-zh||p.y>h+zh)continue;c.fillRect(p.x-z/2,p.y-zh/2,z,zh);c.strokeRect(p.x-z/2,p.y-zh/2,z,zh);}}c.restore();}
   for(const draw of labels)draw();
   if(!full){if(goal)ring(goal,'#ffde73',.55);if(path)ring(path,'#95eced',.47);}
