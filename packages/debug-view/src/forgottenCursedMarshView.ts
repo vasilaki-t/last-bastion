@@ -1,3 +1,4 @@
+import {MARSH_REMEDY_STEPS,MARSH_REMEDY_REWARD,flMarshRemedyGoal,flMarshRemedyReady} from '../../core/src/forgottenMarshRemedy';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {MARSH_CATALOG_READY,MARSH_CONTRACTS,MARSH_CONTRACT_BY_ID,marshContractAccept,marshContractBoard,marshContractCancel,marshContractClaim,marshContractProgress,marshContractObjectiveText} from '../../core/src/forgottenCursedMarshContracts';
 import {FL_MARSH_LANDMARKS,FL_MARSH_FOUR_CROSSINGS,flMarshFourCrossings} from '../../core/src/forgottenCursedMarshLandmarks';
@@ -5,7 +6,7 @@ import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgotte
 import {ForgottenFrameClock} from './forgottenFrameClock';
 import {paintCrystalGoalBadge,paintCrystalMobHp} from './forgottenCrystalLighting';
 import {CURSED_MARSH_MAP as map,type CursedMarshObjectId,type CursedMarshSpecies,type CursedMarshGate} from '../../core/src/forgottenCursedMarshMap';
-import {MARSH_MOBS,marshId,flMarshGates,flMarshGrid,flMarshMove,flMarshPath,flMarshStep,flMarshDash,flMarshAvailable,flMarshPotion,flMarshAbility,flMarshInteractResource,flMarshEquip,flMarshBuy,flMarshUpgrade,flMarshSpendSoul,flMarshReturn,flMarshStartRaid,flMarshFortify,flCursedMarshLeaveStatus,type FlMarshHero,type FlCursedMarshCombatSnapshot} from '../../core/src/forgottenCursedMarshCombat';
+import {MARSH_MOBS,marshId,flMarshGates,flMarshGrid,flMarshMove,flMarshPath,flMarshStep,flMarshDash,flMarshAvailable,flMarshPotion,flMarshAbility,flMarshInteractResource,flMarshRemedy,flMarshEquip,flMarshBuy,flMarshUpgrade,flMarshSpendSoul,flMarshReturn,flMarshStartRaid,flMarshFortify,flCursedMarshLeaveStatus,type FlMarshHero,type FlCursedMarshCombatSnapshot} from '../../core/src/forgottenCursedMarshCombat';
 import {marshHudModel,marshGoalLabel} from './forgottenMarshHud';
 import {MARSH_STORY,flMarshMissionGoal,flMarshOptionalGoal,flMarshMissionMobAllowed,flMarshMissionPlan,flMarshIsMissionId} from '../../core/src/forgottenCursedMarshMissions';
 import {NECROMANCER_PATTERNS,necromancerArena} from '../../core/src/forgottenCursedMarshBoss';
@@ -20,7 +21,7 @@ import {CURSED_MARSH_ART} from './forgottenCursedMarshArt';
 import {MARSH_MOB_ART,marshRegionTileDecor,marshTerrainSprite,marshMapOnlySite,marshObjectSprite,paintMarshDeck} from './forgottenMarshRenderData';
 import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
-type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:CursedMarshObjectId};
+type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob'|'remedy';id:CursedMarshObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
 type Callback={passport?:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>string;cycle?:()=>string;chaosAvailable?:()=>boolean;fireAvailable?:()=>boolean;save:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>boolean;leave:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero,destination?:'crystal'|'winter')=>boolean;close:(s:FlCursedMarshCombatSnapshot,h:FlMarshHero)=>boolean};
 const TICK=135;
@@ -75,7 +76,7 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
   else if(intent&&s.tick>=moveAt&&!holding){const p=target(intent);if(!p)intent=null;else{
    let reached=intent.kind==='mob'?flGridCombatReach(flMarshGrid(s),s.hero,p,range(intent)):dist(s.hero,p)<=range(intent);
    if(intent.kind==='mob'&&intent.id===marshId('necromancer')&&!necromancerArena(s.hero))reached=false;
-   if(reached){if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
+   if(reached){if(intent.kind==='remedy'){const goal=flMarshRemedyGoal(s);if(goal&&flMarshRemedy(s,h,intent.id)){save();toast(F(goal.doneRu,goal.doneEn));}else toast(F('Камыш пока недоступен. Выбери другой исток.','Reeds unavailable. Try the other reed bed.'));intent=null;}else if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
    else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};flMarshMove(s,next);moveAt=s.tick+flMoveInterval(h);}else intent=null;}
   }}
   const deaths=h.deaths;flMarshStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.cycle?.()??'0');if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
@@ -158,6 +159,9 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
    body.innerHTML+='<article data-marsh-chronicle><b>'+F('Летопись болот','Marsh chronicle')+' · '+s.landmarks.length+'/'+FL_MARSH_LANDMARKS.length+'</b><small>'+F('Посети места, чтобы узнать их историю. Это не нужно для сюжета.','Visit places to learn their stories. This is optional.')+'</small></article>'+rows(FL_MARSH_LANDMARKS.filter(l=>s!.landmarks.includes(l.id)).map(l=>'<article data-marsh-landmark="'+l.id+'"><b>'+label(l)+'</b><small>'+F(l.ru,l.descEn)+'</small>'+b('landmark:'+l.id,F('Проложить путь','Plot route'))+'</article>').join(''));
    if(flMarshFourCrossings(s.landmarks))body.innerHTML+='<article data-marsh-seal="'+FL_MARSH_FOUR_CROSSINGS.id+'"><b>◆ '+label(FL_MARSH_FOUR_CROSSINGS)+'</b><small>'+F('Ты посетил все четыре переправы. Памятный знак без бонуса к характеристикам.','You visited all four boardwalks. A keepsake with no stat bonus.')+'</small></article>';
   }
+  if(panel==='journal'&&s.completed){
+   const goal=flMarshRemedyGoal(s);body.innerHTML+='<article data-marsh-remedy="'+s.remedy+'"><b>'+F('Лекарство для дозора','A remedy for the watch')+' · '+s.remedy+'/4</b><small>'+F('Разовое поручение травницы. Один свежий пучок камыша с любого истока. Запасы не расходуются.','One-time herbalist commission. One fresh reed bundle from either bed. Your stock is untouched.')+'</small><small>◉ '+MARSH_REMEDY_REWARD.gold+' · XP '+MARSH_REMEDY_REWARD.xp+' · ✦ '+MARSH_REMEDY_REWARD.souls+'</small>'+MARSH_REMEDY_STEPS.map((q,i)=>'<small>'+(i<s!.remedy?'✓ ':i===s!.remedy?'➤ ':'◌ ')+F(q.ru,q.en)+'</small>').join('')+(goal?(goal.ids as readonly CursedMarshObjectId[]).map((id,i)=>b('remedy:'+id,s!.remedy===1?F('Исток ','Reed bed ')+(i+1):F('Отметить поручение','Track commission'),flMarshRemedyReady(s!,id)?F(goal.ru,goal.en):F('Камыш ещё не отрос','Reeds have not regrown'),!flMarshRemedyReady(s!,id))).join(''):'<small>'+F('Лекарство доставлено. Награда получена один раз.','Remedy delivered. One-time reward received.')+'</small>')+'</article>';
+  }
   if(panel==='journal'&&s.completed&&MARSH_CATALOG_READY)body.innerHTML+=rows(b('contracts',F('Контракты болот','Marsh contracts'),s.contracts.claimed.length+'/'+MARSH_CONTRACTS.length));
   if(panel==='contracts'&&MARSH_CATALOG_READY){const c=activeContract(),reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
    body.innerHTML='<article><b>'+F('Контракты болот','Marsh contracts')+' · '+s.contracts.claimed.length+'/'+MARSH_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Хранителя переправ.','Four offers. One active contract, rewards from the Crossing keeper.')+'</small></article>';
@@ -182,6 +186,7 @@ export function createCursedMarshView(template:HTMLElement,css:string,F:(ru:stri
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
   if(a==='landmark'){const l=FL_MARSH_LANDMARKS.find(l=>l.id===value);if(l&&s.landmarks.includes(l.id)&&map.walkable(l.p,flMarshGates(s))){trackContract=false;trackSide=null;missionKey='';openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+  if(a==='remedy'){const id=value as CursedMarshObjectId;if(flMarshRemedyReady(s,id)){openPanel('');setIntent({kind:'remedy',id});}return;}
   if(a==='guide'){trackContract=false;trackSide=null;missionKey='';openPanel('');setIntent(mission());return;}
   if(a==='side'&&(v==='village'||v==='crypt')&&flMarshOptionalGoal(s,v)){trackContract=false;trackSide=v;missionKey='';openPanel('');setIntent(mission());return;}
   if(MARSH_CATALOG_READY&&s.completed){if(a==='contracts'){openPanel('contracts');return;}if(a==='contractjournal'){openPanel('journal');return;}
