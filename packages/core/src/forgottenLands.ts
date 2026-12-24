@@ -1,3 +1,4 @@
+import {flGridDistance,flGridPath,flGridCombatReach,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
 import {newFlContractBook,validateFlContractBook,type FlContractBook} from './forgottenLandsContracts';
 import {FL_LANDMARKS,flLandmarkAvailable,type FlLandmarkId} from './forgottenLandmarks';
 import {FL_WATCH,flWatchSatisfied,flWatchActive} from './forgottenLandsWatch';
@@ -126,19 +127,10 @@ function terrainAt(p:FlPoint):FlTerrain{
 const FL_TERRAIN_GRID=Array.from({length:FL_HEIGHT},(_,y)=>Array.from({length:FL_WIDTH},(_,x)=>terrainAt({x,y})));
 export function flTerrain(p:FlPoint):FlTerrain{return FL_TERRAIN_GRID[p.y]?.[p.x]??'rock';}
 export function flWalkable(p:FlPoint,s:FlState){if(!Number.isInteger(p.x)||!Number.isInteger(p.y))return false;const t=flTerrain(p);if(t==='water'||t==='rock'||t==='cliff')return false;if(p.x>=47&&!s.completed)return false;if(p.x>=43&&p.y>=24&&p.y<=32&&s.quest<3)return false;if(p.x>=44&&p.y>=28&&p.y<=32&&s.quest<4)return false;if(p.x>=12&&p.x<=14&&p.y>=30&&p.y<=32&&!s.claimed.includes('secretGate'))return false;if(p.y>=16&&p.y<=17&&p.x>=23&&p.x<=25)return false;return true;}
-export const flDistance=(a:FlPoint,b:FlPoint)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
-const DIRS=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
-/** Bounded terrain-connected combat radius; prevents reaching through cliffs, gates or rivers. */
-function flCombatTiles(s:FlState,to:FlPoint,range:number){
- const key=(p:FlPoint)=>p.y*FL_WIDTH+p.x,seen=new Set<number>();if(!flWalkable(to,s))return seen;const queue=[{p:to,d:0}];seen.add(key(to));
- for(let i=0;i<queue.length;i++){const {p,d}=queue[i];if(d>=range)continue;for(const v of DIRS){const n={x:p.x+v.x,y:p.y+v.y},k=key(n);if(!seen.has(k)&&flWalkable(n,s)){seen.add(k);queue.push({p:n,d:d+1});}}}return seen;
-}
-export function flCombatReach(s:FlState,from:FlPoint,to:FlPoint,range:number){const distance=flDistance(from,to);if(distance>range||!flWalkable(from,s)||!flWalkable(to,s))return false;return distance<=1||flCombatTiles(s,to,range).has(from.y*FL_WIDTH+from.x);}
-export function flPath(s:FlState,from:FlPoint,to:FlPoint,range=0,combat=false):FlPoint[]{
- const key=(p:FlPoint)=>p.y*FL_WIDTH+p.x,start=key(from),prev=new Map<number,number>(),seen=new Set([start]),queue=[from];let end:number|undefined;const combatTiles=combat?flCombatTiles(s,to,range):null;
- for(let i=0;i<queue.length;i++){const p=queue[i],k=key(p);if(combatTiles?combatTiles.has(k):flDistance(p,to)<=range){end=k;break;}for(const d of DIRS){const n={x:p.x+d.x,y:p.y+d.y},j=key(n);if(!seen.has(j)&&flWalkable(n,s)){seen.add(j);prev.set(j,k);queue.push(n);}}}
- const path:FlPoint[]=[];while(end!==undefined&&end!==start){path.push({x:end%FL_WIDTH,y:Math.floor(end/FL_WIDTH)});end=prev.get(end);}return path.reverse();
-}
+export const flDistance=flGridDistance;
+const greenGrid=(s:FlState)=>({width:FL_WIDTH,height:FL_HEIGHT,walkable:(p:FlPoint)=>flWalkable(p,s)});
+export function flCombatReach(s:FlState,from:FlPoint,to:FlPoint,range:number){return flGridCombatReach(greenGrid(s),from,to,range);}
+export function flPath(s:FlState,from:FlPoint,to:FlPoint,range=0,combat=false):FlPoint[]{return flGridPath(greenGrid(s),from,to,range,combat);}
 /** Reveal real, reachable places near the hero. Exploration grants lore only, not power. */
 export function flVisitLandmarks(s:FlState){const visited:FlLandmarkId[]=[];for(const l of FL_LANDMARKS){if(s.landmarks.includes(l.id)||!flLandmarkAvailable(s,l.id)||flDistance(s.hero,l.p)>2||!flWalkable(l.p,s))continue;const d=flDistance(s.hero,l.p);if(d){const path=flPath(s,s.hero,l.p);if(!path.length||path.length>2)continue;}s.landmarks.push(l.id);visited.push(l.id);}return visited;}
 export const flLevel=(s:FlState)=>1+Math.floor(Math.sqrt(s.xp/35));
@@ -183,11 +175,9 @@ export function flStartRaid(s:FlState,automatic=false){if(s.raidActive||!automat
  const offsets=[{x:2,y:17},{x:45,y:17},{x:24,y:2},{x:24,y:31}];
  const n=s.completed?Math.min(15,9+s.patrolRaids):3+s.defense*2;for(let i=0;i<n;i++){const p=offsets[i%4];s.mobs.push(newMob('raid'+s.defense+'-'+i,i%3===2&&s.defense>0?'brute':'raider',p,true));}return true;
 }
-const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const earned=source==='hero'||m.heroCredit===true,d=FL_MOBS[m.kind];m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=d.xp;s.gold+=d.gold;s.crystals+=m.kind==='guard'||m.kind==='king'||m.kind==='hidden'?8:m.kind==='rare'?4:1;if(earned)s.souls+=m.kind==='king'?8:m.kind==='hidden'?4:1;if(m.kind==='guard'||m.kind==='king'||m.kind==='hidden')s.shards++;
- // Unlimited permanent gains; only derived speed and armor effects diminish.
- if(earned){s.stats[d.stat]++;if(d.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}
- if(m.kind==='king'){s.unlockedSlots=2;msg(s,'slot:2');}msg(s,'kill:'+m.kind);
-};
+const standardKill:FlMobRewardPolicy={crystals:1,souls:1,shards:0};
+export const FL_GREEN_KILL_REWARDS:Record<FlMobKind,FlMobRewardPolicy>={wolf:standardKill,boar:standardKill,sprite:standardKill,goblin:standardKill,raider:standardKill,brute:standardKill,rare:{crystals:4,souls:1,shards:0},guard:{crystals:8,souls:1,shards:1},hidden:{crystals:8,souls:4,shards:1},king:{crystals:8,souls:8,shards:1,unlockSlots:2}};
+const kill=(s:FlState,m:FlMob,source:'hero'|'fort'='hero')=>{const d=FL_MOBS[m.kind],r=flResolveKillReward(d,FL_GREEN_KILL_REWARDS[m.kind],source==='hero'||m.heroCredit===true);m.hp=0;delete m.windup;m.respawnAt=d.respawn?s.tick+d.respawn:0;s.kills[m.kind]++;s.xp+=r.xp;s.gold+=r.gold;s.crystals+=r.crystals;s.souls+=r.souls;s.shards+=r.shards;if(r.stat!==null){s.stats[r.stat]++;if(r.stat==='health')s.hp=Math.min(flMaxHp(s),s.hp+5);}if(r.unlockSlots!==undefined){s.unlockedSlots=Math.max(s.unlockedSlots,r.unlockSlots);msg(s,'slot:'+r.unlockSlots);}msg(s,'kill:'+m.kind);};
 export function flStep(s:FlState,target?:string){
  s.tick++;s.abilityCd=Math.max(0,s.abilityCd-1);s.returnCd=Math.max(0,s.returnCd-1);s.dodgeCd=Math.max(0,s.dodgeCd-1);if(s.quest===5&&!s.raidActive&&s.defense<3&&s.nextRaidAt&&s.tick>=s.nextRaidAt)flStartRaid(s,true);if(s.fort.towers+s.fort.guards>0&&s.tick%40===0)s.gold+=s.fort.towers+s.fort.guards;const max=flMaxHp(s);for(let i=0;i<s.weaponCd.length;i++)s.weaponCd[i]=Math.max(0,s.weaponCd[i]-1);
  for(const m of s.mobs)if(m.hp<=0&&m.respawnAt&&m.respawnAt<=s.tick){m.hp=FL_MOBS[m.kind].hp;m.p={...m.home};m.respawnAt=0;m.cd=0;delete m.heroCredit;delete m.windup;}
