@@ -1,0 +1,153 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -54,6 +54,7 @@
+ import {gearSupplySnapshot,gearSupplyMatches,gearSupplyScrollAvailable,packedGearOffer,packedGearMatches} from './gearSupplyReturn';
+ import {restoreCombatFocus,inventoryTouchMatches,blockCombatShortcut,ITEM_HOTKEYS,itemHotkeySlot} from './combatInput';
+ import {BastionDamageWindow} from './bastionDamage';
++import {bastionHpQuote} from './bastionHpQuote';
+ declare const __BUILD__: string;
+ // Browser game entry point; WebGL with an illustrated tactical fallback.
+ import { ui } from './uiIcons';
+@@ -1892,7 +1893,7 @@
+ const SHOP_NAME: Record<string, string> = { xp_altar: 'Опыт', training: 'Статы', forge: 'Кузница', arcane: 'Таверна магов', bastion: 'Бастион' };
+ const STAT_NAME = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' } as const;
+ const TOWER_NAME: Record<TowerKind, [string, string]> = { arrow: ['Стрелковая башня', 'быстрые выстрелы'], fire: ['Огненная башня', 'поджигает врагов'], ice: ['Ледяная башня', 'замедляет врагов'], poison: ['Ядовитая башня', 'отравляет надолго'] };
+-const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность +20%', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
++const BU_NAME: Record<BastionUpgrade, string> = { hp: 'Прочность', armor: 'Броня +3', dps: 'Урон атаки +30%', repair: 'Починка +25%' };
+ let shopKey = '', shopOpen: string | null = null, shopWant: string | null = null;
+ // At high speed income and cooldown updates rebuild shop rows frequently. Keep the
+ // actual pressed action stable through the native click, while simulation continues.
+@@ -2170,7 +2171,7 @@
+     return '<section class="autoGearBox builderBox"><b>'+F('Автостроитель · Зодчий','Auto builder · Architect')+'</b><small>'+escapeHtml(detail)+'</small><div class="builderActions"><button data-act="autoBuilderToggle" aria-pressed="'+mine+'" '+(other||!canTrade&&!mine?'disabled':'')+'>'+(mine?F('Авто: вкл','Auto: on'):F('Авто: выкл','Auto: off'))+'</button>'+(plan?'<button data-act="builderNext" '+(!canTrade||bs.shortfall>0?'disabled':'')+'>'+F('Купить: ','Buy: ')+(plan.kind==='upgrade'?F('улучшение','upgrade'):t(TOWER_NAME[plan.kind][0]))+' · '+plan.cost+F(' з.',' g')+'</button>':'')+'</div><details><summary>'+F('Как работает','How it works')+'</summary><small>'+F('Резервирует цену следующей постройки и ремонт. На площади, с волны '+g.builderStartWave+' и '+g.builderMinimumGear+' предметов. В отряде один доброволец; завершив цель, освобождает резерв.','Reserves the next construction cost and repair. At the plaza, from wave '+g.builderStartWave+' with '+g.builderMinimumGear+' gear items. One party volunteer; releases reserve when done.')+'</small></details></section>';
+   })():'';
+   if (sh === 'bastion') rows = `<button class="repairToggle" data-act="repairToggle" aria-pressed="${g.autoRepair}" ${!canTrade && !g.autoRepair ? 'disabled' : ''}>Авторемонт: ${g.autoRepair ? 'вкл' : 'выкл'}<em>При ≤${Math.round(AUTO_REPAIR_THRESHOLD * 100)}% ОЗ купит +25% ОЗ за ${g.bastionPrice('repair')} з. Работает издалека, не чаще раза в ${AUTO_REPAIR_COOLDOWN} с.${g.campaignDifficultyRevision?' '+F(`Ремонтов в волне: ${g.repairsThisWave}. Каждый следующий дороже на 30% базовой цены (до ×10); новая волна сбрасывает надбавку.`,`Repairs this wave: ${g.repairsThisWave}. Each adds 30% of base cost (up to ×10); a new wave resets the surcharge.`):''}</em></button>` + towerPlan + btn('guard', `Голем-защитник · ${g.guards.size}/${g.guardLimit}<em>${g.guards.size >= g.guardLimit ? 'Все посты заняты' : g.gold < g.guardPrice() ? 'Не хватает золота' : 'Охраняет бастион до гибели'}${guardHealth?.guards.length?'<br>'+guardHealth.guards.map(v=>F('Пост ','Post ')+(v.slot+1)+': '+v.percent+'%').join(' · '):''}</em>`, g.guardPrice(), g.guards.size < g.guardLimit)
+-    + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId])+(g.expedition?.contract==='repairBudget'&&g.battleReview().repairCount===REPAIR_BUDGET?F(' · следующий ремонт сорвёт контракт',' · next repair fails contract'):'') : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
++    + (['hp', 'armor', 'dps', 'repair'] as BastionUpgrade[]).map(u => btn('bu:' + u, `${u==='hp'?(()=>{const q=bastionHpQuote(g),pct=Number(q.percent.toFixed(2));return F(`Прочность +${q.amount} ОЗ (${pct}%)`,`Durability +${q.amount} HP (${pct}%)`);})():BU_NAME[u]}<em>${u === 'repair' ? Math.ceil(g.w.hp[g.bastionId]) + ' / ' + Math.ceil(g.w.maxHp[g.bastionId])+(g.expedition?.contract==='repairBudget'&&g.battleReview().repairCount===REPAIR_BUDGET?F(' · следующий ремонт сорвёт контракт',' · next repair fails contract'):'') : 'уровень ' + g.bastionLevels[u] + ' / 5'}</em>`, g.bastionPrice(u))).join('')
+     + `<div class="thead">Башни на площади · ${g.towersAlive()} / ${Game.TOWER_MAX}</div>`
+     + (Object.entries(TOWER_NAME) as [TowerKind, [string, string]][]).map(([k, [n, d]]) => btn('tw:' + k, `${n}<em>${d}</em>`, g.towerPrice())).join('')
+     + btn('twup', `Улучшить башни<em>урон и прочность +40% · уровень ${g.towerLevel} / ${Game.TOWER_LEVEL_MAX}</em>`, g.towerUpPrice(), g.towersAlive() > 0);
+@@ -2722,7 +2723,7 @@
+ }
+ function openLanePanel(){const g=game;if(!laneAvailable(g))return;if(!mapExpanded)setBigMap(true);if(!mapExpanded)return;
+  $('laneTitle').textContent=F('Линии обороны','Defense lanes');$('laneHint').textContent=F('Бой продолжается. Враги сгруппированы по реальным воротам. Следующая волна показывает возможные направления, а не прогноз состава.','Battle continues. Foes are grouped by their actual gates. The next wave shows eligible directions, not predicted unit counts.')+(g!.frontierWaveOrder()?F(' Янтарная линия — известный тактический отряд.',' Amber lane marks the fixed tactical formation.'):'');
+- $('laneClose').setAttribute('aria-label',F('К карте','Back to map'));$('lanePanel').hidden=false;renderLanePanel(true);$('laneClose').focus({preventScroll:true});
++ $('laneClose').setAttribute('aria-label',F('К карте','Back to map'));$('lanePanel').hidden=false;renderLanePanel(true);const tray=$('lanePanel').querySelector<HTMLElement>('.laneCard');if(tray)tray.scrollTop=0;$('laneClose').focus({preventScroll:true});
+ }
+ $('bigMapLanes').onclick=openLanePanel;$('laneClose').onclick=()=>closeLanePanel();
+ $('lanePanel').addEventListener('pointerdown',e=>e.stopPropagation());
+--- /dev/null
++++ b/packages/debug-view/src/bastionHpQuote.ts
+@@ -0,0 +1,9 @@
++import type {Game} from '@lb/core';
++
++/** Mirror the configured flat HP grant of upgradeBastion, rather than treating it
++ * as a percentage of a chapter-scaled (or previously upgraded) maximum. */
++export function bastionHpQuote(g:Game){
++ const amount=g.c.bastion.hp*g.c.bastion.upgrades.hp;
++ const currentMax=g.w.maxHp[g.bastionId];
++ return {amount,percent:currentMax>0?100*amount/currentMax:0};
++}
+--- /dev/null
++++ b/packages/core/test/bastion-hp-quote.test.ts
+@@ -0,0 +1,23 @@
++import {describe,it,expect} from 'vitest';
++import {Game} from '../src/index';
++import {bastionHpQuote} from '../../debug-view/src/bastionHpQuote';
++describe('bastion HP shop quote',()=>{
++ it.each(['easy','normal','hard','hell'] as const)('matches paid flat HP grant on all chapters and levels: %s',difficulty=>{
++  let carry:ReturnType<Game['carryOut']>|undefined;
++  for(let chapter=1;chapter<=5;chapter++){
++   const g=new Game(101,'warrior',undefined,{chapter,difficulty,waves:50});
++   g.gold=1e8;
++   for(let level=0;level<5;level++){
++    const before=g.w.maxHp[g.bastionId],gold=g.gold,price=g.bastionPrice('hp'),quote=bastionHpQuote(g);
++    expect(quote.percent).toBeCloseTo(100*quote.amount/before,8);
++    expect(g.upgradeBastion('hp',true)).toBe(true);
++    expect(g.w.maxHp[g.bastionId]-before).toBeCloseTo(quote.amount,8);
++    expect(gold-g.gold).toBe(price);
++   }
++   expect(g.bastionPrice('hp')).toBeNull();
++   carry=g.carryOut();
++   const resumed=new Game(101,'warrior',undefined,{chapter,difficulty,waves:50,carry});
++   expect(bastionHpQuote(resumed)).toEqual(bastionHpQuote(g));
++  }
++ });
++});
+--- a/packages/debug-view/src/abilityText.ts
++++ b/packages/debug-view/src/abilityText.ts
+@@ -48,7 +48,7 @@
+         case 'invulnerable': parts.push(`${e.bastion ? 'герой и Бастион неуязвимы' : 'герой неуязвим'} ${num(v('duration'))} с`); break;
+         case 'curse': parts.push(`проклятие: −${num(v('armor'))} брони на ${num(v('duration'))} с`); break;
+         case 'buff': { const b: string[] = []; if (e.damageMult) b.push(`+${pct(v('damageMult'))} урона`); if (e.attackSpeed) b.push(`+${pct(v('attackSpeed'))} скорость атаки`); if (e.move) b.push(`+${pct(v('move'))} скорость`); if (e.armor) b.push(`+${num(v('armor'))} брони`); if (e.lifesteal) b.push(`вампиризм ${pct(v('lifesteal'))}`); if (e.splash) b.push(`атаки бьют по площади ${pct(v('splash'))} (r${num(e.splashRadius as number)})`); parts.push(`усиление на ${num(v('duration'))} с: ${b.join(', ')}`); break; }
+-        case 'chain': parts.push(`молния по ${num(v('count'))} целям, урон ${num(v('amount'))}`); break;
++        case 'chain': parts.push(`молния до ${num(v('count'))} целей: первый удар ${num(v('amount'))}, каждый следующий на 12% слабее; дальность первой цели ${num(e.range as number ?? 10)} м, прыжка ${num(e.radius as number ?? 6)} м`); break;
+       }
+     }
+   };
+@@ -62,12 +62,12 @@
+ // numeric descriptions, avoiding mixed-language paragraphs in the skill book.
+ export function localizedAbility(a:Ability,level:number):string{
+  const raw=describeAbility(a,level);if(getLocale()==='ru')return raw;
+- return t(raw.replace(/, дальность ([\d.]+) м/g,', range $1 m').replace(/, пронзает врагов/g,', pierces enemies').replace(/\/импульс/g,' per pulse').replace(/, движется за героем/g,', follows hero').replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
++ return t(raw.replace(/молния до ([\d.]+) целей: первый удар ([\d.]+), каждый следующий на 12% слабее; дальность первой цели ([\d.]+) м, прыжка ([\d.]+) м/g,'Lightning hits up to $1 targets: first hit $2, each subsequent hit is 12% weaker; first-target range $3 m, jump range $4 m').replace(/, дальность ([\d.]+) м/g,', range $1 m').replace(/, пронзает врагов/g,', pierces enemies').replace(/\/импульс/g,' per pulse').replace(/, движется за героем/g,', follows hero').replace(/герой и Бастион неуязвимы ([\d.]+) с/g,'Hero and Bastion invulnerable for $1 sec').replace(/крюк на ([\d.]+) м: первого врага на линии — урон ([\d.]+), подтянуть к себе и оглушить на ([\d.]+) с \(босса не тянет\)/g,'Hook $1 m: first enemy in line takes $2 damage, pulled and stunned for $3 sec (does not pull bosses)')
+  .replace(/перетащите кнопку, чтобы выбрать точку до ([\d.]+) м; нажатие призывает дракончика рядом с Лерой/g,'Drag the button to choose a point up to $1 m away; tap to summon a drake near Lera'))
+  .replace(/Перезарядка/g,'Cooldown').replace(/взрыв r/g,'blast r')
+  .replace(/щит/g,'shield').replace(/рывок на/g,'dash').replace(/телепорт на/g,'teleport')
+  .replace(/к урону атак/g,'attack damage').replace(/к урону/g,'damage').replace(/рикошет ×/g,'ricochet ×')
+- .replace(/молния по ([\d.]+) целям/g,'lightning hits $1 targets')
++ 
+  .replace(/регенерация маны/g,'mana regen').replace(/сила заклинаний/g,'spell power').replace(/speed движения/g,'movement speed')
+  .replace(/ на ([\d.]+) sec/g,' for $1 sec');
+ }
+--- a/packages/core/test/realm-skillbook.test.ts
++++ b/packages/core/test/realm-skillbook.test.ts
+@@ -104,3 +104,38 @@
+   expect(g.cast(key,27,15)).toBe(true);g.run(45);expect(hits.has(first)).toBe(true);expect(hits.has(second)).toBe(pierce);
+  }
+ });
++
++it.each(['shaman','mirra'])('%s chain text matches actual falloff, hit cap and jump geometry across early/late ranks',hero=>{
++ for(const chapter of [1,5]) for(const late of [false,true]){
++  const g=new Game(8,hero,undefined,{chapter,waves:50,campaignSoloV6:true,campaignDifficultyRevision:true});
++  const a=g.ability('Q')!,e=a.effects!.find(e=>e.type==='chain')!,rank=late?a.maxLevel:1;
++  g.hero.level=late?60:1;g.hero.skills.Q=rank;g.hero.pointStats.int=late?70:0;
++  g.syncHero(true);g.mana=g.maxMana();g.nextWaveIn=1e6;
++  const n=Number(Array.isArray(e.count)?e.count[rank-1]:e.count!);
++  const amount=Number(e.amount==='damage'?a.damage![rank-1]:Array.isArray(e.amount)?e.amount[rank-1]:e.amount!);
++  const h=g.heroId;g.w.x[h]=-20;g.w.y[h]=0;g.w.dmg[h]=0;
++  // An actual chain can reach farther than the initial cast range, but
++  // independently checks each next enemy's distance from the last impact.
++  const ids=Array.from({length:n+1},(_,i)=>g.spawnEnemyAt('raider',-18+i*(e.radius!-0.5),0));
++  for(const id of ids){g.w.hp[id]=g.w.maxHp[id]=1e9;g.w.speed[id]=0;}g.refreshGrid();
++  const hits:{id:number;raw:number}[]=[],orig=g.damage.bind(g);
++  g.damage=(...args)=>{if(args[2]===h&&args[4]===true)hits.push({id:args[0],raw:args[1]});return orig(...args);};
++  const ru=describeAbility(a,rank),en=localizedAbility(a,rank);
++  expect(ru).toContain(`молния до ${n} целей: первый удар ${Math.round(amount)}, каждый следующий на 12% слабее`);
++  expect(ru).toContain(`дальность первой цели ${e.range} м, прыжка ${e.radius} м`);
++  expect(en).toContain('each subsequent hit is 12% weaker');expect(en).not.toMatch(/[А-Яа-яЁё]/);
++  expect(g.cast('Q')).toBe(true);
++  expect(hits.map(x=>x.id)).toEqual(ids.slice(0,n));
++  for(let i=0;i<n;i++)expect(hits[i].raw).toBeCloseTo(amount*g.stats.spellPower*Math.pow(.88,i),6);
++  expect(hits.at(-1)!.raw).toBeLessThan(hits[0].raw);
++ }
++});
++it('checks every actual tuned classic hero/rank in both early and late chapters',()=>{
++ for(const id of Object.keys(expeditionHeroesV8))for(const chapter of [1,5]){
++  const g=new Game(11,id,undefined,{chapter,waves:50,campaignSoloV6:true,campaignDifficultyRevision:true});
++  for(const a of g.hero.def.abilities) for(const rank of [1,a.maxLevel]){
++   expect(describeAbility(a,rank)).not.toMatch(/NaN|undefined/);
++   expect(localizedAbility(a,rank)).not.toMatch(/[А-Яа-яЁё]/);
++  }
++ }
++});
+--- a/packages/debug-view/index.template.html
++++ b/packages/debug-view/index.template.html
+@@ -831,7 +831,7 @@
+ #bigMapShade header small{display:block;color:#b9cfd2;font-size:11px}
+ #bigMapClose,#bigMapLanes{min-width:44px;min-height:44px}#bigMapActions{display:flex;gap:5px;align-items:center}#bigMapLanes[hidden],#lanePanel[hidden]{display:none}
+ #lanePanel{position:fixed;inset:0;z-index:15;background:#10191cd9;display:grid;place-items:center;padding:10px;color:#f5ebce;touch-action:pan-y}
+-.laneCard{width:min(96vw,430px);max-height:90dvh;overflow:auto;background:#222d2d;border:1px solid #a89d72;border-radius:12px;padding:12px;box-sizing:border-box}.laneCard header{display:flex;align-items:center;justify-content:space-between;gap:8px}.laneCard h2{font-size:19px;margin:0;color:#ffe0a1}.laneCard header button{min-height:40px;min-width:40px}.laneCard p{font-size:12px;color:#cdd6c6;margin:8px 0}#reconPanel{padding:9px;border:1px solid #75bcb3;background:#1b3a39;border-radius:9px;margin:8px 0}#reconPanel[hidden]{display:none}#reconRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#reconRows button{min-height:42px;background:#31524a;border-color:#7cc6b2;font-size:12px}#reconRows button:disabled{opacity:.65}#fieldWorksPanel{padding:9px;border:1px solid #5aab9e;background:#1b3a39;border-radius:9px;margin:8px 0}#fieldWorksPanel[hidden],#realmFieldLabel[hidden],#realmFieldInfo[hidden]{display:none}#fieldWorksRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#fieldWorksRows button{min-height:42px;font-size:12px;white-space:normal;background:#31524a;border-color:#7cc6b2}#fieldWorksRows button[data-recommended=true]{border-color:#e5c26b;color:#ffe0a1}#fieldWorksRows button[aria-pressed=true]{border-color:#a8e9d4;background:#456c54}#fieldWorksRows button:disabled{opacity:.65}#realmFieldLabel{margin-top:8px}
++.laneCard{width:min(96vw,430px);max-height:90dvh;overflow:auto;background:#222d2d;border:1px solid #a89d72;border-radius:12px;padding:12px;box-sizing:border-box}.laneCard header{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:2;background:#222d2d;padding-bottom:6px;box-shadow:0 7px 8px #222d2d}.laneCard h2{font-size:19px;margin:0;color:#ffe0a1}.laneCard header button{min-height:44px;min-width:44px;flex:none}.laneCard p{font-size:12px;color:#cdd6c6;margin:8px 0}#reconPanel{padding:9px;border:1px solid #75bcb3;background:#1b3a39;border-radius:9px;margin:8px 0}#reconPanel[hidden]{display:none}#reconRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#reconRows button{min-height:42px;background:#31524a;border-color:#7cc6b2;font-size:12px}#reconRows button:disabled{opacity:.65}#fieldWorksPanel{padding:9px;border:1px solid #5aab9e;background:#1b3a39;border-radius:9px;margin:8px 0}#fieldWorksPanel[hidden],#realmFieldLabel[hidden],#realmFieldInfo[hidden]{display:none}#fieldWorksRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#fieldWorksRows button{min-height:42px;font-size:12px;white-space:normal;background:#31524a;border-color:#7cc6b2}#fieldWorksRows button[data-recommended=true]{border-color:#e5c26b;color:#ffe0a1}#fieldWorksRows button[aria-pressed=true]{border-color:#a8e9d4;background:#456c54}#fieldWorksRows button:disabled{opacity:.65}#realmFieldLabel{margin-top:8px}
+ #laneRows{display:grid;gap:8px}.laneRow{padding:8px;border:1px solid #657a70;border-radius:9px;background:#1a2729;display:grid;gap:4px}.laneRow[data-priority=true]{box-shadow:inset 0 0 0 2px #e5c26b}.laneRow[data-live=true]{border-color:#d29c67;background:#372d26}.laneRow>div{display:flex;justify-content:space-between;gap:8px}.laneRow small{font-size:12px;color:#e4d1aa}.laneRow button{min-height:42px;text-align:left;background:#314440;color:#f5e7c6;font-size:13px}.laneRow button:disabled{opacity:.5}#cTimer.lane-tap{cursor:pointer;border-right-color:#bfa46f}.frontierPanel{padding:9px;border:1px solid #8e7850;border-radius:9px;background:#263242;margin:8px 0;text-align:left}.frontierPanel[hidden]{display:none}.heroFeats{margin:9px 0;padding:9px;background:#263242;border:1px solid #8e7850;border-radius:9px;text-align:left;color:#f1d8a7;font-size:12px}.heroFeats[hidden]{display:none}.heroFeats h3{margin:0 0 5px;font-size:15px;color:#f5d480}.heroFeats p{margin:4px 0;line-height:1.4}.heroFeats b{color:#e8f1d4}#realmCodex summary{cursor:pointer;font-weight:800;color:#f5d480;padding:5px 0}#realmCodexFilter{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}#realmCodexFilter button{min-height:34px;padding:4px 8px}#realmCodexFilter button[aria-pressed=true]{border-color:#efc66f;background:#3d382b}#realmCodexList{display:grid;gap:5px}#realmCodexList article{background:#1b2a34;border:1px solid #62737a;border-radius:8px;padding:8px}#realmCodexList article[data-known=true]{border-color:#8bbb7d}#realmCodexList article h4{margin:0 0 4px;color:#f2d7a3}#realmCodexList article small{color:#c8dcdf}#realmCodexList article p{margin:4px 0;color:#dce5de}.frontierPanel label{display:flex;align-items:center;gap:8px}.frontierPanel small{display:block;color:#d6c6b2;margin-top:3px}.frontierPanel p{font-size:12px;color:#f3ce81;margin:5px 0 0}
+ 
+ body.mapExpanded #mm#mm,body.mapExpanded:has(#bossBar:not([hidden])) #mm#mm{display:block!important;inset:calc(50% + 25px) auto auto 50%!important;width:min(calc(100vw - 24px),calc(100dvh - 100px),540px)!important;height:min(calc(100vw - 24px),calc(100dvh - 100px),540px)!important;max-height:none!important;translate:-50% -50%!important;transform:none!important;z-index:13;opacity:1;box-shadow:0 0 0 1px #f2c14e;touch-action:none}
