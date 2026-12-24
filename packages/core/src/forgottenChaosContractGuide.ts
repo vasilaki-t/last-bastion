@@ -1,3 +1,4 @@
+import {flEquippedRange} from './forgottenLands';
 import {CHAOS_LANDS_MAP as map,type ChaosLandsObjectId} from './forgottenChaosLandsMap';
 import {flChaosAvailable,flChaosGates,flChaosGrid,flChaosPath,type FlChaosLandsCombatSnapshot,type FlChaosHero} from './forgottenChaosLandsCombat';
 import {CHAOS_CONTRACT_BY_ID,chaosContractProgress} from './forgottenChaosLandsContracts';
@@ -24,7 +25,7 @@ export function chaosContractGuide(s:FlChaosLandsCombatSnapshot,h:FlChaosHero):C
  if(!p)return {kind:'object',id:'chaos:keeper'};
  const g=p.goal,gates=flChaosGates(s);
  if(g.kind==='hunt'){
-  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
+  const range=flEquippedRange(h);
   const mob=chaosClosestContractTarget(s,flChaosAvailable(s).filter(m=>!m.raid&&m.kind===g.species),range,true);
   if(mob)return {kind:'mob',id:mob.id};
   const spawn=chaosClosestContractTarget(s,map.spawns.filter(m=>m.species===g.species&&(!m.gate||gates.has(m.gate))),0);
@@ -45,7 +46,7 @@ export function chaosContractRouteKey(s:FlChaosLandsCombatSnapshot,h:FlChaosHero
  if(!p)return JSON.stringify([...base,'keeper']);
  const g=p.goal;
  if(g.kind==='hunt'){
-  const range=Math.max(1,...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range));
+  const range=flEquippedRange(h);
   const targets=flChaosAvailable(s).filter(m=>!m.raid&&m.kind===g.species).map(m=>[m.id,m.p.x,m.p.y]);
   return JSON.stringify([...base,g.kind,g.species,range,targets]);
  }

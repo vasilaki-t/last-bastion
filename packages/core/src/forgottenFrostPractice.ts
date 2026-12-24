@@ -28,7 +28,7 @@ export function createFrostPractice(original:FlFrostMountainsCombatSnapshot,trav
  // cooldowns; consumables are a separate fixed training allowance.
  for(const k of Object.keys(CAPS) as FlStat[])h.stats[k]=Math.min(h.stats[k],CAPS[k]);
  for(const id of Object.keys(FL_WEAPONS) as FlWeaponId[])h.weaponLevels[id]=Math.min(h.weaponLevels[id],2);
- h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
+ h.xp=Math.min(h.xp,35*7*7);h.hp=flMaxHp(h);h.pots=2;h.weaponCd=[0,0,0,0,0];h.weaponCrit=undefined;delete h.staffSpecialization;h.abilityCd=0;h.dodgeCd=0;h.returnCd=0;h.pet=null;
  h.gold=h.ore=h.wood=h.crystals=h.souls=h.shards=0;
  const fixed=structuredClone(h),initialDeaths=h.deaths;
  let status:Status='playing',moveAt=0;
