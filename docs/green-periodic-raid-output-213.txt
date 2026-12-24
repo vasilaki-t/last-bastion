@@ -1,0 +1,5 @@
+actual natural five-slot Green revisit: 900 active ticks, warning@600, victory fight ticks 55 fort 260 patrol/kills/stats/xp/resources/contracts unchanged; 9 forged rejects; save roundtrip pass
+fort ticks 960 min fort HP 260 repair transactions 0 gold 11420 → 11564 result periodicWon
+loss ticks 984 min fort HP 8 repair transactions 0 gold 0 → 0 result periodicLost
+repair ticks 1003 min fort HP 8 repair transactions 2 gold 80 → 0 result periodicLost
+Immediate ability victory save valid; existing manual patrol reward and timer preserved.
