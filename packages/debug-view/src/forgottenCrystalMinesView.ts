@@ -1,3 +1,4 @@
+import {FL_CM_LANDMARKS,FL_CM_TUNNEL_SEAL,flCmTunnelSeal} from '../../core/src/forgottenCrystalMinesLandmarks';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
 import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgottenCombatRules';
 import {ForgottenFrameClock} from './forgottenFrameClock';
@@ -149,6 +150,11 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
   if(panel==='journal'){body.innerHTML=CM_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small></article>').join('')+rows(b('guide',F('К текущей цели','Track objective'),'',s.completed)+(CM_CATALOG_READY?b('contracts',F('Доска контрактов','Contract board'),s.contracts.claimed.length+'/1000',!s.completed):''));const side=flCmGrottoGoal(s);if(side){body.innerHTML+='<article><b>'+F('Дополнительное задание: тайна грота','Optional quest: Grotto secret')+'</b><small>'+F('Исследуй грот в удобное время. Не требуется для продвижения по сюжету.','Explore when convenient. Not required for story progression.')+'</small></article>'+rows(b('grottoguide',F('К цели грота','Track grotto')));}else if(s.claimed.includes(cmId('secretChest')))body.innerHTML+='<article>✓ '+F('Тайна грота раскрыта','Grotto secret completed')+'</article>';}
+  if(panel==='journal'){
+   const next=FL_CM_LANDMARKS.find(l=>!s!.landmarks.includes(l.id));
+   body.innerHTML+='<article data-cm-chronicle><b>'+F('Летопись шахт','Mine chronicle')+' · '+s.landmarks.length+'/'+FL_CM_LANDMARKS.length+'</b><small>'+F('Исследование необязательно, не влияет на сюжет или награды.','Exploration is optional and grants no story progress or resources.')+'</small>'+(next?b('landmarknext:'+next.id,F('Исследовать: ','Explore: ')+label(next)):'')+'</article>'+rows(FL_CM_LANDMARKS.filter(l=>s!.landmarks.includes(l.id)).map(l=>'<article data-cm-landmark="'+l.id+'"><b>'+label(l)+'</b><small>'+F(l.ru,l.descEn)+'</small>'+b('landmark:'+l.id,F('Проложить путь','Plot route'))+'</article>').join(''));
+   if(flCmTunnelSeal(s.landmarks))body.innerHTML+='<article data-cm-seal="'+FL_CM_TUNNEL_SEAL.id+'"><b>◆ '+label(FL_CM_TUNNEL_SEAL)+'</b><small>'+F('Посещены три настоящих тоннеля. Памятный знак без бонуса к характеристикам.','Visited all three real tunnels. A keepsake without stat bonuses.')+'</small></article>';
+  }
   if(panel==='contracts'&&CM_CATALOG_READY){const c=activeContract(),reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
    body.innerHTML='<article><b>'+F('Контракты Кристальных шахт','Crystal Mines contracts')+' · '+s.contracts.claimed.length+'/'+CM_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Мастера шахт.','Four offers. One active contract, rewards from the Mine master.')+'</small></article>';
    if(!s.completed){body.innerHTML+='<article>'+F('Откроется после освобождения шахт.','Unlocks after liberating the mines.')+'</article>';}
@@ -170,6 +176,7 @@ export function createCrystalMinesView(template:HTMLElement,css:string,F:(ru:str
  function openPanel(p:Section){if(p==='contracts'&&(!CM_CATALOG_READY||!s?.completed))p='journal';if(!!panel!==!!p)frameClock.reset(performance.now(),paused||!!p);panel=p;resetInput();panelEl.hidden=!p;mini.setAttribute('aria-expanded',String(p==='map'));root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{b.dataset.active=String(b.dataset.panel===p);b.setAttribute('aria-pressed',String(b.dataset.panel===p));});if(p)renderPanel();else canvas.focus();}
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
+  if(a==='landmark'||a==='landmarknext'){const l=FL_CM_LANDMARKS.find(l=>l.id===value);if(l&&(a==='landmark'?s.landmarks.includes(l.id):FL_CM_LANDMARKS.find(l=>!s!.landmarks.includes(l.id))?.id===l.id)&&map.walkable(l.p,flCmGates(s))){openPanel('');setIntent({kind:'ground',p:l.p});}return;}
   if(a==='guide'){trackContract=false;trackGrotto=false;openPanel('');setIntent(mission());return;}
   if(a==='grottoguide'){trackContract=false;trackGrotto=true;openPanel('');setIntent(mission());return;}
   if(CM_CATALOG_READY&&s.completed){if(a==='contracts'){openPanel('contracts');return;}if(a==='contractjournal'){openPanel('journal');return;}
