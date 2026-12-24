@@ -1,0 +1,50 @@
+--- a/packages/debug-view/src/main.ts
++++ b/packages/debug-view/src/main.ts
+@@ -2493,5 +2493,33 @@
+   pushMove();shopWant=null;sendCmd({t:'dodge'});
+ }
+-$('dodge').onclick=quickDodge;
++// Native touch does not always synthesize click (especially when a joystick
++// pointer is held). Execute only a stationary, matching touch release;
++// suppress its optional follow-up click, never mouse or keyboard activation.
++function bindCombatTouch(button:HTMLButtonElement,act:()=>void, intent:()=>string=()=>button.title){
++ let press:{id:number;g:Game;x:number;y:number;intent:string}|null=null;
++ let follow:{id:number;x:number;y:number;at:number}|null=null;
++ const visible=()=>!button.disabled&&!button.closest('[hidden]')&&button.getClientRects().length>0;
++ button.addEventListener('pointerdown',e=>{
++  if(!e.isTrusted||e.pointerType!=='touch'||!game||!visible()||press)return;
++  follow=null;press={id:e.pointerId,g:game,x:e.clientX,y:e.clientY,intent:intent()};
++  button.setPointerCapture(e.pointerId);
++ });
++ const cancel=(e:PointerEvent)=>{if(press?.id===e.pointerId){follow={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};press=null;}};
++ button.addEventListener('pointermove',e=>{if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancel(e);});
++ button.addEventListener('pointercancel',cancel);button.addEventListener('lostpointercapture',cancel);
++ button.addEventListener('pointerup',e=>{
++  const p=press;if(!p||p.id!==e.pointerId)return;press=null;
++  follow={id:p.id,x:e.clientX,y:e.clientY,at:performance.now()};
++  const r=button.getBoundingClientRect();
++  if(!e.isTrusted||game!==p.g||intent()!==p.intent||!visible()||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
++  act();
++ });
++ button.addEventListener('click',e=>{
++  const pe=e as PointerEvent,f=follow;
++  if(f&&performance.now()-f.at<1000&&e.detail>0&&(pe.pointerType==='touch'?pe.pointerId===f.id:(e as MouseEvent&{sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents&&Math.hypot(e.clientX-f.x,e.clientY-f.y)<=4)){follow=null;return;}
++  if(visible())act();
++ });
++}
++bindCombatTouch($('dodge') as HTMLButtonElement,quickDodge,()=> 'dodge');
+ function quickReturn() {
+   const g = game;
+@@ -3425,10 +3453,10 @@
+  button.setAttribute('aria-label',button.title);
+ }
+-$('repairQuick').onclick=()=>{
++bindCombatTouch($('repairQuick') as HTMLButtonElement,()=>{
+  const g=game;if(!g||!repairQuickAllowed(g)||paused||shopOpen||g.returnAt||mapExpanded||!$('settings').hidden||!$('storyOv').hidden)return;
+  if(repairActivation.pending(g,shopWant)){repairActivation.cancel();shopWant=null;groundGuide=null;sendCmd({t:'moveTo',x:g.w.x[g.heroId],y:g.w.y[g.heroId]});return;}
+  if(g.atShop('bastion',true)){sendCmd({t:'autoRepair',on:true});return;}
+  if(approachBastionShop()){repairActivation.arm(g);tip(F('Идём к Бастиону, затем включим авторемонт.','Walking to Bastion, then enabling auto-repair.'),3);}
+-};
++});
+ function renderGearReturn(g:Game){
+  const el=$('gearReady') as HTMLButtonElement,tp=$('gearReadyTP') as HTMLButtonElement,choice=gearReturnAllowed(g)?gearReturnChoice(g):null;
