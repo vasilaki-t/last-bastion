@@ -2125,8 +2125,9 @@ function renderShop() {
     ${packedRow}
     ${nextSlot?btn('raidGearNext:'+nextSlot.item.id+':'+nextSlot.cost,`<span class="irow">${itemIcon(nextSlot.item.id,nextSlot.item.tier)}<span>${F('Купить следующее','Buy next')}<em>${escapeHtml(t(nextSlot.item.name))} · ${nextSlot.kind==='component'?F('Свободный слот','Empty slot'):F('Улучшение','Upgrade')}</em></span></span>`,nextSlot.cost):'<small>'+F('Жду золота или безопасного слота; ни одной вещи не продам.','Waiting for gold or a safe slot; no gear will be sold.')+'</small>'}
     <small>${F('Резерв на ремонт: ','Repair reserve: ')}${slotQuote?.reserve??0} ${F('з.','g')}</small></section>`:'';
+  const replacement=buildPick?.replacement,replaceNotice=replacement?'<em class="purchaseBreakdown">'+escapeHtml(F('Заменит: ','Replaces: ')+t(g.item(replacement.id)?.name??replacement.id))+'</em>'+(replacement.level>1?'<em class="purchaseBlock">'+escapeHtml(F('Оплаченный уровень '+replacement.level+' не переносится','Paid level '+replacement.level+' does not carry over'))+'</em>':'')+(replacement.activeChange==='lost'?'<em class="purchaseBlock">'+F('Пропадёт активное умение исходной вещи','The old active ability will be lost')+'</em>':replacement.activeChange==='replaced'?'<em class="purchaseBlock">'+F('Активное умение изменится','The active ability will change')+'</em>':''):'';
   const buildRows=gearRoute.length?'<section class="loadoutChooser"><b>'+F('Сборка героя','Hero loadout')+'</b><div role="group">'+EQUIPMENT_STYLES.map(style=>`<button data-act="style:${style}" aria-pressed="${g.equipmentStyle===style}">${equipmentStyleName(style)}</button>`).join('')+'</div><small>'+equipmentStyleDetail(g.equipmentStyle,g.hero.def.primary)+'</small>'+
-    (g.raidGear?'':buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${F('Собрать комплект','Build loadout')}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em></span></span>`,buildPick.cost):
+    (g.raidGear?'':buildPick?btn('buildBuy:'+buildPick.item.id+':'+buildPick.cost+':'+buildPick.signature,`<span class="irow">${itemIcon(buildPick.item.id,buildPick.item.tier)}<span>${(replacement?F('Повысить ранг предмета','Upgrade item tier'):F('Собрать комплект','Build loadout'))}<em>${escapeHtml(t(buildPick.item.name))} · ${buildPick.item.shop!==sh?F('Из соседнего магазина','From nearby shop'):F('Следующая цель','Next goal')}${buildPick.cost>g.gold?' · '+F('Не хватает ','Need ')+Math.ceil(buildPick.cost-g.gold):''}</em>${replaceNotice}${previewNet(buildPick.delta)}</span></span>`,buildPick.cost):
       '<small>'+ (gearRoute.every(i=>owned(i.id))?F('Комплект собран. Улучшай надетое.','Loadout completed. Upgrade your gear.'):F('Нет свободного слота или безопасной замены. Вещи не продаются автоматически.','No free slot or safe replacement. Gear is never sold automatically.'))+'</small>')+'</section>':'';
   // Full classic equipment has a free backpack slot but shop inventory normally
   // exposes only Sell. Allow an explicit safe move without closing the shop.
@@ -2197,7 +2198,7 @@ function currentShopPrice(g:Game,act:string):number|null{
 $('shop').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'),press=shopPress;shopPress=null;shopReleaseUntil=0;if(press)shopPointers.delete(press.pointerId);
   if (!b || !game||!shopOpen||b.disabled) return;
-  const [a, v, n] = b.dataset.act!.split(':');
+  const [a, v, n, signature] = b.dataset.act!.split(':');
   if(e.detail>0&&press&&(press.game!==game||press.shop!==shopOpen||press.act!==b.dataset.act)){
     tip(F('Предложение изменилось. Нажми нужную кнопку ещё раз.','Offer changed. Tap the intended button again.'),2);shopKey='';renderShop();return;
   }
@@ -2239,7 +2240,7 @@ $('shop').addEventListener('click', e => {
     b.disabled=true;sendCmd(pick.kind==='reforge'?{t:'reforge',item:v,plaza:true}:{t:'buy',item:v,plaza:true,keep:pick.keep});return;
   }
   if(a==='buildBuy'&&(shopOpen==='forge'||shopOpen==='arcane')){
-    const pick=pickLoadoutBuy(game,shopOpen);if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.cost>game.gold){shopKey='';renderShop();return;}
+    const pick=pickLoadoutBuy(game,shopOpen);if(!pick||pick.item.id!==v||pick.cost!==Number(n)||pick.signature!==signature||pick.cost>game.gold){shopKey='';renderShop();return;}
     b.disabled=true;sendCmd({t:'buy',plaza:true,item:pick.item.id,keep:pick.keep});
   }
   if (a === 'close') { shopOpen = null; shopKey = ''; renderShop(); return; }
@@ -2267,6 +2268,19 @@ $('shop').addEventListener('click', e => {
   if (a === 'twup') sendCmd({ t: 'towerUp', plaza: true });
   if (game.state === 'playing' && speed === 0) { game.step(); handle(game.events); game.events.length = 0; }
 });
+// A final-charge consumable removes its slot on the next simulation tick.
+ // Do not queue a second use against the old layout in that same local frame.
+let pendingInventoryUse:{game:Game;tick:number;firstShift:number;spent:Map<string,number>}|null=null;
+function useInventorySlot(slot:number,expected?:string,repeat=false){
+ const g=game,id=g?.hero.items[slot];if(!g||!id||expected!==undefined&&id!==expected)return;
+ const item=g.item(id);if(!item||repeat)return;
+ if(!net){
+  if(pendingInventoryUse?.game!==g||pendingInventoryUse.tick!==g.tick)pendingInventoryUse={game:g,tick:g.tick,firstShift:Infinity,spent:new Map()};
+  const p=pendingInventoryUse;if(p.firstShift<=slot)return;
+  if(item.consumable&&id!==RETURN_SCROLL){const spent=(p.spent.get(id)??0)+1;p.spent.set(id,spent);if(spent>=(g.hero.stacks[id]??0))p.firstShift=Math.min(p.firstShift,slot);}
+ }
+ sendCmd({t:'use',slot});
+}
 type InventoryHold={id:number;slot:number;timer:number;game:Game;item:string;x:number;y:number};
 let invHold:InventoryHold|null=null;
 type InventoryActionPress={id:number;game:Game;slot:number;item:string;action:'sell'|'toBackpack';shop:string|null;x:number;y:number};
@@ -2308,7 +2322,7 @@ $('inv').addEventListener('pointerdown', e => {
     armInventoryHold(e,g,-1-+fr.dataset.from!,bid,F('В рюкзаке бонусы не действуют','Backpack items give no bonuses'));return; }
   const s = t.closest('.slot') as HTMLElement | null; if (!s || !g.hero.items[+s.dataset.i!]) return;
   const slot = +s.dataset.i!;
-  if (e.pointerType === 'mouse') { sendCmd({ t: 'use', slot }); return; }
+  if (e.pointerType === 'mouse') { useInventorySlot(slot,g.hero.items[slot]); return; }
   const id = g.hero.items[slot];armInventoryHold(e,g,slot,id,g.item(id)?.active?F('Нажмите, чтобы применить','Tap to use'):'');
 });
 $('inv').addEventListener('contextmenu',e=>{
@@ -2326,7 +2340,7 @@ addEventListener('pointerup', e => {
   const action=inventoryActionPress;if(action?.id===e.pointerId){cancelInventoryAction();if(inventoryActionValid(action,e))sendCmd(action.action==='sell'?{t:'sell',plaza:true,slot:action.slot}:{t:'toBackpack',slot:action.slot});return;}
   const hold=invHold;if(!hold||hold.id!==e.pointerId)return;
   cancelInventoryHold();
-  if(inventoryHoldValid(hold,e.clientX,e.clientY))sendCmd(hold.slot<0?{t:'fromBackpack',slot:-1-hold.slot}:{t:'use',slot:hold.slot});
+  if(inventoryHoldValid(hold,e.clientX,e.clientY)){if(hold.slot<0)sendCmd({t:'fromBackpack',slot:-1-hold.slot});else useInventorySlot(hold.slot,hold.item);}
 });
 // ---------- story line (spec/09-story.md) ----------
 type Scene = { key: string; title: string; lines: [string, string][] };
@@ -2449,7 +2463,7 @@ function showItemCard(id: string, hint = '',slot?:number) {
 let itemCardT = 0;
 addEventListener('pointerdown', () => { if (itemCardT > 0 && itemCardT < 4.6) { itemCardT = 0; $('itemCard').hidden = true; } }, true);
 addEventListener('pointercancel', e => { if (invHold && invHold.id === e.pointerId) cancelInventoryHold(); });
-addEventListener('keydown', e => { if (e.defaultPrevented||!game||game.state!=='playing'||combatModalOpen()||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[contenteditable="true"]')) return; const n = itemHotkeySlot(e.code); if (n >= 0) sendCmd({ t: 'use', slot: n }); });
+addEventListener('keydown', e => { if (e.defaultPrevented||!game||game.state!=='playing'||combatModalOpen()||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[contenteditable="true"]')) return; const n = itemHotkeySlot(e.code); if(n>=0)useInventorySlot(n,game.hero.items[n],e.repeat); });
 
 function statButtons() {
   return (['str', 'agi', 'int'] as const).map(st =>

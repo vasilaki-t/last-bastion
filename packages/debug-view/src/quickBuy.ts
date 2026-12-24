@@ -1,6 +1,6 @@
 import type { ItemDef } from '@lb/content';
 import { applyBoons, heroStats, ITEM_SLOTS, type Game, type Stats } from '@lb/core';
-import {purchasePreview} from './purchasePreview';
+import {purchasePreview,purchaseStatDelta} from './purchasePreview';
 
 export type QuickBuyChoice = { item: ItemDef; cost: number; kind: 'buy' | 'craft' | 'upgrade'; consumed: string[]; delta: Partial<Stats>; keep?:string[] };
 type Shop = 'forge' | 'arcane';
@@ -127,18 +127,36 @@ export function pickStoryWornUpgrade(g:Game,shop:Shop){
   return pickQuickBuy(g,shop,true,worn)??pickQuickBuy(g,other,true,worn);
 }
 
+/** A deliberate chapter upgrade may consume exactly one authored earlier item in
+ * its own single-component chain. It must never quietly sacrifice another
+ * route item, an unrelated active skill, or paid levels. */
+function authoredChapterSuccessor(g:Game,item:ItemDef,id:string):boolean{
+ const source=g.item(id);if(!source||!g.hero.items.includes(id)||(item.chapter??1)<=(source.chapter??1))return false;
+ let step:ItemDef|undefined=item;const seen=new Set<string>();
+ while(step&&(step.chapter??1)>1&&step.recipe?.components.length===1&&!seen.has(step.id)){
+  seen.add(step.id);const parent=g.item(step.recipe.components[0]);if(!parent||(parent.chapter??1)>=(step.chapter??1))return false;
+  if(parent.id===id)return true;step=parent;
+ }
+ return false;
+}
+export type LoadoutReplacement={id:string;level:number;activeChange:'none'|'lost'|'replaced'};
 /** One deliberate purchase of a missing final set goal. Protect other finished slots, including recipe ingredients. */
 export function pickLoadoutBuy(g:Game,shop:Shop){
  if(!g.atShop(shop,true))return null;
  const route=g.equipmentRoute(),keep=route.map(i=>i.id);
  const missing=route.filter(i=>!g.hero.items.includes(i.id)&&!g.hero.backpack.includes(i.id));
  const candidates=missing.flatMap(item=>{
-  if(!g.atShop(item.shop,true)||purchasePreview(g,item,keep).block)return [];
+  if(!g.atShop(item.shop,true))return [];
+  const preview=purchasePreview(g,item,keep);if(preview.block)return [];
   const plan=g.recipePlan(item,keep),freed=plan.use.filter(id=>g.hero.items.includes(id)).length;
-  if(g.hero.items.length-freed>=ITEM_SLOTS)return [];
-  // Upgrading a worn family is OK only if it will not lose an active or paid item level.
-  if(plan.use.some(id=>g.item(id)?.active&&!item.active||(g.hero.itemLevels[id]??1)>1))return [];
-  return [{item,cost:plan.cost,consumed:plan.use,keep}];
+  if(g.hero.items.length-freed>=ITEM_SLOTS||plan.use.some(id=>keep.includes(id)||g.item(id)?.consumable))return [];
+  const successor=plan.use.length===1&&authoredChapterSuccessor(g,item,plan.use[0]);
+  if(!successor&&plan.use.some(id=>g.item(id)?.active&&!item.active||(g.hero.itemLevels[id]??1)>1))return [];
+  const old=successor?g.item(plan.use[0]):undefined;
+  const activeChange:LoadoutReplacement['activeChange']=old?.active&&JSON.stringify(old.active)!==JSON.stringify(item.active)?(item.active?'replaced':'lost'):'none';
+  const replacement:LoadoutReplacement|undefined=old?{id:old.id,level:g.hero.itemLevels[old.id]??1,activeChange}:undefined;
+  const signature=plan.use.map(id=>id+'@'+(g.hero.itemLevels[id]??1)).join(',')||'none';
+  return [{item,cost:plan.cost,consumed:plan.use,keep,replacement,signature,delta:purchaseStatDelta(g,item,preview)??{}}];
  });
  return candidates.find(c=>c.cost<=g.gold)??candidates.sort((a,b)=>a.cost-b.cost)[0]??null;
 }
