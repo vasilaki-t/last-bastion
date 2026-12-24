@@ -1,0 +1,15 @@
+natural-marsh-complete-v2.json idle lost 149 176 [ 420, 0 ] 1 0 0 2
+natural-marsh-complete-v2.json bastion lost 149 176 [ 420, 0 ] 1 1 0 2
+natural-marsh-complete-v2.json tactical phase clear 1 111 144.67499999999973 [ 420, 412 ]
+natural-marsh-complete-v2.json tactical phase clear 2 208 98.92499999999944 [ 403, 397 ]
+natural-marsh-complete-v2.json tactical won 376 26.324999999999466 [ 377, 69 ] 3 26 2 0
+natural-frost-complete-v2.json idle lost 149 181 [ 420, 0 ] 1 0 0 2
+natural-frost-complete-v2.json bastion lost 149 181 [ 420, 0 ] 1 1 0 2
+natural-frost-complete-v2.json tactical phase clear 1 109 100.57999999999993 [ 420, 412 ]
+natural-frost-complete-v2.json tactical phase clear 2 205 119.82999999999994 [ 420, 397 ]
+natural-frost-complete-v2.json tactical won 318 153.92999999999986 [ 394, 377 ] 3 27 2 0
+natural-chaos-complete-v3.json idle lost 149 191 [ 420, 0 ] 1 0 0 2
+natural-chaos-complete-v3.json bastion lost 149 191 [ 420, 0 ] 1 1 0 2
+natural-chaos-complete-v3.json tactical phase clear 1 86 191 [ 420, 463 ]
+natural-chaos-complete-v3.json tactical phase clear 2 173 174.24421052631578 [ 403, 463 ]
+natural-chaos-complete-v3.json tactical won 286 145.3321052631579 [ 403, 446 ] 3 26 0 0
