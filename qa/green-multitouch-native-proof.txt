@@ -1,0 +1,27 @@
+blank rim 320 700 ru-RU hit flDpad before {'x': 23, 'y': 18} after {'x': 27, 'y': 18} tick 10
+Traceback (most recent call last):
+  File "/workspace/scratch/23ade10737d1/green-controls-233/native.py", line 26, in <module>
+    if not patched:assert after==before;print('BASELINE dead rim confirmed',flush=True)
+                          ^^^^^^^^^^^^^
+AssertionError
+blank rim 393 700 en-US hit flDpad before {'x': 23, 'y': 18} after {'x': 23, 'y': 18} tick 10 event [['flDpad', None, 87.68000030517578, 583.239990234375]]
+BASELINE downward drag ignored/misdirected
+blank rim 393 700 en-US hit flDpad before {'x': 23, 'y': 18} after {'x': 24, 'y': 21} tick 10 event [['pointerdown', 'flDpad', None, 3, True, 87.68000030517578, 583.239990234375]]
+combined held stick/dash {'x': 26, 'y': 21} {'x': 26, 'y': 21} cooldown 0 events [['pointerdown', 'flDpad', None, 3, True, 87.68000030517578, 583.239990234375], ['pointerup', 'flDpad', None, 3, True, 87.68000030517578, 603.239990234375], ['pointerdown', 'flStick', None, 4, True, 56, 557], ['pointerdown', 'flDodge', None, 5, False, 244.5, 514.5], ['pointerup', 'flDodge', None, 5, False, 244.5, 514.5]]
+Traceback (most recent call last):
+  File "/workspace/scratch/23ade10737d1/green-controls-233/native.py", line 34, in <module>
+    after=snap();print('combined held stick/dash',before['hero'],after['hero'],'cooldown',after['dodgeCd'],'events',pg.evaluate('__touchlog'),flush=True);assert after['dodgeCd']>0
+                                                                                                                                                                 ^^^^^^^^^^^^^^^^^^
+AssertionError
+blank rim 320 700 ru-RU hit flDpad before {'x': 23, 'y': 18} after {'x': 24, 'y': 21} tick 10 event [['pointerdown', '', '1,0', 3, True, 87.68000030517578, 583.239990234375]]
+combined held stick/dash {'x': 26, 'y': 21} {'x': 28, 'y': 21} cooldown 11 events [['pointerdown', '', '1,0', 3, True, 87.68000030517578, 583.239990234375], ['pointerup', 'flDpad', None, 3, True, 87.68000030517578, 603.239990234375], ['pointerdown', 'flStick', None, 4, True, 56, 558], ['pointerdown', 'flDodge', None, 5, False, 197.625, 529.96875], ['pointerup', 'flDodge', None, 5, False, 197.625, 529.96875], ['click', 'flDodge', None, -1, False, 0, 0]]
+PASS real dash and wolf attack after two touch movements, quest 0 2
+blank rim 393 700 en-US hit flDpad before {'x': 23, 'y': 18} after {'x': 24, 'y': 21} tick 10 event [['pointerdown', 'flDpad', None, 3, True, 87.68000030517578, 583.239990234375]]
+combined held stick/dash {'x': 26, 'y': 21} {'x': 28, 'y': 21} cooldown 11 events [['pointerdown', 'flDpad', None, 3, True, 87.68000030517578, 583.239990234375], ['pointerup', 'flDpad', None, 3, True, 87.68000030517578, 603.239990234375], ['pointerdown', 'flStick', None, 4, True, 56, 557], ['pointerdown', 'flDodge', None, 5, False, 244.5, 514.5], ['pointerup', 'flDodge', None, 5, False, 244.5, 514.5], ['click', 'flDodge', None, -1, False, 0, 0]]
+PASS real dash and wolf attack after two touch movements, quest 0 2
+blank rim 844 393 en-US hit flDpad before {'x': 23, 'y': 18} after {'x': 24, 'y': 21} tick 10 event [['pointerdown', 'flDpad', None, 3, True, 86.68000030517578, 339.239990234375]]
+combined held stick/dash {'x': 26, 'y': 21} {'x': 28, 'y': 21} cooldown 11 events [['pointerdown', 'flDpad', None, 3, True, 86.68000030517578, 339.239990234375], ['pointerup', 'flDpad', None, 3, True, 86.68000030517578, 359.239990234375], ['pointerdown', 'flStick', None, 4, True, 55, 313], ['pointerdown', 'flDodge', None, 5, False, 720.375, 284.625], ['pointerup', 'flDodge', None, 5, False, 720.375, 284.625], ['click', 'flDodge', None, -1, False, 0, 0]]
+PASS real dash and wolf attack after two touch movements, quest 0 2
+da668f5c30ab71a9389efa0cc084efe0c3541e27e0abc44289ffa4ae16c9fe15  green-controls-233/candidate.html
+4e948bdadbedf6b3ca8ed64eb5f61945d9b347295b2504693a1000474768d987  green-controls-233/patch.diff
+0f0446911981c48b466a9235319b45a2622ae2b0689775a9cf63b486c183bc1f  green-controls-233/native.py
