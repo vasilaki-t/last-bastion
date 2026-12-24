@@ -1,6 +1,6 @@
 import {regionalShopStatus} from './forgottenRegionalShop';
 import {installRegionalTouchControls} from './forgottenRegionalTouch';
-import {chaosContractGuide} from '../../core/src/forgottenChaosContractGuide';
+import {chaosContractGuide,chaosContractRouteKey} from '../../core/src/forgottenChaosContractGuide';
 import {FL_CHAOS_LANDMARKS} from '../../core/src/forgottenChaosLandsLandmarks';
 import {renderChaosChronicle} from './forgottenChaosChronicle';
 import {CHAOS_CATALOG_READY,CHAOS_CONTRACTS,CHAOS_CONTRACT_BY_ID,chaosContractAccept,chaosContractBoard,chaosContractCancel,chaosContractClaim,chaosContractProgress,chaosContractObjectiveText} from '../../core/src/forgottenChaosLandsContracts';
@@ -61,13 +61,13 @@ export function createChaosLandsView(template:HTMLElement,css:string,F:(ru:strin
  return !!o&&(!s.claimed.includes(id)||id===chaosId('portal'));};
  const intentId=(i:Intent|null)=>i&&i.kind!=='ground'?i.id:undefined;
  const activeContract=()=>CHAOS_CATALOG_READY&&s?.completed&&s.contracts.active?CHAOS_CONTRACT_BY_ID.get(s.contracts.active.id):undefined;
- let contractGuideKey='',contractGuideMemo:Intent|null=null;
+ let contractGuideKey='',contractRouteKey='',contractGuideMemo:Intent|null=null;
  function contractGoal():Intent|null{
   if(!s||!h||!activeContract())return null;
   // Several HUD and paint paths ask for the same route every frame. Cache within a simulation tick,
   // invalidating on save/goal changes and resource/weapon state changes even while paused.
   const key=[s.tick,s.hero.x,s.hero.y,s.claimed.length,s.contracts.active?.id,Object.values(s.kills).join(','),h.ore,h.wood,h.slots.join(',')].join(':');
-  if(key!==contractGuideKey){contractGuideKey=key;contractGuideMemo=chaosContractGuide(s,h);}
+  if(key!==contractGuideKey){contractGuideKey=key;const routeKey=chaosContractRouteKey(s,h);if(routeKey!==contractRouteKey){contractRouteKey=routeKey;contractGuideMemo=chaosContractGuide(s,h);}}
   return contractGuideMemo;
  }
  const mission=():Intent|null=>{const g=goals();return (trackContract?contractGoal():null)??(trackSide?g.shrine:null)??g.main;};
@@ -240,6 +240,6 @@ export function createChaosLandsView(template:HTMLElement,css:string,F:(ru:strin
  function stop(){rebirth.reset();current=false;root.hidden=true;root.remove();mobMotion.clear();cancelAnimationFrame(raf);resetInput();intent=null;panel='';s=null;h=null;}
  function refreshStaticLabels(){el('Back').setAttribute('aria-label',F('В главное меню','Main menu'));el('PanelClose').setAttribute('aria-label',F('Закрыть','Close'));mini.setAttribute('aria-label',F('Карта','Map'));canvas.setAttribute('aria-label',F('Земли хаоса','Chaos Lands'));root.setAttribute('aria-label',F('Земли хаоса','Chaos Lands'));el('Stick').setAttribute('aria-label',F('Джойстик движения','Movement joystick'));root.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach(b=>{const names:Record<string,[string,string]>={'0,-1':['Вверх','Move up'],'0,1':['Вниз','Move down'],'-1,0':['Влево','Move left'],'1,0':['Вправо','Move right']};b.setAttribute('aria-label',F(...names[b.dataset.dir!]));});root.querySelectorAll<HTMLButtonElement>('nav button').forEach(b=>{const k=b.dataset.panel as Exclude<Section,''>;b.textContent=F(...sections[k]);b.setAttribute('aria-label',F(...sections[k]));});}
  window.addEventListener('lb-language-change',()=>{if(current){refreshStaticLabels();render();if(panel)renderPanel();}});
- function start(local:FlChaosLandsCombatSnapshot,hero:FlChaosHero){rebirth.reset();if(!root.isConnected)document.body.append(root);s=local;h=hero;heroMotion.reset(s.hero);mobMotion.clear();current=true;contractGuideKey='';contractGuideMemo=null;trackContract=!!local.contracts.active;trackSide=false;missionKey='';root.hidden=false;paused=false;holding=false;zoom=1;intent=null;previewKey='';frameClock.reset(performance.now());moveAt=0;saveFailed=false;resetInput();openPanel('');refreshStaticLabels();canvas.focus();render();raf=requestAnimationFrame(frame);}
+ function start(local:FlChaosLandsCombatSnapshot,hero:FlChaosHero){rebirth.reset();if(!root.isConnected)document.body.append(root);s=local;h=hero;heroMotion.reset(s.hero);mobMotion.clear();current=true;contractGuideKey='';contractRouteKey='';contractGuideMemo=null;trackContract=!!local.contracts.active;trackSide=false;missionKey='';root.hidden=false;paused=false;holding=false;zoom=1;intent=null;previewKey='';frameClock.reset(performance.now());moveAt=0;saveFailed=false;resetInput();openPanel('');refreshStaticLabels();canvas.focus();render();raf=requestAnimationFrame(frame);}
  return {start,stop,active:()=>current,snapshot:()=>s&&h?JSON.parse(JSON.stringify({local:s,hero:h})) as {local:FlChaosLandsCombatSnapshot;hero:FlChaosHero}:null};
 }
