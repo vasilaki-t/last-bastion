@@ -1,0 +1,28 @@
+e8256029a483268e9ae2b45498d592a2b3d08d52e68556ea05c3b9cdf191c778  candidate.html
+1ce3e7d94667882d16e2d6d47ff939dd4a6198333a5291a5aca4478de128d613  shop-input.patch
+3832bc5a0add93b23d58ca22ae13af606bf597ebdc58305e90240acc5adb40b3  test-classic-shop-input.py
+5a43f88f682676f4d3c6662c7c7edc48ba6ae4fd861295ce9edd24ceb78ecc99  test-classic-price-warning.py
+99ede1896c85e20d3559050aae8140a0f920cc19494ec447fc5421c1fa903893  baseline320b.log
+80bac20f4a80683625912175e3afeaca78c7f567e6554ec9c1e6026bc32ea4fb  focus393.log
+bc781c971ba82ec73f64330dea9c1e170ea973133dc2ace481a58a53c7860d10  touch320-final.log
+f37d599fb005d1a99355bdd14b1a58befcf14c32d3e16c1dd298d2431e37a454  keyboard393-final.log
+3f56019873108480059a743bb520907536d619c9a252538607be82d81d6deb3d  keyboard1280-final.log
+72d715453ef5340054dc1a424b71a7bd790418f93e7d8add84577793e8028692  warning393.log
+a59e75a2ce35b32090bee134b9463cd3947dba652a0bfa89e3c37263bec661f4  proof/classic230-1280-keyboard-reserve.png
+354173c5c902db8290d78bf3a73598e454ba9e07cf18e952b7346ede029cfea3  proof/classic230-320-touch-reserve.png
+7c5343cbf331a8947fbc81f703dbb16bbd43af15ccb7db4b8e1509f7a388989f  proof/classic230-393-keyboard-reserve.png
+8133a43898fd828bf5a9ec0971d666559580e190e8aa57e4729d70453b228d06  proof/classic230-393-warning.png
+press {'wave': 0, 'gold': 150, 'gear': None, 'next': 2.099999999999709}
+during held actual income {'connected': False, 'wave': 1, 'gold': 164, 'gear': None}
+release {'gear': {'style': 'balanced', 'reserve': 1}, 'gold': 192, 'wave': 1, 'items': []} errors []
+actual income changed focus {'connected': False, 'focus': 'BODY', 'wave': 1, 'gold': 164, 'gear': None}
+keyboard activation {'gear': None, 'gold': 192, 'wave': 1, 'items': []} errors []
+320 touch real income 150 → 164 native button retained/focus restored, activated once
+320 touch PASS classic x4 touch/keyboard, reserve2, autorepair, actual purchased TP scroll, command-log reload 1 1
+393 keyboard real income 150 → 164 native button retained/focus restored, activated once
+393 keyboard PASS classic x4 touch/keyboard, reserve2, autorepair, actual purchased TP scroll, command-log reload 1 1
+1280 keyboard real income 150 → 164 native button retained/focus restored, activated once
+1280 keyboard PASS classic x4 touch/keyboard, reserve2, autorepair, actual purchased TP scroll, command-log reload 1 1
+actual stale repair quote 95 → 110 rejected at wave 2
+actual warning Бастион под ударом · Урон за 5 игр. с: 22 ОЗ {'wave': 4, 'hp': 6877.6923828125, 'max': 6900}
+393 PASS stale real quote rejected, actual x4 warning visible and within viewport
