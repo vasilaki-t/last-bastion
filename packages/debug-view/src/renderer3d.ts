@@ -257,7 +257,8 @@ export class Renderer3D {
   private bastionSight={value:0};
   setMap(m: MapDef, theme: 'meadow' | 'winter' | 'ash' | 'swamp' | 'desert') {
     if (m === this.map && theme === this.theme) return;
-    this.map = m; this.theme = theme; uSnow.value = theme === 'winter'&&!m.crystals ? 1 : 0;
+    const previousView=this.baseView();this.map = m; this.theme = theme; uSnow.value = theme === 'winter'&&!m.crystals ? 1 : 0;
+    if(this.baseView()!==previousView)this.resize();
     this.scene.remove(this.mapGroup);
     const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();
     this.mapGroup.traverse(o=>{const me=o as THREE.Mesh;if(me.geometry)geometries.add(me.geometry);
@@ -648,7 +649,7 @@ export class Renderer3D {
     return g;
   }
 
-  private baseView(){ return Math.min(innerWidth,innerHeight)<600?34:28; }
+  private baseView(){ return Math.min(innerWidth,innerHeight)<600?34:this.map===maps.map?38:28; }
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
