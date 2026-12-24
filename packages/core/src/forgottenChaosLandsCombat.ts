@@ -8,8 +8,8 @@ import {newChaosContractBook,chaosContractValidate,chaosContractPreserves,type C
 import {flRebirthCombatFactors} from './forgottenRebirthCombat';
 import {flLegendaryGearValid,flIsStandardGear} from './forgottenLegendaryGear';
 import {CHAOS_LANDS_MAP,type ChaosLandsSpecies,type ChaosLandsGate,type ChaosLandsObjectId} from './forgottenChaosLandsMap';
-import {FL_WEAPONS,FL_GEAR,flGearHasBenefit,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
-import {flGridDistance as dist,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
+import {FL_WEAPONS,FL_GEAR,flWeaponReach,flGearHasBenefit,flLevel,flEffective,flMaxHp,type FlStat,type FlPoint,type FlWeaponId,type FlGear} from './forgottenLands';
+import {flGridDistance as dist,flGridCombatReach,flGridPath,flResolveKillReward,type FlMobRewardPolicy} from './forgottenRegionalCombat';
 import {flWeaponPhase,flEnemyPlan,flHeroAbility,flWeaponCooldownTicks,flLifestealHeal,flCanSpendLifesteal} from './forgottenCombatRules';
 import {flChaosMissionGates,flChaosMissionMobAllowed,flChaosMissionValid,flChaosApplyMission,flChaosIsMissionId,flChaosMissionPreserved,flChaosMissionPlan} from './forgottenChaosLandsMissions';
 import type {FlWorldHero} from './forgottenWorldSave';
@@ -44,6 +44,19 @@ export const flChaosPath=(s:FlChaosLandsCombatSnapshot,to:FlPoint,range=0,combat
 export function flChaosMove(s:FlChaosLandsCombatSnapshot,p:FlPoint){if(dist(s.hero,p)!==1||!flChaosGrid(s).walkable(p))return false;s.hero={...p};s.landmarks=flChaosDiscover(s.landmarks,s.hero,flChaosGates(s));return true;}
 export function flChaosDash(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,dx:number,dy:number){if(h.dodgeCd||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;let moved=false;for(let i=0;i<2;i++){if(!flChaosMove(s,{x:s.hero.x+dx,y:s.hero.y+dy}))break;moved=true;}if(moved)h.dodgeCd=12;return moved;}
 export function flChaosAvailable(s:FlChaosLandsCombatSnapshot){const g=flChaosGates(s);return s.mobs.filter(m=>m.hp>0&&flChaosMissionMobAllowed(s,m.id)&&(!map.spawns.find(x=>x.id===m.id)?.gate||g.has(map.spawns.find(x=>x.id===m.id)!.gate!)));}
+/** Exact selectable stationary targets. Same equipped reach and actor-specific
+ * grid as flWeaponPhase; selection never changes simulation or save state. */
+export function flChaosHoldTargets(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,only?:string):ChaosMob[]{
+ const slots=h.slots.slice(0,h.unlockedSlots).filter((id):id is FlWeaponId=>!!id);
+ if(!slots.length)return [];
+ const range=Math.max(...slots.map(id=>flWeaponReach(h,id))),g=flChaosGrid(s),ag=arena(s);
+ return flChaosAvailable(s).filter(m=>(only===undefined||m.id===only)&&flGridCombatReach(m.kind==='chaosGod'?ag:g,s.hero,m.p,range))
+  .sort((a,b)=>dist(s.hero,a.p)-dist(s.hero,b.p)||(a.id<b.id?-1:a.id>b.id?1:0));
+}
+export function flChaosNextHoldTarget(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,current:string|null){
+ const list=flChaosHoldTargets(s,h);if(!list.length)return null;
+ return list[(list.findIndex(m=>m.id===current)+1)%list.length].id;
+}
 const kill=(s:FlChaosLandsCombatSnapshot,h:FlChaosHero,m:ChaosMob,src:'hero'|'fort'='hero')=>{
  const d=CHAOS_MOBS[m.kind],r=flResolveKillReward(d,d.reward,src==='hero'||m.heroCredit===true);m.hp=0;delete m.pending;m.respawnAt=!m.raid&&d.respawn?s.tick+d.respawn:0;
  if(m.raid)s.raidKills++;else s.kills[m.kind]++;
