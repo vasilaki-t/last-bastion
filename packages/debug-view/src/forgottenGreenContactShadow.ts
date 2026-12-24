@@ -30,7 +30,7 @@ export function makeGreenContactShadowStamp():HTMLCanvasElement{
  lobe(40,27,25,16,[[0,'rgba(8,17,14,.64)'],[.44,'rgba(10,20,16,.39)'],[.82,'rgba(11,23,17,.09)'],[1,'rgba(11,23,17,0)']]);
  return cv;
 }
-type ShadowPaint=Pick<CanvasRenderingContext2D,'save'|'restore'|'drawImage'|'globalAlpha'>;
+type ShadowPaint={save():void;restore():void;drawImage(image:CanvasImageSource,x:number,y:number,w:number,h:number):void;globalAlpha:number};
 /** One batched ground pass before any scene sprite or text, one cached stamp draw per visible sprite. */
 export function paintGreenContactShadows(c:ShadowPaint,stamp:CanvasImageSource,shadows:readonly GreenContactShadow[]){
  if(!shadows.length)return 0;c.save();for(const s of shadows){c.globalAlpha=s.alpha;c.drawImage(stamp,s.x,s.y,s.w,s.h);}c.restore();return shadows.length;
