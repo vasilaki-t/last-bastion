@@ -1,0 +1,20 @@
+31d97ceb80e63953367c5acf13478075b8d0a45070ea55f395623718d14d98c4  candidate.html
+c57544dc627aa0a6694b94dcd47fa6694d5b3b3060b1909447a302f1c3dfcb3b  current.json
+9c7efedb54490cf6491b5d820eae722b90c719149e8ac0a1abe856cb0fb3f0e9  legacy.json
+3a01d0c36d4394699e43ff2d8b0752eba3e28e8c2ee5a39c4b7763977de742bb  test-fire-world.py
+d3a63f7cd319f4d15402470ecc498776ca3689701abdef8541390f3cbba5a2a1  320.log
+4e3d977f7f8d2822ddc5e1407c81d2789d3f1db3d1bb17c35df03f2c9d0e7aa2  1280.log
+9707c1024b9b0b6963c7a6bba101ce38781b7c2f75638077dd37ddbedbeb5938  fire209-1280-complete.png
+e32f92fe2f54a9f184f18e93d416d9387fffcf8a0c2a51136d2a411841af6247  fire209-320-complete.png
+320 Fire stage 1 HP 285 deaths 2 goal Осмотри: Пепельный лагерь
+320 Fire stage 2 HP 285 deaths 2 goal Осмотри: Лавовая переправа · Искры 0/3
+320 Fire stage 3 HP 293 deaths 2 goal Осмотри: Древняя кузня
+320 Fire stage 4 HP 301 deaths 2 goal Открой: Врата демона
+320 Fire stage 5 HP 306 deaths 2 goal Легендарная награда получена · исследуй земли
+320 ru-RU PASS natural Frost legacy=True→Fire all five stages/portal/vault/Demon/Keeper/mantle/raid→all earlier regions earned-only gear→revisit/reload and Frost contract/landmarks preserved
+1280 Fire stage 1 HP 285 deaths 2 goal Inspect: Ash camp
+1280 Fire stage 2 HP 285 deaths 2 goal Inspect: Magma crossing · Sparks 0/3
+1280 Fire stage 3 HP 293 deaths 2 goal Inspect: Infernal forge
+1280 Fire stage 4 HP 301 deaths 2 goal Open: Demon gate
+1280 Fire stage 5 HP 301 deaths 2 goal Legendary reward earned · explore the lands
+1280 en-US PASS natural Frost legacy=False→Fire all five stages/portal/vault/Demon/Keeper/mantle/raid→all earlier regions earned-only gear→revisit/reload and Frost contract/landmarks preserved
