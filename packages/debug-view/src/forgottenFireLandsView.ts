@@ -1,3 +1,4 @@
+import {FIRE_BRIDGE_STEPS,FIRE_BRIDGE_REWARD,flFireBridgeGoal,flFireBridgeTarget} from '../../core/src/forgottenFireBridgeSurvey';
 import {FL_FIRE_LANDMARKS,FL_FIRE_CROSSING_SEAL,flFireCrossingSeal} from '../../core/src/forgottenFireLandsLandmarks';
 import {FIRE_CATALOG_READY,FIRE_CONTRACTS,FIRE_CONTRACT_BY_ID,fireContractAccept,fireContractBoard,fireContractCancel,fireContractClaim,fireContractProgress,fireContractObjectiveText} from '../../core/src/forgottenFireLandsContracts';
 import {renderHealthHud,renderPauseButton} from './forgottenHudStatus';
@@ -5,7 +6,7 @@ import {FL_LIFESTEAL_MAX_STAT,flCanSpendLifesteal} from '../../core/src/forgotte
 import {ForgottenFrameClock} from './forgottenFrameClock';
 import {paintCrystalGoalBadge,paintCrystalMobHp} from './forgottenCrystalLighting';
 import {FIRE_LANDS_MAP as map,type FireLandsObjectId,type FireLandsSpecies,type FireLandsGate} from '../../core/src/forgottenFireLandsMap';
-import {FIRE_MOBS,fireId,flFireGates,flFireGrid,flFireMove,flFirePath,flFireStep,flFireDash,flFireAvailable,flFirePotion,flFireAbility,flFireInteractResource,flFireEquip,flFireBuy,flFireUpgrade,flFireSpendSoul,flFireReturn,flFireStartRaid,flFireFortify,flFireLandsLeaveStatus,type FlFireHero,type FlFireLandsCombatSnapshot} from '../../core/src/forgottenFireLandsCombat';
+import {FIRE_MOBS,fireId,flFireGates,flFireGrid,flFireMove,flFirePath,flFireStep,flFireDash,flFireAvailable,flFirePotion,flFireAbility,flFireInteractResource,flFireBridgeSurvey,flFireEquip,flFireBuy,flFireUpgrade,flFireSpendSoul,flFireReturn,flFireStartRaid,flFireFortify,flFireLandsLeaveStatus,type FlFireHero,type FlFireLandsCombatSnapshot} from '../../core/src/forgottenFireLandsCombat';
 import {fireHudModel,fireGoalLabel,fireLegendaryDisplay} from './forgottenFireHud';
 import {FIRE_STORY,flFireMissionGoal,flFireOptionalGoal,flFireMissionMobAllowed,flFireMissionPlan,flFireIsMissionId} from '../../core/src/forgottenFireLandsMissions';
 import {DEMON_PATTERNS,demonArena} from '../../core/src/forgottenFireLandsBoss';
@@ -20,7 +21,7 @@ import {FIRE_LANDS_ART} from './forgottenFireLandsArt';
 import {FIRE_MOB_ART,fireRegionTileDecor,fireTerrainSprite,fireMapOnlySite,fireObjectSprite,fireSiteSprite,paintFireDeck} from './forgottenFireRenderData';
 import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
-type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:FireLandsObjectId};
+type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob'|'bridgeSurvey';id:FireLandsObjectId};
 type Section=''|'contracts'|'journal'|'gear'|'stats'|'base'|'map'|'regions'|'passport';
 type Callback={passport?:(s:FlFireLandsCombatSnapshot,h:FlFireHero)=>string;cycle?:()=>string;lifestealUnlocked:()=>boolean;save:(s:FlFireLandsCombatSnapshot,h:FlFireHero)=>boolean;leave:(s:FlFireLandsCombatSnapshot,h:FlFireHero,destination?:'winter'|'chaos')=>boolean;close:(s:FlFireLandsCombatSnapshot,h:FlFireHero)=>boolean};
 const TICK=135;
@@ -45,7 +46,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
  const toast=(v:string)=>{el('Toast').textContent=v;messageUntil=performance.now()+2200;};
  const save=()=>{if(!s||!h)return false;const ok=callbacks.save(s,h);saveFailed=!ok;return ok;};
  function resetInput(){keys.clear();manual={x:0,y:0};joy=null;touches.clear();pinch=null;el('FloatingJoy').hidden=true;el('Stick').style.transform='';}
- function target(i:Intent|null){if(!i||!s)return null;if(i.kind==='ground')return i.p;if(i.kind==='mob')return flFireAvailable(s).find(m=>m.id===i.id)?.p??null;return find(i.id)?.p??null;}
+ function target(i:Intent|null){if(!i||!s)return null;if(i.kind==='ground')return i.p;if(i.kind==='bridgeSurvey')return flFireBridgeTarget(s);if(i.kind==='mob')return flFireAvailable(s).find(m=>m.id===i.id)?.p??null;return find(i.id)?.p??null;}
  let missionKey='',goalMemo:{main:ReturnType<typeof flFireMissionGoal>;vault:ReturnType<typeof flFireOptionalGoal>}={main:null,vault:null};
  const goals=()=>{if(!s)return {main:null,vault:null};const key=[s.stage,s.claimed.length,s.hero.x,s.hero.y,s.kills.cinderWarden,s.kills.forgeGuardian,s.kills.demonLord].join(':');if(key!==missionKey){missionKey=key;goalMemo={main:flFireMissionGoal(s),vault:flFireOptionalGoal(s)};}return goalMemo;};
  const available=(id:FireLandsObjectId)=>{if(!s||fireMapOnlySite(id)||(s.nodes[id]??0)>s.tick)return false;const o=find(id);if(o?.gate&&!flFireGates(s).has(o.gate))return false;
@@ -59,7 +60,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
   const nodes=map.objects.filter(o=>o.kind===(g.resource==='wood'?'wood':'ore')).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p)),o=nodes.find(o=>available(o.id));return o?{kind:'object',id:o.id}:nodes[0]?{kind:'ground',p:nodes[0].p}:null;
  }
  const mission=():Intent|null=>{const g=goals();return (trackContract?contractGoal():null)??(trackSide?g.vault:null)??g.main;};
- const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'?0:1;
+ const range=(i:Intent)=>i.kind==='mob'?Math.max(1,...h!.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)):i.kind==='ground'||i.kind==='bridgeSurvey'&&(s?.bridgeSurvey===1||s?.bridgeSurvey===2)?0:1;
  function route(i:Intent|null){if(!s||!i)return [];const p=target(i);if(!p)return [];const k=[s.hero.x,s.hero.y,p.x,p.y,range(i),i.kind,s.stage,s.claimed.length].join(':');if(k!==previewKey){previewKey=k;preview=flFirePath(s,p,range(i),i.kind==='mob');}return preview;}
  function setIntent(i:Intent|null){if(paused)frameClock.reset(performance.now(),!!panel);intent=i;holding=false;paused=false;previewKey='';}
  function nearby(id:FireLandsObjectId,n=1){const o=find(id);return !!s&&!!o&&dist(s.hero,o.p)<=n;}
@@ -68,15 +69,15 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
  }
  function nearest(){if(!s)return null;return refs.filter(o=>available(o.id)&&dist(s!.hero,o.p)<=1).sort((a,b)=>Number(b.id===intentId(mission()))-Number(a.id===intentId(mission()))||dist(s!.hero,a.p)-dist(s!.hero,b.p))[0]??null;}
  function attack(){if(!s)return;const m=flFireAvailable(s).filter(m=>dist(s!.hero,m.p)<=8).sort((a,b)=>dist(s!.hero,a.p)-dist(s!.hero,b.p))[0];if(m){if(holding)intent=null;else setIntent({kind:'mob',id:m.id});}else toast(F('Рядом нет врага','No enemy nearby'));}
- function dash(){if(!s||!h||panel)return;const d=manual.x||manual.y?manual:lastDir;if(flFireDash(s,h,d.x,d.y)){setIntent(null);moveAt=s.tick+flMoveInterval(h);heroMotion.reset(s.hero);save();render();}}
- function moveTick(d:FlPoint){if(!s||!h||s.tick<moveAt||!d.x&&!d.y)return;lastDir=d;setIntent(null);if(flFireMove(s,{x:s.hero.x+d.x,y:s.hero.y+d.y}))moveAt=s.tick+flMoveInterval(h);}
+ function dash(){if(!s||!h||panel)return;const d=manual.x||manual.y?manual:lastDir,old=s.bridgeSurvey;if(flFireDash(s,h,d.x,d.y)){setIntent(null);moveAt=s.tick+flMoveInterval(h);heroMotion.reset(s.hero);save();if(old===2&&s.bridgeSurvey===3)toast(F(FIRE_BRIDGE_STEPS[2].doneRu,FIRE_BRIDGE_STEPS[2].doneEn));render();}}
+ function moveTick(d:FlPoint){if(!s||!h||s.tick<moveAt||!d.x&&!d.y)return;lastDir=d;setIntent(null);const old=s.bridgeSurvey;if(flFireMove(s,{x:s.hero.x+d.x,y:s.hero.y+d.y})){moveAt=s.tick+flMoveInterval(h);if(old===2&&s.bridgeSurvey===3){save();toast(F(FIRE_BRIDGE_STEPS[2].doneRu,FIRE_BRIDGE_STEPS[2].doneEn));}}}
  function currentAxis(){if(joy?.far)return axis(joy.dx,joy.dy);if(manual.x||manual.y)return manual;let x=0,y=0;for(const k of keys){const d=dirs[k];if(d){x+=d[0];y+=d[1];}}return x||y?Math.abs(x)>Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)}:{x:0,y:0};}
  function advance(){if(!s||!h)return;const a=currentAxis();if(a.x||a.y)moveTick(a);
   else if(intent&&s.tick>=moveAt&&!holding){const p=target(intent);if(!p)intent=null;else{
    let reached=intent.kind==='mob'?flGridCombatReach(flFireGrid(s),s.hero,p,range(intent)):dist(s.hero,p)<=range(intent);
    if(intent.kind==='mob'&&intent.id===fireId('demonLord')&&!demonArena(s.hero))reached=false;
-   if(reached){if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
-   else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};flFireMove(s,next);moveAt=s.tick+flMoveInterval(h);}else intent=null;}
+   if(reached){if(intent.kind==='bridgeSurvey'){const goal=flFireBridgeGoal(s);if(goal&&flFireBridgeSurvey(s,h)){save();toast(F(goal.doneRu,goal.doneEn));}intent=null;}else if(intent.kind==='object'||intent.kind==='site'){interact(intent.id);intent=null;}else if(intent.kind==='ground')intent=null;}
+   else{const next=route(intent)[0];if(next){lastDir={x:next.x-s.hero.x,y:next.y-s.hero.y};const old=s.bridgeSurvey;flFireMove(s,next);moveAt=s.tick+flMoveInterval(h);if(old===2&&s.bridgeSurvey===3){if(intent?.kind==='bridgeSurvey')intent=null;save();toast(F(FIRE_BRIDGE_STEPS[2].doneRu,FIRE_BRIDGE_STEPS[2].doneEn));}}else intent=null;}
   }}
   const deaths=h.deaths;flFireStep(s,h,intent?.kind==='mob'?intent.id:undefined,callbacks.lifestealUnlocked(),callbacks.cycle?.()??'0');if(deaths!==h.deaths){intent=null;heroMotion.reset(s.hero);toast(F('Возвращение в дозор','Returned to the watch'));}
   if(s.tick%12===0)save();
@@ -143,6 +144,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
   const hud=fireHudModel(s,{active:true,completed:s.completed,side:trackSide,goal:(trackSide?goals().vault:null)??goals().main},F);
   el('QuestTitle').textContent=contract?F(contract.titleRu,contract.titleEn):hud.title;const detail=contract?fireContractProgress(s,h,s.contracts).map(p=>F(fireContractObjectiveText(p.goal,'ru'),fireContractObjectiveText(p.goal,'en'))+' '+p.done+'/'+p.need).join(' · '):hud.detail;const qt=el('QuestText');if(qt.textContent!==detail)qt.textContent=detail;
   el('Guide').textContent=contract?F('К цели','Guide'):hud.guide;el('Guide').setAttribute('aria-label',contract?F('К цели контракта','Track contract'):hud.aria);el<HTMLButtonElement>('Guide').disabled=!contract&&!hud.enabled;el('Marker').textContent=holding?F('Стоять','Hold'):intent?F('Маршрут','Route')+' · '+route(intent).length:F('Коснись цели','Tap a target');
+  const survey=flFireBridgeGoal(s);if(survey&&intent?.kind==='bridgeSurvey'){el('QuestTitle').textContent=F('Прочная переправа','The lava crossing');qt.textContent=F(survey.ru,survey.en)+(s.bridgeSurvey===2?' · '+s.bridgeProgress+'/4':'');el('Guide').textContent=F('К цели','Guide');el('Guide').setAttribute('aria-label',F(survey.ru,survey.en));el<HTMLButtonElement>('Guide').disabled=false;}
   renderPauseButton(el('Pause'),paused,paused?F('Продолжить','Resume'):F('Пауза','Pause'));
   const texts:Record<string,[string,string]>={Attack:['Атака','Attack'],Dodge:['Рывок','Dash'],Hold:['Стоять','Hold'],Interact:['Действие','Interact'],Potion:['Зелье','Potion'],Ability:['Круг','Circle'],Return:['Возврат','Return']};for(const [k,t] of Object.entries(texts)){const e=el<HTMLButtonElement>(k);e.textContent=(k==='Interact'?F('Действ.','Interact'):F(...t))+(k==='Potion'?' '+h.pots:k==='Dodge'&&h.dodgeCd?' '+Math.ceil(h.dodgeCd*TICK/1000):'');e.setAttribute('aria-label',F(...t));e.title=F(...t);}
   el<HTMLButtonElement>('Dodge').disabled=h.dodgeCd>0;el<HTMLButtonElement>('Potion').disabled=h.pots<=0||h.hp>=max;el<HTMLButtonElement>('Ability').disabled=h.abilityCd>0||!h.abilityUnlocked&&h.shards<1;el<HTMLButtonElement>('Return').disabled=h.returnCd>0||!s.claimed.includes(fireId('portal'));const near=nearest(),interactBtn=el<HTMLButtonElement>('Interact');interactBtn.disabled=!near;if(near){const text='kind' in near?near.kind==='npc'?F('Диалог','Talk'):near.kind==='merchant'?F('Лавка','Shop'):near.kind==='fountain'?F('Лечить','Heal'):near.kind==='bastion'?F('Дозор','Watch'):near.kind==='rescue'?F('Спасти','Rescue'):near.kind==='gate'?F('Вход','Gate'):near.kind==='teleport'?F('Камень','Stone'):F('Взять','Take'):F('Осмотр','Inspect');interactBtn.textContent=text;interactBtn.setAttribute('aria-label',text+' · '+label(near));interactBtn.title=label(near);}el('Hold').setAttribute('aria-pressed',String(holding));
@@ -153,6 +155,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
   el('PanelTitle').textContent=F(...sections[panel]);const b=(a:string,title:string,sub='',disabled=false)=>'<button data-act="'+a+'" '+(disabled?'disabled':'')+'><span>'+title+'<small>'+sub+'</small></span><span>›</span></button>';
   const rows=(v:string)=>'<div class="flRows">'+v+'</div>';
   if(panel==='journal'){body.innerHTML=FIRE_STORY.map((q,i)=>'<article><b>'+(i<s!.stage?'✓ ':i===s!.stage?'➤ ':'◌ ')+F(q.ru,q.en)+'</b><small>'+F(q.descRu,q.descEn)+'</small>'+(i===s!.stage?'<small>'+fireGoalLabel(flFireMissionGoal(s!),F)+'</small>':'')+'</article>').join('')+rows(b('guide',F('К текущей цели','Track objective'),'',s.completed));const side=flFireOptionalGoal(s);if(side)body.innerHTML+='<article><b>'+F('Тайна хранилища','Vault secret')+'</b><small>'+fireGoalLabel(side,F)+'</small></article>'+rows(b('side:vault',F('К цели','Track optional quest')));else if(s.claimed.includes(fireId('secretChest')))body.innerHTML+='<article>✓ '+F('Тайна хранилища','Vault secret')+'</article>';}
+  if(panel==='journal'&&s.completed){const goal=flFireBridgeGoal(s);body.innerHTML+='<article data-fire-bridge-survey="'+s.bridgeSurvey+'"><b>'+F('Прочная переправа','The lava crossing')+' · '+s.bridgeSurvey+'/4</b><small>'+F('Осмотри центральную переправу и пройди по всем трём плитам с юга на север. Сход с маршрута прерывает только текущий осмотр, а не весь квест.','Inspect the central crossing and walk across all three slabs from south to north. Leaving the route interrupts only the current inspection.')+'</small><small>◉ '+FIRE_BRIDGE_REWARD.gold+' · XP '+FIRE_BRIDGE_REWARD.xp+' · ◆ '+FIRE_BRIDGE_REWARD.crystals+'</small>'+FIRE_BRIDGE_STEPS.map((q,i)=>'<small>'+(i<s!.bridgeSurvey?'✓ ':i===s!.bridgeSurvey?'➤ ':'◌ ')+F(q.ru,q.en)+(i===2&&s!.bridgeSurvey===2?' · '+s!.bridgeProgress+'/4':'')+'</small>').join('')+(goal?b('bridgesurvey',F('Отметить поручение','Track commission'),F(goal.ru,goal.en)):'<small>'+F('Переправа проверена. Награда получена один раз.','Crossing inspected. One-time reward received.')+'</small>')+'</article>';}
   if(panel==='journal'&&s.completed&&FIRE_CATALOG_READY)body.innerHTML+=rows(b('contracts',F('Контракты Огненных земель','Fire contracts'),s.contracts.claimed.length+'/'+FIRE_CONTRACTS.length));
   if(panel==='contracts'&&FIRE_CATALOG_READY){const c=activeContract(),reward=(q:NonNullable<typeof c>)=>'◉ '+q.reward.gold+' · ◆ '+q.reward.crystals+' · ✦ '+q.reward.souls+' · XP '+q.reward.xp;
    body.innerHTML='<article><b>'+F('Контракты Огненных земель','Fire contracts')+' · '+s.contracts.claimed.length+'/'+FIRE_CONTRACTS.length+'</b><small>'+F('Четыре предложения. Один активный контракт, награды у Хранителя горна.','Four offers. One active contract, rewards from the Forge keeper.')+'</small></article>';
@@ -184,6 +187,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
  body.onclick=e=>{const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!btn||btn.disabled||!s||!h)return;const [a,v,n]=btn.dataset.act!.split(':');const value=btn.dataset.act!.slice(a.length+1);let ok=false;
   if(a==='passport'){openPanel('passport');body.scrollTop=0;return;}if(a==='passportback'){openPanel('regions');body.scrollTop=0;return;}
   if(a==='landmark'){const l=FL_FIRE_LANDMARKS.find(l=>l.id===value);const gs=flFireGates(s);if(l&&(!l.gate||gs.has(l.gate))&&map.walkable(l.p,gs)){trackContract=false;trackSide=false;missionKey='';openPanel('');setIntent({kind:'ground',p:l.p});}return;}
+  if(a==='bridgesurvey'){const goal=flFireBridgeGoal(s);if(goal){openPanel('');setIntent({kind:'bridgeSurvey',id:goal.id});}return;}
   if(a==='guide'){trackContract=false;trackSide=false;missionKey='';openPanel('');setIntent(mission());return;}
   if(a==='side'&&v==='vault'&&flFireOptionalGoal(s)){trackContract=false;trackSide=true;missionKey='';openPanel('');setIntent(mission());return;}
   if(FIRE_CATALOG_READY&&s.completed){if(a==='contracts'){openPanel('contracts');return;}if(a==='contractjournal'){openPanel('journal');return;}
@@ -204,7 +208,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
   if(a==='petup'){const r=flPetUpgrade(h.pet,v as FlPetGear,h.crystals,nearby(fireId('merchant'),2));if(r.ok){h.pet=r.pet;h.crystals=r.crystals;ok=true;}}
   if(ok){save();renderPanel();render();}
  };
- click('Guide',()=>{if(!s)return;const g=mission();if(g)setIntent(g);else if(s.completed)openPanel('map');});
+ click('Guide',()=>{if(!s)return;if(intent?.kind==='bridgeSurvey'){setIntent(intent);return;}const g=mission();if(g)setIntent(g);else if(s.completed)openPanel('map');});
  click('PanelClose',()=>openPanel(''));click('Attack',attack);click('Dodge',dash);click('Hold',()=>{holding=!holding;intent=null;resetInput();render();});click('Interact',()=>{const o=nearest();if(o)interact(o.id);render();});click('Potion',()=>{if(h&&flFirePotion(h))save();render();});click('Ability',()=>{if(s&&h&&flFireAbility(s,h,callbacks.cycle?.()??'0'))save();render();});click('Return',()=>{if(s&&h&&flFireReturn(s,h)){setIntent(null);heroMotion.reset(s.hero);save();}render();});
  click('Pause',()=>{paused=!paused;frameClock.reset(performance.now(),paused||!!panel);resetInput();render();});click('Back',()=>{if(!s||!h)return;if(!callbacks.close(s,h)){saveFailed=true;paused=true;resetInput();toast(F('Сохранение не записано. Прогресс остаётся открыт.','Save not written. Progress remains open.'));render();return;}stop();});
  mini.onclick=()=>openPanel(panel==='map'?'':'map');mini.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPanel('map');}};
