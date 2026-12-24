@@ -102,7 +102,7 @@ with sync_playwright() as p:
  assert new['history']['recent'][0]['regions']['chaos']['contracts']==2
  assert new['active']['hero']['unlockedSlots']==1 and new['active']['hero']['gear']==[] and list(new['active']['regions'])==['green']
  pg.locator('#flBack').click();pg.reload();pg.wait_for_function("async()=>{if(!navigator.locks?.query)return true;const x=await navigator.locks.query();return !x.held.some(l=>l.name==='lb-forgotten-world-exclusive')}")
- pg.locator('#forgottenBtn').click();pg.locator('#flWorld').wait_for(state='visible')
+ pg.locator('#forgottenBtn').click();pg.clock.run_for(300);pg.locator('#flWorld').wait_for(state='visible')
  reopened=json.loads(rawworld());assert reopened['v']==4 and reopened['cycle']=='1' and reopened['history']==new['history']
  pg.screenshot(path=f'/tmp/chaos-rebirth-contract-{w}-cycle1.png')
  print(w,locale,'PASS archive 2 Chaos contracts, backup/cancel/explicit rebirth + cycle1 reload',flush=True)
