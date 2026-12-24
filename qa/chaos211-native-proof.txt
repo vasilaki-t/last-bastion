@@ -1,0 +1,38 @@
+5e7c27e40288ebbf4484f457a35640517811264a982323f151c059acce2b6038  work/packages/debug-view/src/forgottenChaosHud.ts
+fecc49c57fc5589b72595a2ab526bae3af727ff90ca785e6b66a701ecd7da58f  work/packages/debug-view/src/forgottenChaosRenderData.ts
+d6f3c82febc378ec6aee9c3aaab17621ce80ec72e9b7314775a38df402f9f153  work/packages/debug-view/src/forgottenChaosLandsView.ts
+c49a2fa9c56a74cdfa4249af33b9170dfd7d986fafb47b240bcb5ad8199d1f28  work/packages/debug-view/src/forgottenChaosLandsArt.ts
+adaea173243fa05031ea02052afdb8c5cad26181b3e1acfb9d18b30367c9520a  test-chaos-ui.py
+55a9c23f4c98a3834dd8fc0520aff2e52be1d2548c9c7ff7ce079c4acfd7d2a0  test-chaos-world.py
+76897fc60626db8b4720bf1c18d17f6da922236c60d8a10cbe6def004157f13a  320.log
+ff5819eb07f2169e618bcd31664e1ce9e5fec5c55bb94b30600190d6ebe5bd71  844.log
+6407817c12d9e3b1f100005e711a05da6fc0efe8229918dd2060b8a12f82d3f9  render-tests.log
+67936eedf67de03ed9c977befedd55735c0de576ac070d3c2f472b677203db29  chaos211-320-complete.png
+977b20a897851d4347810b80508ad1d7dec255e224c83578bb01774b624f7d22  chaos211-844-complete.png
+320 stage 1 hp 291 goal Осмотри: Лагерь на осколке
+320 stage 2 hp 316 goal Осмотри: Руины памяти · Якоря 0/3
+320 shrine complete
+320 stage 3 hp 324 goal Найди: Последняя печать порядка
+320 stage 4 hp 332 goal Открой: Врата Бога Хаоса
+320 stage 5 hp 345 goal Пятое оружие открыто · исследуй земли
+320 PASS real portal + guide + shrine + Chaos God + retained Mantle + earned fifth hook + honest rebirth status + patrol + Fire return
+844 stage 1 hp 291 goal Inspect: Shard camp
+844 stage 2 hp 316 goal Inspect: Memory ruins · Anchors 0/3
+844 shrine complete
+844 stage 3 hp 324 goal Find: Last seal of order
+844 stage 4 hp 332 goal Open: Chaos God gate
+844 stage 5 hp 345 goal Fifth weapon unlocked · explore the lands
+844 PASS real portal + guide + shrine + Chaos God + retained Mantle + earned fifth hook + honest rebirth status + patrol + Fire return
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/chaos-ui-211/work
+
+stdout | packages/core/test/forgotten-chaos-render.test.ts > Chaos actual map render binding > draws only actual bridges, blocked tiles, and art for all actual roles
+Actual Chaos bridges 53 arms 145
+
+ ✓ packages/core/test/forgotten-chaos-render.test.ts (3 tests) 273ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  05:02:04
+   Duration  1.04s (transform 461ms, setup 0ms, collect 580ms, tests 273ms, environment 0ms, prepare 65ms)
+
