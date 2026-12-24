@@ -1,3 +1,4 @@
+import {acquireForgottenWriterLock} from './forgottenWriterLock';
 import {FL_CHAOS_COMBAT_ADAPTER,type FlChaosLandsCombatSnapshot,type FlChaosHero} from '../../core/src/forgottenChaosLandsCombat';
 import {createChaosLandsView} from './forgottenChaosLandsView';
 import {FL_FIRE_COMBAT_ADAPTER,type FlFireLandsCombatSnapshot,type FlFireHero} from '../../core/src/forgottenFireLandsCombat';
@@ -38,7 +39,7 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
  const adapter=FL_DF_COMBAT_ADAPTER,cmAdapter=FL_CM_COMBAT_ADAPTER,marshAdapter=FL_MARSH_COMBAT_ADAPTER,winterAdapter=FL_FROST_COMBAT_ADAPTER,fireAdapter=FL_FIRE_COMBAT_ADAPTER,chaosAdapter=FL_CHAOS_COMBAT_ADAPTER;
  type World=FlRebirthWorld<FlDeadForestCombatSnapshot,FlCrystalMinesCombatSnapshot,FlCursedMarshCombatSnapshot,FlFrostMountainsCombatSnapshot,FlFireLandsCombatSnapshot,FlChaosLandsCombatSnapshot>;
  type WorldCapture=FlChaosCapture<FlDeadForestCombatSnapshot,FlCrystalMinesCombatSnapshot,FlCursedMarshCombatSnapshot,FlFrostMountainsCombatSnapshot,FlFireLandsCombatSnapshot,FlChaosLandsCombatSnapshot>;
- let worldSession:FlStorageSession<World>|null=null,pet:FlPet|null=null,releaseLock:(()=>void)|null=null,launching=false;
+ let worldSession:FlStorageSession<World>|null=null,pet:FlPet|null=null,releaseLock:(()=>void)|null=null,launching=false,cancelPendingLock:(()=>void)|null=null;
  let lastSaved:string|null=null,legacyLease:FlLegacyLease|null=null,saveBlocked=false,saveConflict=false;
  let shownLandmarks=0,trackWatch=false,trackContract=false,holding=false,holdTarget:string|null=null,cameraZoom=1,lastDir={x:1,y:0},manualNext=0;
  const keys=new Set<string>();let fieldJoy:{id:number;x:number;y:number;cx:number;cy:number;far:boolean;eligible:boolean;capture:Intent|null;t0:number}|null=null;
@@ -531,11 +532,20 @@ export function installForgottenLands(button:HTMLButtonElement,home:HTMLElement,
   const legacy=flLegacyStart(opened);if(legacy){legacyLease=legacy.lease;lastSaved=legacyLease.primaryRaw;startGreen(legacy.state);if(legacy.recovered)toast(F('Восстановлена резервная копия сохранения.','Recovered backup save.'));return;}
   showMenu();button.title=!opened.ok&&opened.reason==='unavailable'?F('Хранилище недоступно.','Storage unavailable.'):F('Сохранение повреждено.','Save is invalid.');const info=button.querySelector('small');if(info)info.textContent=button.title;
  }
+ function writerStatus(ru:string,en:string){button.title=F(ru,en);const info=button.querySelector('small');if(info)info.textContent=button.title;}
+ function clearPendingWriter(){launching=false;cancelPendingLock=null;button.removeAttribute('aria-busy');}
  button.onclick=()=>{if(active||df.active()||cm.active()||marsh.active()||frost.active()||fire.active()||chaos.active()||launching)return;launching=true;
-  if(navigator.locks?.request){void navigator.locks.request('lb-forgotten-world-exclusive',{ifAvailable:true},async lock=>{launching=false;if(!lock){button.title=F('Игра уже открыта в другой вкладке.','Game is open in another tab.');const info=button.querySelector('small');if(info)info.textContent=button.title;return;}await new Promise<void>(resolve=>{releaseLock=resolve;try{launch();}catch{showMenu();}});}).catch(()=>{launching=false;});}
-  else{launching=false;try{launch();}catch{showMenu();}}
+  if(navigator.locks?.request){
+   button.setAttribute('aria-busy','true');
+   cancelPendingLock=acquireForgottenWriterLock((name,options,cb)=>navigator.locks.request(name,options,cb),{
+    acquired:release=>{clearPendingWriter();releaseLock=release;button.title='';try{launch();}catch{showMenu();}},
+    waiting:()=>writerStatus('Ожидаем освобождения сохранения…','Waiting for save access…'),
+    busy:()=>{clearPendingWriter();writerStatus('Сохранение уже занято. Закрой другую вкладку или нажми повторно.','Save is busy. Close the other tab or tap to retry.');},
+    failed:()=>{clearPendingWriter();writerStatus('Не удалось открыть сохранение. Нажми повторно.','Could not open save. Tap to retry.');}
+   });
+  }else{clearPendingWriter();try{launch();}catch{showMenu();}}
  };
- window.addEventListener('pagehide',()=>{if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
+ window.addEventListener('pagehide',()=>{if(launching){cancelPendingLock?.();clearPendingWriter();}if(active)save();});document.addEventListener('visibilitychange',()=>{if(active&&document.hidden){clearMovement();save();paused=true;}});
  (globalThis as unknown as {__fl:()=>FlState|null}).__fl=()=>active&&state?JSON.parse(serializeForgottenLands(state)):null;
  (globalThis as unknown as {__df:()=>unknown}).__df=()=>df.snapshot();
  (globalThis as unknown as {__cm:()=>unknown}).__cm=()=>cm.snapshot();
