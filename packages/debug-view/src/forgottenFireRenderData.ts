@@ -12,12 +12,14 @@ const terrainSprites:(Sprite|null|undefined)[]=Array(map.width*map.height);
 export function fireTerrainSprite(p:FlPoint):Sprite|null{const k=tileIndex(p);if(k<0)return null;const v=terrainSprites[k];return v===undefined?(terrainSprites[k]=map.trunk(p)?sprite('charredTree','tree',1.85):null):v;}
 const objects=new Map(map.objects.map(o=>[o.id,o]));
 export const fireMapOnlySite=(id:FireLandsObjectId)=>['fire:westBridge','fire:northBridge','fire:eastBridge','fire:southEastBridge','fire:coreBridge','fire:craterRim'].includes(id);
-const obj:Record<string,Sprite>={bastion:sprite('ashWatch','bastion',3.2),npc:sprite('elder','elder',1.3),merchant:sprite('stall','stall',2.1),fountain:sprite('fountain','fountain',1.5),teleport:sprite('emberPortal','portal',1.6),ore:sprite('ore','ore',1.1),wood:sprite('charredTree','tree',.9),rescue:sprite('miner','miner',1.3),relic:sprite('ore','ore',1.1),gate:sprite('demonGate','arch',1.85),chest:sprite('chest','chest',1.2)};
+const obj:Record<string,Sprite>={bastion:sprite('ashWatch','bastion',3.2),npc:sprite('forgeKeeper','elder',1.3),merchant:sprite('fireMerchant','stall',2.1),fountain:sprite('coolingSpring','fountain',1.5),teleport:sprite('emberPortal','portal',1.6),ore:sprite('obsidianOre','ore',1.1),wood:sprite('charredTimber','tree',.9),rescue:sprite('missingSmith','miner',1.3),relic:sprite('emberRelic','ore',1.1),gate:sprite('demonGate','arch',1.85),chest:sprite('wardenCache','chest',1.2)};
 export function fireObjectSprite(id:FireLandsObjectId,gates:ReadonlySet<FireLandsGate>,depleted=false):Sprite|null{
  const o=objects.get(id);if(!o||o.gate&&!gates.has(o.gate)||depleted)return null;
  if(o.kind==='gate'){const open=gates.has(id==='fire:secretGate'?'vault':'demon');return sprite('demonGate','arch',open?1.4:1.85,open?.6:1);}
  return obj[o.kind]??null;
 }
+/** Actual passable mission site artwork; never used as a collision object. */
+export function fireSiteSprite(id:FireLandsObjectId):Sprite|null{return id==='fire:infernalForge'?sprite('ancientForge','ore',1.45,.88):null;}
 type Rect={x:number;y:number;w:number;h:number};
 type DeckPaint=Pick<CanvasRenderingContext2D,'fillStyle'|'fillRect'>;
 /** Every arm is rendered only on a real cardinal link. Exactly 48 bridge cells, 141 arms from map data, never a fake crossing. */

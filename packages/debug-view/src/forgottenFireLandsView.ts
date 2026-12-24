@@ -15,7 +15,7 @@ import {regionProjection,regionTileCenter,regionTileRect,regionVisibleTiles,regi
 import {regionMapLabels} from './forgottenRegionDecor';
 import {FORGOTTEN_ART} from './forgottenArt';
 import {FIRE_LANDS_ART} from './forgottenFireLandsArt';
-import {FIRE_MOB_ART,fireRegionTileDecor,fireTerrainSprite,fireMapOnlySite,fireObjectSprite,paintFireDeck} from './forgottenFireRenderData';
+import {FIRE_MOB_ART,fireRegionTileDecor,fireTerrainSprite,fireMapOnlySite,fireObjectSprite,fireSiteSprite,paintFireDeck} from './forgottenFireRenderData';
 import {ForgottenStepMotion} from './forgottenMotion';
 import {ForgottenMobMotion} from './forgottenMobMotion';
 type Intent={kind:'ground';p:FlPoint}|{kind:'object'|'site'|'mob';id:FireLandsObjectId};
@@ -111,7 +111,7 @@ export function createFireLandsView(template:HTMLElement,css:string,F:(ru:string
   for(const o of refs){const a=project(o.p),can=available(o.id),isSite=!('kind'in o);
    if(!large){if(small&&o.id!==fireId('bastion')&&o.id!==goal)continue;if(!can&&o.id!==goal&&!isSite)continue;c.fillStyle=o.id===goal?'#ffd66d':'#e6d7c0';c.beginPath();c.arc(a.x,a.y,Math.max(2,z*.20),0,Math.PI*2);c.fill();continue;}
    if(a.x<-z*3||a.y<-z*3||a.x>w+z*3||a.y>height+z*3)continue;
-   if(isSite){if(goal===o.id){scene.push({y:a.y,draw:()=>{c.strokeStyle='#ffd979';c.lineWidth=2;c.beginPath();c.ellipse(a.x,a.y,z*.30,zh*.24,0,0,7);c.stroke();c.fillStyle='#ffd979';c.font='bold '+Math.max(12,z*.58)+'px system-ui';c.textAlign='center';c.fillText('!',a.x,a.y-z*.35);}});}continue;}
+   if(isSite){const siteArt=fireSiteSprite(o.id);if(siteArt)scene.push({y:a.y,draw:()=>sprite(c,siteArt.art,siteArt.fallback,a.x,a.y+zh*.25,z,siteArt.size,siteArt.alpha??1,can?{kind:'site',id:o.id}:undefined)});if(goal===o.id){scene.push({y:a.y,draw:()=>{c.strokeStyle='#ffd979';c.lineWidth=2;c.beginPath();c.ellipse(a.x,a.y,z*.30,zh*.24,0,0,7);c.stroke();c.fillStyle='#ffd979';c.font='bold '+Math.max(12,z*.58)+'px system-ui';c.textAlign='center';c.fillText('!',a.x,a.y-z*.35);}});}continue;}
    const art=fireObjectSprite(o.id,gates,(s.nodes[o.id]??0)>s.tick);if(!art||s.claimed.includes(o.id)&&o.kind!=='gate'&&o.kind!=='teleport')continue;
    scene.push({y:a.y,draw:()=>{const top=sprite(c,art.art,art.fallback,a.x,a.y+zh*.32,z,art.size,art.alpha??1,can?{kind:'object',id:o.id}:undefined);if(goal===o.id)badges.push(()=>paintCrystalGoalBadge(c,a.x,top??a.y-z*.8,z,w,height,!!intent));}});
   }
