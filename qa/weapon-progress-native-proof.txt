@@ -1,0 +1,33 @@
+f646e63b0a46874345f032d79f521351c4b1f245dda0b07c44f251c8c534598f  candidate.html
+3c0a8ec20aceffe5f074c0ea9dca77a6bdb0276365ea65678035fbcf8954aded  green.json
+bd530d3555e0ddc58f8ef308eff15e7664bc6168a5947cefc45cb6b5e9f60fed  chaos.json
+f228c2fe996442039390ed1ac7fdad6c6c62e47c92be4b8f5b6d259985760389  weapon-progress-ui.patch
+291b737901ddb1a21911d8457dabd5d4155e7c8fc09d8048157fcab3b6774d9b  test-weapon-progress-native.py
+7f5f9a7f26cf088d3468f4c29ebb80d73966c597d6ee0dd3e768f62faec203c8  unit.log
+c9e4f1abbeb6680e5b1097dbf50a668cb0f3ebc878df7a61ec15d4b88a953def  green320.log
+ebe517f18fd59c03c4be75293689ce371c85893b088e22e630e16e6524047d6d  green1280.log
+c2383be1cf53387bd4f86d2938d686a43b0f7a2bd075b43b4eb8b3fe4f3adeb4  chaos320.log
+26554ad4b4c73cf3cf0046d75be4ac2e408057a0a0d6c7684de85bb252b89e94  chaos1280.log
+81be7484f9cd0d210b62c1d424af25a45c06ef0f1e5f9292501ada6ea47a5623  proof/weapon224-chaos-1280-charged-gear.png
+e99931dfb5b50778cfe5cc3e6df199a8dc2e3db32626e7334462461541ad4ce2  proof/weapon224-chaos-1280-charged-hud.png
+4d22f543ba9a896e79ee0005165455740a7d3b38148f271e80ea944624ec41f4  proof/weapon224-chaos-320-charged-gear.png
+eb1eca771cff1a7d0962950ae9ad125e69b28b134e33d95523ddc72e47e7ecd2  proof/weapon224-chaos-320-charged-hud.png
+c0cbcfc2555544a3bf7301a38556a480aaeac0ec7a2e45e88b0e8bf266c65373  proof/weapon224-fl-1280-charged-gear.png
+dd0e92647a924d7159439857f565abb3cfffbd8112332e07324fe7097225ce85  proof/weapon224-fl-1280-charged-hud.png
+8951cd66a44bfdd8ef7c9c7dedc0369912f0a32355924e1e86ca600a3ef9d8a3  proof/weapon224-fl-320-charged-gear.png
+de5db66c412455c69c7810d1eda5744cd559a03fca813e806984af81b43f6baa  proof/weapon224-fl-320-charged-hud.png
+
+ RUN  v3.0.5 /workspace/scratch/23ade10737d1/weapon-ux-224/work
+
+ ✓ packages/core/test/forgotten-gear-preview.test.ts (4 tests) 274ms
+ ✓ packages/core/test/forgotten-weapon-progress-ui.test.ts (3 tests) 3ms
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  06:05:34
+   Duration  899ms (transform 203ms, setup 0ms, collect 267ms, tests 277ms, environment 0ms, prepare 92ms)
+
+fl 320 PASS legacy absence read-only, current true charge from actual combat, actual cycle-scaled damage, cooldown, quick gear, no write on inspection, existing slot controls staff
+fl 1280 PASS legacy absence read-only, current true charge from actual combat, actual cycle-scaled damage, cooldown, quick gear, no write on inspection, existing slot controls staff
+chaos 320 PASS legacy absence read-only, current true charge from actual combat, actual cycle-scaled damage, cooldown, quick gear, no write on inspection, existing slot controls staff
+chaos 1280 PASS legacy absence read-only, current true charge from actual combat, actual cycle-scaled damage, cooldown, quick gear, no write on inspection, existing slot controls staff
