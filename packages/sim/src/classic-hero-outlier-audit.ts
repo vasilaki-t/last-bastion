@@ -3,8 +3,10 @@ import {content,campaignHeroesV4} from '@lb/content';
 import {Game} from '@lb/core';
 import {newBot,botCommands} from './bot';
 const variant=process.argv[2]??'baseline',tier=process.argv[3]??'normal',seed=Number(process.argv[4]??811),heroes=(process.env.HEROES??'vera,ravna').split(',');
-if(!['baseline','wardenW','wardenW2'].includes(variant)||!['easy','normal','hard','hell'].includes(tier)||!Number.isSafeInteger(seed))throw Error('bad args');
-for(const hero of heroes)if(variant!=='baseline'&&['vera','ravna'].includes(hero)){
+if(!['baseline','wardenW','wardenW2','cleave'].includes(variant)||!['easy','normal','hard','hell'].includes(tier)||!Number.isSafeInteger(seed))throw Error('bad args');
+for(const hero of heroes)if(variant==='cleave'&&['vera','ravna'].includes(hero)){
+ const h=campaignHeroesV4[hero];if(!h.cleave)throw Error('missing cleave');h.cleave={radius:Math.round((h.cleave.radius+.6)*100)/100,share:Math.round((h.cleave.share+.12)*100)/100};
+}else if(variant!=='baseline'&&['vera','ravna'].includes(hero)){
  const w=campaignHeroesV4[hero].abilities.find(a=>a.key==='W')!;
  // Preserve all direct damage, heal and shield values; make protective ability 15% less demanding.
  w.cooldown=w.cooldown?.map(n=>Math.round(n*.85*100)/100);w.mana=w.mana?.map(n=>Math.max(1,Math.round(n*.85)));
