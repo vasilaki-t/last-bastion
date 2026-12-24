@@ -1,0 +1,55 @@
+===sell320
+initial rects [['shop', {'x': 6, 'y': 87.53125, 'width': 302, 'height': 204.46875, 'top': 87.53125, 'right': 308, 'bottom': 292, 'left': 6}], ['inv', {'x': 162, 'y': 301.8125, 'width': 146, 'height': 192.1875, 'top': 301.8125, 'right': 308, 'bottom': 494, 'left': 162}], ['skills', {'x': 92, 'y': 510, 'width': 216, 'height': 48, 'top': 510, 'right': 308, 'bottom': 558, 'left': 92}]]
+before {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} hit <i data-sell="0" title="Продать за 950 з.">×</i>
+after down, no release {'wave': 0, 'gold': 5950, 'items': ['iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {}, 'level': 8, 'chapter': 2}
+after canceled gesture {'wave': 0, 'gold': 5950, 'items': ['iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {}, 'level': 8, 'chapter': 2}
+===keyboard320
+✕ 0
+keyboard obstructions forge 0 after 55 []
+category arcane Таверна магов
+✕ 7111
+keyboard obstructions arcane 0 after 31 []
+errors []
+===keyboard844
+✕ 0
+keyboard obstructions forge 0 after 55 []
+category arcane Mage Tavern
+✕ 3466
+keyboard obstructions arcane 0 after 31 []
+errors []
+===sellfixed320
+before {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} hit <i data-sell="0" title="Продать за 950 з.">×</i>
+after down, no release {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2}
+after canceled gesture {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2}
+intentional sale exactly one for 950g {'wave': 0, 'gold': 5950, 'items': ['iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {}, 'level': 8, 'chapter': 2}
+backpack cancelled then intentional move exactly one {'wave': 0, 'gold': 5950, 'items': ['gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone', 'iron_sword'], 'levels': {}, 'level': 8, 'chapter': 2}
+PASS
+===sellfixed844
+before {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} hit <i data-sell="0" title="Продать for 950 g">×</i>
+after down, no release {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2}
+after canceled gesture {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2}
+intentional sale exactly one for 950g {'wave': 0, 'gold': 5950, 'items': ['iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {}, 'level': 8, 'chapter': 2}
+backpack cancelled then intentional move exactly one {'wave': 0, 'gold': 5950, 'items': ['gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone', 'iron_sword'], 'levels': {}, 'level': 8, 'chapter': 2}
+PASS
+===keyboardfixed320
+✕ 0
+keyboard obstructions forge 0 after 55 []
+category arcane Таверна магов
+✕ 0
+keyboard obstructions arcane 0 after 31 []
+errors []
+===keyboardfixed844
+✕ 0
+keyboard obstructions forge 0 after 55 []
+category arcane Mage Tavern
+✕ 0
+keyboard obstructions arcane 0 after 31 []
+errors []
+===incomefixed320
+initial rects [['shop', {'x': 6, 'y': 87.53125, 'width': 302, 'height': 204.46875, 'top': 87.53125, 'right': 308, 'bottom': 292, 'left': 6}], ['inv', {'x': 162, 'y': 301.8125, 'width': 146, 'height': 192.1875, 'top': 301.8125, 'right': 308, 'bottom': 494, 'left': 162}], ['skills', {'x': 92, 'y': 510, 'width': 216, 'height': 48, 'top': 510, 'right': 308, 'bottom': 558, 'left': 92}]]
+actual x4 income with focus {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} {'wave': 1, 'gold': 5070, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} {'id': 'buy:reaper_blade', 'y': 129.921875, 'scroll': 5412} {'id': 'buy:reaper_blade', 'y': 129.921875, 'scroll': 5412}
+actual keyboard upgrade after income {'wave': 1, 'gold': 4340, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 3}, 'level': 9, 'chapter': 2}
+===incomefixed844
+initial rects [['shop', {'x': 238, 'y': 92.0625, 'width': 598, 'height': 227.9375, 'top': 92.0625, 'right': 836, 'bottom': 320, 'left': 238}], ['inv', {'x': 96, 'y': 217, 'width': 136, 'height': 168, 'top': 217, 'right': 232, 'bottom': 385, 'left': 96}], ['skills', {'x': 588, 'y': 329, 'width': 248, 'height': 56, 'top': 329, 'right': 836, 'bottom': 385, 'left': 588}]]
+actual x4 income with focus {'wave': 0, 'gold': 5000, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} {'wave': 1, 'gold': 5070, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 2}, 'level': 8, 'chapter': 2} {'id': 'buy:reaper_blade', 'y': 79.40625, 'scroll': 2703} {'id': 'buy:reaper_blade', 'y': 79.40625, 'scroll': 2703}
+actual keyboard upgrade after income {'wave': 1, 'gold': 4340, 'items': ['reaper_blade', 'iron_sword', 'gloves_agility', 'dagger', 'quiver', 'leather_armor', 'hood', 'iron_ring', 'tunic'], 'pack': ['mana_stone'], 'levels': {'reaper_blade': 3}, 'level': 9, 'chapter': 2}
