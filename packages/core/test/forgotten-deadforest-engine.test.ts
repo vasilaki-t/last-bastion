@@ -113,3 +113,41 @@ it('strict pet equipment purchases, cooldown, ward and real potion gates',()=>{
  next=flPetEquip(next,'medicinePouch',true);expect(flPetPotionRequest(next,29,100,1)).toBe(true);expect(flPetPotionRequest(next,0,100,1)).toBe(false);expect(flPetPotionResult(next,false)).toEqual(next);expect(flPetPotionResult(next,true)?.cd).toBe(60);
  expect(flPetRouteOptions(flPetEquip(next,'trailBell',true),[{id:'secret',known:false,unlocked:true,steps:1},{id:'locked',known:true,unlocked:false,steps:1},{id:'near',known:true,unlocked:true,steps:2}])).toEqual(['near']);
 });
+
+import {DF_CONTRACTS,dfContractBoard,dfContractAccept,dfContractCancel,dfContractClaim,dfContractProgress,newDfContractBook} from '../src/forgottenDeadForestContracts';
+import {FL_GREEN_CONTRACTS} from '../src/forgottenLandsContracts';
+it('1000 distinct Forest orders, actual post-story gating, claims and exact local save migration',()=>{
+ const fresh=flCreateDeadForest();expect(dfContractBoard(fresh,fresh.contracts)).toEqual([]);
+ const legacy=JSON.parse(JSON.stringify(fresh));delete legacy.contracts;expect(flReadDeadForest(legacy)?.contracts).toEqual(newDfContractBook());
+ const green=naturalGreen(),{s,h}=route(flMigrateGreenSave(serializeForgottenLands(green))!);
+ expect(DF_CONTRACTS).toHaveLength(1000);for(const k of ['id','descRu','descEn'] as const)expect(new Set(DF_CONTRACTS.map(q=>q[k])).size).toBe(1000);
+ const greenIds=new Set(FL_GREEN_CONTRACTS.map(q=>q.id));expect(DF_CONTRACTS.every(q=>!greenIds.has(q.id))).toBe(true);
+ for(let i=0;i<1000;i++){
+  const board=dfContractBoard(s,s.contracts);expect(board.length).toBeGreaterThan(0);expect(board.length).toBeLessThanOrEqual(4);
+  const q=board[0];expect(dfContractAccept(s,s.contracts,q.id)).toBe(true);expect(dfContractBoard(s,s.contracts)).toEqual([]);
+  expect(dfContractCancel(s.contracts)).toBe(true);expect(dfContractBoard(s,s.contracts)).toEqual(board);expect(dfContractAccept(s,s.contracts,q.id)).toBe(true);
+  const before={gold:h.gold,xp:h.xp,crystals:h.crystals,souls:h.souls};
+  for(const g of q.goals){if(g.kind==='hunt')s.kills[g.species]+=g.need;else {h.ore+=g.ore;h.wood+=g.wood;}}
+  const stock={ore:h.ore,wood:h.wood};const supply=q.goals.find(g=>g.kind==='supply');
+  s.hero={...map.home};expect(dfContractClaim(s,h,s.contracts,q.npc)).toBe(false);s.hero={x:21,y:17};
+  expect(dfContractClaim(s,h,s.contracts,q.npc)).toBe(true);expect(dfContractClaim(s,h,s.contracts,q.npc)).toBe(false);
+  for(const k of ['gold','xp','crystals','souls'] as const)expect(h[k]-before[k]).toBe(q.reward[k]);
+  expect(h.ore).toBe(stock.ore-(supply?.kind==='supply'?supply.ore:0));expect(h.wood).toBe(stock.wood-(supply?.kind==='supply'?supply.wood:0));
+  expect(flReadDeadForest(s)).not.toBeNull();
+ }
+ expect(s.contracts.claimed).toHaveLength(1000);expect(dfContractBoard(s,s.contracts)).toEqual([]);expect(flReadDeadForest(s)).toEqual(s);expect(JSON.stringify(s).length).toBeLessThan(150000);
+});
+it('actual new kills and actual stock gathering advance local orders only, cancellation resets credit',()=>{
+ const {s,h}=route(flMigrateGreenSave(serializeForgottenLands(naturalGreen()))!);
+ const hunt=dfContractBoard(s,s.contracts).find(q=>q.goals.every(g=>g.kind==='hunt'))!;expect(dfContractAccept(s,s.contracts,hunt.id)).toBe(true);
+ const g=hunt.goals[0];if(g.kind!=='hunt')throw Error('hunt fixture');
+ const mob=s.mobs.find(m=>m.kind===g.species&&m.hp>0)!;let n=0;
+ while(mob.hp>0&&n++<900){const path=flDfPath(s,mob.p,Math.max(...h.slots.filter(Boolean).map(id=>FL_WEAPONS[id!].range)),true);if(path[0])flDfMove(s,path[0]);flDfStep(s,h,mob.id);}
+ expect(mob.hp).toBe(0);expect(dfContractProgress(s,h,s.contracts)[0].done).toBeGreaterThan(0);expect(flReadDeadForest(s)?.contracts).toEqual(s.contracts);
+ expect(dfContractCancel(s.contracts)).toBe(true);expect(dfContractAccept(s,s.contracts,hunt.id)).toBe(true);expect(dfContractProgress(s,h,s.contracts)[0].done).toBe(0);expect(dfContractCancel(s.contracts)).toBe(true);
+ const supply=dfContractBoard(s,s.contracts).find(q=>q.goals.every(g=>g.kind==='supply'))!;expect(dfContractAccept(s,s.contracts,supply.id)).toBe(true);
+ const request=supply.goals[0];if(request.kind!=='supply')throw Error('supply fixture');
+ const k=request.ore?'ore':'wood',o=map.objects.find(o=>o.kind===k)!;const before=h[k];
+ for(const p of flDfPath(s,o.p,1))flDfMove(s,p);
+ expect(flDfInteractResource(s,h,o.id)).toBe(true);expect(h[k]).toBe(before+1);expect(flDfInteractResource(s,h,o.id)).toBe(false);expect(flReadDeadForest(s)?.contracts).toEqual(s.contracts);
+});
