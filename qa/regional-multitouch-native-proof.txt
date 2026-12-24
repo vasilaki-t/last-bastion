@@ -1,0 +1,20 @@
+df 393 700 ru-RU rim {'x': 23, 'y': 18} {'x': 23, 'y': 18} events [['pointerdown', 'dfDpad', None, 5, True, 87.68000030517578, 583.239990234375]]
+BASELINE downward ignored
+df combined {'x': 24, 'y': 18} {'x': 24, 'y': 18} cd 0 None events [['pointerdown', 'dfDpad', None, 5, True, 87.68000030517578, 583.239990234375], ['pointerup', 'dfDpad', None, 5, True, 87.68000030517578, 603.239990234375], ['pointerdown', 'dfStick', None, 6, True, 56, 557], ['pointerdown', 'dfDodge', None, 7, False, 244.5, 514.5], ['pointerup', 'dfDodge', None, 7, False, 244.5, 514.5]]
+BASELINE actual secondary action missing save/reopen preserved stage+position
+chaos 844 393 en-US rim {'x': 27, 'y': 20} {'x': 27, 'y': 20} events [['pointerdown', 'chaosDpad', None, 3, True, 86.68000030517578, 339.239990234375]]
+BASELINE downward ignored
+chaos combined {'x': 29, 'y': 20} {'x': 30, 'y': 20} cd 0 None events [['pointerdown', 'chaosDpad', None, 3, True, 86.68000030517578, 339.239990234375], ['pointerup', 'chaosDpad', None, 3, True, 86.68000030517578, 359.239990234375], ['pointerdown', 'chaosStick', None, 4, True, 55, 313], ['pointerdown', 'chaosDodge', None, 5, False, 720.375, 284.625], ['pointerup', 'chaosDodge', None, 5, False, 720.375, 284.625]]
+BASELINE actual secondary action missing save/reopen preserved stage+position
+df 393 700 ru-RU rim {'x': 23, 'y': 18} {'x': 24, 'y': 19} events [['pointerdown', 'dfDpad', None, 5, True, 87.68000030517578, 583.239990234375]]
+df combined {'x': 25, 'y': 19} {'x': 27, 'y': 19} cd 11 None events [['pointerdown', 'dfDpad', None, 5, True, 87.68000030517578, 583.239990234375], ['pointerup', 'dfDpad', None, 5, True, 87.68000030517578, 603.239990234375], ['pointerdown', 'dfStick', None, 6, True, 56, 557], ['pointerdown', 'dfDodge', None, 7, False, 244.5, 514.5], ['pointerup', 'dfDodge', None, 7, False, 244.5, 514.5], ['click', 'dfDodge', None, -1, False, 0, 0]]
+PASS save/reopen preserved stage+position
+marsh 320 700 ru-RU rim {'x': 22, 'y': 18} {'x': 23, 'y': 19} events [['pointerdown', '', '1,0', 3, True, 87.68000030517578, 583.239990234375]]
+marsh combined {'x': 24, 'y': 19} {'x': 26, 'y': 19} cd 11 None events [['pointerdown', '', '1,0', 3, True, 87.68000030517578, 583.239990234375], ['pointerup', 'marshDpad', None, 3, True, 87.68000030517578, 603.239990234375], ['pointerdown', 'marshStick', None, 4, True, 56, 558], ['pointerdown', 'marshDodge', None, 5, False, 197.625, 529.96875], ['pointerup', 'marshDodge', None, 5, False, 197.625, 529.96875], ['click', 'marshDodge', None, -1, False, 0, 0]]
+PASS save/reopen preserved stage+position
+chaos 844 393 en-US rim {'x': 27, 'y': 20} {'x': 28, 'y': 23} events [['pointerdown', 'chaosDpad', None, 3, True, 86.68000030517578, 339.239990234375]]
+chaos combined {'x': 30, 'y': 23} {'x': 32, 'y': 23} cd 11 None events [['pointerdown', 'chaosDpad', None, 3, True, 86.68000030517578, 339.239990234375], ['pointerup', 'chaosDpad', None, 3, True, 86.68000030517578, 359.239990234375], ['pointerdown', 'chaosStick', None, 4, True, 55, 313], ['pointerdown', 'chaosDodge', None, 5, False, 720.375, 284.625], ['pointerup', 'chaosDodge', None, 5, False, 720.375, 284.625], ['click', 'chaosDodge', None, -1, False, 0, 0]]
+PASS save/reopen preserved stage+position
+ba69d39611f19f85b9ac89a8aa119c8c9f2960b3e505a966b38ea436340e882a  region-touch-233/candidate234.html
+be742ea6076f2213807b37413ab6e36f5906585d791a681161caac04eda38c33  region-touch-233/patch.diff
+f3a523e90a8bcdd364556fee41d741dcf98f9ffe38f71c040e7692e83769918d  region-touch-233/native.py
